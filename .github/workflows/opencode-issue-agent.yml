@@ -199,11 +199,8 @@ jobs:
         id: frontend
         run: |
           set -euo pipefail
-          if grep -q '^web/' changed-files.txt; then
-            cd web
-            npm ci --no-audit --no-fund
-            npm run typecheck
-            npm run test:unit
+          if grep -qE '^(web/|extension/)' changed-files.txt; then
+            bash .github/scripts/validate-changed-scope.sh
           else
             echo "No web files changed; frontend checks not applicable."
           fi

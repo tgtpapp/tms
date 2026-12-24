@@ -133,7 +133,7 @@ jobs:
   tenant-build:
     name: Build riêng TMS tenant app
     needs: [changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

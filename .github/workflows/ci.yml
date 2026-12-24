@@ -85,6 +85,10 @@ jobs:
       e2e_files: ${{ steps.chg.outputs.e2e_files }}
       python: ${{ steps.chg.outputs.python }}
       extension: ${{ steps.chg.outputs.extension }}
+      db: ${{ steps.chg.outputs.db }}
+      edge: ${{ steps.chg.outputs.edge }}
+      local_sb: ${{ steps.chg.outputs.local_sb }}
+      admin_users_e2e: ${{ steps.chg.outputs.admin_users_e2e }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -107,20 +111,26 @@ jobs:
             files=ALL
           fi
           full=false
-          if [ "$files" = ALL ] || { [ "${{ github.ref }}" = "refs/heads/main" ] && [ "${{ github.event_name }}" != "pull_request" ]; } || echo "$files" | grep -qE '^\\.github/workflows/|^\\.github/scripts/|^web/package\\.json$|^web/package-lock\\.json$|^web/playwright\\.config\\.ts$|^supabase/config\\.toml$'; then full=true; fi
+          if [ "$files" = ALL ] || { [ "${{ github.ref }}" = "refs/heads/main" ] && [ "${{ github.event_name }}" != "pull_request" ]; } || echo "$files" | grep -qE '^\.github/workflows/|^\.github/scripts/|^web/package\.json$|^web/package-lock\.json$|^supabase/config\.toml$'; then full=true; fi
           if [ "$full" = true ]; then
-            sb=true; frontend=true; admin=true; e2e=true; e2e_files=ALL; python=true; extension=true
+            sb=true; frontend=true; admin=true; e2e=true; e2e_files=ALL; python=true; extension=true; db=true; edge=true; local_sb=true; admin_users_e2e=true; edge_files=ALL; edge_tests=true
           else
-            if echo "$files" | grep -qE '^supabase/|^\\.github/scripts/.*supabase.*$'; then sb=true; else sb=false; fi
+            if echo "$files" | grep -qE '^supabase/|^\.github/scripts/.*supabase.*$'; then sb=true; else sb=false; fi
             if echo "$files" | grep -qE '^(web/|extension/)'; then frontend=true; else frontend=false; fi
-            admin_only='^web/(admin\\.html|src/admin\\.tsx|src/components/AdminMenu\\.tsx|src/lib/(adminMenu|platformLocale|superAdmin)\\.ts|src/screens/(AdminLogin|Platform|SuperAdmin[^/]*)\\.tsx)$'
-            admin_shared='^web/(vite\\.config\\.ts|package\\.json|package-lock\\.json)|^web/src/(components/|lib/|hooks/|config\\.ts$)'
+            admin_only='^web/(admin\.html|src/admin\.tsx|src/components/AdminMenu\.tsx|src/lib/(adminMenu|platformLocale|superAdmin)\.ts|src/screens/(AdminLogin|Platform|SuperAdmin[^/]*)\.tsx)$'
+            admin_shared='^web/(vite\.config\.ts|package\.json|package-lock\.json)|^web/src/(components/|lib/|hooks/|config\.ts$)'
             if echo "$files" | grep -qE "$admin_only|$admin_shared"; then admin=true; else admin=false; fi
-            e2e_specs="$(echo "$files" | grep -E '^web/e2e/.*\\.spec\\.ts$' | sed 's#^web/##' || true)"
-            if [ -n "$e2e_specs" ] || echo "$files" | grep -qE '^web/(playwright\\.config\\.ts|e2e/fixtures/)'; then e2e=true; else e2e=false; fi
-            if echo "$files" | grep -qE '^web/(playwright\\.config\\.ts|e2e/fixtures/)'; then e2e_files=ALL; else e2e_files="$(echo "$e2e_specs" | tr '\\n' ' ' | xargs)"; fi
-            if echo "$files" | grep -qE '^\\.github/(scripts|tests)/'; then python=true; else python=false; fi
+            e2e_specs="$(echo "$files" | grep -E '^web/e2e/.*\.spec\.ts$' | sed 's#^web/##' || true)"
+            if [ -n "$e2e_specs" ] || echo "$files" | grep -qE '^web/(playwright\.config\.ts|e2e/fixtures/)'; then e2e=true; else e2e=false; fi
+            if echo "$files" | grep -qE '^web/(playwright\.config\.ts|e2e/fixtures/)'; then e2e_files=ALL; else e2e_files="$(printf '%s\n' "$e2e_specs" | xargs)"; fi
+            if echo "$files" | grep -qE '^\.github/(scripts|tests)/'; then python=true; else python=false; fi
             if echo "$files" | grep -qE '^extension/|^web/scripts/build-extension'; then extension=true; else extension=false; fi
+            if echo "$files" | grep -qE '^supabase/(migrations/|seed/|config\.toml$|tests/(db/|concurrency/))'; then db=true; else db=false; fi
+            if echo "$files" | grep -qE '^supabase/(functions/|tests/unit/)'; then edge=true; else edge=false; fi
+            if echo "$files" | grep -q '^supabase/tests/e2e/admin_users\.e2e\.ts$'; then admin_users_e2e=true; else admin_users_e2e=false; fi
+            if [ "$db" = true ] || [ "$e2e" = true ] || [ "$admin_users_e2e" = true ]; then local_sb=true; else local_sb=false; fi
+            if echo "$files" | grep -q '^supabase/functions/_shared/'; then edge_files=ALL; else edge_files="$(echo "$files" | grep -E '^supabase/functions/[^/]+/index\.ts$' | tr '\n' ' ' | xargs)"; fi
+            if echo "$files" | grep -q '^supabase/tests/unit/'; then edge_tests=true; else edge_tests=false; fi
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "full=$full" >> "$GITHUB_OUTPUT"
@@ -131,7 +141,13 @@ jobs:
           echo "e2e_files=$e2e_files" >> "$GITHUB_OUTPUT"
           echo "python=$python" >> "$GITHUB_OUTPUT"
           echo "extension=$extension" >> "$GITHUB_OUTPUT"
-          echo "CI scope: full=$full · frontend=$frontend · admin=$admin · database=$sb · E2E=$e2e · E2E files=$e2e_files · python=$python · extension=$extension"
+          echo "db=$db" >> "$GITHUB_OUTPUT"
+          echo "edge=$edge" >> "$GITHUB_OUTPUT"
+          echo "local_sb=$local_sb" >> "$GITHUB_OUTPUT"
+          echo "admin_users_e2e=$admin_users_e2e" >> "$GITHUB_OUTPUT"
+          echo "edge_files=$edge_files" >> "$GITHUB_OUTPUT"
+          echo "edge_tests=$edge_tests" >> "$GITHUB_OUTPUT"
+          echo "CI scope: full=$full · frontend=$frontend · admin=$admin · db=$db · edge=$edge · local_supabase=$local_sb · E2E=$e2e · E2E files=$e2e_files · python=$python · extension=$extension"
       - name: Không để lộ khóa bí mật
         # Chỉ quét tệp trong kho (git grep), tìm đúng dạng khóa thật:
         # khóa bí mật Supabase, chuỗi kết nối Postgres có mật khẩu, JWT.

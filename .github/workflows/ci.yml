@@ -1,11 +1,14 @@
 name: CI
 
 on:
-  # Chỉ chạy push trên main; nhánh PR đã được kiểm tra bằng pull_request, tránh chạy CI trùng 2 lần.
+  # PR chạy selective; main/release/tag luôn chạy full pipeline.
   push:
     branches: [main]
+    tags: ['v*']
     paths-ignore: ['docs/**', '**.md']
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       base_sha:

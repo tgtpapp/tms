@@ -113,3 +113,19 @@ test("auto-repair skips OIDC exchange and provider setup when retry budget disab
     "retry budget must be decided before any OIDC exchange",
   );
 });
+
+test("main self-heal accepts only a completed failed CI run for the exact main SHA and repository", () => {
+  assert.ok(selfHeal.includes('repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID'), "must fetch the source CI run by immutable run ID");
+  assert.ok(selfHeal.includes('run.get("path") == ".github/workflows/ci.yml"'), "source must be the canonical CI workflow");
+  assert.ok(selfHeal.includes('run.get("status") == "completed"'), "source run must be completed");
+  assert.ok(selfHeal.includes('run.get("conclusion") == "failure"'), "source run must have failed");
+  assert.ok(selfHeal.includes('run.get("event") in {"push", "workflow_dispatch"}'), "source event must be eligible");
+  assert.ok(selfHeal.includes('run.get("head_branch") == "main"'), "source branch must be main");
+  assert.ok(selfHeal.includes('run.get("head_sha") == expected_sha'), "source SHA must match the requested failed commit");
+  assert.ok(selfHeal.includes('(run.get("repository") or {}).get("full_name") == repository'), "source repository must match");
+  assert.ok(selfHeal.includes('(run.get("head_repository") or {}).get("full_name") == repository'), "head repository must match");
+  assert.ok(selfHeal.includes('[[ "$RUN_ID" =~ ^[0-9]+$ ]]'), "run ID must be validated");
+  assert.ok(selfHeal.includes('[[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]'), "SHA must be validated");
+  assert.ok(selfHeal.includes('[[ "$REPAIR_ID" =~ ^ci-[0-9a-f]{20}$ ]]'), "fingerprint must be validated");
+  assert.ok(selfHeal.indexOf("source-ci-run.json") < selfHeal.indexOf("- name: Exchange GitHub OIDC token with OpenCode"), "source run must be validated before OIDC exchange");
+});

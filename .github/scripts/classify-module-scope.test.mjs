@@ -99,5 +99,37 @@ assert.equal(trackedClassification.unknown, false,
 assert.equal(trackedClassification.files.length, trackedFiles.length,
   'every tracked file must be considered by the classifier');
 
-console.log(`module ownership classifier: 9 baseline + ${expectedModules.length} module + ${trackedFiles.length} tracked-file coverage + manifest/mixed-scope checks passed`);
+assert.equal(trackedClassification.files.length, trackedFiles.length,
+  'every tracked file must be considered by the classifier');
+
+// Cross-app isolation matrix: each module must have a real tracked representative.
+// A module may share a screen/file with another module in the same app, but a
+// tenant-only representative must never select Super Admin modules (and vice versa).
+const isolationFixtures = {};
+for (const scope of expectedModules) {
+  const tenantScope = scope.startsWith('M');
+  const ownedApp = tenantScope ? 'tms-tenant' : 'super-admin';
+  const otherApp = tenantScope ? 'super-admin' : 'tms-tenant';
+  const fixture = trackedFiles.find((file) => {
+    const result = classifyPaths([file], manifest);
+    return result.modules.includes(scope)
+      && !result.unknown
+      && result.apps.includes(ownedApp)
+      && !result.apps.includes(otherApp);
+  });
+  assert.ok(fixture, `no cross-app-isolated representative file for ${scope}`);
+  const result = classifyPaths([fixture], manifest);
+  const wrongSide = result.modules.filter((module) => tenantScope ? module.startsWith('SA') : module.startsWith('M'));
+  assert.deepEqual(wrongSide, [], `${scope} crossed application boundary via ${fixture}`);
+  isolationFixtures[scope] = { fixture, selected: result.modules };
+}
+for (const scope of expectedModules) {
+  const selected = new Set(isolationFixtures[scope].selected);
+  const notRun = expectedModules.filter((module) => !selected.has(module));
+  assert.ok(notRun.length > 0, `${scope} fixture unexpectedly selects every module`);
+  console.log(`[isolation-matrix] ${scope}: RUN ${[...selected].join(', ')} | NOT RUN ${notRun.join(', ')} | ${isolationFixtures[scope].fixture}`);
+}
+
+console.log(`module ownership classifier: 9 baseline + ${expectedModules.length} module + ${trackedFiles.length} tracked-file coverage + cross-app matrix passed`);
+
 

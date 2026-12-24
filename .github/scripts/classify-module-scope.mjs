@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const manifestPath = path.resolve(here, '../module-ownership.json');
+
+export function globToRegExp(pattern) {
+  const escaped = pattern.replace(/[|\\{}()[\\]^$+?.]/g, '\\$&');
+  const body = escaped.replace(/\\*\\*/g, '\\u0000').replace(/\\*/g, '[^/]*').replace(/\\u0000/g, '.*');
+  return new RegExp('^' + body + '$');
+}
+
+export function classifyPaths(paths, manifest) {
+  const scopes = new Set();
+  const apps = new Set();
+  const modules = new Set();
+  const unmatched = [];
+  const normalized = [...new Set(paths.map((p) => p.replaceAll('\\\\', '/').replace(/^\\.\\//, '')))].sort();
+  for (const file of normalized) {
+    let matched = false;
+    for (const rule of manifest.rules) {
+      if (!rule.paths.some((pattern) => globToRegExp(pattern).test(file))) continue;
+      matched = true;
+      scopes.add(rule.scope);
+      if (rule.app) apps.add(rule.app);
+      for (const app of rule.apps ?? []) apps.add(app);
+      if (/^M\\d{2}$/.test(rule.scope) || /^SA\\d{2}$/.test(rule.scope)) modules.add(rule.scope);
+    }
+    if (!matched) unmatched.push(file);
+  }
+  if (unmatched.length) {
+    scopes.add('unknown');
+    apps.add('unknown');
+  }
+  return {
+    files: normalized,
+    scopes: [...scopes].sort(),
+    modules: [...modules].sort(),
+    apps: [...apps].sort(),
+    unknown: unmatched.length > 0,
+    unmatched,
+    safe_to_skip_unmatched: false
+  };
+}
+
+function main() {
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const input = fs.readFileSync(0, 'utf8').trim();
+  const files = input ? input.split(/\\r?\\n/).filter(Boolean) : [];
+  process.stdout.write(JSON.stringify(classifyPaths(files, manifest)) + '\\n');
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

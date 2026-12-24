@@ -96,11 +96,11 @@ jobs:
   module-tests:
     name: Kiểm thử module ${{ matrix.module }}
     needs: [changes]
-    if: contains(fromJSON(needs.changes.outputs.modules), matrix.module)
+    if: needs.changes.outputs.modules != '[]'
     strategy:
       fail-fast: false
       matrix:
-        module: [M01, M02, M03, M04, M05, M06, M07, M08, M09, M10, SA01, SA02, SA03, SA04, SA05, SA06, SA07, SA08, SA09, SA10]
+        module: ${{ fromJSON(needs.changes.outputs.modules) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -89,16 +89,18 @@ export function classifyPaths(paths, manifest) {
   }
 
   const e2eChanged = normalized.some((file) => file.startsWith('web/e2e/'));
+  const runPlaywrightE2E = unknown || e2eChanged || normalized.includes('web/playwright.config.ts');
   const e2eSpecs = normalized.filter((file) => file.startsWith('web/e2e/') && file.endsWith('.spec.ts'));
-  const selectedE2eSpecs = unknown || normalized.includes('web/playwright.config.ts') || (e2eChanged && e2eSpecs.length === 0) ? ['ALL'] : e2eSpecs;
+  const selectedE2eSpecs = !runPlaywrightE2E ? [] : unknown || normalized.includes('web/playwright.config.ts') || (e2eChanged && e2eSpecs.length === 0) ? ['ALL'] : e2eSpecs;
+  const supabaseE2eTests = unknown ? ['ALL'] : normalized.filter((file) => file.startsWith('supabase/tests/e2e/') && file.endsWith('.ts'));
+  const runE2E = runPlaywrightE2E || supabaseE2eTests.length > 0;
   const packageChanged = normalized.some((file) =>
     ['web/package.json', 'web/package-lock.json', 'web/tsconfig.json', 'web/vite.config.ts'].includes(file));
   const changedApps = packageChanged ? ALL_APPS : knownApps;
   const sharedCore = scopes.has('shared-core') || packageChanged;
   const sharedCi = scopes.has('shared-ci') || scopes.has('unknown');
   const sharedDatabase = databaseFiles.length > 0 || unknown;
-  const runE2E = e2eChanged || normalized.includes('web/playwright.config.ts') || unknown;
-  const sharedCoreRules = manifest.rules.filter((rule) => rule.scope === 'shared-core');
+    const sharedCoreRules = manifest.rules.filter((rule) => rule.scope === 'shared-core');
   const sharedCoreTests = [...new Set(sharedCoreRules.flatMap((rule) => rule.tests ?? []))];
   const sharedCoreSources = normalized.filter((file) => file.startsWith('web/src/') && /\.tsx?$/.test(file)
     && sharedCoreRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
@@ -155,7 +157,10 @@ export function classifyPaths(paths, manifest) {
     deno_test_count: denoTests.length,
     concurrency_tests: selectedConcurrencyTests,
     run_e2e: runE2E,
+    run_playwright_e2e: runPlaywrightE2E,
     e2e_specs: selectedE2eSpecs,
+    supabase_e2e_tests: supabaseE2eTests,
+    supabase_e2e_test_count: supabaseE2eTests.length,
     shared_core_tests: sharedCoreTests,
     db_tests: dbTests,
     module_matrix: { include: moduleMatrix },
@@ -183,7 +188,10 @@ function main() {
     result.run_shared_database = true;
     result.run_edge_checks = true;
     result.run_e2e = true;
+    result.run_playwright_e2e = true;
     result.e2e_specs = ['ALL'];
+    result.supabase_e2e_tests = ['ALL'];
+    result.supabase_e2e_test_count = 1;
     result.shared_core_tests = [...new Set(manifest.rules.filter((rule) => rule.scope === 'shared-core').flatMap((rule) => rule.tests ?? []))];
     result.shared_core_sources = ['ALL'];
     result.shared_core_full_typecheck = true;

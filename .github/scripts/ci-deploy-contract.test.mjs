@@ -200,7 +200,6 @@ test("Shared CI-only changes do not run unrelated app unit suites or Edge checks
 
 test("branch self-heal worker denies every current M07 path and rejects M07 patches", () => {
   const worker = readFileSync(".github/workflows/tms-self-heal-worker.yml", "utf8");
-  const postRepairScanner = readFileSync("supabase/functions/platform-self-heal/scan-local.ts", "utf8");
   const manifest = JSON.parse(readFileSync(".github/module-ownership.json", "utf8"));
   const blocked = [...new Set(manifest.rules.filter((rule) => rule.scope === "M07").flatMap((rule) => rule.paths))];
   assert.ok(blocked.length > 0, "M07 ownership manifest must define protected paths");
@@ -245,6 +244,7 @@ test("main self-heal preserves original CI baseline and blocks M07 source scope"
 
 test("branch self-heal worker enforces the complete bounded repair lifecycle without auto-merge or deploy", () => {
   const worker = readFileSync(".github/workflows/tms-self-heal-worker.yml", "utf8");
+  const postRepairScanner = readFileSync("supabase/functions/platform-self-heal/scan-local.ts", "utf8");
   const orderedSteps = [
     "Validate target branch and immutable source SHA",
     "Baseline deep scan before AI repair",

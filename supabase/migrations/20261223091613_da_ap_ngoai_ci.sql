@@ -1,0 +1,14 @@
+-- ⚠️ TỆP RỖNG CÓ CHỦ ĐÍCH — KHÔNG XOÁ (xem docs/engineering/EVOLUTION-MEMORY.md, EM-006/EM-011).
+--
+-- Ngày 2026-12-24, CI run 51499305035 (commit 02748b1d) báo Production có phiên bản migration
+-- remote-only 20261223091613 (dấu thời gian tự sinh từ `supabase migration new`/`db push` chạy
+-- ngoài CI), không có tệp tương ứng trong repo. Vì `supabase db push` chỉ so PHIÊN BẢN, thiếu tệp
+-- này CI báo "Remote migration versions not found in local migrations directory." và dừng trước
+-- mọi migration mới ⇒ Edge Function không được deploy.
+--
+-- Tệp rỗng này chỉ giữ lịch sử local khớp lịch sử Production đã ghi; `db push` KHÔNG chạy lại nó
+-- vì phiên bản đã có trong lịch sử remote. Nó không tạo/sửa gì trong database.
+-- Chỉ xoá sau khi đã chạy trên Production:
+--   supabase migration repair --status reverted 20261223091613 --remote=<db-url>
+--
+-- Phiên bản: 20261223091613

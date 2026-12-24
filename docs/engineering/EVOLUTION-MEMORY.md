@@ -183,6 +183,7 @@
 - **Bài học tái sử dụng:** mỗi lần có người chạy `supabase db push` trực tiếp vào Production sẽ sinh thêm phiên bản remote-only; CI sẽ tiếp tục đỏ cho tới khi repo bổ sung tệp placeholder khớp đúng từng phiên bản. `OUT_OF_BAND_VERSIONS` trong unit test là danh sách cần đồng bộ mỗi lần gặp.
 - **Phòng ngừa cho lần sau:** chỉ deploy migration qua pipeline CI; nếu lỡ chạy ngoài CI, ghi lại chính xác các version đã áp và bổ sung placeholder trong cùng ngày.
 - **Liên kết bằng chứng:** CI run 51282544043, commit 038f7951bcaad7769d9d9e86cbb9b07e607d8e47.
+- **Cập nhật 2026-12-24:** tái diễn đúng dạng này ở CI run 51499305035 (commit 02748b1d36c0a2125c50a971cd4116f9cbcbc9aa), bước `supabase db push` báo remote-only `20261223091613` (`supabase migration repair --status reverted 20261223091613`). Đã bổ sung tệp rỗng `20261223091613_da_ap_ngoai_ci.sql` và thêm phiên bản vào `OUT_OF_BAND_VERSIONS`; không sửa ledger Production, không chạy lại SQL. Chưa lặp lại vòng sửa này.
 
 ---
 

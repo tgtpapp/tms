@@ -46,6 +46,8 @@ jobs:
       admin: ${{ steps.chg.outputs.admin }}
       tenant: ${{ steps.chg.outputs.tenant }}
       modules: ${{ steps.chg.outputs.modules }}
+      tenant_modules: ${{ steps.chg.outputs.tenant_modules }}
+      admin_modules: ${{ steps.chg.outputs.admin_modules }}
       shared_core: ${{ steps.chg.outputs.shared_core }}
       shared_ci: ${{ steps.chg.outputs.shared_ci }}
       e2e: ${{ steps.chg.outputs.e2e }}
@@ -102,6 +104,10 @@ jobs:
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
           echo "tenant=$tenant" >> "$GITHUB_OUTPUT"
           echo "modules=$modules" >> "$GITHUB_OUTPUT"
+          tenant_modules="$(printf '%s' "$modules" | jq -c '[.[] | select(startswith("M"))]')"
+          admin_modules="$(printf '%s' "$modules" | jq -c '[.[] | select(startswith("SA"))]')"
+          echo "tenant_modules=$tenant_modules" >> "$GITHUB_OUTPUT"
+          echo "admin_modules=$admin_modules" >> "$GITHUB_OUTPUT"
           echo "shared_core=$shared_core" >> "$GITHUB_OUTPUT"
           echo "shared_ci=$shared_ci" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"

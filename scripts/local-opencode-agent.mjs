@@ -204,7 +204,11 @@ async function executeJob(job) {
     throw new Error("Workspace must be the approved D:\\TMS repository.");
   }
   if (git(["status", "--porcelain"])) throw new Error("D:\\TMS has uncommitted changes; refusing to create an agent workspace.");
+  const currentBranch = git(["branch", "--show-current"]);
+  if (currentBranch !== "main") throw new Error("D:\\TMS must be checked out on main before an approved repair task can start.");
   const head = git(["rev-parse", "HEAD"]);
+  const originMain = git(["rev-parse", "refs/remotes/origin/main"]);
+  if (head !== originMain) throw new Error("Local main is not identical to origin/main; update the repository manually before starting the agent.");
   const shortId = job.id.replace(/-/g, "").slice(0, 12);
   const branch = "agent/local-opencode-" + shortId;
   const root = path.join(process.env.LOCALAPPDATA || os.tmpdir(), "TMS-Agent", "worktrees");

@@ -76,6 +76,7 @@ export function scanTextFile(path: string, content: string, depth: ScanDepth): S
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
     for (const rule of rules) {
+      if (rule.id === "frontend-service-role" && !path.startsWith("web/")) continue;
       if (!rule.pattern.test(line)) continue;
       const fingerprint = stableId(`${rule.id}: ${path}: ${line.trim()}`);
       if (findings.some(item => item.id === fingerprint)) continue;

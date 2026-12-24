@@ -133,7 +133,7 @@ jobs:
   tenant-module-tests:
     name: Kiểm thử TMS ${{ matrix.module }}
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant_modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant_modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -167,7 +167,7 @@ jobs:
   admin-module-tests:
     name: Kiểm thử Super Admin ${{ matrix.module }}
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.admin_modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin_modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -200,7 +200,7 @@ jobs:
   tenant-build:
     name: Build riêng TMS tenant app
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -224,7 +224,7 @@ jobs:
   admin-build:
     name: Build riêng Super Admin app
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -255,7 +255,7 @@ jobs:
   admin-e2e:
     name: E2E riêng Super Admin (không khởi động TMS tenant)
     needs: [changes, scope-validation, admin-build]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -293,6 +293,8 @@ jobs:
           TEST_RESULT: ${{ needs.test.result }}
           BUILD_RESULT: ${{ needs.tenant-build.result }}
           SHARED_CORE: ${{ needs.changes.outputs.shared_core }}
+          SHARED_DATABASE: ${{ needs.changes.outputs.shared_database }}
+          SHARED_INTEGRATION: ${{ needs.changes.outputs.shared_integration }}
           SHARED_CI: ${{ needs.changes.outputs.shared_ci }}
           E2E: ${{ needs.changes.outputs.e2e }}
           BACKEND: ${{ needs.changes.outputs.backend }}
@@ -302,12 +304,12 @@ jobs:
           [ "$CHANGES_RESULT" = success ] || fail "Không phân loại được thay đổi tenant."
           [ "$SCOPE_RESULT" = success ] || fail "Ownership matrix không PASS."
           [ "$MODULE_RESULT" = success ] || [ "$MODULE_RESULT" = skipped ] || fail "Tenant module test thất bại: $MODULE_RESULT"
-          if [ "$SHARED_CORE" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
+          if [ "$SHARED_CORE" = true ] || [ "$SHARED_DATABASE" = true ] || [ "$SHARED_INTEGRATION" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
             [ "$TEST_RESULT" = success ] || fail "Tenant/shared regression không PASS: $TEST_RESULT"
           else
             [ "$TEST_RESULT" = skipped ] || [ "$TEST_RESULT" = success ] || fail "Tenant test gate không hợp lệ: $TEST_RESULT"
           fi
-          if [ "$SHARED_CORE" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ]; then
+          if [ "$SHARED_CORE" != true ] && [ "$SHARED_DATABASE" != true ] && [ "$SHARED_INTEGRATION" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ]; then
             [ "$BUILD_RESULT" = success ] || fail "TMS tenant build không PASS: $BUILD_RESULT"
           fi
 
@@ -326,6 +328,8 @@ jobs:
           BUILD_RESULT: ${{ needs.admin-build.result }}
           E2E_RESULT: ${{ needs.admin-e2e.result }}
           SHARED_CORE: ${{ needs.changes.outputs.shared_core }}
+          SHARED_DATABASE: ${{ needs.changes.outputs.shared_database }}
+          SHARED_INTEGRATION: ${{ needs.changes.outputs.shared_integration }}
           SHARED_CI: ${{ needs.changes.outputs.shared_ci }}
           E2E: ${{ needs.changes.outputs.e2e }}
           BACKEND: ${{ needs.changes.outputs.backend }}
@@ -335,12 +339,12 @@ jobs:
           [ "$CHANGES_RESULT" = success ] || fail "Không phân loại được thay đổi Super Admin."
           [ "$SCOPE_RESULT" = success ] || fail "Ownership matrix không PASS."
           [ "$MODULE_RESULT" = success ] || [ "$MODULE_RESULT" = skipped ] || fail "Admin module test thất bại: $MODULE_RESULT"
-          if [ "$SHARED_CORE" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
+          if [ "$SHARED_CORE" = true ] || [ "$SHARED_DATABASE" = true ] || [ "$SHARED_INTEGRATION" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
             [ "$TEST_RESULT" = success ] || fail "Super Admin/shared regression không PASS: $TEST_RESULT"
           else
             [ "$TEST_RESULT" = skipped ] || [ "$TEST_RESULT" = success ] || fail "Super Admin test gate không hợp lệ: $TEST_RESULT"
           fi
-          if [ "$SHARED_CORE" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ]; then
+          if [ "$SHARED_CORE" != true ] && [ "$SHARED_DATABASE" != true ] && [ "$SHARED_INTEGRATION" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ]; then
             [ "$BUILD_RESULT" = success ] || fail "Super Admin build không PASS: $BUILD_RESULT"
             [ "$E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $E2E_RESULT"
           fi
@@ -348,7 +352,7 @@ jobs:
   shared-ci-gate:
     name: Cổng nghiệm thu Shared Core/Database/Edge/CI
     needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests]
-    if: always() && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.unknown == 'true')
+    if: always() && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.unknown == 'true')
     runs-on: ubuntu-latest
     steps:
       - name: Xác minh gate dùng chung
@@ -384,6 +388,8 @@ jobs:
           SHARED_GATE_RESULT: ${{ needs.shared-ci-gate.result }}
           EVENT_NAME: ${{ github.event_name }}
           SHARED_CORE: ${{ needs.changes.outputs.shared_core }}
+          SHARED_DATABASE: ${{ needs.changes.outputs.shared_database }}
+          SHARED_INTEGRATION: ${{ needs.changes.outputs.shared_integration }}
           SHARED_CI: ${{ needs.changes.outputs.shared_ci }}
           E2E: ${{ needs.changes.outputs.e2e }}
           BACKEND: ${{ needs.changes.outputs.backend }}
@@ -397,7 +403,7 @@ jobs:
           [ "$TENANT_GATE_RESULT" = success ] || [ "$TENANT_GATE_RESULT" = skipped ] || fail "Tenant app gate thất bại: $TENANT_GATE_RESULT"
           [ "$ADMIN_GATE_RESULT" = success ] || [ "$ADMIN_GATE_RESULT" = skipped ] || fail "Admin app gate thất bại: $ADMIN_GATE_RESULT"
           [ "$SHARED_GATE_RESULT" = success ] || [ "$SHARED_GATE_RESULT" = skipped ] || fail "Shared gate thất bại: $SHARED_GATE_RESULT"
-          if [ "$EVENT_NAME" != pull_request ] || [ "$SHARED_CORE" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
+          if [ "$EVENT_NAME" != pull_request ] || [ "$SHARED_CORE" = true ] || [ "$SHARED_DATABASE" = true ] || [ "$SHARED_INTEGRATION" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
             [ "$TEST_RESULT" = success ] || fail "Full/shared regression không PASS: $TEST_RESULT"
           else
             [ "$TEST_RESULT" = success ] || [ "$TEST_RESULT" = skipped ] || fail "Test gate không hợp lệ: $TEST_RESULT"
@@ -407,7 +413,7 @@ jobs:
   test:
     name: Shared CI + full regression (main/shared boundaries)
     needs: [changes, scope-validation]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
@@ -460,7 +466,7 @@ jobs:
           fi
           echo "Không có khóa bí mật"
       - name: Kiểm thử hồi quy ngày VeXeRe 1.2.37
-        if: contains(fromJSON(needs.changes.outputs.modules), 'M10') || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'
+        if: contains(fromJSON(needs.changes.outputs.modules), 'M10') || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'
         run: node extension/vexere-tab-reader/test/date-regression.test.mjs
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
         if: needs.changes.outputs.shared_ci == 'true' || github.event_name != 'pull_request'
@@ -502,7 +508,7 @@ jobs:
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
-        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.auth_e2e == 'true' || github.event_name == 'push'
+        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.auth_e2e == 'true' || github.event_name == 'push'
         with:
           deno-version: v2.x
           cache: true
@@ -522,7 +528,7 @@ jobs:
         if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true'
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
       - name: Kiểm thử Deno toàn bộ cho Shared Core / Shared CI
-        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push'
+        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push'
         run: deno test supabase/tests/unit/
       - name: Chọn cổng database riêng cho CI
         if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'

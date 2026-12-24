@@ -86,3 +86,14 @@ Deno.test("scan comparison separates new, resolved and persistent findings", () 
   assertEquals(result.resolvedFindings.map(item => item.id), ["resolved"]);
   assertEquals(result.persistentFindings.map(item => item.id), ["same"]);
 });
+
+Deno.test("deep scan detects unsafe TLS and wildcard CORS while allowing explicit safe settings", () => {
+  const source = [
+    "const unsafeAgent = new https.Agent({ rejectUnauthorized: false });",
+    "response.setHeader('Access-Control-Allow-Origin', '*');",
+    "const safeAgent = new https.Agent({ rejectUnauthorized: true });",
+    "response.setHeader('Access-Control-Allow-Origin', 'https://admin.example');",
+  ].join("\n");
+  const findings = scanTextFile("supabase/functions/example/index.ts", source, "deep");
+  assertEquals(findings.map(item => item.rule), ["tls-verification-disabled", "cors-wildcard"]);
+});

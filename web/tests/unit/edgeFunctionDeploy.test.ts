@@ -56,10 +56,10 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
     'aggregate gate phải đợi đúng các module/app build jobs trước khi tổng hợp');
   assert.ok(!ci.includes("modules='[\"M01\",\"M02\",\"M03\",\"M04\",\"M05\",\"M06\",\"M07\",\"M08\",\"M09\",\"M10\",\"SA01\",\"SA02\",\"SA03\",\"SA04\",\"SA05\",\"SA06\",\"SA07\",\"SA08\",\"SA09\",\"SA10\"]'"),
     'main không được ép mọi thay đổi module thành full matrix');
-  assert.ok(ci.includes("if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'"),
-    'Shared Database/Integration phải chọn build/typecheck tenant qua cờ tenant');
-  assert.ok(ci.includes("if: needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'"),
-    'Shared Database/Integration phải chọn build Super Admin qua cờ admin');
+  assert.ok(ci.includes("if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true'"),
+    'Tenant và shared dependencies phải chọn build/typecheck tenant; Shared CI-only không được kéo build tenant');
+  assert.ok(ci.includes("if: needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true'"),
+    'Super Admin và shared dependencies phải chọn build SA; Shared CI-only không được kéo build SA');
   const adminSelector = ci.split('\n').find((line) => line.includes('then admin=true; else admin=false;')) ?? '';
   const tenantSelector = ci.split('\n').find((line) => line.includes('then tenant=true; else tenant=false;')) ?? '';
   assert.match(adminSelector, /super-admin\\|shared-database\\|shared-integration/,

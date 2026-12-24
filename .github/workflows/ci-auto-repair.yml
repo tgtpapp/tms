@@ -25,6 +25,50 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Checkout source CI commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Khôi phục baseline và chặn scope M07
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" > "$RUNNER_TEMP/source-commit.json"
+          base_sha="$(python3 - "$RUNNER_TEMP/source-commit.json" "$RUN_EVENT" <<'PY'
+          import json, pathlib, re, sys
+          commit = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          message = commit.get("commit", {}).get("message") or ""
+          match = re.search(r'\[tms-self-heal-base:([0-9a-f]{40})\]', message)
+          if sys.argv[2] == "workflow_dispatch" and match:
+              print(match.group(1))
+          else:
+              parents = commit.get("parents") or []
+              if not parents:
+                  raise SystemExit("Source commit has no first parent; cannot recover CI baseline.")
+              print(parents[0]["sha"])
+          PY
+          )"
+          [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::CI baseline SHA không hợp lệ."; exit 1; }
+          git merge-base --is-ancestor "$base_sha" "$HEAD_SHA" || { echo "::error::CI baseline không phải ancestor của source SHA."; exit 1; }
+          git diff --name-only "$base_sha" "$HEAD_SHA" > "$RUNNER_TEMP/source-changed-files.txt"
+          node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/source-changed-files.txt" > "$RUNNER_TEMP/source-module-scope.json"
+          modules="$(jq -r '.modules[]' "$RUNNER_TEMP/source-module-scope.json")"
+          if printf '%s\n' "$modules" | grep -qx 'M07'; then
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            echo "::error::BLOCKED_M07: CI nguồn có phạm vi M07; không khởi chạy agent hoặc chạy lại test M07."
+            exit 0
+          fi
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
+          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+          echo "Đã khôi phục baseline $base_sha; scope modules: $(printf '%s' "$modules" | paste -sd, -)"
+
       - name: Thu thập log và tạo fingerprint lỗi
         id: evidence
         env:
@@ -84,11 +128,12 @@ jobs:
           fi
 
       - name: Kích hoạt OpenCode Self-Healing trên main
-        if: steps.budget.outputs.dispatch == 'true'
+        if: steps.budget.outputs.dispatch == 'true' && steps.scope.outputs.eligible == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BASE_SHA: ${{ steps.scope.outputs.base_sha }}
           REPAIR_ID: ${{ steps.evidence.outputs.repair_id }}
         run: |
           set -euo pipefail
@@ -99,6 +144,7 @@ jobs:
               "inputs": {
                   "run_id": os.environ["RUN_ID"],
                   "head_sha": os.environ["HEAD_SHA"],
+                  "base_sha": os.environ["BASE_SHA"],
                   "repair_id": os.environ["REPAIR_ID"],
               },
           }

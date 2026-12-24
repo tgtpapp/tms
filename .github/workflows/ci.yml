@@ -302,7 +302,7 @@ jobs:
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
-        if: steps.chg.outputs.functions == 'true'
+        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push'
         with:
           deno-version: v2.x
           cache: true

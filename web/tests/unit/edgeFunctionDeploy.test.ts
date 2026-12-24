@@ -15,8 +15,6 @@ const ciPath = path.join(repoRoot, '.github/workflows/ci.yml');
 
 // Hàm legacy còn deploy nhưng chưa từng vào danh sách deno check — ghi nhận rõ ràng,
 // không âm thầm bỏ sót như daily-ai-banner trước đây.
-const LEGACY_NOT_DENO_CHECKED = new Set(['banner-ai']);
-
 function functionSlugs(): string[] {
   return fs.readdirSync(functionsDir, { withFileTypes: true })
     .filter((e) => e.isDirectory() && e.name !== '_shared')
@@ -32,13 +30,22 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
     'thiếu dòng `supabase functions deploy <slug>` trong .github/workflows/ci.yml — hàm sẽ không bao giờ lên production');
 });
 
-test('mọi Edge Function trong repo đều được deno check trong CI (trừ danh sách legacy ghi nhận)', () => {
+test('CI chỉ deno check Edge Function bị ảnh hưởng và quét toàn bộ khi Shared Edge đổi', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
-  const missing = functionSlugs()
-    .filter((slug) => !LEGACY_NOT_DENO_CHECKED.has(slug))
-    .filter((slug) => !ci.includes(`supabase/functions/${slug}/index.ts`));
-  assert.deepEqual(missing, [],
-    'thiếu supabase/functions/<slug>/index.ts trong bước deno check của CI');
+  assert.ok(ci.includes("if [ \"$files\" = ALL ] || echo \"$files\" | grep -q '^supabase/functions/_shared/'"),
+    'Shared Edge phải mở rộng kiểm tra sang toàn bộ function consumer');
+  assert.ok(ci.includes('find supabase/functions -mindepth 1 -maxdepth 1 -type d'),
+    'full fallback phải liệt kê mọi Edge Function');
+  assert.ok(ci.includes("awk -F/ '$1 == \"supabase\" && $2 == \"functions\" {print $3}'"),
+    'PR phải lấy đúng slug function từ danh sách tệp thay đổi');
+  assert.ok(ci.includes('deno check "supabase/functions/$dir/index.ts"'),
+    'phải deno check từng function đã chọn');
+  assert.equal((ci.match(/deno check "supabase\/functions\/\$dir\/index\.ts"/g) ?? []).length, 1,
+    'chỉ duy trì một điểm chạy deno check có scope');
+  for (const slug of functionSlugs()) {
+    assert.ok(ci.includes(`supabase functions deploy ${slug} `),
+      `thiếu deploy mapping cho Edge Function ${slug}`);
+  }
 });
 
 // Sự cố EM-006/EM-011: Production đã ghi 12 phiên bản migration "áp ngoài CI" (dấu thời gian tự sinh)

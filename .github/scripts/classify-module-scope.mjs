@@ -5,6 +5,11 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const manifestPath = path.resolve(here, '../module-ownership.json');
+const ALL_MODULES = [
+  ...Array.from({ length: 10 }, (_, i) => 'M' + String(i + 1).padStart(2, '0')),
+  ...Array.from({ length: 10 }, (_, i) => 'SA' + String(i + 1).padStart(2, '0')),
+];
+const ALL_APPS = ['super-admin', 'tms-tenant'];
 
 export function globToRegExp(pattern) {
   let source = '^';
@@ -28,6 +33,7 @@ export function classifyPaths(paths, manifest) {
   const scopes = new Set();
   const apps = new Set();
   const modules = new Set();
+  const tests = new Set();
   const unmatched = [];
   const normalized = [...new Set(paths.map((p) => p.replaceAll('\\', '/').replace(/^\.\//, '')))].sort();
 
@@ -37,26 +43,83 @@ export function classifyPaths(paths, manifest) {
       if (!rule.paths.some((pattern) => globToRegExp(pattern).test(file))) continue;
       matched = true;
       scopes.add(rule.scope);
-      if (rule.app) apps.add(rule.app);
+      if (rule.app && rule.app !== 'docs') apps.add(rule.app);
       for (const app of rule.apps ?? []) apps.add(app);
       if (/^M\d{2}$/.test(rule.scope) || /^SA\d{2}$/.test(rule.scope)) modules.add(rule.scope);
+      for (const testPath of rule.tests ?? []) tests.add(testPath);
     }
     if (!matched) unmatched.push(file);
   }
 
-  if (unmatched.length) {
+  const unknown = unmatched.length > 0;
+  if (unknown) {
     scopes.add('unknown');
-    apps.add('unknown');
+    for (const module of ALL_MODULES) modules.add(module);
+    for (const app of ALL_APPS) apps.add(app);
   }
+
+  const databaseFiles = normalized.filter((file) =>
+    file.startsWith('supabase/migrations/') ||
+    file === 'supabase/config.toml' ||
+    file === 'supabase/seed.sql' ||
+    file.startsWith('supabase/tests/database/') ||
+    file.startsWith('supabase/tests/concurrency/'));
+  const migrationChanged = normalized.some((file) => file.startsWith('supabase/migrations/') || file === 'supabase/config.toml' || file === 'supabase/seed.sql');
+  const edgeFiles = normalized.filter((file) => file.startsWith('supabase/functions/'));
+  const sharedEdgeChanged = edgeFiles.some((file) => file.startsWith('supabase/functions/_shared/'));
+  const edgeFunctions = new Set();
+  for (const file of edgeFiles) {
+    const match = file.match(/^supabase\/functions\/([^/]+)\//);
+    if (match && match[1] !== '_shared') edgeFunctions.add(match[1]);
+  }
+  if (sharedEdgeChanged || unknown) {
+    for (const rule of manifest.rules) {
+      for (const pattern of rule.paths) {
+        const match = pattern.match(/^supabase\/functions\/([^/*]+)\/\*\*$/);
+        if (match) edgeFunctions.add(match[1]);
+      }
+    }
+  }
+
+  const e2eSpecs = normalized.filter((file) => file.startsWith('web/e2e/') && file.endsWith('.spec.ts'));
+  const packageChanged = normalized.some((file) =>
+    ['web/package.json', 'web/package-lock.json', 'web/tsconfig.json', 'web/vite.config.ts'].includes(file));
+  const sharedCore = scopes.has('shared-core') || packageChanged;
+  const sharedCi = scopes.has('shared-ci') || scopes.has('unknown');
+  const sharedDatabase = databaseFiles.length > 0 || unknown;
+  const runE2E = e2eSpecs.length > 0 || normalized.includes('web/playwright.config.ts') || unknown;
+  const selectedModules = unknown ? ALL_MODULES : [...modules].sort();
+  const selectedApps = unknown || packageChanged ? ALL_APPS : [...apps].sort();
+
+  const moduleMatrix = selectedModules.map((scope) => ({
+    scope,
+    tests: [...(manifest.rules.find((rule) => rule.scope === scope)?.tests ?? [])].filter((test) => !test.startsWith('extension/')),
+  })).filter((entry) => entry.tests.length > 0);
+  const appMatrix = selectedApps.map((app) => ({ app, build: app === 'super-admin' ? 'admin' : 'tenant' }));
+  const edgeMatrix = [...edgeFunctions].sort().map((name) => ({ name }));
+  const dbTests = migrationChanged || unknown
+    ? ['ALL']
+    : databaseFiles.filter((file) => file.startsWith('supabase/tests/database/') && file.endsWith('.sql'));
 
   return {
     files: normalized,
     scopes: [...scopes].sort(),
-    modules: [...modules].sort(),
-    apps: [...apps].sort(),
-    unknown: unmatched.length > 0,
+    modules: selectedModules,
+    apps: selectedApps,
+    unknown,
     unmatched,
-    safe_to_skip_unmatched: false
+    safe_to_skip_unmatched: false,
+    run_full: false,
+    run_shared_core: sharedCore,
+    run_shared_ci: sharedCi,
+    run_shared_database: sharedDatabase,
+    run_edge_checks: edgeMatrix.length > 0,
+    run_e2e: runE2E,
+    db_tests: dbTests,
+    module_matrix: { include: moduleMatrix },
+    app_matrix: { include: appMatrix },
+    edge_matrix: { include: edgeMatrix },
+    run_extension_tests: selectedModules.includes('M10') && normalized.some((file) => file.startsWith('extension/vexere-tab-reader/')),
   };
 }
 
@@ -64,7 +127,27 @@ function main() {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const input = fs.readFileSync(0, 'utf8').trim();
   const files = input ? input.split(/\r?\n/).filter(Boolean) : [];
-  process.stdout.write(JSON.stringify(classifyPaths(files, manifest)) + '\n');
+  const result = classifyPaths(files, manifest);
+  const isFullRun = process.env.CI_FULL_RUN === 'true';
+  if (isFullRun) {
+    result.run_full = true;
+    result.modules = ALL_MODULES;
+    result.apps = ALL_APPS;
+    result.run_shared_core = true;
+    result.run_shared_ci = true;
+    result.run_shared_database = true;
+    result.run_edge_checks = true;
+    result.run_e2e = true;
+    result.db_tests = ['ALL'];
+    result.module_matrix = { include: ALL_MODULES.map((scope) => ({
+      scope, tests: [...(manifest.rules.find((rule) => rule.scope === scope)?.tests ?? [])].filter((test) => !test.startsWith('extension/')),
+    })).filter((entry) => entry.tests.length > 0) };
+    result.app_matrix = { include: ALL_APPS.map((app) => ({ app, build: app === 'super-admin' ? 'admin' : 'tenant' })) };
+    result.edge_matrix = { include: [...new Set(manifest.rules.flatMap((rule) => rule.paths
+      .map((pattern) => pattern.match(/^supabase\/functions\/([^/*]+)\/\*\*$/)?.[1]).filter(Boolean)))].sort().map((name) => ({ name })) };
+    result.run_extension_tests = true;
+  }
+  process.stdout.write(JSON.stringify(result) + '\n');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

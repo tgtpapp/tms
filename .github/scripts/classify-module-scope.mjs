@@ -113,7 +113,7 @@ export function classifyPaths(paths, manifest) {
     const tests = moduleSourceChanged ? [...new Set(ownerRules.flatMap((rule) => rule.tests ?? []))].filter((test) => !test.startsWith('extension/')) : [];
     const sources = normalized.filter((file) => {
       if (!file.startsWith('web/src/') || !/\.tsx?$/.test(file)) return false;
-      const primaryOwner = manifest.rules.find((rule) => /^M\\d{2}$|^SA\\d{2}$/.test(rule.scope)
+      const primaryOwner = manifest.rules.find((rule) => /^M\d{2}$|^SA\d{2}$/.test(rule.scope)
         && rule.paths.some((pattern) => globToRegExp(pattern).test(file)))?.scope;
       const isSharedCore = sharedCoreRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file)));
       return primaryOwner === scope && !isSharedCore;

@@ -102,6 +102,10 @@ export function classifyPaths(paths, manifest) {
   const sharedCoreTests = [...new Set(sharedCoreRules.flatMap((rule) => rule.tests ?? []))];
   const sharedCoreSources = normalized.filter((file) => file.startsWith('web/src/') && /\.tsx?$/.test(file)
     && sharedCoreRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
+  const sharedCiRules = manifest.rules.filter((rule) => rule.scope === 'shared-ci');
+  const sharedCiTests = normalized.some((file) => file.startsWith('.github/workflows/'))
+    ? [...new Set(sharedCiRules.flatMap((rule) => rule.tests ?? []))]
+    : normalized.filter((file) => sharedCiRules.some((rule) => (rule.tests ?? []).includes(file)));
   const selectedModules = unknown ? ALL_MODULES : [...modules].sort();
   const selectedApps = unknown || packageChanged ? ALL_APPS : [...apps].sort();
 
@@ -140,6 +144,8 @@ export function classifyPaths(paths, manifest) {
     shared_core_sources: sharedCoreSources,
     shared_core_full_typecheck: packageChanged,
     run_shared_ci: sharedCi,
+    shared_ci_tests: sharedCiTests,
+    shared_ci_test_count: sharedCiTests.length,
     run_shared_database: sharedDatabase,
     run_edge_checks: edgeMatrix.length > 0,
     deno_tests: denoTests,
@@ -178,6 +184,8 @@ function main() {
     result.shared_core_tests = [...new Set(manifest.rules.filter((rule) => rule.scope === 'shared-core').flatMap((rule) => rule.tests ?? []))];
     result.shared_core_sources = ['ALL'];
     result.shared_core_full_typecheck = true;
+    result.shared_ci_tests = [...new Set(manifest.rules.filter((rule) => rule.scope === 'shared-ci').flatMap((rule) => rule.tests ?? []))];
+    result.shared_ci_test_count = result.shared_ci_tests.length;
     result.db_tests = ['ALL'];
     result.module_matrix = { include: ALL_MODULES.map((scope) => ({
       scope, tests: [...new Set(manifest.rules.filter((rule) => rule.scope === scope).flatMap((rule) => rule.tests ?? []))].filter((test) => !test.startsWith('extension/')),

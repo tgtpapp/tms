@@ -1440,16 +1440,17 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   // ô Tuyến luôn có đủ tuyến (kể cả ngày chưa có chuyến)
   await expect(page.getByLabel('Tuyến', { exact: true }).locator('option', { hasText: 'Vũng Tàu – Hố Nai' })).toHaveCount(1);
   await pickDay(page, ngay(1));
-  // chọn tuyến là tự chọn chuyến sắp chạy của tuyến
-  await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Hố Nai – Vũng Tàu' });
+  // Chuyển tuyến thật sự (không chọn lại đúng option đang active): phải xóa điểm gửi/nhận.
+  const routeSelect = page.getByLabel('Tuyến', { exact: true });
+  await routeSelect.selectOption({ label: 'Vũng Tàu – Hố Nai' });
+  await routeSelect.selectOption({ label: 'Hố Nai – Vũng Tàu' });
   await expect(page.locator('.gh-cur')).toContainText('23:55');
-  // Đổi qua lại giữa hai chiều tuyến phải xóa cả hai điểm, không mang dữ liệu tuyến trước sang.
   await expect(page.getByLabel('Gửi tại')).toHaveValue('');
   await expect(page.getByLabel('Nhận tại')).toHaveValue('');
-  await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Vũng Tàu – Hố Nai' });
+  await routeSelect.selectOption({ label: 'Vũng Tàu – Hố Nai' });
   await expect(page.getByLabel('Gửi tại')).toHaveValue('');
   await expect(page.getByLabel('Nhận tại')).toHaveValue('');
-  await page.getByLabel('Tuyến', { exact: true }).selectOption({ label: 'Hố Nai – Vũng Tàu' });
+  await routeSelect.selectOption({ label: 'Hố Nai – Vũng Tàu' });
   await expect(page.getByLabel('Gửi tại')).toHaveValue('');
   await expect(page.getByLabel('Nhận tại')).toHaveValue('');
   // Kiểu chọn tuyến bằng thẻ (như app cũ), không có "Tất cả tuyến"
@@ -1500,6 +1501,12 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   expect(saved?.fee).toBe(30000);
   expect(Number.isInteger(saved?.fee)).toBe(true);
   expect(saved?.trip_id).toBe(rpcBody.p?.trip_id);
+  // Lưu phiếu xong phải giữ chuyến, đồng thời đưa toàn bộ trường nhập về mặc định.
+  await expect(page.locator('.gh-cur')).toContainText('23:55');
+  for (const label of ['Gửi tại', 'Nhận tại', 'SĐT người gửi', 'Tên người gửi', 'SĐT người nhận', 'Tên người nhận', 'Hàng gì', 'Đơn giá / kiện (đồng)', 'Thành tiền (đồng)', 'Ghi chú']) {
+    await expect(page.getByLabel(label, { exact: true })).toHaveValue('');
+  }
+  await expect(page.getByLabel('Người trả cước')).toHaveValue('');
   await expect(page.getByText(/^Đã nhận hàng, phiếu /)).toBeVisible();
   await expect(page.locator('.ve-list').getByText('PHIẾU GỬI HÀNG')).toBeVisible();
   // In nhiệt như app cũ: lề 0 (không in ngày giờ / địa chỉ web), khổ 80mm, chiều dài vừa đúng nội dung phiếu, mỗi phiếu 1 trang

@@ -350,7 +350,7 @@ jobs:
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
         run: npm ci --no-audit --no-fund
       - name: Dựng cổng Super Admin (npm run build:admin)
-        if: github.event_name != 'pull_request' && (needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true')
+        if: needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'
         # Xây dựng độc lập vào thư mục dist-admin, không chạm đến dist của TMS nhà xe.
         working-directory: web
         run: npm run build:admin

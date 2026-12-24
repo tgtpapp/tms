@@ -58,10 +58,14 @@ const dbTest = get(['supabase/tests/database/19_gui_hang.test.sql']);
 exact(dbTest.modules, ['M04'], 'M04 database test retains M04 ownership');
 assert.equal(dbTest.run_shared_database, true);
 exact(dbTest.db_tests, ['supabase/tests/database/19_gui_hang.test.sql'], 'only changed pgTAP file is selected');
+exact(dbTest.apps, [], 'pgTAP-only change must not build either frontend');
+exact(dbTest.module_matrix.include, [], 'pgTAP-only change must not run frontend unit tests');
 
 const edge = get(['supabase/functions/ai-chat/index.ts']);
 exact(edge.modules, ['M09'], 'AI Edge Function belongs to M09 only');
 exact(edge.edge_matrix.include.map((item) => item.name), ['ai-chat'], 'only changed Edge Function is typechecked');
+exact(edge.apps, [], 'Edge Function-only change must not build a frontend');
+exact(edge.module_matrix.include, [], 'Edge Function-only change must not run frontend unit tests');
 
 const m10 = get(['web/src/lib/tabCommand.ts']);
 exact(m10.modules, ['M10'], 'browser bridge change must not select Shared Core or other modules');

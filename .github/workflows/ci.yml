@@ -98,6 +98,17 @@ jobs:
           echo "shared_ci=$shared_ci" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
           echo "Classification: $classification"
+  scope-validation:
+    name: Kiểm tra manifest và ma trận phân loại
+    needs: [changes]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Xác minh toàn bộ tracked files và ma trận 20 module
+        run: node .github/scripts/classify-module-scope.test.mjs
   module-tests:
     name: Kiểm thử module ${{ matrix.module }}
     needs: [changes]
@@ -132,7 +143,7 @@ jobs:
         run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
   tenant-build:
     name: Build riêng TMS tenant app
-    needs: [changes]
+    needs: [changes, scope-validation]
     if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
@@ -156,7 +167,7 @@ jobs:
 
   admin-build:
     name: Build riêng Super Admin app
-    needs: [changes]
+    needs: [changes, scope-validation]
     if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -187,7 +198,7 @@ jobs:
 
   admin-e2e:
     name: E2E riêng Super Admin (không khởi động TMS tenant)
-    needs: [changes, admin-build]
+    needs: [changes, scope-validation, admin-build]
     if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -214,13 +225,14 @@ jobs:
         run: npx playwright test --config=playwright.admin.config.ts
   ci-gate:
     name: Cổng nghiệm thu CI theo module và ứng dụng
-    needs: [changes, test, module-tests, tenant-build, admin-build, admin-e2e]
+    needs: [changes, scope-validation, test, module-tests, tenant-build, admin-build, admin-e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Chặn merge/preview khi bất kỳ cổng thuộc phạm vi nào thất bại
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
+          SCOPE_RESULT: ${{ needs.scope-validation.result }}
           MODULE_RESULT: ${{ needs.module-tests.result }}
           TEST_RESULT: ${{ needs.test.result }}
           TENANT_BUILD_RESULT: ${{ needs.tenant-build.result }}
@@ -236,6 +248,7 @@ jobs:
         run: |
           fail() { echo "::error::$1"; exit 1; }
           [ "$CHANGES_RESULT" = success ] || fail "Không xác định được phạm vi thay đổi."
+          [ "$SCOPE_RESULT" = success ] || fail "Classifier/ownership matrix không PASS: $SCOPE_RESULT"
           [ "$MODULE_RESULT" = success ] || [ "$MODULE_RESULT" = skipped ] || fail "Kiểm thử module thất bại: $MODULE_RESULT"
           if [ "$EVENT_NAME" != pull_request ] || [ "$SHARED_CORE" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ]; then
             [ "$TEST_RESULT" = success ] || fail "Shared CI / regression gate không PASS: $TEST_RESULT"
@@ -252,7 +265,7 @@ jobs:
           echo "CI GATE PASS — module/app scope đã được nghiệm thu đúng phạm vi."
   test:
     name: Shared CI + full regression (main/shared boundaries)
-    needs: [changes]
+    needs: [changes, scope-validation]
     if: github.event_name != 'pull_request' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     outputs:
@@ -296,8 +309,6 @@ jobs:
           echo "db=$db" >> "$GITHUB_OUTPUT"
           echo "functions=$functions" >> "$GITHUB_OUTPUT"
           echo "So với: ${base:-không có} · backend=$sb · database=$db · edge=$functions"
-      - name: Kiểm thử bộ phân loại quyền sở hữu module và ma trận cách ly
-        run: node .github/scripts/classify-module-scope.test.mjs
       - name: Không để lộ khóa bí mật
         # Chỉ quét tệp trong kho (git grep), tìm đúng dạng khóa thật:
         # khóa bí mật Supabase, chuỗi kết nối Postgres có mật khẩu, JWT.

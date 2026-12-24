@@ -40,8 +40,8 @@ test('Shared DB/Edge route to shared regression; app-only PR builds remain isola
     'Shared Database/Integration phải chọn build/typecheck tenant qua cờ tenant');
   assert.ok(ci.includes("if: needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'"),
     'Shared Database/Integration phải chọn build Super Admin qua cờ admin');
-  const adminSelector = ci.match(/if:.*needs\.changes\.outputs\.admin == 'true'.*/)?.[0] ?? '';
-  const tenantSelector = ci.match(/if:.*needs\.changes\.outputs\.tenant == 'true'.*/)?.[0] ?? '';
+  const adminSelector = ci.split('\n').find((line) => line.includes('then admin=true; else admin=false;')) ?? '';
+  const tenantSelector = ci.split('\n').find((line) => line.includes('then tenant=true; else tenant=false;')) ?? '';
   assert.match(adminSelector, /shared_database == 'true'.*shared_integration == 'true'/,
     'Shared Database/Integration phải chọn Super Admin');
   assert.match(tenantSelector, /shared_database == 'true'.*shared_integration == 'true'/,

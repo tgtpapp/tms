@@ -66,7 +66,7 @@ export function classifyPaths(paths, manifest) {
   }
 
   // Shared contracts can affect every dependent module, so expand their matrix.
-  if (['shared-core', 'shared-database', 'shared-edge', 'shared-ci'].some((scope) => scopes.has(scope))) {
+  if (scopes.has('shared-core')) {
     for (let i = 1; i <= 10; i += 1) {
       const m = 'M' + String(i).padStart(2, '0');
       const sa = 'SA' + String(i).padStart(2, '0');

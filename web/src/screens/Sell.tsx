@@ -1320,6 +1320,8 @@ function Checkout(props: {
   }, [f, draft.ready, draft.key, draft.save, applied, privateKey]);
   const [transfer, setTransfer] = useState<{ code: string; total: number; holdUntil: string | null } | null>(null);
   const [known, setKnown] = useState<Customer | null>(null);
+  const lookupSeq = useRef(0);
+  const autoCustomer = useRef<{ phone: string; name: string; pickup: string }>({ phone: '', name: '', pickup: '' });
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(0);
   const total = sumBy(holds, (t) => t.price).total;
@@ -1339,12 +1341,37 @@ function Checkout(props: {
   }, [until]);
 
   async function lookup(phone: string) {
+    const seq = ++lookupSeq.current;
     const p = phone.replace(/\D/g, '');
-    if (!/^0\d{9}$/.test(p)) return setKnown(null);
-    const { data } = await supabase.from('customers').select('phone, name, last_from_stop, last_to_stop, last_pickup_note, trips_count').eq('phone', p).maybeSingle();
+    if (!/^0\d{9}$/.test(p)) {
+      setKnown(null);
+      const previous = autoCustomer.current;
+      autoCustomer.current = { phone: '', name: '', pickup: '' };
+      if (previous.phone) setF((cur) => ({
+        ...cur,
+        name: cur.name === previous.name ? '' : cur.name,
+        pickup: cur.pickup === previous.pickup ? '' : cur.pickup,
+      }));
+      return;
+    }
+    const { data, error } = await supabase.from('customers').select('phone, name, last_from_stop, last_to_stop, last_pickup_note, trips_count').eq('phone', p).maybeSingle();
+    if (seq !== lookupSeq.current) return;
+    if (error) {
+      setKnown(null);
+      toast('error', errMsg(error));
+      return;
+    }
     const c = data as Customer | null;
     setKnown(c);
-    if (c) setF((cur) => ({ ...cur, name: cur.name || (c.name && c.name !== KHACH_LE ? c.name : ''), pickup: cur.pickup || (c.last_pickup_note ?? '').toUpperCase() }));
+    const previous = autoCustomer.current;
+    const nextName = c?.name && c.name !== KHACH_LE ? c.name : '';
+    const nextPickup = (c?.last_pickup_note ?? '').toUpperCase();
+    autoCustomer.current = { phone: p, name: nextName, pickup: nextPickup };
+    setF((cur) => ({
+      ...cur,
+      name: !cur.name || cur.name === previous.name ? nextName : cur.name,
+      pickup: !cur.pickup || cur.pickup === previous.pickup ? nextPickup : cur.pickup,
+    }));
   }
 
   async function confirm(print: boolean) {

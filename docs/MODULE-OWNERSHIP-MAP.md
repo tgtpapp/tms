@@ -110,8 +110,9 @@
 ### 6.1. Đã triển khai trên workflow
 
 - Manifest: `.github/module-ownership.json` có rule cho **M01–M10, SA01–SA10**, Shared Core, Shared Database, Shared Edge, Shared CI, app-shell, shared-auth và shared-admin-e2e.
-- Tại lần kiểm kê hiện tại, manifest bao phủ **943/943 tệp được Git theo dõi; 0 tệp chưa phân loại**. Đây là độ bao phủ đường dẫn, không có nghĩa mọi nghiệp vụ đã có test riêng.
+- Tại lần kiểm kê hiện tại, manifest bao phủ **944/944 tệp được Git theo dõi; 0 tệp chưa phân loại**. Đây là độ bao phủ đường dẫn, không có nghĩa mọi nghiệp vụ đã có test riêng.
 - Classifier: `.github/scripts/classify-module-scope.mjs`; kiểm thử: `.github/scripts/classify-module-scope.test.mjs`. Bộ test kiểm tra glob, toàn bộ tracked files, unknown fallback, 20 module, ranh giới app-shell, shared-auth, Super Admin E2E riêng và ma trận module không chọn app đối diện.
+- Workflow syntax gate: `.github/workflows/ci-workflow-syntax.yml` parse toàn bộ workflow YAML, chạy actionlint kiểm tra expression/dependency, kiểm tra cú pháp classifier, ownership matrix và Edge deploy inventory. Gate không chạy trên mọi feature-branch push; chạy khi PR hoặc push main.
 - Module matrix: `.github/scripts/run-module-unit-tests.mjs` chạy đúng test file được gắn owner. Module không có test riêng được ghi rõ **NOT COVERED**, không mượn test của module khác.
 - E2E tenant: `.github/scripts/list-module-e2e.mjs` chỉ chọn Playwright spec thuộc module đã chọn; không mặc định chạy toàn bộ spec.
 - Super Admin: build riêng `dist-admin`; có cấu hình Playwright và smoke E2E riêng, không khởi động TMS tenant khi chỉ sửa SA module.
@@ -163,4 +164,4 @@ Các cặp SA01/SA02, SA03/SA08 và SA06/SA10 là **dependency có khai báo**, 
 - **Hai app vẫn dùng chung package/Vite config và một phần source:** `web/src/App.tsx` còn import một phần Super Admin control center. Build output đã tách, nhưng chưa thể tuyên bố toàn bộ dependency source đã độc lập tuyệt đối.
 - **Branch protection của GitHub chưa được xác minh/cập nhật trong lượt này:** workflow có `ci-gate`, nhưng quản trị viên repo cần bảo đảm tên check này được đặt thành required status check trước khi dựa vào nó để bảo vệ merge.
 
-**Kết luận vận hành:** cơ chế phân loại và chọn job đã được nối vào CI; đường dẫn mới không có owner sẽ làm classifier test thất bại hoặc rơi vào fallback bảo thủ. Tuy vậy, không đánh đồng “943/943 path đã có owner” với “943/943 path đã có test nghiệp vụ”. Chỉ công nhận module PASS khi job thực sự chạy test thuộc module đó; module thiếu test phải giữ trạng thái NOT COVERED cho tới khi bổ sung test riêng.
+**Kết luận vận hành:** cơ chế phân loại và chọn job đã được nối vào CI; đường dẫn mới không có owner sẽ làm classifier test thất bại hoặc rơi vào fallback bảo thủ. Tuy vậy, không đánh đồng “944/944 path đã có owner” với “944/944 path đã có test nghiệp vụ”. Chỉ công nhận module PASS khi job thực sự chạy test thuộc module đó; module thiếu test phải giữ trạng thái NOT COVERED cho tới khi bổ sung test riêng.

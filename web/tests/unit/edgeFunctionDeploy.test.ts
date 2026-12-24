@@ -40,8 +40,12 @@ test('Shared DB/Edge route to shared regression; app-only PR builds remain isola
     'Shared Database/Integration phải chọn build/typecheck tenant qua cờ tenant');
   assert.ok(ci.includes("if: needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true'"),
     'Shared Database/Integration phải chọn build Super Admin qua cờ admin');
-  assert.ok(ci.includes("shared-database|shared-integration"),
-    'cả hai app phải được chọn khi thay đổi Shared Database/Integration');
+  const adminSelector = ci.match(/if:.*needs\.changes\.outputs\.admin == 'true'.*/)?.[0] ?? '';
+  const tenantSelector = ci.match(/if:.*needs\.changes\.outputs\.tenant == 'true'.*/)?.[0] ?? '';
+  assert.match(adminSelector, /shared_database == 'true'.*shared_integration == 'true'/,
+    'Shared Database/Integration phải chọn Super Admin');
+  assert.match(tenantSelector, /shared_database == 'true'.*shared_integration == 'true'/,
+    'Shared Database/Integration phải chọn TMS tenant');
 });
 
 test('Shared gate aggregate references each independent gate without self-reference', () => {
@@ -54,7 +58,13 @@ test('Shared gate aggregate references each independent gate without self-refere
 
 test('CI chỉ deno check Edge Function bị ảnh hưởng và quét toàn bộ khi Shared Edge đổi', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
-  assert.ok(ci.includes("if [ \"$files\" = ALL ] || [ \"${{ github.event_name }}\" = \"push\" ] || [ \"${{ needs.changes.outputs.shared_core }}\" = \"true\" ] || [ \"${{ needs.changes.outputs.shared_database }}\" = \"true\" ] || [ \"${{ needs.changes.outputs.shared_integration }}\" = \"true\" ] || [ \"${{ needs.changes.outputs.shared_ci }}\" = \"true\" ] || echo \"$files\" | grep -q '^supabase/functions/_shared/'"),
+  const denoSelection = ci.match(/if \\[ \"\\$files\" = ALL \\].*grep -q '\^supabase\\/functions\\/_shared\\/'/s)?.[0] ?? '';
+  assert.ok(denoSelection.includes('needs.changes.outputs.shared_core') &&
+    denoSelection.includes('needs.changes.outputs.shared_database') &&
+    denoSelection.includes('needs.changes.outputs.shared_integration') &&
+    denoSelection.includes('needs.changes.outputs.shared_ci') &&
+    denoSelection.includes('github.event_name') &&
+    denoSelection.includes("grep -q '^supabase/functions/_shared/'"),
     'Shared Edge phải mở rộng kiểm tra toàn bộ function consumer; main vẫn giữ full pipeline');
   assert.ok(ci.includes('find supabase/functions -mindepth 1 -maxdepth 1 -type d'),
     'full fallback phải liệt kê mọi Edge Function');

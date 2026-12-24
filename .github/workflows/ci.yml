@@ -281,14 +281,17 @@ jobs:
             [ -f "supabase/functions/$dir/index.ts" ] && deno check "supabase/functions/$dir/index.ts"
           done
       - name: Danh mục giấy tờ ở giao diện và Edge Function phải giống hệt
+        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || github.event_name == 'push'
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
       - name: Kiểm thử Deno toàn bộ cho Shared Core / Shared CI
         if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push'
         run: deno test supabase/tests/unit/
       - name: Chọn cổng database riêng cho CI
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true'
         # Tránh cổng 55432 có thể đã được dịch vụ nền trên runner GitHub chiếm.
         run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
       - name: Miền migration không được trùng mốc thời gian
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true'
         run: |
           trung=$(ls supabase/migrations | cut -d_ -f1 | sort | uniq -d)
           if [ -n "$trung" ]; then
@@ -298,6 +301,7 @@ jobs:
             exit 1
           fi
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true'
         run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
       - name: In lỗi khởi động Supabase ra chú thích
         if: failure()
@@ -356,11 +360,13 @@ jobs:
         if: steps.chg.outputs.db == 'true'
         run: supabase db reset
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
+        if: needs.changes.outputs.e2e == 'true'
         run: |
           DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
           psql "$DB" -v ON_ERROR_STOP=1 -c "revoke all on all tables in schema public from service_role; revoke all on all sequences in schema public from service_role;"
           psql "$DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261118150000_quyen_service_role.sql
       - name: Chạy Edge Function
+        if: needs.changes.outputs.e2e == 'true'
         run: |
           printf '%s\n' 'TMS_AI_E2E_DETERMINISTIC_PROVIDER=1' > /tmp/tms-ai-e2e.env
           nohup supabase functions serve --env-file /tmp/tms-ai-e2e.env > functions.log 2>&1 &
@@ -371,13 +377,13 @@ jobs:
           done
           cat functions.log; exit 1
       - name: Chạy kịch bản đầu-cuối (đăng nhập, tạo tài khoản)
-        if: steps.chg.outputs.sb == 'true'
+        if: steps.chg.outputs.db == 'true'
         run: |
           supabase status -o env > status.env
           set -a; . ./status.env; set +a
           deno run -A supabase/tests/e2e/admin_users.e2e.ts
       - name: Làm sạch database cho kiểm thử giao diện (kịch bản đầu-cuối đã tạo tài khoản)
-        if: steps.chg.outputs.sb == 'true'
+        if: steps.chg.outputs.db == 'true'
         run: |
           supabase db reset
           DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
@@ -390,6 +396,7 @@ jobs:
           done
           echo "Auth chưa sẵn sàng sau khi làm sạch"; exit 1
       - name: Cấp bootstrap Super Admin cho kiểm thử giao diện (chỉ database CI)
+        if: needs.changes.outputs.e2e == 'true'
         # Bước này luôn chạy: Supabase local luôn được khởi động cho Playwright,
         # kể cả khi commit chỉ sửa web/e2e và các bước kiểm thử database được bỏ qua.
         # supabase db reset xóa trigger CI tạo trước pgTAP; dựng lại sau reset để
@@ -417,14 +424,17 @@ jobs:
             for each row execute function public.ci_allow_first_platform_bootstrap_user();
           SQL
       - name: Nhớ trình duyệt Playwright giữa các lần chạy
+        if: needs.changes.outputs.e2e == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package.json') }}
       - name: Cài trình duyệt
+        if: needs.changes.outputs.e2e == 'true'
         working-directory: web
         run: npx playwright install --with-deps chromium
       - name: Build giao diện trỏ vào Supabase local
+        if: needs.changes.outputs.e2e == 'true'
         working-directory: web
         run: |
           supabase status -o env > ../status.env
@@ -445,7 +455,8 @@ jobs:
           cp dist-admin/admin.html dist/admin.html
           cp -R dist-admin/admin-assets dist/admin-assets
           grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
-      - name: Chạy kiểm thử giao diện
+      - name: Chạy kiểm thử giao diện theo spec module
+        if: needs.changes.outputs.e2e == 'true'
         working-directory: web
         env:
           TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres

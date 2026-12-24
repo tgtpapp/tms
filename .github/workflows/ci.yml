@@ -89,10 +89,8 @@ jobs:
           shared_core=false; shared_ci=false
           printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge' && shared_core=true || true
           printf '%s\n' "$scopes" | grep -qx 'shared-ci' && shared_ci=true || true
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            modules='["M01","M02","M03","M04","M05","M06","M07","M08","M09","M10","SA01","SA02","SA03","SA04","SA05","SA06","SA07","SA08","SA09","SA10"]'
-            shared_core=true; shared_ci=true
-          fi
+          # Không ép mọi push main thành full regression: dùng đúng diff + ownership map.
+          # Chỉ Shared Core/CI/DB/Edge hoặc unknown mới mở rộng toàn ma trận.
           e2e_specs="$(node .github/scripts/list-module-e2e.mjs "$modules")"
           if [ -n "$e2e_specs" ]; then e2e=true; else e2e=false; fi
           echo "modules=$modules" >> "$GITHUB_OUTPUT"
@@ -114,7 +112,7 @@ jobs:
   module-tests:
     name: Kiểm thử module ${{ matrix.module }}
     needs: [changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true'
+    if: (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.modules != '[]' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_ci != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -146,7 +144,7 @@ jobs:
   tenant-build:
     name: Build riêng TMS tenant app
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true'
+    if: (github.event_name == 'pull_request' || github.event_name == 'push') && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -170,7 +168,7 @@ jobs:
   admin-build:
     name: Build riêng Super Admin app
     needs: [changes, scope-validation]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true'
+    if: (github.event_name == 'pull_request' || github.event_name == 'push') && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -247,20 +245,21 @@ jobs:
           SHARED_CI: ${{ needs.changes.outputs.shared_ci }}
           E2E: ${{ needs.changes.outputs.e2e }}
           BACKEND: ${{ needs.changes.outputs.backend }}
+          UNKNOWN: ${{ needs.changes.outputs.unknown }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           [ "$CHANGES_RESULT" = success ] || fail "Không xác định được phạm vi thay đổi."
           [ "$SCOPE_RESULT" = success ] || fail "Classifier/ownership matrix không PASS: $SCOPE_RESULT"
           [ "$MODULE_RESULT" = success ] || [ "$MODULE_RESULT" = skipped ] || fail "Kiểm thử module thất bại: $MODULE_RESULT"
-          if [ "$EVENT_NAME" != pull_request ] || [ "$SHARED_CORE" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ]; then
+          if [ "$SHARED_CORE" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
             [ "$TEST_RESULT" = success ] || fail "Shared CI / regression gate không PASS: $TEST_RESULT"
           else
             [ "$TEST_RESULT" = success ] || [ "$TEST_RESULT" = skipped ] || fail "Test gate không hợp lệ: $TEST_RESULT"
           fi
-          if [ "$EVENT_NAME" = pull_request ] && [ "$TENANT" = true ] && [ "$SHARED_CORE" != true ] && [ "$E2E" != true ]; then
+          if [ "$TENANT" = true ] && [ "$SHARED_CORE" != true ] && [ "$E2E" != true ]; then
             [ "$TENANT_BUILD_RESULT" = success ] || fail "TMS tenant build không PASS: $TENANT_BUILD_RESULT"
           fi
-          if [ "$EVENT_NAME" = pull_request ] && [ "$ADMIN" = true ]; then
+          if [ "$ADMIN" = true ]; then
             [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin build không PASS: $ADMIN_BUILD_RESULT"
             [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
           fi
@@ -268,7 +267,7 @@ jobs:
   test:
     name: Shared CI + full regression (main/shared boundaries)
     needs: [changes, scope-validation]
-    if: github.event_name != 'pull_request' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
@@ -341,7 +340,7 @@ jobs:
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
         run: npm ci --no-audit --no-fund
       - name: Dựng cổng Super Admin (npm run build:admin)
-        if: github.event_name != 'pull_request' && (needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push')
+        if: github.event_name != 'pull_request' && (needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true')
         # Xây dựng độc lập vào thư mục dist-admin, không chạm đến dist của TMS nhà xe.
         working-directory: web
         run: npm run build:admin
@@ -350,7 +349,7 @@ jobs:
         working-directory: web
         run: npm audit --omit=dev --audit-level=critical
       - name: Typecheck + build riêng ứng dụng TMS tenant
-        if: github.event_name != 'pull_request' && (needs.changes.outputs.tenant == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push')
+        if: github.event_name != 'pull_request' && (needs.changes.outputs.tenant == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true')
         working-directory: web
         run: npm run typecheck && npx vite build --mode ci
       - name: Unit tests toàn bộ cho Shared Core / Shared CI

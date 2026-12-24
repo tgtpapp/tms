@@ -73,5 +73,12 @@ class SelfHealTaxonomyTests(unittest.TestCase):
                             self.assertEqual(matching[-1].get("effect"), "deny")
 
 
+    def test_branch_worker_checks_m07_and_unknown_scope_before_each_publish(self):
+        workflow = WORKERS[1].read_text(encoding="utf-8")
+        self.assertGreaterEqual(workflow.count("classify-module-scope.mjs"), 2)
+        self.assertGreaterEqual(workflow.count("BLOCKED_M07"), 3)
+        self.assertGreaterEqual(workflow.count("UNKNOWN_SCOPE"), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

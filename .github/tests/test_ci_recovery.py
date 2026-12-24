@@ -26,9 +26,15 @@ class RecoveryClassificationTests(unittest.TestCase):
         result = classify("failure", 1, jobs, "Lost communication with the runner")
         self.assertEqual(result["action"], "retry_failed_jobs")
 
-    def test_startup_failure_is_infrastructure(self):
-        result = classify("startup_failure", 1, [])
+    def test_startup_failure_with_failed_job_is_infrastructure(self):
+        jobs = [{"id": 22, "name": "Runner startup", "conclusion": "startup_failure", "steps": []}]
+        result = classify("startup_failure", 1, jobs)
         self.assertEqual(result["action"], "retry_failed_jobs")
+
+    def test_startup_failure_without_failed_job_stops_safely(self):
+        result = classify("startup_failure", 1, [])
+        self.assertEqual(result["action"], "blocked")
+        self.assertFalse(result["retryable"])
 
     def test_secret_failure_is_blocked_not_retried(self):
         jobs = [{"id": 19, "name": "Deploy", "conclusion": "failure",

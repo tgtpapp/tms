@@ -1,0 +1,46 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { globToRegExp } from './classify-module-scope.mjs';
+
+const moduleId = process.argv[2];
+const listOnly = process.argv.includes('--list');
+if (!/^(M(0[1-9]|10)|SA(0[1-9]|10))$/.test(moduleId ?? '')) {
+  console.error('Usage: node run-module-unit-tests.mjs M01|...|M10|SA01|...|SA10 [--list]');
+  process.exit(2);
+}
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const manifest = JSON.parse(fs.readFileSync(path.join(root, '.github/module-ownership.json'), 'utf8'));
+const rules = manifest.rules.filter((rule) => rule.scope === moduleId);
+if (!rules.length) throw new Error(`Missing ownership rule for ${moduleId}`);
+const patterns = rules.flatMap((rule) => rule.paths.map(globToRegExp));
+const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\\0').filter(Boolean);
+const isTest = (file) =>
+  /^web\/tests\/unit\/.*\.test\.(?:ts|js|mjs)$/.test(file) ||
+  /^supabase\/tests\/unit\/.*\.test\.(?:ts|js|mjs)$/.test(file) ||
+  /^extension\/vexere-tab-reader\/test\/.*\.mjs$/.test(file);
+const selected = tracked.filter((file) => isTest(file) && patterns.some((pattern) => pattern.test(file))).sort();
+if (listOnly) {
+  process.stdout.write(selected.join('\\n') + (selected.length ? '\\n' : ''));
+  process.exit(0);
+}
+const webTests = selected.filter((file) => file.startsWith('web/tests/unit/'));
+const denoTests = selected.filter((file) => file.startsWith('supabase/tests/unit/'));
+const extensionTests = selected.filter((file) => file.startsWith('extension/'));
+console.log(`[${moduleId}] Selected ${selected.length} test file(s):`);
+for (const file of selected) console.log(`  RUN ${file}`);
+if (!selected.length) {
+  console.log(`::warning::NOT COVERED — ${moduleId} hiện chưa có unit test riêng; không lấy test module khác thay thế.`);
+  process.exit(0);
+}
+function run(command, args) {
+  const result = spawnSync(command, args, { cwd: root, stdio: 'inherit' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}
+if (webTests.length) run(process.execPath, ['--test', ...webTests]);
+if (denoTests.length) run('deno', ['test', ...denoTests]);
+if (extensionTests.length) run(process.execPath, ['--experimental-default-type=module', '--test', ...extensionTests]);
+console.log(`[${moduleId}] PASS — ${selected.length} module-owned test file(s)`);

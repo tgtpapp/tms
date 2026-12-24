@@ -330,6 +330,10 @@ jobs:
           cp dist-admin/admin.html dist/admin.html
           cp -R dist-admin/admin-assets dist/admin-assets
           grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
+      - name: E2E đăng nhập Super Admin độc lập trên artifact tích hợp
+        if: needs.changes.outputs.admin == 'true' && needs.changes.outputs.tms == 'true'
+        working-directory: web
+        run: npx playwright test --config=playwright.admin.config.ts
       - name: Chạy kiểm thử giao diện TMS (bỏ qua kịch bản tích hợp Super Admin khi PR chỉ sửa TMS)
         if: needs.changes.outputs.tms == 'true'
         working-directory: web

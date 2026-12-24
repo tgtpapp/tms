@@ -125,9 +125,52 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Chạy riêng unit test thuộc module
         run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
-  test:
-    name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
+  tenant-build:
+    name: Build riêng TMS tenant app
     needs: [changes]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build tenant app, không build Super Admin
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npx vite build
+      - name: Build extension riêng khi M10 thay đổi
+        if: contains(fromJSON(needs.changes.outputs.modules), 'M10')
+        working-directory: web
+        run: |
+          npm run build:ext -- --check
+          npm run build:zip -- --check
+
+  admin-build:
+    name: Build riêng Super Admin app
+    needs: [changes]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.e2e != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build Super Admin, không build TMS tenant
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:admin
+
+  test:
+    name: Shared CI + full regression (main/shared boundaries)
+    needs: [changes]
+    if: github.event_name != 'pull_request' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
@@ -555,8 +598,8 @@ jobs:
 
   preview:
     name: Đưa giao diện lên Cloudflare Pages (Preview PR)
-    needs: [test, changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && needs.test.result == 'success'
+    needs: [test, changes, module-tests, tenant-build]
+    if: always() && github.event_name == 'pull_request' && needs.changes.outputs.tenant == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.tenant-build.result == 'success' || needs.tenant-build.result == 'skipped') && (needs.module-tests.result == 'success' || needs.module-tests.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}
@@ -598,8 +641,8 @@ jobs:
 
   admin-preview:
     name: Đưa cổng Super Admin lên Cloudflare Pages (Preview PR, dự án tmsadmin)
-    needs: [test, changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
+    needs: [test, changes, module-tests, admin-build]
+    if: always() && github.event_name == 'pull_request' && needs.changes.outputs.admin == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.admin-build.result == 'success' || needs.admin-build.result == 'skipped') && (needs.module-tests.result == 'success' || needs.module-tests.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency:
       group: preview-admin-pr-${{ github.event.pull_request.number }}

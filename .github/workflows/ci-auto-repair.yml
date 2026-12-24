@@ -66,11 +66,12 @@ jobs:
             echo "Main đã có commit mới; bỏ qua log cũ."
             exit 0
           fi
-          gh api "repos/$GITHUB_REPOSITORY/commits?sha=main&per_page=100" > "$RUNNER_TEMP/commits.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits?sha=main&per_page=100" > "$RUNNER_TEMP/commits.json"
           count="$(python3 - "$RUNNER_TEMP/commits.json" "$REPAIR_ID" <<'PY'
           import json, pathlib, sys
           marker = f"[tms-self-heal:{sys.argv[2]}]"
-          commits = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          pages = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          commits = [item for page in pages for item in page]
           print(sum(marker in (item.get("commit", {}).get("message") or "") for item in commits))
           PY
           )"

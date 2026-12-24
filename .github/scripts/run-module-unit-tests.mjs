@@ -46,5 +46,6 @@ if (webTests.length) {
 }
 if (denoTests.length) run('deno', ['test', ...denoTests]);
 if (moduleId === 'SA05') run('deno', ['check', 'supabase/functions/platform-self-heal/scan-local.ts']);
+if (moduleId === 'SA05') run('python3', ['.github/tests/test_self_heal_taxonomy.py']);
 if (extensionTests.length) run(process.execPath, ['--experimental-default-type=module', '--test', ...extensionTests]);
 console.log(`[${moduleId}] PASS — ${selected.length} module-owned test file(s)`);

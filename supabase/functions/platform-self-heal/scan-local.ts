@@ -3,6 +3,7 @@ import {
   isExcludedM07Path,
   isSupportedSourceFile,
   parseChangedFileList,
+  scanFileLimit,
   scanTextFile,
   selectScanFiles,
   summarizeFindings,
@@ -49,7 +50,7 @@ async function main() {
   }
 
   const treeFiles = await collectSourceFiles(ROOT);
-  const maxFiles = depth === "quick" ? 500 : 2000;
+  const maxFiles = scanFileLimit(depth);
   const selection = selectScanFiles(treeFiles, ownership.rules, maxFiles);
   const findings: ScanFinding[] = [];
   let failedReads = 0;

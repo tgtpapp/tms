@@ -367,7 +367,7 @@ jobs:
         working-directory: web
         run: npm run test:unit
       - uses: supabase/setup-cli@v1
-        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
@@ -484,13 +484,13 @@ jobs:
           done
           cat functions.log; exit 1
       - name: Chạy kịch bản đầu-cuối (đăng nhập, tạo tài khoản)
-        if: steps.chg.outputs.db == 'true'
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.auth_e2e == 'true'
         run: |
           supabase status -o env > status.env
           set -a; . ./status.env; set +a
           deno run -A supabase/tests/e2e/admin_users.e2e.ts
       - name: Làm sạch database cho kiểm thử giao diện (kịch bản đầu-cuối đã tạo tài khoản)
-        if: steps.chg.outputs.db == 'true'
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.auth_e2e == 'true'
         run: |
           supabase db reset
           DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres

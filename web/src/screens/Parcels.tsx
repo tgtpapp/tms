@@ -279,27 +279,22 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
     const ids = ordered(rk, rd);
     return ids.length ? ids.map((id) => stops.find((s) => s.id === id)).filter((x): x is Stop => !!x) : stops;
   }, [rk, rd, ordered, stops]);
-  /** Chọn chuyến: mặc định gợi ý đầu/cuối tuyến; khi đổi tab tuyến thì chủ động để trống hai điểm. */
+  /** Chọn chuyến: giữ nguyên dữ liệu phiếu; chỉ cập nhật chuyến và các điểm không còn hợp lệ. */
   const pickTrip = (t: Trip | null, clearStops = false) => {
     shared?.setTripId(t ? t.id : null);
     if (!t) return setF((x) => ({ ...x, trip_id: '' }));
-    if (t.id !== f.trip_id) {
-      // Chuyển sang chuyến khác phải mở một phiếu mới với các trường mặc định,
-      // chỉ giữ chuyến vừa chọn; không mang thông tin khách/hàng/cước của phiếu trước.
-      setF({ ...EMPTY, trip_id: t.id });
-    } else if (clearStops) {
-      setF((x) => ({ ...x, trip_id: t.id, from: '', to: '' }));
-    } else {
-      const ids = ordered(t.route_id, t.direction);
-      const nm = (id: string | undefined) => (id ? upper(stopName(id)) : '');
-      const names = ids.map((id) => norm(stopName(id)));
-      setF((x) => {
-        const fi = names.indexOf(norm(x.from)), ti = names.indexOf(norm(x.to));
-        // Nơi gửi / nhận đang chọn ngược chiều chuyến mới → đặt lại theo đầu, cuối tuyến của chuyến
-        if (fi >= 0 && ti >= 0 && fi > ti) return { ...x, trip_id: t.id, from: nm(ids[0]) || x.from, to: nm(ids[ids.length - 1]) || x.to };
-        return { ...x, trip_id: t.id, from: fi >= 0 ? x.from : nm(ids[0]) || x.from, to: ti >= 0 ? x.to : nm(ids[ids.length - 1]) || x.to };
-      });
-    }
+    const ids = ordered(t.route_id, t.direction);
+    const nm = (id: string | undefined) => (id ? upper(stopName(id)) : '');
+    const names = ids.map((id) => norm(stopName(id)));
+    setF((x) => {
+      const previous = trips.find((item) => item.id === x.trip_id);
+      const routeChanged = clearStops || (!!previous && (previous.route_id !== t.route_id || previous.direction !== t.direction));
+      if (routeChanged) return { ...x, trip_id: t.id, from: '', to: '' };
+      const fi = names.indexOf(norm(x.from)), ti = names.indexOf(norm(x.to));
+      // Giữ điểm gửi/nhận còn thuộc tuyến; nếu ngược chiều thì gợi ý lại đầu/cuối tuyến.
+      if (fi >= 0 && ti >= 0 && fi > ti) return { ...x, trip_id: t.id, from: nm(ids[0]) || x.from, to: nm(ids[ids.length - 1]) || x.to };
+      return { ...x, trip_id: t.id, from: fi >= 0 ? x.from : nm(ids[0]) || x.from, to: ti >= 0 ? x.to : nm(ids[ids.length - 1]) || x.to };
+    });
     if (!shared) setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
   // Chuyến đang chọn bên Bán vé → điền vào form Gửi hàng (chỉ khi chuyến đã có trong danh sách của ngày)

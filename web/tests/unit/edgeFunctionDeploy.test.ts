@@ -1,7 +1,7 @@
 // Chống tái diễn sự cố "hàm Edge Function có mã nguồn nhưng KHÔNG BAO GIỜ được deploy":
 // banner AI hằng ngày từng mất ảnh trên production vì daily-ai-banner được thêm vào
 // danh sách deno check nhưng quên dòng `supabase functions deploy` trong CI.
-// Test này quét supabase/functions/ và đối chiếu với .github/workflows/ci.yml.
+// CI dùng script riêng để chỉ deno check đúng Edge Function thuộc phạm vi thay đổi.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const functionsDir = path.join(repoRoot, 'supabase/functions');
 const ciPath = path.join(repoRoot, '.github/workflows/ci.yml');
+const checkScriptPath = path.join(repoRoot, '.github/scripts/check-edge-functions.sh');
 
 // Hàm legacy còn deploy nhưng chưa từng vào danh sách deno check — ghi nhận rõ ràng,
 // không âm thầm bỏ sót như daily-ai-banner trước đây.
@@ -32,13 +33,15 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
     'thiếu dòng `supabase functions deploy <slug>` trong .github/workflows/ci.yml — hàm sẽ không bao giờ lên production');
 });
 
-test('mọi Edge Function trong repo đều được deno check trong CI (trừ danh sách legacy ghi nhận)', () => {
+test('CI gọi bộ kiểm tra Edge Function có chế độ full và module-scoped', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
-  const missing = functionSlugs()
-    .filter((slug) => !LEGACY_NOT_DENO_CHECKED.has(slug))
-    .filter((slug) => !ci.includes(`supabase/functions/${slug}/index.ts`));
-  assert.deepEqual(missing, [],
-    'thiếu supabase/functions/<slug>/index.ts trong bước deno check của CI');
+  const checker = fs.readFileSync(checkScriptPath, 'utf8');
+  assert.match(ci, /check-edge-functions\\.sh/, 'CI phải gọi script kiểm tra Edge Function dùng chung');
+  assert.match(checker, /find supabase\\/functions -mindepth 2 -maxdepth 2 -name index\\.ts/, 'chế độ full phải tự phát hiện mọi Edge Function');
+  assert.match(checker, /deno check "\\$\\{files\\[@\\]\\}"/, 'Deno chỉ kiểm tra danh sách file đã chọn');
+  for (const module of ['M06', 'M08', 'M09', 'M10']) {
+    assert.match(checker, new RegExp(`${module}\\\\)`), `thiếu nhánh kiểm tra Edge Function cho ${module}`);
+  }
 });
 
 // Sự cố EM-006/EM-011: Production đã ghi 12 phiên bản migration "áp ngoài CI" (dấu thời gian tự sinh)

@@ -91,13 +91,13 @@ test('CI chỉ deno check Edge Function bị ảnh hưởng và quét toàn bộ
     denoUnitCondition.includes("shared_integration == 'true'") &&
     denoUnitCondition.includes("shared_ci == 'true'"),
     'Deno unit suite chỉ chạy theo Shared Core/Integration/CI');
-  assert.doesNotMatch(denoUnitCondition, /shared_database|github\\.event_name/,
+  assert.doesNotMatch(denoUnitCondition, /shared_database|github\.event_name/,
     'DB-only hoặc module-only push không được kéo toàn bộ Deno unit suite');
   const webUnitIndex = lines.findIndex((line) => line.includes('run: npm run test:unit'));
   const webUnitIf = lines[webUnitIndex - 2] ?? '';
   assert.ok(webUnitIf.includes("shared_core == 'true'") && webUnitIf.includes("shared_ci == 'true'"),
     'web unit suite phải được giới hạn vào Shared Core/CI');
-  assert.doesNotMatch(webUnitIf, /shared_database|shared_integration|github\\.event_name/,
+  assert.doesNotMatch(webUnitIf, /shared_database|shared_integration|github\.event_name/,
     'module-only, DB-only, Integration-only không được kéo toàn bộ web unit suite');
   assert.ok(ci.includes('find supabase/functions -mindepth 1 -maxdepth 1 -type d'),
     'full fallback phải liệt kê mọi Edge Function');

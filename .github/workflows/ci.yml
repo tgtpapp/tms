@@ -466,7 +466,7 @@ jobs:
   test:
     name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     if: always()
-    needs: [changes, scope-contract, security, test-full, module-unit, app-build, shared-core, shared-ci, shared-db, shared-edge, extension-tests, e2e]
+    needs: [changes, scope-contract, security, test-full, module-unit, app-build, shared-core, shared-ci, shared-db, shared-edge, extension-tests, e2e, supabase_e2e]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -483,7 +483,8 @@ jobs:
           EXPECT_SHARED_CI: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_shared_ci == 'true' }}
           EXPECT_SHARED_DB: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_shared_database == 'true' }}
           EXPECT_SHARED_EDGE: ${{ needs.changes.outputs.run_full != 'true' && (needs.changes.outputs.run_edge_checks == 'true' || needs.changes.outputs.deno_test_count != '0') }}
-          EXPECT_E2E: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_e2e == 'true' }}
+          EXPECT_E2E: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_playwright_e2e == 'true' }}
+          EXPECT_SUPABASE_E2E: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.supabase_e2e_test_count != '0' }}
           EXPECT_EXTENSION: ${{ needs.changes.outputs.run_full != 'true' && needs.changes.outputs.run_extension_tests == 'true' }}
           RESULT_SCOPE_CONTRACT: ${{ needs.scope-contract.result }}
           RESULT_SECURITY: ${{ needs.security.result }}
@@ -495,7 +496,7 @@ jobs:
           RESULT_SHARED_DB: ${{ needs.shared-db.result }}
           RESULT_SHARED_EDGE: ${{ needs.shared-edge.result }}
           RESULT_E2E: ${{ needs.e2e.result }}
-      RESULT_SUPABASE_E2E: ${{ needs.supabase_e2e.result }}
+          RESULT_SUPABASE_E2E: ${{ needs.supabase_e2e.result }}
           RESULT_EXTENSION: ${{ needs.extension-tests.result }}
           RESULT_CHANGES: ${{ needs.changes.result }}
         run: |

@@ -134,7 +134,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       supabase.from('route_stops').select('route_id, seq, stop_id').order('seq'),
       supabase.from('vehicles').select('id, plate'),
     ]);
-    const err = s.error ?? t.error ?? st.error ?? r.error ?? rs.error;
+    const err = s.error ?? t.error ?? st.error ?? r.error ?? rs.error ?? v.error;
     if (err) return toast('error', err.message);
     setList((s.data ?? []) as Shipment[]);
     setTrips((t.data ?? []) as Trip[]);

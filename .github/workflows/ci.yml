@@ -86,8 +86,8 @@ jobs:
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
           if [ "$unknown" != "true" ] && grep -qE '^supabase/(migrations/|functions/|config\.toml$|seed\.sql$)' /tmp/changed-files.txt; then sb=true; else sb=false; fi
           if [ "$unknown" = "true" ] || grep -q '^supabase/' /tmp/changed-files.txt; then backend=true; else backend=false; fi
-          if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'super-admin|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-ci|shared-e2e'; }; then admin=true; else admin=false; fi
-          if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'tms-tenant|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-ci|shared-e2e'; }; then tenant=true; else tenant=false; fi
+          if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'super-admin|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-e2e'; }; then admin=true; else admin=false; fi
+          if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'tms-tenant|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-e2e'; }; then tenant=true; else tenant=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
           modules="$(jq -c '.modules' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"

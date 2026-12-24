@@ -766,14 +766,6 @@
       ]
     },
     {
-      "scope": "shared-core",
-      "apps": [
-        "tms-tenant",
-        "super-admin"
-      ],
-      "paths": []
-    },
-    {
       "scope": "app-shell",
       "app": "tms-tenant",
       "paths": [
@@ -797,11 +789,6 @@
       "paths": [
         "web/src/screens/Transfers.tsx"
       ]
-    },
-    {
-      "scope": "M06",
-      "app": "tms-tenant",
-      "paths": []
     },
     {
       "scope": "M07",
@@ -1344,11 +1331,6 @@
         "web/tests/unit/adminMenu.test.ts",
         "web/tests/unit/iconPack.test.ts"
       ]
-    },
-    {
-      "scope": "M03",
-      "app": "tms-tenant",
-      "paths": []
     },
     {
       "scope": "M06",

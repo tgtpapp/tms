@@ -79,6 +79,8 @@ test('worker SA05 không báo thành công giả và phải xác nhận kết qu
     'giới hạn 15 phút phải áp dụng cho toàn bộ vòng xoay model');
   assert.ok(worker.includes('shell: false'),
     'không khởi chạy OpenCode qua shell');
+  assert.ok(worker.includes('currentBranch !== "main"') && worker.includes('head !== originMain'),
+    'chỉ được tạo workspace từ main sạch và đồng bộ với origin/main');
 });
 
 test('giữ tệp cho các phiên bản migration đã áp ngoài CI (khớp lịch sử Production)', () => {

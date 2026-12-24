@@ -103,13 +103,16 @@ export function classifyPaths(paths, manifest) {
   const sharedCoreSources = normalized.filter((file) => file.startsWith('web/src/') && /\.tsx?$/.test(file)
     && sharedCoreRules.some((rule) => rule.paths.some((pattern) => globToRegExp(pattern).test(file))));
   const sharedCiRules = manifest.rules.filter((rule) => rule.scope === 'shared-ci');
-  const sharedCiTests = normalized.some((file) => file.startsWith('.github/workflows/'))
+  const sharedCiTests = unknown || normalized.some((file) => file.startsWith('.github/workflows/'))
     ? [...new Set(sharedCiRules.flatMap((rule) => rule.tests ?? []))]
     : normalized.filter((file) => sharedCiRules.some((rule) => (rule.tests ?? []).includes(file)));
   const selectedModules = unknown ? ALL_MODULES : [...modules].sort();
   const selectedApps = unknown || packageChanged ? ALL_APPS : [...apps].sort();
 
-  const moduleMatrix = selectedModules.map((scope) => {
+  const moduleMatrix = unknown ? ALL_MODULES.map((scope) => {
+    const tests = [...new Set(manifest.rules.filter((rule) => rule.scope === scope).flatMap((rule) => rule.tests ?? []))].filter((test) => !test.startsWith('extension/'));
+    return { scope, tests, sources: [], has_tests: tests.length > 0, has_sources: false };
+  }).filter((entry) => entry.has_tests) : selectedModules.map((scope) => {
     const ownerRules = manifest.rules.filter((rule) => rule.scope === scope);
     const moduleSourceChanged = normalized.some((file) =>
       (file.startsWith('web/src/') || file.startsWith('web/tests/unit/') || file.startsWith('extension/vexere-tab-reader/'))
@@ -142,7 +145,7 @@ export function classifyPaths(paths, manifest) {
     run_full: false,
     run_shared_core: sharedCore,
     shared_core_sources: sharedCoreSources,
-    shared_core_full_typecheck: packageChanged,
+    shared_core_full_typecheck: unknown || packageChanged,
     run_shared_ci: sharedCi,
     shared_ci_tests: sharedCiTests,
     shared_ci_test_count: sharedCiTests.length,
@@ -161,7 +164,7 @@ export function classifyPaths(paths, manifest) {
     app_count: appMatrix.length,
     edge_count: edgeMatrix.length,
     edge_matrix: { include: edgeMatrix },
-    run_extension_tests: selectedModules.includes('M10') && normalized.some((file) => file.startsWith('extension/vexere-tab-reader/')),
+    run_extension_tests: unknown || (selectedModules.includes('M10') && normalized.some((file) => file.startsWith('extension/vexere-tab-reader/'))),
   };
 }
 

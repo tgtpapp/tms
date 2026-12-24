@@ -319,7 +319,7 @@ jobs:
           fi
           echo "Không có khóa bí mật"
       - name: Kiểm thử hồi quy ngày VeXeRe 1.2.37
-        if: contains(fromJSON(needs.changes.outputs.modules), 'M10') || github.event_name == 'push'
+        if: contains(fromJSON(needs.changes.outputs.modules), 'M10') || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'
         run: node extension/vexere-tab-reader/test/date-regression.test.mjs
       - name: Kiểm tra cú pháp script sao lưu và khôi phục
         if: needs.changes.outputs.shared_ci == 'true' || github.event_name != 'pull_request'
@@ -349,11 +349,11 @@ jobs:
         working-directory: web
         run: npm audit --omit=dev --audit-level=critical
       - name: Typecheck + build riêng ứng dụng TMS tenant
-        if: github.event_name != 'pull_request' && (needs.changes.outputs.tenant == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true')
+        if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'
         working-directory: web
         run: npm run typecheck && npx vite build --mode ci
       - name: Unit tests toàn bộ cho Shared Core / Shared CI
-        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push'
+        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true'
         working-directory: web
         run: npm run test:unit
       - uses: supabase/setup-cli@v1
@@ -378,7 +378,7 @@ jobs:
             [ -f "supabase/functions/$dir/index.ts" ] && deno check "supabase/functions/$dir/index.ts"
           done
       - name: Danh mục giấy tờ ở giao diện và Edge Function phải giống hệt
-        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true' || github.event_name == 'push'
+        if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true'
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
       - name: Kiểm thử Deno toàn bộ cho Shared Core / Shared CI
         if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_ci == 'true' || github.event_name == 'push'

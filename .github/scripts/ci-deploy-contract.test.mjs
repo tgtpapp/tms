@@ -129,3 +129,19 @@ test("main self-heal accepts only a completed failed CI run for the exact main S
   assert.ok(selfHeal.includes('[[ "$REPAIR_ID" =~ ^ci-[0-9a-f]{20}$ ]]'), "fingerprint must be validated");
   assert.ok(selfHeal.indexOf("source-ci-run.json") < selfHeal.indexOf("- name: Exchange GitHub OIDC token with OpenCode"), "source run must be validated before OIDC exchange");
 });
+
+
+test("PR auto-repair resumes on dispatched CI and resolves the exact open PR by branch and SHA", () => {
+  assert.match(autoRepair, /github\.event\.workflow_run\.event == 'pull_request' \|\| github\.event\.workflow_run\.event == 'workflow_dispatch'/);
+  assert.ok(autoRepair.includes('repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID'), "must validate the immutable source CI run");
+  assert.ok(autoRepair.includes('run.get("path") == ".github/workflows/ci.yml"'), "only canonical CI failures are eligible");
+  assert.ok(autoRepair.includes('run.get("conclusion") == "failure"'), "source CI must actually have failed");
+  assert.ok(autoRepair.includes('run.get("head_sha") == sha'), "source SHA must match exactly");
+  assert.ok(autoRepair.includes('run.get("head_branch") == branch'), "source branch must match exactly");
+  assert.ok(autoRepair.includes('head="$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH"'), "dispatched CI must resolve its PR from the branch when pull_requests metadata is absent");
+  assert.ok(autoRepair.includes('pr.get("head", {}).get("sha") == sha'), "resolved PR head must still match the failed SHA");
+  assert.ok(autoRepair.includes('echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"'), "resolved PR number must be exported for subsequent steps");
+  assert.ok(!autoRepair.includes('github.event.workflow_run.pull_requests[0].number'), "later workflow_dispatch runs must not depend on missing pull_requests metadata");
+  assert.ok(autoRepair.includes("attempts >= 8"), "PR retry budget must remain bounded at eight attempts");
+  assert.ok(autoRepair.includes("Tối đa 8 lượt tự sửa cho PR"), "user-facing retry report must match the enforced budget");
+});

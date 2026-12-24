@@ -199,3 +199,14 @@
 - **Bài học tái sử dụng:** mọi file trong `supabase/tests/database/*.test.sql` phải xuất TAP hợp lệ (`plan`/`no_plan` + assertion pgTAP + `finish`); khối `DO` tự raise exception không tạo ra TAP output cho `pg_prove`.
 - **Phòng ngừa cho lần sau:** khi thêm test DB, dùng đúng mẫu pgTAP của các file lân cận; nếu chỉ cần kiểm tra logic phức tạp, bọc trong `lives_ok`/`throws_ok` thay vì `DO ... raise exception`.
 - **Liên kết bằng chứng:** CI run 51305433954, commit 1ffed47e50910476757d8bf4f5d76c8a375ea1a9.
+
+---
+
+## Phiên làm việc 2026-12-24 — Cô lập CI theo ứng dụng
+
+- **Phạm vi:** PR #536, nhánh `fix/ci-app-scope-isolation-20261224`.
+- **Đã làm:** sửa bộ test phân loại scope; tách điều kiện chạy Supabase/Edge/E2E để thay đổi không liên quan không kéo kiểm thử diện rộng.
+- **Đã xác nhận:** classifier PASS trên commit `dced116`; Typecheck Super Admin và TMS, unit test TMS đã PASS ở lượt CI trước.
+- **Còn tồn tại:** E2E Super Admin từng bị SKIP khi cả hai app cùng thay đổi; job CI vẫn cần tách độc lập rõ ràng cho Super Admin, TMS và Shared Database.
+- **Trạng thái cuối phiên:** commit mới nhất được ghi nhận là `a2af89d`; chưa có bằng chứng CI hoàn tất trên commit này. PR chưa merge, không deploy Production.
+- **Việc tiếp theo:** kiểm tra CI của commit mới nhất, hoàn thiện job độc lập và chỉ nghiệm thu theo kết quả thực tế từng phạm vi.

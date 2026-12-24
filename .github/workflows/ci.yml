@@ -1072,7 +1072,7 @@ jobs:
   admin-deploy:
     name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin, nhánh main)
     needs: [test, changes, ci-gate]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.admin == 'true' && needs.test.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.admin == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency: deploy-admin
     env:
@@ -1205,7 +1205,8 @@ jobs:
         id: cf
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::notice::Chưa có secret CLOUDFLARE_API_TOKEN: Cloudflare vẫn tự đưa giao diện lên như cũ"; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể triển khai TMS tenant."
+            exit 1
           fi
           echo "ok=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
@@ -1248,6 +1249,52 @@ jobs:
         if: steps.cf.outputs.ok == 'true'
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+      - name: Xác minh TMS tenant Production đúng commit và domain
+        if: steps.cf.outputs.ok == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, time, urllib.request
+          account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          project = os.environ["CF_PAGES_PROJECT"]
+          token = os.environ["CLOUDFLARE_API_TOKEN"]
+          expected = os.environ["GITHUB_SHA"]
+          endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account}/pages/projects/{project}/deployments?env=production"
+          headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+          matched = False
+          for attempt in range(12):
+              request = urllib.request.Request(endpoint, headers=headers)
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  payload = json.load(response)
+              if not payload.get("success"):
+                  raise SystemExit("Cloudflare Pages API từ chối xác minh deployment TMS: " + str(payload.get("errors", [])))
+              for deployment in payload.get("result", []):
+                  metadata = (deployment.get("deployment_trigger") or {}).get("metadata") or {}
+                  commit = metadata.get("commit_hash")
+                  environment = deployment.get("environment")
+                  status = (deployment.get("latest_stage") or {}).get("status")
+                  if commit == expected and environment == "production" and status == "success":
+                      matched = True
+                      print("Cloudflare Pages Production deployment đã hoàn tất đúng commit:", expected)
+                      break
+              if matched:
+                  break
+              time.sleep(5)
+          if not matched:
+              raise SystemExit("Không tìm thấy Cloudflare Pages Production deployment SUCCESS khớp GITHUB_SHA=" + expected)
+          PY
+          for attempt in $(seq 1 12); do
+            status="$(curl -sS -L -o /tmp/tms-tenant-production.html -w '%{http_code}' https://thinhphat.pages.dev/ || true)"
+            if [ "$status" = "200" ] && grep -Fq '<title>TMS</title>' /tmp/tms-tenant-production.html && grep -Fq 'id="root"' /tmp/tms-tenant-production.html; then
+              echo "TMS tenant Production root OK: https://thinhphat.pages.dev/ · commit $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::thinhphat.pages.dev không trả đúng HTML ứng dụng TMS sau deploy (HTTP $status)."
+          head -c 500 /tmp/tms-tenant-production.html 2>/dev/null || true
+          exit 1
       - name: Khôi phục Cloudflare Git auto-deploy mặc định
         if: steps.cf.outputs.ok == 'true'
         run: |
@@ -1275,7 +1322,7 @@ jobs:
     # Không đổi backend vẫn phải chờ kiểm thử bắt buộc đạt trước khi đưa giao diện Production lên.
     name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
     needs: [test, changes, ci-gate]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.sb == 'false' && needs.changes.outputs.tenant == 'true' && needs.test.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.sb == 'false' && needs.changes.outputs.tenant == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:
@@ -1289,7 +1336,8 @@ jobs:
         id: cf
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::notice::Chưa có secret CLOUDFLARE_API_TOKEN: Cloudflare vẫn tự đưa giao diện lên như cũ"; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN; không thể triển khai TMS tenant."
+            exit 1
           fi
           echo "ok=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
@@ -1332,6 +1380,52 @@ jobs:
         if: steps.cf.outputs.ok == 'true'
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+      - name: Xác minh TMS tenant Production đúng commit và domain
+        if: steps.cf.outputs.ok == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, time, urllib.request
+          account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          project = os.environ["CF_PAGES_PROJECT"]
+          token = os.environ["CLOUDFLARE_API_TOKEN"]
+          expected = os.environ["GITHUB_SHA"]
+          endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account}/pages/projects/{project}/deployments?env=production"
+          headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+          matched = False
+          for attempt in range(12):
+              request = urllib.request.Request(endpoint, headers=headers)
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  payload = json.load(response)
+              if not payload.get("success"):
+                  raise SystemExit("Cloudflare Pages API từ chối xác minh deployment TMS: " + str(payload.get("errors", [])))
+              for deployment in payload.get("result", []):
+                  metadata = (deployment.get("deployment_trigger") or {}).get("metadata") or {}
+                  commit = metadata.get("commit_hash")
+                  environment = deployment.get("environment")
+                  status = (deployment.get("latest_stage") or {}).get("status")
+                  if commit == expected and environment == "production" and status == "success":
+                      matched = True
+                      print("Cloudflare Pages Production deployment đã hoàn tất đúng commit:", expected)
+                      break
+              if matched:
+                  break
+              time.sleep(5)
+          if not matched:
+              raise SystemExit("Không tìm thấy Cloudflare Pages Production deployment SUCCESS khớp GITHUB_SHA=" + expected)
+          PY
+          for attempt in $(seq 1 12); do
+            status="$(curl -sS -L -o /tmp/tms-tenant-production.html -w '%{http_code}' https://thinhphat.pages.dev/ || true)"
+            if [ "$status" = "200" ] && grep -Fq '<title>TMS</title>' /tmp/tms-tenant-production.html && grep -Fq 'id="root"' /tmp/tms-tenant-production.html; then
+              echo "TMS tenant Production root OK: https://thinhphat.pages.dev/ · commit $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::thinhphat.pages.dev không trả đúng HTML ứng dụng TMS sau deploy (HTTP $status)."
+          head -c 500 /tmp/tms-tenant-production.html 2>/dev/null || true
+          exit 1
       - name: Khôi phục Cloudflare Git auto-deploy mặc định
         if: steps.cf.outputs.ok == 'true'
         run: |

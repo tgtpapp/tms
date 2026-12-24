@@ -49,10 +49,15 @@ const superEmail = 'superadmin.e2e@gmail.com';
 const { data: superUser, error: suErr } = await admin.auth.admin.createUser({ email: superEmail, password: 'Super@123', email_confirm: true });
 check(!suErr && !!superUser.user, 'Tạo tài khoản Super Admin', suErr);
 if (superUser.user) {
-  // CI mô phỏng thao tác cấp phép một lần của người vận hành qua service_role.
-  const { error: allowlistError } = await admin.from('platform_bootstrap_allowlist')
-    .insert({ user_id: superUser.user.id });
-  check(!allowlistError, 'Cấp quyền khởi tạo Super Admin qua allowlist vận hành', allowlistError);
+  // CI trigger chỉ dành cho Supabase local tự cấp allowlist cho Auth user đầu tiên.
+  // Xác minh fixture đã cấp quyền; không INSERT lần hai gây lỗi khóa chính 23505.
+  const { data: allowlistEntry, error: allowlistError } = await admin
+    .from('platform_bootstrap_allowlist')
+    .select('user_id')
+    .eq('user_id', superUser.user.id)
+    .maybeSingle();
+  check(!allowlistError && allowlistEntry?.user_id === superUser.user.id,
+    'Tài khoản Super Admin đầu tiên được CI allowlist cấp quyền khởi tạo', allowlistError);
 }
 const sup = await signIn(superEmail, 'Super@123');
 const { error: bootErr } = await sup.client.rpc('bootstrap_platform_admin');

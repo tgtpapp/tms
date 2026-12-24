@@ -629,8 +629,8 @@ jobs:
           if [ -f /tmp/sb-start.log ]; then
             grep -aiE "error|failed|duplicate|violates|does not exist|invalid" /tmp/sb-start.log | tail -n 10 | cut -c1-380 | while IFS= read -r dong; do echo "::error::$dong"; done
           fi
-      - name: Cấp bootstrap Super Admin cho fixture đầu tiên trong pgTAP (chỉ database CI)
-        if: steps.chg.outputs.db == 'true'
+      - name: Cấp bootstrap Super Admin cho fixture đầu tiên trong pgTAP/E2E (chỉ Supabase local CI)
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         # Migration bảo mật mới yêu cầu allowlist tường minh. Fixture cũ tạo Auth user đầu tiên
         # rồi bootstrap ngay; trigger chỉ tồn tại trong Supabase local dùng cho CI, không deploy.
         run: |

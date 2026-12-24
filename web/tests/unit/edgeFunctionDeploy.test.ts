@@ -17,6 +17,10 @@ const ciPath = path.join(repoRoot, '.github/workflows/ci.yml');
 // không âm thầm bỏ sót như daily-ai-banner trước đây.
 const LEGACY_NOT_DENO_CHECKED = new Set(['banner-ai']);
 
+// Bridge local chỉ được kiểm tra kiểu trong CI; chưa đưa vào danh sách deploy Production
+// cho đến khi hoàn tất security review và có phê duyệt triển khai riêng.
+const DEPLOYMENT_PENDING_APPROVAL = new Set(['platform-local-agent']);
+
 function functionSlugs(): string[] {
   return fs.readdirSync(functionsDir, { withFileTypes: true })
     .filter((e) => e.isDirectory() && e.name !== '_shared')
@@ -27,7 +31,7 @@ function functionSlugs(): string[] {
 
 test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
-  const missing = functionSlugs().filter((slug) => !ci.includes(`supabase functions deploy ${slug} `));
+  const missing = functionSlugs().filter((slug) => !DEPLOYMENT_PENDING_APPROVAL.has(slug) && !ci.includes(`supabase functions deploy ${slug} `));
   assert.deepEqual(missing, [],
     'thiếu dòng `supabase functions deploy <slug>` trong .github/workflows/ci.yml — hàm sẽ không bao giờ lên production');
 });

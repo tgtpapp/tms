@@ -221,6 +221,8 @@ test('trip refresh ignores async responses and reruns after the screen unmounts'
     'trip, crew, order and final state updates must reject stale/unmounted requests');
   assert.match(trips, /if \(mountedRef\.current && st\.rerun\)/,
     'queued refreshes must not restart after the screen has unmounted');
+  assert.match(trips, /void doLoad\(\)\.catch\(\(error\) => \{[\s\S]*?toast\('error', errMsg\(error\)\)[\s\S]*?\}\)\.finally\(/,
+    'transport-level rejected refreshes must be surfaced and handled before the queue is released');
   assert.match(trips, /let active = true;[\s\S]*?if \(active\) scheduleChuyen\(1000\)/,
     'late trip realtime events must be ignored after unsubscribe');
   assert.match(trips, /active = false;[\s\S]*?removeChannel\(ch\)/,

@@ -91,6 +91,7 @@ async function main() {
     const changedPaths = new Set((await Deno.readTextFile(changedFilesPath))
       .split(/\\r?\\n/).map(path => path.trim()).filter(Boolean));
     if (!changedPaths.size) throw new Error("Không có tệp thay đổi để xác minh.");
+    const excludedM07Changes = [...changedPaths].filter(path => isExcludedM07Path(path, ownership.rules!));
     const uncovered = [...changedPaths].filter(path =>
       SOURCE_FILE.test(path) && !isExcludedM07Path(path, ownership.rules!)
       && !selection.files.some(file => file.path === path)
@@ -101,11 +102,13 @@ async function main() {
     const newBlocking = comparison.newFindings.filter(item => item.severity === "critical" || item.severity === "high").length;
     report.comparison = {
       changed_files: changedPaths.size,
+      excluded_m07_changes: excludedM07Changes.length,
       uncovered_changed_source_files: uncovered.length,
       baseline_complete: baseline.complete === true,
       ...comparison,
       new_critical_or_high: newBlocking,
     };
+    if (excludedM07Changes.length > 0) throw new Error("Phát hiện thay đổi thuộc M07; từ chối xác minh trong phạm vi này.");
     if (baseline.complete !== true || uncovered.length > 0) {
       throw new Error("Không thể chứng minh quét trước/sau đầy đủ cho các tệp thay đổi.");
     }

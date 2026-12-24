@@ -14,10 +14,6 @@ const functionsDir = path.join(repoRoot, 'supabase/functions');
 const ciPath = path.join(repoRoot, '.github/workflows/ci.yml');
 const checkScriptPath = path.join(repoRoot, '.github/scripts/check-edge-functions.sh');
 
-// Hàm legacy còn deploy nhưng chưa từng vào danh sách deno check — ghi nhận rõ ràng,
-// không âm thầm bỏ sót như daily-ai-banner trước đây.
-const LEGACY_NOT_DENO_CHECKED = new Set(['banner-ai']);
-
 function functionSlugs(): string[] {
   return fs.readdirSync(functionsDir, { withFileTypes: true })
     .filter((e) => e.isDirectory() && e.name !== '_shared')
@@ -36,11 +32,11 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
 test('CI gọi bộ kiểm tra Edge Function có chế độ full và module-scoped', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
   const checker = fs.readFileSync(checkScriptPath, 'utf8');
-  assert.match(ci, /check-edge-functions\\.sh/, 'CI phải gọi script kiểm tra Edge Function dùng chung');
-  assert.match(checker, /find supabase\\/functions -mindepth 2 -maxdepth 2 -name index\\.ts/, 'chế độ full phải tự phát hiện mọi Edge Function');
-  assert.match(checker, /deno check "\\$\\{files\\[@\\]\\}"/, 'Deno chỉ kiểm tra danh sách file đã chọn');
+  assert.match(ci, /check-edge-functions\.sh/, 'CI phải gọi script kiểm tra Edge Function dùng chung');
+  assert.match(checker, /find supabase\/functions -mindepth 2 -maxdepth 2 -name index\.ts/, 'chế độ full phải tự phát hiện mọi Edge Function');
+  assert.match(checker, /deno check "\$\{files\[@\]\}"/, 'Deno chỉ kiểm tra danh sách file đã chọn');
   for (const module of ['M06', 'M08', 'M09', 'M10']) {
-    assert.match(checker, new RegExp(`${module}\\\\)`), `thiếu nhánh kiểm tra Edge Function cho ${module}`);
+    assert.match(checker, new RegExp(`${module}\\)`), `thiếu nhánh kiểm tra Edge Function cho ${module}`);
   }
 });
 

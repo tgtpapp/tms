@@ -132,4 +132,4 @@ exact(unowned, [], 'all tracked app/module/test/edge/extension files must have e
 const missingTests = manifest.rules.flatMap((rule) => (rule.tests ?? []).filter((testPath) => !tracked.includes(testPath)).map((testPath) => rule.scope + ':' + testPath));
 exact(missingTests, [], 'every declared scoped test must exist in the repository');
 
-console.log('module isolation matrix: 20 scopes, tracked path coverage, 13 scenarios passed');
+console.log('module isolation matrix: 20 scopes, tracked path coverage, 18 scenarios passed');

@@ -183,7 +183,7 @@ jobs:
         run: |
           set -euo pipefail
           deno check supabase/functions/platform-self-heal/scan-local.ts
-          deno run --allow-read=. --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,GITHUB_SHA,GITHUB_REF_NAME \
+          deno run --allow-read=.,$RUNNER_TEMP --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,GITHUB_SHA,GITHUB_REF_NAME \
             supabase/functions/platform-self-heal/scan-local.ts \
             --depth=deep --output="$RUNNER_TEMP/baseline-scan.json"
 
@@ -325,7 +325,7 @@ jobs:
             echo "::error::Không có tệp thay đổi để quét xác minh."
             exit 1
           fi
-          deno run --allow-read=. --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,GITHUB_SHA,GITHUB_REF_NAME \
+          deno run --allow-read=.,$RUNNER_TEMP --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,GITHUB_SHA,GITHUB_REF_NAME \
             supabase/functions/platform-self-heal/scan-local.ts \
             --depth=deep \
             --baseline="$RUNNER_TEMP/baseline-scan.json" \

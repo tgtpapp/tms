@@ -88,24 +88,27 @@ test('CI chỉ deno check Edge Function bị ảnh hưởng và quét toàn bộ
   assert.ok(denoSelection.includes('needs.changes.outputs.shared_core') &&
     denoSelection.includes('needs.changes.outputs.shared_database') &&
     denoSelection.includes('needs.changes.outputs.shared_integration') &&
-    denoSelection.includes('needs.changes.outputs.shared_ci') &&
+    !denoSelection.includes('needs.changes.outputs.shared_ci') &&
     denoSelection.includes("grep -q '^supabase/functions/_shared/'"),
-    'Shared Edge phải mở rộng kiểm tra toàn bộ function consumer; module-only push chỉ check function trong diff');
+    'Shared Core/Database/Integration mới mở rộng Edge check; Shared CI-only không kéo Edge consumer');
   assert.doesNotMatch(denoSelection, /github\.event_name/,
     'module-only push không được tự mở rộng Deno check sang mọi Edge Function');
   const lines = ci.split('\n');
   const denoUnitIndex = lines.findIndex((line) => line.includes('run: deno test supabase/tests/unit/'));
   const denoUnitCondition = lines[denoUnitIndex - 1] ?? '';
   assert.ok(denoUnitCondition.includes("shared_core == 'true'") &&
-    denoUnitCondition.includes("shared_integration == 'true'") &&
-    denoUnitCondition.includes("shared_ci == 'true'"),
-    'Deno unit suite chỉ chạy theo Shared Core/Integration/CI');
+    denoUnitCondition.includes("shared_integration == 'true'"),
+    'Deno unit suite chỉ chạy theo Shared Core/Integration');
+  assert.doesNotMatch(denoUnitCondition, /shared_ci/,
+    'Shared CI-only không được kéo Deno unit suite');
   assert.doesNotMatch(denoUnitCondition, /shared_database|github\.event_name/,
     'DB-only hoặc module-only push không được kéo toàn bộ Deno unit suite');
   const webUnitIndex = lines.findIndex((line) => line.includes('run: npm run test:unit'));
   const webUnitIf = lines[webUnitIndex - 2] ?? '';
-  assert.ok(webUnitIf.includes("shared_core == 'true'") && webUnitIf.includes("shared_ci == 'true'"),
-    'web unit suite phải được giới hạn vào Shared Core/CI');
+  assert.ok(webUnitIf.includes("shared_core == 'true'"),
+    'web unit suite phải chạy khi Shared Core thay đổi');
+  assert.doesNotMatch(webUnitIf, /shared_ci/,
+    'Shared CI-only không được kéo toàn bộ web unit suite');
   assert.doesNotMatch(webUnitIf, /shared_database|shared_integration|github\.event_name/,
     'module-only, DB-only, Integration-only không được kéo toàn bộ web unit suite');
   assert.ok(ci.includes('find supabase/functions -mindepth 1 -maxdepth 1 -type d'),

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+modules="${1:-}"
+run_node_tests() {
+  local module="$1"; shift
+  local -a files=("$@")
+  if (("${#files[@]}" == 0)); then
+    echo "::warning::NO TESTS DEFINED for $module (web unit)"
+    return 0
+  fi
+  echo "=== Unit tests $module ==="
+  node --test "${files[@]}"
+}
+
+if [[ -z "$modules" ]]; then
+  echo "Shared/app-level change: run existing TMS unit suite."
+  npm run test:unit:tms
+  exit $?
+fi
+
+IFS=',' read -r -a selected <<< "$modules"
+for module in "${selected[@]}"; do
+  case "$module" in
+    M01) run_node_tests "$module" ;;
+    M02) run_node_tests "$module" ;;
+    M03) run_node_tests "$module" tests/unit/tripAssignment.test.ts ;;
+    M04) run_node_tests "$module" tests/unit/receipt.test.ts ;;
+    M05) run_node_tests "$module" ;;
+    M06) run_node_tests "$module" ;;
+    M07) run_node_tests "$module" tests/unit/adminMenu.test.ts ;;
+    M08) run_node_tests "$module" tests/unit/bannerPick.test.ts tests/unit/bannerInfo.test.ts tests/unit/bannerAi.test.ts tests/unit/bannerDesign.test.ts tests/unit/bannerProvider.test.ts tests/unit/canvasPhotoLibrary.test.ts tests/unit/dailyAiBanner.test.ts tests/unit/dailyAiBannerGeneration.test.ts ;;
+    M09) run_node_tests "$module" tests/unit/aiCollaboration.test.ts tests/unit/aiIntelligence.test.ts tests/unit/aiKnowledge.test.ts tests/unit/aiLiveTools.test.ts tests/unit/aiOperations.test.ts tests/unit/aiStudio.test.ts tests/unit/aiWorkforce.test.ts tests/unit/aiWorkforceOps.test.ts tests/unit/aiWorkforceProbe.test.ts ;;
+    M10)
+      run_node_tests "$module" tests/unit/vexereSync.test.ts
+      node --experimental-default-type=module ../extension/vexere-tab-reader/test/import.test.mjs
+      node --experimental-default-type=module ../extension/vexere-tab-reader/test/reader.test.mjs
+      node --experimental-default-type=module ../extension/vexere-tab-reader/test/queue.test.mjs
+      node --experimental-default-type=module ../extension/vexere-tab-reader/test/background.test.mjs
+      node --experimental-default-type=module ../extension/vexere-tab-reader/test/hint.test.mjs
+      ;;
+    *) echo "::error::Unknown module id: $module"; exit 2 ;;
+  esac
+done

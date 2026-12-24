@@ -92,11 +92,15 @@ test("auto-repair skips OIDC exchange and provider setup when retry budget disab
     const at = autoRepair.indexOf(marker);
     assert.notEqual(at, -1, `missing step ${name}`);
     const stepHeader = autoRepair.slice(at, at + 240);
-    assert.match(stepHeader, /if: steps\\.target\\.outputs\\.repair == 'true'/);
+    assert.ok(
+      stepHeader.includes("if: steps.target.outputs.repair == 'true'"),
+      `step ${name} must be guarded by the repair decision`,
+    );
   }
-  assert.match(autoRepair, /if \\(\\( attempts >= 8 \\)\\); then[\\s\\S]*echo "repair=false" >> "\\$GITHUB_OUTPUT"/);
+  assert.ok(autoRepair.includes("if (( attempts >= 8 )); then"), "retry exhaustion branch must remain explicit");
+  assert.ok(autoRepair.includes('echo "repair=false" >> "$GITHUB_OUTPUT"'), "retry exhaustion must disable repair");
   assert.ok(
-    autoRepair.indexOf("echo \"repair=false\"") < autoRepair.indexOf("- name: Exchange GitHub OIDC token with OpenCode"),
+    autoRepair.indexOf('echo "repair=false"') < autoRepair.indexOf("- name: Exchange GitHub OIDC token with OpenCode"),
     "retry budget must be decided before any OIDC exchange",
   );
 });

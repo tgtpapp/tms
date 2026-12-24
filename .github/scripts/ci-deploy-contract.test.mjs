@@ -200,8 +200,11 @@ test("main self-heal preserves original CI baseline and blocks M07 source scope"
   assert.ok(selfHeal.includes('git merge-base --is-ancestor "$BASE_SHA" "$EXPECTED_SHA"'), "baseline must be an ancestor of failed SHA");
   assert.ok(selfHeal.includes('[tms-self-heal-base:$BASE_SHA]'), "repair commit must persist the original baseline");
   assert.ok(selfHeal.includes('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f base_sha="$BASE_SHA"'), "revalidation must cover original diff plus repair patch");
+  const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+  assert.ok(ci.includes("name: ci-source-baseline"), "every CI run must publish its exact event baseline");
+  assert.ok(ci.includes("base_sha: ${{ steps.chg.outputs.base_sha }}"), "CI must expose the baseline output");
   const intake = readFileSync(".github/workflows/ci-auto-repair.yml", "utf8");
-  assert.ok(intake.includes("tms-self-heal-base:([0-9a-f]{40})"), "re-entry must recover the persisted baseline");
+  assert.ok(intake.includes("--name ci-source-baseline"), "re-entry must retrieve the original CI baseline artifact");
   assert.ok(intake.includes('git diff --name-only "$base_sha" "$HEAD_SHA"'), "source scope must be recomputed from original baseline");
   assert.ok(intake.includes("BLOCKED_M07"), "M07 source scope must stop before another agent or M07 tests");
   assert.ok(intake.includes("steps.scope.outputs.eligible == 'true'"), "M07 guard must gate dispatch");

@@ -120,7 +120,7 @@ grant execute on function platform_agent.mark_running(uuid,uuid) to service_role
 
 create or replace function platform_agent.agent_may_continue(p_device_id uuid, p_job_id uuid)
 returns boolean language plpgsql security definer set search_path = ''
-as $
+as $$
 begin
   update platform_agent.jobs j set lease_expires_at=now()+interval '120 seconds'
     where j.id=p_job_id and j.claimed_by=p_device_id and j.status='running'
@@ -201,7 +201,7 @@ grant execute on function public.platform_agent_settings_update(boolean,boolean,
 
 create or replace function public.platform_agent_revoke_device(p_device_id uuid,p_actor uuid)
 returns boolean language plpgsql security definer set search_path = ''
-as $
+as $$
 begin
  update platform_agent.devices set revoked_at=now() where id=p_device_id and revoked_at is null;
  if not found then return false; end if;
@@ -211,7 +211,7 @@ begin
  values(null,p_actor,'revoke','platform_agent_device',p_device_id::text,'{"revoked":true}'::jsonb);
  return true;
 end;
-$;
+$$;
 revoke all on function public.platform_agent_revoke_device(uuid,uuid) from public, anon, authenticated;
 grant execute on function public.platform_agent_revoke_device(uuid,uuid) to service_role;
 

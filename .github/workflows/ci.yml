@@ -484,9 +484,9 @@ jobs:
           supabase functions deploy platform-self-heal --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
   preview:
-    name: Đưa giao diện lên Cloudflare Pages (Preview PR)
-    needs: [test]
-    if: github.event_name == 'pull_request' && needs.test.result == 'success'
+    name: Đưa giao diện lên Cloudflare Pages (Preview PR, TMS tenant)
+    needs: [test, changes]
+    if: github.event_name == 'pull_request' && needs.test.result == 'success' && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     concurrency:
       group: preview-pr-${{ github.event.pull_request.number }}
@@ -521,7 +521,7 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Cài thư viện và dựng giao diện Preview
         working-directory: web
-        run: npm ci --no-audit --no-fund && npm run build
+        run: npm ci --no-audit --no-fund && npm run build:app
       - name: Triển khai Preview riêng cho PR
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"

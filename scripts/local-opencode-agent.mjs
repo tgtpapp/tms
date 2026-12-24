@@ -74,7 +74,7 @@ function killTree(child) {
 function runOpenCode(model, cwd, jobId) {
   return new Promise((resolve, reject) => {
     const child = spawn("opencode", [
-      "run", "--format", "json", "--agent", "build", "--model", model,
+      "run", "--format", "json", "--agent", "tms-bridge", "--model", model,
       "--dir", cwd, "--file", "TMS-APPROVED-TASK.md",
       "Read the attached approved task. Follow the workspace security policy and project instructions. Do not execute shell commands."
     ], { cwd, windowsHide: true, shell: process.platform === "win32", env: safeOpenCodeEnv() });
@@ -135,48 +135,54 @@ function runOpenCode(model, cwd, jobId) {
 }
 
 function writeLockedConfig(worktree) {
+  const policy = [
+    { action: "*", resource: "*", effect: "deny" },
+    { action: "read", resource: "*", effect: "allow" },
+    { action: "read", resource: "*.env", effect: "deny" },
+    { action: "read", resource: "*.env.*", effect: "deny" },
+    { action: "read", resource: "**/.env*", effect: "deny" },
+    { action: "read", resource: "**/secrets/**", effect: "deny" },
+    { action: "read", resource: "**/*.pem", effect: "deny" },
+    { action: "read", resource: "**/*.key", effect: "deny" },
+    { action: "read", resource: ".git", effect: "deny" },
+    { action: "read", resource: ".git/**", effect: "deny" },
+    { action: "read", resource: ".github/workflows/**", effect: "deny" },
+    { action: "glob", resource: "*", effect: "allow" },
+    { action: "grep", resource: "*", effect: "allow" },
+    { action: "edit", resource: "*", effect: "allow" },
+    { action: "edit", resource: "*.env", effect: "deny" },
+    { action: "edit", resource: "*.env.*", effect: "deny" },
+    { action: "edit", resource: "**/.env*", effect: "deny" },
+    { action: "edit", resource: "**/secrets/**", effect: "deny" },
+    { action: "edit", resource: "**/*.pem", effect: "deny" },
+    { action: "edit", resource: "**/*.key", effect: "deny" },
+    { action: "edit", resource: ".git", effect: "deny" },
+    { action: "edit", resource: ".git/**", effect: "deny" },
+    { action: "edit", resource: ".github/workflows/**", effect: "deny" },
+    { action: "edit", resource: "opencode.json", effect: "deny" },
+    { action: "edit", resource: "TMS-APPROVED-TASK.md", effect: "deny" },
+    { action: "edit", resource: "CLAUDE.md", effect: "deny" },
+    { action: "edit", resource: "AGENTS.md", effect: "deny" },
+    { action: "external_directory", resource: "*", effect: "deny" },
+    { action: "shell", resource: "*", effect: "deny" },
+    { action: "subagent", resource: "*", effect: "deny" },
+    { action: "webfetch", resource: "*", effect: "deny" },
+    { action: "websearch", resource: "*", effect: "deny" },
+    { action: "question", resource: "*", effect: "deny" },
+    { action: "skill", resource: "*", effect: "deny" },
+    { action: "execute", resource: "*", effect: "deny" }
+  ];
   const config = {
     "$schema": "https://opencode.ai/config.json",
     "share": "disabled",
-    "permission": {
-      "*": "deny",
-      "read": {
-        "*": "allow",
-        "*.env": "deny",
-        "*.env.*": "deny",
-        "**/.env*": "deny",
-        "**/secrets/**": "deny",
-        "**/*.pem": "deny",
-        "**/*.key": "deny",
-        ".git": "deny",
-        ".git/**": "deny",
-        ".github/workflows/**": "deny"
-      },
-      "glob": "allow",
-      "grep": "allow",
-      "edit": {
-        "*": "allow",
-        "*.env": "deny",
-        "*.env.*": "deny",
-        "**/.env*": "deny",
-        "**/secrets/**": "deny",
-        "**/*.pem": "deny",
-        "**/*.key": "deny",
-        ".git": "deny",
-        ".git/**": "deny",
-        ".github/workflows/**": "deny",
-        "opencode.json": "deny",
-        "TMS-APPROVED-TASK.md": "deny",
-        "CLAUDE.md": "deny",
-        "AGENTS.md": "deny"
-      },
-      "bash": "deny",
-      "task": "deny",
-      "webfetch": "deny",
-      "websearch": "deny",
-      "question": "deny",
-      "external_directory": "deny",
-      "doom_loop": "deny"
+    "permissions": policy,
+    "agents": {
+      "tms-bridge": {
+        "description": "TMS local code worker with strict file-only permissions",
+        "mode": "primary",
+        "system": "You are a restricted TMS code-editing worker. Do only the approved task. Never run commands, use subagents, access external directories, use web/MCP, edit policy files, workflows, secrets, environment files, or tenant data. Read project instructions but do not modify them. Do not commit, push, merge, or deploy.",
+        "permissions": policy
+      }
     }
   };
   writeFileSync(path.join(worktree, "opencode.json"), JSON.stringify(config, null, 2), { flag: "wx" });

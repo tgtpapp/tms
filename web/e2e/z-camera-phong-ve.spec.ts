@@ -4,18 +4,8 @@ import { randomUUID } from 'node:crypto';
 
 async function loginTenant(page: Page, phone: string, code: string, password: string) {
   await page.goto('/');
-  // Shared local Supabase starts from a clean database: bootstrap the platform once
-  // before exercising tenant login. Otherwise this camera E2E waits for a login
-  // heading while the app correctly displays the first-run platform bootstrap.
-  const bootstrapHeading = page.getByRole('heading', { name: 'Khởi tạo hệ thống', exact: true });
-  if (await bootstrapHeading.isVisible().catch(() => false)) {
-    await page.getByLabel('Email Super Admin', { exact: true }).fill('camera-e2e-admin@tms.invalid');
-    await page.getByLabel('Mật khẩu', { exact: true }).fill('CamBootstrap!91');
-    await page.getByLabel('Nhập lại mật khẩu', { exact: true }).fill('CamBootstrap!91');
-    await page.getByRole('button', { name: 'Tạo Super Admin', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Đăng xuất', exact: true })).toBeVisible({ timeout: 30_000 });
-    await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
-  }
+  // The disposable CI fixture seeds a platform admin directly before the tenant
+  // account, so this test exercises tenant login rather than the one-time bootstrap flow.
   await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible({ timeout: 30_000 });
   const codeField = page.getByLabel('Mã nhà xe', { exact: true });
   if (!(await codeField.count())) await page.getByRole('button', { name: 'Đăng nhập nhà xe khác', exact: true }).click();
@@ -41,7 +31,7 @@ function sqlLiteral(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
-let activeFixture: { testDb: string; tenantId: string; userId: string } | null = null;
+let activeFixture: { testDb: string; tenantId: string; userId: string; bootstrapUserId: string } | null = null;
 
 test.afterEach(() => {
   const fixture = activeFixture;
@@ -52,7 +42,8 @@ test.afterEach(() => {
     delete from public.place_cameras where tenant_id = ${sqlLiteral(fixture.tenantId)}::uuid;
     delete from public.ticket_offices where tenant_id = ${sqlLiteral(fixture.tenantId)}::uuid;
     delete from public.branches where tenant_id = ${sqlLiteral(fixture.tenantId)}::uuid;
-    delete from auth.users where id = ${sqlLiteral(fixture.userId)}::uuid;
+    delete from public.platform_admins where user_id = ${sqlLiteral(fixture.bootstrapUserId)}::uuid;
+    delete from auth.users where id in (${sqlLiteral(fixture.userId)}::uuid, ${sqlLiteral(fixture.bootstrapUserId)}::uuid);
     delete from public.roles where tenant_id = ${sqlLiteral(fixture.tenantId)}::uuid;
     delete from public.tenant_settings where tenant_id = ${sqlLiteral(fixture.tenantId)}::uuid;
     -- audit_logs has no tenant FK today; clean it before tenant removal so a future FK is also safe.
@@ -75,6 +66,7 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
   const email = `${phone}.${code}@${domain}`.toLowerCase();
   const tenantId = randomUUID();
   const userId = randomUUID();
+  const bootstrapUserId = randomUUID();
   const branchId = randomUUID();
   const officeId = randomUUID();
   const cameraId = randomUUID();
@@ -89,6 +81,25 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
     begin;
     insert into public.tenants (id, code, name, phone)
     values (${sqlLiteral(tenantId)}::uuid, ${sqlLiteral(code)}, ${sqlLiteral(`TMS E2E Camera ${suffix}`)}, ${sqlLiteral(phone)});
+
+    -- Seed platform initialization in this disposable CI database before the tenant
+    -- user is inserted. The CI allowlist trigger grants its one-time slot to this
+    -- first Auth user; consume it only in the local fixture, never via app bootstrap.
+    insert into auth.users (
+      instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      confirmation_token, recovery_token, email_change, email_change_token_new,
+      email_change_token_current, reauthentication_token,
+      created_at, updated_at, raw_app_meta_data, raw_user_meta_data
+    ) values (
+      '00000000-0000-0000-0000-000000000000'::uuid,
+      ${sqlLiteral(bootstrapUserId)}::uuid, 'authenticated', 'authenticated',
+      ${sqlLiteral(`camera-e2e-bootstrap-${suffix}@tms.invalid`)},
+      extensions.crypt('CamBootstrap!91', extensions.gen_salt('bf', 12)),
+      now(), '', '', '', '', '', '', now(), now(),
+      '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb
+    );
+    insert into public.platform_admins (user_id) values (${sqlLiteral(bootstrapUserId)}::uuid);
+    delete from public.platform_bootstrap_allowlist where user_id = ${sqlLiteral(bootstrapUserId)}::uuid;
 
     -- GoTrue requires authenticated audience/role and initialized token columns.
     -- The email identity row is also required for password sign-in to resolve this account.
@@ -141,7 +152,7 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
     );
     commit;
   `;
-  activeFixture = { testDb: testDb!, tenantId, userId };
+  activeFixture = { testDb: testDb!, tenantId, userId, bootstrapUserId };
   execFileSync('psql', [testDb!, '-v', 'ON_ERROR_STOP=1', '-c', fixtureSql], { stdio: 'pipe' });
 
   let imageRequests = 0;

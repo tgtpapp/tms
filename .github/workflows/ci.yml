@@ -49,6 +49,8 @@ jobs:
           fetch-depth: 0
       - name: Kiểm thử bộ phân loại phạm vi CI
         run: bash .github/tests/test_classify_ci_scope.sh
+      - name: Kiểm tra cấu trúc job CI độc lập theo ứng dụng
+        run: bash .github/tests/test_ci_workflow_isolation.sh
       - name: Xác định phạm vi ứng dụng và database
         id: chg
         env:

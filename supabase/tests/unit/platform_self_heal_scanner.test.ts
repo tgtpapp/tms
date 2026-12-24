@@ -1,0 +1,56 @@
+import { assertEquals } from "jsr:@std/assert@1";
+import {
+  isExcludedM07Path,
+  scanTextFile,
+  selectScanFiles,
+  summarizeFindings,
+  type OwnershipRule,
+} from "../../functions/platform-self-heal/scanner.ts";
+
+const ownership: OwnershipRule[] = [
+  { scope: "M07", paths: ["web/src/screens/AdminUsers.tsx", "supabase/functions/platform-auth/**"] },
+  { scope: "SA05", paths: ["web/src/screens/SuperAdminSelfHealing.tsx", "supabase/functions/platform-self-heal/**"] },
+];
+
+Deno.test("scanner excludes every path owned by M07, including nested paths", () => {
+  assertEquals(isExcludedM07Path("web/src/screens/AdminUsers.tsx", ownership), true);
+  assertEquals(isExcludedM07Path("supabase/functions/platform-auth/index.ts", ownership), true);
+  assertEquals(isExcludedM07Path("supabase/functions/platform-self-heal/index.ts", ownership), false);
+});
+
+Deno.test("file selection is deterministic, bounded, and excludes M07", () => {
+  const result = selectScanFiles([
+    { path: "web/src/z.ts", sha: "z", size: 10 },
+    { path: "web/src/screens/AdminUsers.tsx", sha: "m07", size: 10 },
+    { path: "web/src/a.ts", sha: "a", size: 10 },
+    { path: "web/src/large.ts", sha: "large", size: 600_000 },
+    { path: "web/src/package-lock.json", sha: "lock", size: 10 },
+  ], ownership, 1);
+  assertEquals(result.files.map(file => file.path), ["web/src/a.ts"]);
+  assertEquals(result.totalEligible, 2);
+  assertEquals(result.truncated, true);
+});
+
+Deno.test("quick scan detects and redacts high-confidence credential material", () => {
+  const findings = scanTextFile("supabase/functions/example/index.ts", [
+    "const publicValue = 'safe';",
+    "const leaked = 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890';",
+  ].join("\n"), "quick");
+  assertEquals(findings.length, 1);
+  assertEquals(findings[0].severity, "critical");
+  assertEquals(findings[0].evidence.includes("ghp_"), false);
+  assertEquals(findings[0].line, 2);
+});
+
+Deno.test("deep scan adds static security rules while quick scan stays focused", () => {
+  const source = "const value = eval(input);\nelement.innerHTML = value;";
+  assertEquals(scanTextFile("web/src/example.ts", source, "quick").length, 0);
+  const findings = scanTextFile("web/src/example.ts", source, "deep");
+  assertEquals(findings.map(item => item.rule), ["dynamic-eval", "unsafe-html-write"]);
+  assertEquals(summarizeFindings(findings), { total: 2, critical: 0, high: 0, medium: 2 });
+});
+
+Deno.test("finding fingerprints remain stable for the same rule, file and evidence", () => {
+  const source = "eval(input)";
+  assertEquals(scanTextFile("web/src/a.ts", source, "deep")[0].id, scanTextFile("web/src/a.ts", source, "deep")[0].id);
+});

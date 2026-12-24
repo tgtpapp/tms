@@ -1,20 +1,20 @@
 name: CI
 
 on:
-  # Chỉ chạy push trên main; nhánh PR đã được kiểm tra bằng pull_request, tránh chạy CI trùng 2 lần.
+  # Required check remains present for every PR, including docs-only changes.
   push:
     branches: [main]
-      pull_request:
+    tags: ['v*']
+  pull_request:
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       base_sha:
-        description: "Commit main trước bản tự sửa để chỉ triển khai phần thay đổi"
+        description: "Commit gốc để phân loại thay đổi khi chạy thủ công trên nhánh phụ"
         required: false
         type: string
 
-# Nhánh phụ: lần đẩy mới hủy lần cũ đang chạy (không tốn phút cho bản đã cũ). Nhánh main không hủy để không bỏ dở việc đưa lên.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -420,7 +420,6 @@ jobs:
     name: Full pipeline (main, release/tag)
     needs: [changes]
     if: needs.changes.outputs.run_full == 'true'
-    name: Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}

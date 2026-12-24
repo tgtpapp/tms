@@ -1382,7 +1382,6 @@
       "scope": "M07",
       "app": "tms-tenant",
       "paths": [
-        "web/e2e/dang-nhap-phan-quyen.spec.ts",
         "supabase/tests/e2e/admin_users.e2e.ts",
         "supabase/tests/database/53_admin_xem_viec_lai_xe.test.sql"
       ]
@@ -1391,7 +1390,6 @@
       "scope": "SA03",
       "app": "super-admin",
       "paths": [
-        "web/e2e/dang-nhap-phan-quyen.spec.ts",
         "supabase/tests/e2e/admin_users.e2e.ts"
       ]
     },
@@ -1399,7 +1397,6 @@
       "scope": "SA08",
       "app": "super-admin",
       "paths": [
-        "web/e2e/dang-nhap-phan-quyen.spec.ts",
         "supabase/tests/e2e/admin_users.e2e.ts"
       ]
     },
@@ -1465,6 +1462,19 @@
       "paths": [
         "supabase/tests/unit/studio_logic.test.ts",
         "supabase/tests/unit/tenant_ai.test.ts"
+      ]
+    },
+    {
+      "scope": "shared-auth",
+      "apps": [
+        "tms-tenant",
+        "super-admin"
+      ],
+      "paths": [
+        "web/e2e/dang-nhap-phan-quyen.spec.ts",
+        "web/src/screens/Login.tsx",
+        "web/src/screens/AdminLogin.tsx",
+        "web/src/screens/SuperAdminAccounts.tsx"
       ]
     }
   ]

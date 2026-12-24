@@ -31,8 +31,8 @@ while IFS= read -r path || [[ -n "$path" ]]; do
     web/package.json|web/package-lock.json|web/vite.config.ts|web/tsconfig.json|web/tsconfig.admin.json|web/tsconfig.tms.json|web/.env|web/.env.example|web/.env.local|web/.env.production|web/.env.admin|web/src/config.ts|web/src/main.tsx|web/src/App.tsx|web/src/styles*|web/src/components/*|web/src/hooks/*|web/src/types/*|web/src/utils/*|web/src/lib/*)
       admin=true; tms=true
       ;;
-    web/e2e/dang-nhap-phan-quyen.spec.ts|web/playwright.config.ts)
-      admin=true; tms=true
+    web/e2e/dang-nhap-phan-quyen.spec.ts|web/playwright.config.ts|web/playwright.admin.config.ts)
+      infra=true
       ;;
     web/src/screens/Staff.tsx|web/src/screens/Driver.tsx|web/src/screens/Timesheet.tsx|web/src/screens/Labor.tsx|web/tests/unit/*staff*|web/tests/unit/*labor*|web/tests/unit/*timesheet*)
       tms=true; mark_module M01

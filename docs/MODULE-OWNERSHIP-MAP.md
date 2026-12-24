@@ -104,7 +104,7 @@
 4. File CI/build config: chạy kiểm tra classifier/workflow + các build thực sự bị config tác động; không tự động chạy toàn bộ E2E nghiệp vụ.
 5. File chưa map, glob mơ hồ, rename/move hoặc diff không xác định: đánh dấu `unknown=true`, chạy fallback bảo thủ; không được skip.
 6. Kết quả từng scope: `PASS / FAIL / NOT RUN / TEST INVALID`; giữ độc lập TMS tenant, Super Admin và Shared DB/Integration.
-7. Full pipeline bắt buộc trên push/merge `main`, release/tag và ứng viên Production theo `CLAUDE.md` mục 12. Không dùng selective execution để né full gate.
+7. Full pipeline bắt buộc trên push `main`, release/tag và ứng viên Production theo `CLAUDE.md` mục 12. Ở các sự kiện này, full gate chủ động bật toàn bộ backend regression: Deno check tất cả Edge Functions, Deno unit, pgTAP, concurrency, Super Admin Deno E2E, Playwright tenant E2E, extension, typecheck và build cả hai app. Cờ full-test này không tự mở cổng deploy Production; deploy vẫn dựa trên diff thực tế và điều kiện phê duyệt hiện hành.
 8. Bản đồ chỉ là baseline; mọi PR thay đổi ownership/path/test/RPC/function phải cập nhật bản đồ và classifier tests cùng commit.
 
 ## 6. Các giới hạn còn lại cần theo dõi

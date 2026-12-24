@@ -4745,6 +4745,18 @@ html[data-mode='dark'] .gs-pop { box-shadow: 0 16px 36px rgba(0, 0, 0, .5); }
 .gs-pop .qsort { flex-wrap: wrap; }
 .gs-pop > .qs-inline > .qsort:first-child { margin-top: 0; }
 .gs-pop .qh, .gs-pop .qh-t, .gs-pop .qh-m { min-width: 0; overflow-wrap: anywhere; }
+/* Bán vé: giới hạn nội dung dropdown tìm vé/chuyến trong đúng cột search, không làm bung thanh công cụ hoặc khung lịch. */
+.gs-bar, .gs-bar > .gs-find, .gs-bar .gs-pop, .gs-bar .qs-inline, .gs-bar .qs-list { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.gs-bar .gs-pop { overflow-x: hidden; }
+.gs-bar .qh { display: block; width: 100%; max-width: 100%; box-sizing: border-box; }
+.gs-bar .qh-t > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.gs-bar .qh-m { min-width: 0; overflow-wrap: anywhere; word-break: normal; }
+/* Gửi hàng: kết quả tìm kiếm không được làm tràn cột hoặc kéo vỡ bố cục khi nội dung dài. */
+.gh-sbar, .gh-sbar > .gs-find, .gh-sbar .gs-pop, .gh-sbar .qs-inline, .gh-sbar .qs-list { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.gh-sbar .gs-pop { overflow-x: hidden; }
+.gh-sbar .qh { width: 100%; max-width: 100%; box-sizing: border-box; }
+.gh-sbar .qh-t > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.gh-sbar .qh-m { min-width: 0; overflow-wrap: anywhere; word-break: normal; }
 .gs-foot { display: flex; justify-content: flex-start; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line, #e2e8f0); }
 .gs-cfg-link { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--input-line); background: var(--surface); padding: 4px 10px; min-height: 30px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer; border-radius: 8px; transition: border-color var(--ease), background-color var(--ease), color var(--ease); }
 .gs-cfg-link:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft, rgba(37, 99, 235, .08)); }

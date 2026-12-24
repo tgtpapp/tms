@@ -9,6 +9,7 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000b1', 'ua@test.local'),
   ('00000000-0000-0000-0000-0000000000b2', 's1@test.local'),
   ('00000000-0000-0000-0000-0000000000b3', 's2@test.local'),
+  ('00000000-0000-0000-0000-0000000000b4', 'driver@test.local'),
   ('00000000-0000-0000-0000-0000000000c1', 'ub@test.local');
 
 create schema t;
@@ -26,6 +27,7 @@ insert into t.ids select 'A', id from public.tenants where code = 'nha-xe-a';
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b1', (select v from t.ids where k = 'A'), '0900000001', 'Chủ A', 'owner') $$, 'Chủ A');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b2', (select v from t.ids where k = 'A'), '0900000002', 'Quầy 1', 'seller') $$, 'Quầy 1');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b3', (select v from t.ids where k = 'A'), '0900000005', 'Quầy 2', 'seller') $$, 'Quầy 2');
+select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000b4', (select v from t.ids where k = 'A'), '0900000004', 'Lái xe chưa phân chuyến', 'driver') $$, 'Tạo lái xe không có quyền bán vé');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000000c1', (select id from public.tenants where code = 'nha-xe-b'), '0900000003', 'Chủ B', 'owner') $$, 'Chủ B');
 
 -- ---------------------------------------------------------------- Chủ A: tuyến 3 điểm, giá, loại xe 2 ghế, chuyến ngày mai
@@ -222,6 +224,19 @@ select is(public.pay_booking((select v from t.ids where k = 'B4'), null, 'chuyen
 select is((select sum(debit)::int from public.ledger_lines where account = 'ngan_hang'), 150000, 'Ghi vào tài khoản ngân hàng, không vào tiền mặt');
 select is((select sum(debit - credit)::int from public.ledger_lines where account = 'tien_mat'), 150000, 'Tiền mặt quầy 1 không đổi');
 select throws_ok($$ select public.pay_booking((select v from t.ids where k = 'B4'), null, 'the') $$, '22023', null, 'Chỉ tiền mặt hoặc chuyển khoản');
+reset role;
+
+-- RLS: người bán được xem, lái xe chưa được phân chuyến không đọc được dữ liệu hành khách.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}';
+select ok((select count(*) > 0 from public.seat_inventory), 'Nhân viên bán vé có quyền xem sơ đồ ghế');
+select ok((select count(*) > 0 from public.bookings), 'Nhân viên bán vé có quyền xem đơn vé');
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}';
+select is((select count(*)::int from public.seat_inventory), 0, 'Lái xe chưa phân chuyến không đọc được dữ liệu ghế / hành khách');
+select is((select count(*)::int from public.bookings), 0, 'Lái xe chưa phân chuyến không đọc được thông tin đơn vé');
 reset role;
 
 select ok(not has_function_privilege('anon', 'public.hold_seat(uuid, text, uuid, uuid, uuid, uuid)', 'EXECUTE'), 'Khách (anon) không bán vé được');

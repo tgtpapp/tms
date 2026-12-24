@@ -45,6 +45,83 @@ const EMPTY = { trip_id: '', from: '', to: '', sender_name: '', sender_phone: ''
   packages: '1', unit: '', weight: '', value: '', fee: '', payer: '' as '' | 'nguoi_gui' | 'nguoi_nhan', cod: '', method: 'tien_mat', note: '' };
 const ROUTE_KEY = 'gui_hang.tuyen';
 
+type ParcelCustomer = { phone: string; name: string | null };
+
+/** Tra cứu hồ sơ khách trong đúng tenant; chỉ tự điền tên nếu ô tên còn trống hoặc vẫn là tên do tra cứu trước đó điền. */
+function ParcelContactFields({ tenantId, role, phone, name, onPhoneChange, onNameChange }: {
+  tenantId: string | null; role: 'người gửi' | 'người nhận'; phone: string; name: string;
+  onPhoneChange: (value: string) => void; onNameChange: (value: string) => void;
+}) {
+  const [matches, setMatches] = useState<ParcelCustomer[]>([]);
+  const [loading, setLoading] = useState(false);
+  const seq = useRef(0);
+  const autoName = useRef('');
+  const nameNow = useRef(name);
+  const onNameChangeRef = useRef(onNameChange);
+  nameNow.current = name;
+  onNameChangeRef.current = onNameChange;
+
+  useEffect(() => {
+    const request = ++seq.current;
+    const normalized = phone.replace(/\D/g, '').replace(/^84/, '0');
+    if (!tenantId || !/^0\d{9}$/.test(normalized)) {
+      setMatches([]);
+      const previous = autoName.current;
+      autoName.current = '';
+      if (previous && nameNow.current === previous) onNameChangeRef.current('');
+      setLoading(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      void (async () => {
+        const { data, error } = await supabase.from('customers').select('phone, name')
+          .eq('tenant_id', tenantId).eq('phone', normalized).limit(10);
+        if (request !== seq.current) return;
+        setLoading(false);
+        if (error) { setMatches([]); return; }
+        const rows = (data ?? []) as ParcelCustomer[];
+        setMatches(rows);
+        const previous = autoName.current;
+        const next = rows.length === 1 && rows[0].name && rows[0].name !== 'Khách Lẻ' ? rows[0].name : '';
+        if (!nameNow.current || (previous && nameNow.current === previous)) {
+          autoName.current = next;
+          if (nameNow.current !== next) onNameChangeRef.current(next);
+        } else {
+          autoName.current = '';
+        }
+      })();
+    }, 250);
+    return () => { window.clearTimeout(timer); seq.current++; };
+  }, [phone, tenantId]);
+
+  const choose = (customer: ParcelCustomer) => {
+    const selected = customer.name?.trim() ?? '';
+    if (!selected) return;
+    autoName.current = selected;
+    onNameChange(selected);
+  };
+
+  return (
+    <>
+      <label>SĐT {role}<input inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => onPhoneChange(e.target.value)} /></label>
+      <label>Tên {role}<input autoComplete="name" value={name} onChange={(e) => { autoName.current = ''; onNameChange(e.target.value); }} /></label>
+      {loading && <span className="muted small" role="status">Đang tìm hồ sơ khách hàng…</span>}
+      {matches.length > 0 && (
+        <div className="small" role="listbox" aria-label={`Gợi ý hồ sơ ${role}`}>
+          {matches.map((customer, index) => customer.name?.trim() ? (
+            <button type="button" className="btn small link" role="option" aria-selected={name === customer.name}
+              key={`${customer.phone}-${index}`} onClick={() => choose(customer)}>
+              {matches.length > 1 ? `Chọn hồ sơ: ${customer.name}` : `Hồ sơ đã lưu: ${customer.name} · Chọn để điền`}
+            </button>
+          ) : null)}
+        </div>
+      )}
+    </>
+  );
+}
+
+
 export type TripInfo = { plate: string; driver: string; phone: string; departAt: string | null; routeId: string | null; direction: 'di' | 've' | null };
 const KHONG_CO_XE: TripInfo = { plate: '', driver: '', phone: '', departAt: null, routeId: null, direction: null };
 
@@ -107,6 +184,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
   // Màn Bán vé tìm thấy phiếu thì báo sang đây để tô sáng phiếu đó (không tự đổi màn hình làm việc).
   useEffect(() => { if (shared?.focusId) setFocus(shared.focusId); }, [shared?.focusId]);
   const [busy, setBusy] = useState(false);
+  const creatingRef = useRef(false);
   const [rfL, setRfL] = useState(() => { try { return localStorage.getItem(ROUTE_KEY) ?? ''; } catch { return ''; } });
   const rf = shared ? shared.rf : rfL;
   const setRf = shared ? shared.setRf : setRfL;
@@ -133,7 +211,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       supabase.from('route_stops').select('route_id, seq, stop_id').order('seq'),
       supabase.from('vehicles').select('id, plate'),
     ]);
-    const err = s.error ?? t.error ?? st.error ?? r.error ?? rs.error;
+    const err = s.error ?? t.error ?? st.error ?? r.error ?? rs.error ?? v.error;
     if (err) return toast('error', err.message);
     setList((s.data ?? []) as Shipment[]);
     setTrips((t.data ?? []) as Trip[]);
@@ -301,11 +379,6 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       toast('error', 'Chuyến vừa chọn chưa tải xong hoặc không còn mở. Vui lòng chọn lại chuyến trước khi lưu phiếu.');
       return;
     }
-    const selectedTripInfo = await tripInfo(selectedTripId).catch(() => KHONG_CO_XE);
-    const printDraft = slipOf({ code: null, trip_id: selectedTripId, from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone,
-      receiver_name: f.receiver_name, receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1,
-      weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null, fee: parseVnd(f.fee),
-      payer: f.payer as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() }, selectedTripInfo);
     if (!f.payer) { toast('error', 'Vui lòng chọn Người gửi hoặc Người nhận trả cước trước khi lưu phiếu.'); return; }
     if (!formRef.current?.reportValidity()) return;
     if (f.from.trim() && norm(f.from) === norm(f.to)) return toast('error', 'Nơi gửi và nơi nhận phải khác nhau');
@@ -315,10 +388,17 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       const fi = names.indexOf(norm(f.from)), ti = names.indexOf(norm(f.to));
       if (fi >= 0 && ti >= 0 && fi > ti) return toast('error', `Nơi gửi / nhận ngược chiều chuyến đã chọn (${hhmm(activeTrip.depart_at)} ${routeName(activeTrip)}). Chọn lại chuyến đúng chiều.`);
     }
+    if (busy || creatingRef.current) return;
+    creatingRef.current = true;
     setBusy(true);
     try {
+      const selectedTripInfo = await tripInfo(selectedTripId).catch(() => KHONG_CO_XE);
+      const printDraft = slipOf({ code: null, trip_id: selectedTripId, from: f.from, to: f.to, sender_name: f.sender_name, sender_phone: f.sender_phone,
+        receiver_name: f.receiver_name, receiver_phone: f.receiver_phone, description: f.description, packages: Number(f.packages) || 1,
+        weight: f.weight ? Number(f.weight) : null, value: f.value ? Number(f.value) : null, fee: parseVnd(f.fee),
+        payer: f.payer as 'nguoi_gui' | 'nguoi_nhan', cod: Number(f.cod) || 0, note: f.note, at: new Date().toISOString() }, selectedTripInfo);
       // Nơi gửi / nhận chưa có thì thêm mới (chữ in hoa)
-      const [fromId, toId] = [f.from.trim() ? await stopIdOf(f.from) : null, await stopIdOf(f.to)];
+      const [fromId, toId] = await Promise.all([stopIdOf(f.from), stopIdOf(f.to)]);
       const r = await rpc<{ code: string; repeated: boolean }>('create_shipment', {
         p: {
           trip_id: selectedTripId, service_date: day, from_stop_id: fromId, to_stop_id: toId, sender_name: f.sender_name, sender_phone: f.sender_phone,
@@ -335,6 +415,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
     } catch (err) {
       toast('error', errMsg(err));
     } finally {
+      creatingRef.current = false;
       setBusy(false);
     }
   }
@@ -364,16 +445,16 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
             <div className="gh-wrap">
               <div className="grid2">
                 <label>Gửi tại
-                  <input list="gh-diem" className="upper" value={f.from} onChange={(e) => setF({ ...f, from: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI GỬI" />
+                  <input list="gh-diem" className="upper" value={f.from} onChange={(e) => setF({ ...f, from: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI GỬI" required />
                 </label>
                 <label>Nhận tại
                   <input list="gh-diem" className="upper" value={f.to} onChange={(e) => setF({ ...f, to: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI NHẬN" required />
                 </label>
                 <datalist id="gh-diem">{[...new Set([...stopOpts, ...stops].map((s) => upper(s.name)))].map((n) => <option key={n} value={n} />)}</datalist>
-                <label>SĐT người gửi<input inputMode="tel" value={f.sender_phone} onChange={(e) => setF({ ...f, sender_phone: e.target.value })} /></label>
-                <label>Tên người gửi<input value={f.sender_name} onChange={(e) => setF({ ...f, sender_name: e.target.value })} /></label>
-                <label>SĐT người nhận<input inputMode="tel" value={f.receiver_phone} onChange={(e) => setF({ ...f, receiver_phone: e.target.value })} /></label>
-                <label>Tên người nhận<input value={f.receiver_name} onChange={(e) => setF({ ...f, receiver_name: e.target.value })} /></label>
+                <ParcelContactFields tenantId={ctx.tenant_id} role="người gửi" phone={f.sender_phone} name={f.sender_name}
+                  onPhoneChange={(value) => setF((x) => ({ ...x, sender_phone: value }))} onNameChange={(value) => setF((x) => ({ ...x, sender_name: value }))} />
+                <ParcelContactFields tenantId={ctx.tenant_id} role="người nhận" phone={f.receiver_phone} name={f.receiver_name}
+                  onPhoneChange={(value) => setF((x) => ({ ...x, receiver_phone: value }))} onNameChange={(value) => setF((x) => ({ ...x, receiver_name: value }))} />
                 <label>Hàng gì<input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="vd 1 thùng trái cây" /></label>
                 <label>Số kiện<input type="number" min={1} inputMode="numeric" value={f.packages}
                   onChange={(e) => setF({ ...f, packages: e.target.value, fee: f.unit ? ((Number(e.target.value) || 0) * parseVnd(f.unit)).toLocaleString('vi-VN') : f.fee })} /></label>
@@ -420,7 +501,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
             </h2>
             {displayedList.length === 0 && <p className="muted">{f.trip_id ? 'Chuyến này chưa có phiếu gửi hàng.' : 'Chưa có phiếu.'}</p>}
             <ul className="list">
-              {displayedList.map((s) => <ParcelRow key={s.id} hl={focus === s.id} s={s} stopName={stopName} tripName={tripName} trips={trips} routeRank={routeRank} vehiclePlate={xeCuaPhieu[s.trip_id ?? '']?.plate ?? ''} reload={load} stopIdOf={stopIdOf} manage onPrint={() => void printSaved(s)} />)}
+              {displayedList.map((s) => <ParcelRow key={s.id} tenantId={ctx.tenant_id} hl={focus === s.id} s={s} stopName={stopName} tripName={tripName} trips={trips} routeRank={routeRank} vehiclePlate={xeCuaPhieu[s.trip_id ?? '']?.plate ?? ''} reload={load} stopIdOf={stopIdOf} manage onPrint={() => void printSaved(s)} />)}
             </ul>
           </section>
     </>
@@ -529,15 +610,15 @@ export function ParcelSearch({ q, stopName, onPick }: { q: string; stopName: (id
 }
 
 /** Một phiếu: dùng ở màn Gửi hàng và màn lái xe (manage = false: chỉ báo đến, giao hàng) */
-export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrint, hl, stopIdOf, routeRank, vehiclePlate }: {
-  s: Shipment; stopName: (id: string | null) => string; stopIdOf?: (name: string) => Promise<string>; routeRank?: (t: Trip) => number; tripName: (id: string | null) => string; trips: Trip[] | null;
+export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrint, hl, stopIdOf, routeRank, vehiclePlate, tenantId }: {
+  s: Shipment; tenantId?: string | null; stopName: (id: string | null) => string; stopIdOf?: (name: string) => Promise<string>; routeRank?: (t: Trip) => number; tripName: (id: string | null) => string; trips: Trip[] | null;
   reload: () => Promise<void>; manage: boolean; onPrint?: () => void; vehiclePlate?: string;
   hl?: boolean;
 }) {
   const toast = useToast();
   const [act, setAct] = useState<'' | 'xe' | 'doi' | 'giao' | 'huy' | 'sua'>('');
   const [v, setV] = useState({ trip: s.trip_id ?? '', receiver: s.receiver_name ?? '', method: 'tien_mat', reason: '' });
-  const editOf = () => ({ from: s.from_stop_id ? upper(stopName(s.from_stop_id)) : '', sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '', receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '',
+  const editOf = () => ({ from: s.from_stop_id ? upper(stopName(s.from_stop_id)) : '', to: upper(stopName(s.to_stop_id)), sender_name: s.sender_name ?? '', sender_phone: s.sender_phone ?? '', receiver_name: s.receiver_name ?? '', receiver_phone: s.receiver_phone ?? '',
     description: s.description ?? '', packages: String(s.packages), unit: '', weight: s.weight_kg ? String(s.weight_kg) : '', fee: String(s.fee),
     payer: (s.fee_payer || '') as '' | 'nguoi_gui' | 'nguoi_nhan', cod: s.cod_amount ? String(s.cod_amount) : '', note: s.note ?? '', method: 'tien_mat' });
   const [ed, setEd] = useState(editOf);
@@ -624,19 +705,21 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
       {act === 'sua' && (
         <form className="inline-form gh-edit" onSubmit={(e) => {
           e.preventDefault();
-          if (ed.payer !== 'nguoi_gui' && ed.payer !== 'nguoi_nhan') { toast('error', 'Phiếu chưa có người trả cước hợp lệ. Vui lòng chọn Người gửi hoặc Người nhận.'); return; }
+          if (!ed.from.trim() || !ed.to.trim()) { toast('error', 'Bắt buộc chọn hoặc nhập Gửi tại và Nhận tại.'); return; }
+          if (norm(ed.from) === norm(ed.to)) { toast('error', 'Nơi gửi và nơi nhận phải khác nhau.'); return; }
+          if (ed.payer !== 'nguoi_gui' && ed.payer !== 'nguoi_nhan') { toast('error', 'Bắt buộc chọn Người gửi hoặc Người nhận trả cước trước khi lưu.'); return; }
           void run(async () => rpc('update_shipment', { p_id: s.id, p_method: edDiff ? ed.method : null, p: {
-            ...(stopIdOf && ed.from.trim() ? { from_stop_id: await stopIdOf(ed.from) } : {}),
+            ...(stopIdOf ? { from_stop_id: await stopIdOf(ed.from), to_stop_id: await stopIdOf(ed.to) } : {}),
             sender_name: ed.sender_name, sender_phone: ed.sender_phone, receiver_name: ed.receiver_name, receiver_phone: ed.receiver_phone,
             description: ed.description, packages: Number(ed.packages) || 1, weight_kg: ed.weight || null,
             fee: Number(ed.fee) || 0, fee_payer: ed.payer, cod_amount: Number(ed.cod) || 0, note: ed.note } }),
             `Đã sửa phiếu ${s.code}${edDiff > 0 ? ` · thu thêm ${money(edDiff)}` : edDiff < 0 ? ` · hoàn ${money(-edDiff)}` : ''}`);
         }}>
-          {stopIdOf && <label>Gửi tại<input list="gh-diem" className="upper" value={ed.from} onChange={(e) => setEd({ ...ed, from: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI GỬI" /></label>}
-          <label>SĐT người gửi<input inputMode="tel" value={ed.sender_phone} onChange={(e) => setEd({ ...ed, sender_phone: e.target.value })} /></label>
-          <label>Tên người gửi<input value={ed.sender_name} onChange={(e) => setEd({ ...ed, sender_name: e.target.value })} /></label>
-          <label>SĐT người nhận<input inputMode="tel" value={ed.receiver_phone} onChange={(e) => setEd({ ...ed, receiver_phone: e.target.value })} /></label>
-          <label>Tên người nhận<input value={ed.receiver_name} onChange={(e) => setEd({ ...ed, receiver_name: e.target.value })} /></label>
+          {stopIdOf && <><label>Gửi tại<input list="gh-diem" className="upper" value={ed.from} onChange={(e) => setEd({ ...ed, from: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI GỬI" required /></label><label>Nhận tại<input list="gh-diem" className="upper" value={ed.to} onChange={(e) => setEd({ ...ed, to: upper(e.target.value) })} placeholder="CHỌN HOẶC GÕ NƠI NHẬN" required /></label></>}
+          <ParcelContactFields tenantId={tenantId ?? null} role="người gửi" phone={ed.sender_phone} name={ed.sender_name}
+            onPhoneChange={(value) => setEd((x) => ({ ...x, sender_phone: value }))} onNameChange={(value) => setEd((x) => ({ ...x, sender_name: value }))} />
+          <ParcelContactFields tenantId={tenantId ?? null} role="người nhận" phone={ed.receiver_phone} name={ed.receiver_name}
+            onPhoneChange={(value) => setEd((x) => ({ ...x, receiver_phone: value }))} onNameChange={(value) => setEd((x) => ({ ...x, receiver_name: value }))} />
           <label>Hàng gì<input value={ed.description} onChange={(e) => setEd({ ...ed, description: e.target.value })} /></label>
           <label>Số kiện<input type="number" min={1} inputMode="numeric" value={ed.packages}
             onChange={(e) => setEd({ ...ed, packages: e.target.value, fee: ed.unit ? String((Number(e.target.value) || 0) * (Number(ed.unit) || 0)) : ed.fee })} /></label>
@@ -665,8 +748,15 @@ export function ParcelRow({ s, stopName, tripName, trips, reload, manage, onPrin
       {act === 'huy' && (
         <div className="inline-form">
           <label>Lý do hủy<input value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} /></label>
-          <button className="btn small danger" disabled={!v.reason.trim()} onClick={() => void run(() => rpc('set_shipment_status', { p_id: s.id, p_status: 'huy', p_trip_id: null, p_reason: v.reason }),
-            `Đã hủy phiếu ${s.code}${s.fee_paid_at ? `, hoàn cước ${money(s.fee)}` : ''}`)}>Xác nhận hủy</button>
+          {s.fee_paid_at && s.fee > 0 && (
+            <label>Hoàn cước bằng<select value={v.method} onChange={(e) => setV({ ...v, method: e.target.value })}>
+              <option value="tien_mat">Tiền mặt</option>
+              <option value="chuyen_khoan">Chuyển khoản</option>
+            </select></label>
+          )}
+          <button className="btn small danger" disabled={!v.reason.trim()} onClick={() => void run(() => rpc('set_shipment_status', {
+            p_id: s.id, p_status: 'huy', p_trip_id: null, p_reason: v.reason, p_refund_method: v.method,
+          }), `Đã hủy phiếu ${s.code}${s.fee_paid_at ? `, hoàn cước ${money(s.fee)}` : ''}`)}>Xác nhận hủy</button>
           <button className="btn small link" onClick={() => setAct('')}>Thôi</button>
         </div>
       )}

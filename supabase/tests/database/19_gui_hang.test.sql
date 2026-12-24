@@ -120,6 +120,15 @@ select throws_ok($q$ select public.create_shipment(jsonb_build_object('from_stop
 select throws_ok($q$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
   'to_stop_id', (select id from public.stops where code = 'VT'), 'sender_phone', '0911111111', 'receiver_phone', '0922222222', 'description', 'Thiếu người trả cước',
   'fee', 1000), 'tien_mat', null) $q$, '22023', null, 'Thiếu fee_payer: RPC bắt buộc chọn người trả cước, không mặc định Người gửi');
+
+select throws_ok($q$ select public.create_shipment(jsonb_build_object(
+  'to_stop_id', (select id from public.stops where code = 'VT'),
+  'sender_phone', '0911111111', 'receiver_phone', '0922222222', 'description', 'Thiếu nơi gửi',
+  'fee', 1000, 'fee_payer', 'nguoi_nhan'), null, null) $q$, '22023', null, 'Thiếu Gửi tại: RPC từ chối lưu');
+select throws_ok($q$ select public.create_shipment(jsonb_build_object(
+  'from_stop_id', (select id from public.stops where code = 'HN'),
+  'sender_phone', '0911111111', 'receiver_phone', '0922222222', 'description', 'Thiếu nơi nhận',
+  'fee', 1000, 'fee_payer', 'nguoi_nhan'), null, null) $q$, '22023', null, 'Thiếu Nhận tại: RPC từ chối lưu');
 select is((select sum(debit - credit) from public.ledger_lines where account = 'tien_mat')::int, 50000, 'Cước vào quỹ người nhận hàng');
 reset role;
 
@@ -292,23 +301,72 @@ select throws_ok($$ select public.move_shipment((select v from t.ids where k = '
   'P0002', null, 'Chủ B dời phiếu nhà xe A: không tìm thấy');
 reset role;
 
--- ---------------------------------------------------------------- Để trống Gửi tại, SĐT gửi / nhận, Hàng gì; sửa phiếu điền sau
+-- ---------------------------------------------------------------- Để trống SĐT gửi / nhận, Hàng gì (vẫn bắt buộc Gửi tại / Nhận tại); sửa phiếu điền sau
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok($$ select public.create_shipment(jsonb_build_object('to_stop_id', (select id from public.stops where code = 'VT'),
+select lives_ok($$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
+  'to_stop_id', (select id from public.stops where code = 'VT'),
   'sender_phone', '', 'receiver_phone', '', 'description', '', 'fee', 20000, 'fee_payer', 'nguoi_nhan'), null, '88888888-8888-8888-8888-8888888888a1') $$,
-  'Nhận hàng để trống Gửi tại, SĐT, Hàng gì');
-select ok((select from_stop_id is null and sender_phone is null and receiver_phone is null and description is null
-  from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a1'), 'Ô trống lưu là trống');
-select throws_ok($$ select public.create_shipment(jsonb_build_object('to_stop_id', (select id from public.stops where code = 'VT'),
+  'Nhận hàng để trống SĐT, Hàng gì');
+select ok((select from_stop_id = (select id from public.stops where code = 'HN') and to_stop_id = (select id from public.stops where code = 'VT')
+  and sender_phone is null and receiver_phone is null and description is null
+  from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a1'), 'Ô trống SĐT/Hàng gì lưu là trống');
+select throws_ok($$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
+  'to_stop_id', (select id from public.stops where code = 'VT'),
   'sender_phone', '0911', 'fee', 20000, 'fee_payer', 'nguoi_nhan'), null, null) $$, '22023', null, 'Có nhập SĐT thì vẫn phải đủ 10 số');
 select throws_ok($$ select public.create_shipment(jsonb_build_object('fee', 20000, 'fee_payer', 'nguoi_nhan'), null, null) $$,
-  '22023', null, 'Nhận tại vẫn bắt buộc');
+  '22023', null, 'Gửi tại / Nhận tại vẫn bắt buộc');
 select lives_ok($$ select public.update_shipment((select id from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a1'),
-  jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'), 'sender_phone', '0911111111', 'receiver_phone', '0966666666',
+  jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'), 'to_stop_id', (select id from public.stops where code = 'VT'),
+  'sender_phone', '0911111111', 'receiver_phone', '0966666666',
   'description', 'Thùng điền sau', 'fee', 20000, 'fee_payer', 'nguoi_nhan'), null) $$, 'Sửa phiếu điền sau');
-select ok((select from_stop_id = (select id from public.stops where code = 'HN') and sender_phone = '0911111111' and receiver_phone = '0966666666'
+select ok((select from_stop_id = (select id from public.stops where code = 'HN') and to_stop_id = (select id from public.stops where code = 'VT')
+  and sender_phone = '0911111111' and receiver_phone = '0966666666'
   and description = 'Thùng điền sau' from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a1'), 'Đã điền đủ sau khi sửa');
+reset role;
+
+
+-- Hủy phiếu đã thu bằng chuyển khoản: tiền hoàn phải ra ngân hàng, không mặc định tiền mặt.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}';
+select lives_ok($q$ select public.create_shipment(jsonb_build_object(
+  'from_stop_id', (select id from public.stops where code = 'HN'),
+  'to_stop_id', (select id from public.stops where code = 'VT'),
+  'sender_phone', '0911111111', 'receiver_phone', '0988888888',
+  'description', 'Phiếu hoàn chuyển khoản', 'fee', 27000, 'fee_payer', 'nguoi_gui'
+), 'chuyen_khoan', '88888888-8888-8888-8888-8888888888a3') $q$, 'Tạo phiếu đã thu chuyển khoản');
+select set_config('t.bank_ship', (select id::text from public.shipments where request_id = '88888888-8888-8888-8888-8888888888a3'), true);
+select lives_ok($q$ select public.set_shipment_status(current_setting('t.bank_ship')::uuid, 'huy', null, 'Khách đổi ý', 'chuyen_khoan') $q$,
+  'Hủy phiếu và hoàn đúng kênh chuyển khoản');
+select is((select coalesce(sum(l.credit - l.debit), 0)::int
+  from public.ledger_lines l join public.ledger_transactions x on x.id = l.txn_id
+  where x.shipment_id = current_setting('t.bank_ship')::uuid and x.kind = 'gui_hang_hoan_cuoc' and l.account = 'ngan_hang'),
+  27000, 'Hoàn cước vào tài khoản ngân hàng');
+select is((select coalesce(sum(l.credit - l.debit), 0)::int
+  from public.ledger_lines l join public.ledger_transactions x on x.id = l.txn_id
+  where x.shipment_id = current_setting('t.bank_ship')::uuid and x.kind = 'gui_hang_hoan_cuoc' and l.account = 'tien_mat'),
+  0, 'Không ghi nhầm tiền hoàn chuyển khoản thành tiền mặt');
+reset role;
+
+select is((select coalesce(sum(debit - credit), 0)::int from public.ledger_lines), 0,
+  'Sổ cái vẫn cân sau khi hoàn cước chuyển khoản');
+
+-- Tra cứu khách hàng từ Gửi hàng: người chỉ có quyền Gửi hàng đọc được hồ sơ cùng tenant,
+-- không nhìn thấy hồ sơ của nhà xe khác dù trùng số điện thoại.
+reset role;
+insert into public.customers (tenant_id, phone, name) values
+  ((select v from t.ids where k = 'A'), '0912345678', 'Khách nhà xe A'),
+  ((select id from public.tenants where code = 'nha-xe-b'), '0912345678', 'Khách nhà xe B');
+delete from public.role_permissions
+where tenant_id = (select v from t.ids where k = 'A')
+  and role_id = (select id from public.roles where tenant_id = (select v from t.ids where k = 'A') and code = 'seller')
+  and permission_code like 'sell.%';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b4","role":"authenticated"}';
+select is((select count(*)::int from public.customers where phone = '0912345678'), 1,
+  'Nhân viên chỉ có quyền Gửi hàng chỉ thấy hồ sơ khách trong tenant của mình');
+select is((select name from public.customers where phone = '0912345678'), 'Khách nhà xe A',
+  'Không lẫn hồ sơ khách cùng số điện thoại của nhà xe khác');
 reset role;
 
 select * from finish();

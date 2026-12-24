@@ -1072,7 +1072,7 @@ jobs:
   admin-deploy:
     name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin, nhánh main)
     needs: [test, changes, ci-gate]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.admin == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped')
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.admin == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency: deploy-admin
     env:
@@ -1322,7 +1322,7 @@ jobs:
     # Không đổi backend vẫn phải chờ kiểm thử bắt buộc đạt trước khi đưa giao diện Production lên.
     name: Đưa giao diện lên Cloudflare Pages (không đổi backend)
     needs: [test, changes, ci-gate]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.sb == 'false' && needs.changes.outputs.tenant == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped')
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.sb == 'false' && needs.changes.outputs.tenant == 'true' && (needs.test.result == 'success' || needs.test.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency: deploy-web
     env:

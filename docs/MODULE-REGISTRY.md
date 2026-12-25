@@ -19,7 +19,7 @@
 | M03 | Điều hành vận tải | Tuyến, lịch chuyến, phân công xe/lái, điều hành |
 | M04 | Kinh doanh | Bán vé, hàng hóa, hợp đồng, giá và doanh thu kinh doanh |
 | M05 | Bảo dưỡng – nhiên liệu | Bảo trì, sửa chữa, nhiên liệu, định mức |
-| M06 | Văn bản – hồ sơ | Văn bản, biểu mẫu, hồ sơ và lưu trữ |
+| M06 | Văn bản – hồ sơ | Văn bản, biểu mẫu, hồ sơ và lưu trữ. Quy tắc module: [TMS-DOC-BASELINE-01](rules/TMS-DOC-BASELINE-01.md) — AI chỉ đọc khi tác vụ liên quan đến văn bản/chứng từ/hồ sơ. |
 | M07 | Quản trị hệ thống | Người dùng, vai trò, quyền, cấu hình và chi nhánh |
 | M08 | Giới thiệu nhà xe | Hồ sơ doanh nghiệp, banner, thư viện ảnh, infographic |
 | M09 | Trung tâm AI | AI Command Center, AI Workforce, nhiệm vụ, tri thức, giám sát |

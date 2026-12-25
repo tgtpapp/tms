@@ -320,6 +320,8 @@ test("branch self-heal worker enforces the complete bounded repair lifecycle wit
   assert.ok(moduleTestRunner < passedGate, "unit tests must pass before the repair round is accepted");
   assert.match(worker, /git add -N -- "\$test_file"/);
   assert.match(worker, /run-module-unit-tests\.mjs "\$module"/);
+  assert.ok(worker.includes('module_test_list="$(node .github/scripts/run-module-unit-tests.mjs "$module" --list)"'), "module test list must be discovered before execution");
+  assert.ok(worker.includes("grep -q '^web/tests/unit/' <<< \"$module_test_list\""), "web unit dependencies must be installed when selected");
   assert.match(worker, /BLOCKED_M07/);
   assert.match(worker, /UNKNOWN_SCOPE/);
   assert.match(worker, /gh pr create[^\n]*--draft/);

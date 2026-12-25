@@ -28,4 +28,4 @@ assert.equal(isDateText('31/02/2026'), false);
 assert.equal(fmtLike('9/12/2026', '2026-12-25'), '25/12/2026');
 assert.equal(fmtLike('2026/12/09', '2026-12-25'), '2026/12/25');
 assert.equal(fmtLike('2026-12-09', '2026-12-25'), '2026-12-25');
-console.log('Đạt 19 ca (chuẩn hóa ngày Vexere)');
+console.log('Đạt 20 ca (chuẩn hóa ngày Vexere)');

@@ -51,13 +51,13 @@ begin
     pg_catalog.hashtextextended('m03-manual-import:' || v_tid::text, 0)
   );
 
-  if jsonb_array_length(coalesce(p_new_routes, '[]'::jsonb)) > 0 and not app.has_permission('route.manage') then
+  if jsonb_array_length(coalesce(p_new_routes, '[]'::jsonb)) > 0 and not app.has_permission('route.add') then
     raise exception 'Không có quyền tạo tuyến mới' using errcode = '42501';
   end if;
-  if jsonb_array_length(coalesce(p_new_vehicles, '[]'::jsonb)) > 0 and not app.has_permission('vehicle.manage') then
+  if jsonb_array_length(coalesce(p_new_vehicles, '[]'::jsonb)) > 0 and not app.has_permission('vehicle.add') then
     raise exception 'Không có quyền tạo xe mới' using errcode = '42501';
   end if;
-  if jsonb_array_length(coalesce(p_new_staff, '[]'::jsonb)) > 0 and not app.has_permission('staff.manage') then
+  if jsonb_array_length(coalesce(p_new_staff, '[]'::jsonb)) > 0 and not app.has_permission('staff.add') then
     raise exception 'Không có quyền tạo lái xe mới' using errcode = '42501';
   end if;
   if jsonb_array_length(coalesce(p_new_trips, '[]'::jsonb)) > 0 and not app.has_permission('trip.add') then

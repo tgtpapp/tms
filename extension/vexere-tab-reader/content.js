@@ -539,7 +539,7 @@
     const clone = document.body?.cloneNode(true);
     if (!clone) return '';
     clone.querySelectorAll('[class*="pagination" i], [aria-label*="pagination" i]').forEach((el) => el.remove());
-    return String(clone.textContent ?? '').replace(/\\s+/g, ' ').trim();
+    return String(clone.textContent ?? '').replace(/\s+/g, ' ').trim();
   }
 
   async function waitForPageChange(beforeText, beforePage, loadMore, beforeContent) {
@@ -556,10 +556,10 @@
         const stable = await settle(remaining);
         if (!stable) return false;
         const settledContent = pageContentSignature();
-        const settledState = paginationState();
-        const settledPageChanged = settledState.current !== null && beforePage !== null && settledState.current !== beforePage;
+
+
         // Tránh nhận nhầm thay đổi chữ ở indicator/spinner là dữ liệu chuyến đã tải xong.
-        if (settledContent !== initialContent && (loadMore || settledPageChanged || settledContent.length > 0)) return true;
+        if (settledContent !== initialContent) return true;
       }
     }
     return false;

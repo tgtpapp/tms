@@ -612,12 +612,12 @@ select ok(
 
 -- ---------------------------------------------------------------- 12) M03 manual import creates master data + trips in the same transaction.
 select ok(
-  to_regprocedure('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)') is not null,
+  to_regprocedure('public.import_schedule_atomic_full(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)') is not null,
   'Có overload M03 atomic bao gồm danh mục và chuyến mới'
 );
 select ok(
   has_function_privilege('authenticated',
-    'public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)', 'EXECUTE'),
+    'public.import_schedule_atomic_full(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)', 'EXECUTE'),
   'Người dùng đã xác thực được gọi RPC M03 atomic đầy đủ'
 );
 

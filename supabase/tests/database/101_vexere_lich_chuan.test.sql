@@ -621,6 +621,18 @@ select ok(
   'Người dùng đã xác thực được gọi RPC M03 atomic đầy đủ'
 );
 
+-- Older Production frontend bundles call the nine-argument named RPC and
+-- must remain compatible while Cloudflare Pages rolls forward.
+select ok(
+  to_regprocedure('public.import_schedule_atomic_full(uuid[],text,jsonb,jsonb,jsonb,uuid[],jsonb,uuid[],text)') is not null,
+  'Có overload tương thích cho frontend Vexere cũ (9 tham số)'
+);
+select ok(
+  has_function_privilege('authenticated',
+    'public.import_schedule_atomic_full(uuid[],text,jsonb,jsonb,jsonb,uuid[],jsonb,uuid[],text)', 'EXECUTE'),
+  'Người dùng đã xác thực được gọi overload tương thích 9 tham số'
+);
+
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select throws_ok(format(

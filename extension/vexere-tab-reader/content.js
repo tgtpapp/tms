@@ -78,9 +78,6 @@
   const { toIso, fmtLike, isDateText } = DATE;
   const vnDate = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
 
-  // Chữ là đúng một ngày đầy đủ: "09/12/2026", "9-12-2026", "2026-12-09"
-  const NGAY_CHU = /^\s*(?:(?:\d{1,2}[./-]){2}\d{4}|\d{4}[-/]\d{1,2}[-/]\d{1,2})\s*$/;
-
   // Ô ngày: input kiểu date, hoặc ô văn bản có ngày và nhãn / tên liên quan đến "ngày"
   function dateInputs() {
     // Ô chỉ đọc (readonly) vẫn tính: Vexere hiển thị ngày trong ô chỉ đọc có biểu tượng lịch

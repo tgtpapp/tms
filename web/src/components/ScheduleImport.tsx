@@ -67,11 +67,13 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         supabase.from('vehicle_types').select('id, name, reg_seats, reg_berths, is_active'),
         supabase.from('tenant_settings').select('value').eq('key', 'chuyen.loai_xe_mac_dinh').maybeSingle(),
       ]);
-      const failed = [r, v, s, t, d].find((x) => x.error);
+      const failed = [r, s, t, d].find((x) => x.error);
       if (failed?.error) { setBaseError(`Không tải đủ danh mục nhập lịch: ${failed.error.message}`); return; }
-      // người bán vé (Cấp lệnh) có thể không được xem danh sách xe: lấy thêm danh sách xe đang chạy của hàm xếp nhanh
-      const vehs = (v.data ?? []) as Veh[];
+      // Người chỉ có quyền Cấp lệnh có thể không đọc trực tiếp bảng vehicles;
+      // khi đó dùng danh sách xe đã được RPC assign_pick_lists cho phép xem.
+      const vehs = (v.error ? [] : v.data ?? []) as Veh[];
       const pick = await rpc<{ vehicles: { id: string; plate: string }[] }>('assign_pick_lists').catch(() => null);
+      if (v.error && !pick) { setBaseError(`Không tải được danh sách xe để nhập lịch: ${v.error.message}`); return; }
       for (const x of pick?.vehicles ?? []) if (!vehs.some((y) => y.id === x.id)) vehs.push({ id: x.id, plate: x.plate, is_active: true });
       setBase({ routes: (r.data ?? []) as Route[], vehicles: vehs, staff: (s.data ?? []) as Staff[], types: (t.data ?? []) as VType[],
         defType: typeof d.data?.value === 'string' ? d.data.value : '' });

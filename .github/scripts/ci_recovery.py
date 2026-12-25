@@ -21,6 +21,7 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -113,7 +114,6 @@ CANCELLED_SUPERSEDED_HINTS = (
     "canceling since a higher priority waiting request",
     "cancelled by a higher priority",
     "superseded",
-    "concurrency group",
 )
 
 CODE_FAILURE_HINTS = (
@@ -190,7 +190,10 @@ def _norm(value: Any) -> str:
 def _unwrap_run(run: dict[str, Any]) -> dict[str, Any]:
     nested = run.get("workflow_run")
     if isinstance(nested, dict):
-        return nested
+        normalized = dict(nested)
+        if not normalized.get("repository") and run.get("repository"):
+            normalized["repository"] = run["repository"]
+        return normalized
     return run
 
 
@@ -290,8 +293,10 @@ def classify_run(run: dict[str, Any], jobs: list[dict[str, Any]] | None = None) 
     jobs = _unwrap_jobs(jobs)
     status = _norm(run.get("status"))
     conclusion = _norm(run.get("conclusion"))
-    text = _text_blob(run, jobs)
     failed_jobs = _jobs_failed(jobs)
+    # Ignore annotations/log excerpts from successful jobs: they cannot explain
+    # why this workflow run failed and must not steer the recovery decision.
+    text = _text_blob(run, failed_jobs)
     scope = app_scope_for_jobs(jobs)
 
     def decision(category, action, reason, *, retryable=False, blocked=False,
@@ -393,11 +398,19 @@ def classify_run(run: dict[str, Any], jobs: list[dict[str, Any]] | None = None) 
         )
 
     if conclusion in FAILURE_CONCLUSIONS or failed_jobs:
+        if _contains_any(text, CODE_FAILURE_HINTS):
+            return decision(
+                "code_failure", "dispatch_self_heal",
+                "Có bằng chứng lỗi code/test/build; chuyển Detective -> OpenCode -> Draft PR/CI.",
+                next_stage="detective",
+                chain=("detective", "opencode_draft_pr", "ci_rerun"),
+            )
         return decision(
-            "code_failure", "dispatch_self_heal",
-            "Lỗi code/test/build có thể sửa trong repo; chuyển Detective -> OpenCode -> Draft PR/CI.",
-            next_stage="detective",
-            chain=("detective", "opencode_draft_pr", "ci_rerun"),
+            "unknown", "report_blocked",
+            "Run thất bại nhưng không có bằng chứng đủ rõ để kết luận là lỗi code; không tự giao agent.",
+            blocked=True,
+            next_stage="report_blocked",
+            owner_action="Mở log của job thất bại và xác định nguyên nhân trước khi giao sửa.",
         )
 
     return decision(
@@ -495,16 +508,29 @@ def is_eligible_run(
     *,
     allowed_workflows: tuple[str, ...] = ("CI",),
 ) -> tuple[bool, str]:
-    """Scope guard: only the named workflows, only same-repo (non-fork) heads."""
+    """Fail-closed scope guard for canonical workflows and same-repository heads."""
     run = _unwrap_run(run or {})
-    name = str(run.get("name") or run.get("workflow_name") or run.get("workflowName") or "")
-    if allowed_workflows and name and name not in allowed_workflows:
+    name = str(run.get("name") or run.get("workflow_name") or run.get("workflowName") or "").strip()
+    if not name:
+        return False, "missing_workflow_name"
+    if allowed_workflows and name not in allowed_workflows:
         return False, "workflow_out_of_scope"
+    event = _norm(run.get("event"))
+    if event not in {"push", "pull_request", "workflow_dispatch"}:
+        return False, "event_out_of_scope"
     repo_full = _repo_full_name(run)
+    if not repo_full:
+        return False, "missing_repository"
     head_repo = run.get("head_repository")
     head_full = head_repo.get("full_name") if isinstance(head_repo, dict) else head_repo
-    if repo_full and head_full and str(head_full) != repo_full:
+    if not head_full:
+        return False, "missing_head_repository"
+    if str(head_full) != repo_full:
         return False, "fork_head_not_eligible"
+    if not str(run.get("head_branch") or "").strip():
+        return False, "missing_head_branch"
+    if not re.fullmatch(r"[0-9a-f]{40}", str(run.get("head_sha") or "")):
+        return False, "missing_or_invalid_head_sha"
     return True, "eligible"
 
 
@@ -664,7 +690,39 @@ def _load_json_arg(value: str) -> Any:
     return json.loads(value)
 
 
+def _legacy_main(argv: list[str]) -> int:
+    """Compatibility adapter for the two already-deployed recovery workflows."""
+    parser = argparse.ArgumentParser(description="Legacy CI recovery workflow adapter")
+    parser.add_argument("--jobs", required=True, help="GitHub jobs JSON file")
+    parser.add_argument("--conclusion", required=True)
+    parser.add_argument("--run-attempt", type=int, default=1)
+    parser.add_argument("--log", default="")
+    args = parser.parse_args(argv)
+
+    jobs_payload = json.loads(Path(args.jobs).read_text(encoding="utf-8"))
+    jobs = _unwrap_jobs(jobs_payload)
+    log_excerpt = Path(args.log).read_text(encoding="utf-8", errors="replace") if args.log else ""
+    run = {
+        "name": "CI", "status": "completed", "conclusion": args.conclusion,
+        "event": "workflow_dispatch", "head_branch": "main",
+        "log_excerpt": log_excerpt,
+    }
+    decision = classify_run(run, jobs)
+    legacy_action = {
+        "retry_failed_jobs": "retry_failed_jobs",
+        "dispatch_self_heal": "open_repair_draft_pr",
+    }.get(decision.action, "noop")
+    print(json.dumps({
+        "action": legacy_action, "category": decision.category,
+        "decision": decision.to_dict(), "run_attempt": args.run_attempt,
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] != "classify":
+        return _legacy_main(argv)
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 

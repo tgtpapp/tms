@@ -708,5 +708,24 @@ select is((select vehicle_id from public.trips where id = '88888888-8888-8888-88
 select is((select staff_id from public.trip_crew where trip_id = '88888888-8888-8888-8888-888888888884' and role = 'lai_xe_1' and active),
   '88888888-8888-8888-8888-888888888883'::uuid, 'Chuyến mới được xếp lái xe');
 
+-- Active ticket writes must share the trip-row lock used by atomic cancellation.
+select ok(
+  exists (select 1 from pg_catalog.pg_trigger
+          where tgrelid = 'public.seat_inventory'::regclass
+            and tgname = 'seat_inventory_lock_active_trip'
+            and not tgisinternal),
+  'Ghi vé đang hiệu lực được bảo vệ bởi trigger khóa chuyến'
+);
+select ok(
+  (select prosecdef from pg_catalog.pg_proc
+   where oid = 'app.lock_active_ticket_trip()'::regprocedure),
+  'Trigger khóa chuyến chạy với quyền database cần thiết'
+);
+select ok(
+  position('for update' in lower(pg_catalog.pg_get_functiondef('app.lock_active_ticket_trip()'::regprocedure))) > 0
+  and position('v_trip_status <> ''mo''' in pg_catalog.pg_get_functiondef('app.lock_active_ticket_trip()'::regprocedure)) > 0,
+  'Ghi vé khóa chuyến và từ chối chuyến đã hủy'
+);
+
 select * from finish();
 rollback;

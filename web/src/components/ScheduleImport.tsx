@@ -188,7 +188,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         // Chỉ snapshot Vexere có nhãn xác nhận rõ "Chưa xếp lái" mới được xem là lệnh hủy.
         // Ô trống trong Excel/CSV không đồng nghĩa với yêu cầu hủy chuyến.
         const explicitUnassigned = isExplicitVexereUnassignedDriver(src, it);
-        const locked = !!(trip?.departed_at && !trip.edit_unlocked_at);
+        const locked = !!trip?.departed_at;
         if (!explicitUnassigned) { r.st = 'Thiếu lái xe nhưng nguồn không xác nhận "Chưa xếp lái": không hủy chuyến'; r.tone = 'bad'; }
         else if (!trip) { r.st = 'Vexere xác nhận chưa xếp lái: không tạo chuyến'; r.tone = 'muted'; }
         else if (locked) { r.st = 'Không có tài xế nhưng chuyến đã xuất bến: không hủy'; r.tone = 'muted'; }
@@ -227,7 +227,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const routeKeyForTrip = `${t.route_id}|${t.direction}`;
       if (t.service_date !== day || used.has(t.id) || !keys.has(routeKeyForTrip)) continue;
       if (t.vehicle_id || crew.some((c) => c.trip_id === t.id && c.active && (c.role === 'lai_xe_1' || c.role === 'lai_xe_2'))) continue;
-      if ((t.departed_at && !t.edit_unlocked_at) || busyTrips.has(t.id)) continue;
+      if (t.departed_at || busyTrips.has(t.id)) continue;
       out.push({ ngay: day, tuyen: dirName(base.routes.find((x) => x.id === t.route_id), t.direction), gio: hhmm(t.depart_at), rb: '', rl: '', cho: 0,
         route: { id: t.route_id, dir: t.direction }, trip: t, v: null, e: null, addV: null, addE: null, curV: '', curE: '', same: false,
         ok: true, del: true, st: `Không có trong ${src || 'lịch dán'}, chưa xếp xe / lái: sẽ hủy mềm chuyến này`, tone: 'warn' });

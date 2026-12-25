@@ -44,6 +44,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   const [src, setSrc] = useState('');
   const [opt, setOpt] = useState({ e: true, v: true, n: true });
   const [base, setBase] = useState<{ routes: Route[]; vehicles: Veh[]; staff: Staff[]; types: VType[]; defType: string } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [crew, setCrew] = useState<Crew[]>([]);
   const [gone, setGone] = useState<Trip[]>([]);          // chuyến đã hủy cùng ngày (để khôi phục khi có tài xế lại)
@@ -63,12 +64,15 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         supabase.from('vehicle_types').select('id, name, reg_seats, reg_berths, is_active'),
         supabase.from('tenant_settings').select('value').eq('key', 'chuyen.loai_xe_mac_dinh').maybeSingle(),
       ]);
+      const failed = [r, v, s, t, d].find((x) => x.error);
+      if (failed?.error) { setLoadError(`Không tải đủ danh mục nhập lịch: ${failed.error.message}`); return; }
       // người bán vé (Cấp lệnh) có thể không được xem danh sách xe: lấy thêm danh sách xe đang chạy của hàm xếp nhanh
       const vehs = (v.data ?? []) as Veh[];
       const pick = await rpc<{ vehicles: { id: string; plate: string }[] }>('assign_pick_lists').catch(() => null);
       for (const x of pick?.vehicles ?? []) if (!vehs.some((y) => y.id === x.id)) vehs.push({ id: x.id, plate: x.plate, is_active: true });
       setBase({ routes: (r.data ?? []) as Route[], vehicles: vehs, staff: (s.data ?? []) as Staff[], types: (t.data ?? []) as VType[],
         defType: typeof d.data?.value === 'string' ? d.data.value : '' });
+      setLoadError(null);
     })();
   }, []);
 
@@ -79,6 +83,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     void (async () => {
       const t = await supabase.from('trips').select('id, route_id, direction, service_date, depart_at, vehicle_id, status, departed_at, edit_unlocked_at')
         .in('service_date', days).in('status', ['mo', 'huy']);
+      if (t.error) { setLoadError(`Không tải được lịch chuyến TMS: ${t.error.message}`); return; }
       const all = (t.data ?? []) as Trip[];
       const list = all.filter((x) => x.status === 'mo');
       setTrips(list);
@@ -90,6 +95,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           supabase.from('seat_inventory').select('trip_id').in('trip_id', ids).in('status', ['giu', 'dat', 'da_tt']),
           supabase.from('shipments').select('trip_id').in('trip_id', ids),
         ]);
+        const failed = [c, si, sh].find((x) => x.error);
+        if (failed?.error) { setLoadError(`Không tải đủ tổ lái/vé/hàng để kiểm tra an toàn: ${failed.error.message}`); return; }
         setCrew((c.data ?? []) as Crew[]);
         setBusyTrips(new Set([...(si.data ?? []), ...(sh.data ?? [])].map((x) => (x as { trip_id: string }).trip_id)));
       } else { setCrew([]); setBusyTrips(new Set()); }
@@ -263,7 +270,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   }
 
   async function apply() {
-    if (!base) return;
+    if (!base || loadError) { toast('error', loadError ?? 'Chưa tải đủ dữ liệu TMS để nhập lịch'); return; }
     if (P?.warn.length) { toast('error', `Dữ liệu nguồn có cảnh báo, chưa cho phép ghi: ${P.warn.join(' · ')}`); return; }
     const sel = rows.filter((r, i) => pick.has(i) && r.ok && !r.same);
     const tripIds = sel.map((r) => r.trip?.id ?? r.reopen?.id).filter(Boolean) as string[];
@@ -271,7 +278,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return; }
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
     const plan: { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string }[] = [];
-    const errs: string[] = [], madeE: string[] = [], madeV: string[] = [], madeR: string[] = [];
+    const errs: string[] = [], madeE: string[] = [], madeV: string[] = [], madeR: string[] = [], cancelIds: string[] = [];
     const routeIds = new Map<string, string>(), vehIds = new Map<string, string>(), empIds = new Map<string, string>();
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
     const pickType = (cho: number) => {
@@ -283,11 +290,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     for (const r of sel) {
       const label = `${fmtDate(r.ngay)} ${r.gio} ${r.tuyen}`;
       setBusy(`Đang áp dụng ${label}…`);
-      if (r.del && r.trip) {
-        try { await rpc('cancel_trip', { p_trip_id: r.trip.id, p_reason: `Không có tài xế trên ${src}` }); del++; }
-        catch (e) { errs.push(`${label}: ${errMsg(e)}`); }
-        continue;
-      }
+      if (r.del && r.trip) { cancelIds.push(r.trip.id); continue; }
       try {
         // tuyến
         let routeId = r.route?.id ?? null;
@@ -334,11 +337,13 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       }
     }
     // xếp xe + lái xe cả lô trong 1 lần (đổi tài / đổi nốt giữa các chuyến không bị báo trùng giờ; gồm cả chuyến đã xuất bến)
-    if (plan.length) {
-      setBusy(`Đang xếp xe + lái xe ${plan.length} chuyến…`);
+    if ((plan.length || cancelIds.length) && !errs.length) {
+      setBusy(`Đang áp dụng ${plan.length} phân công và ${cancelIds.length} lệnh hủy mềm…`);
       try {
         const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule_atomic',
-          { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })), p_src: src, p_scope: [] });
+          { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })), p_src: src, p_scope: [], p_cancel_ids: cancelIds,
+            p_cancel_reason: `Không có tài xế trên ${src}` });
+        del = cancelIds.length;
         for (const x of res) {
           const lb = plan.find((p) => p.trip_id === x.trip_id)?.label ?? '';
           if (!x.ok) { errs.push(`${lb}: ${x.error ?? 'lỗi'}`); continue; }
@@ -434,11 +439,12 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             </div>
           </>
         )}
+        {loadError && <p className="small state-het_han">{loadError}. Không cho phép nhập khi dữ liệu đối chiếu chưa tải đầy đủ.</p>}
         {busy && <p className="small state-sap_het">{busy}</p>}
         <div className="actions">
           <button type="button" className="btn" onClick={template}>⬇ Tải file mẫu</button>
           <button type="button" className="btn link" onClick={onClose}>Đóng</button>
-          {rows.some((r) => r.ok) && <button type="button" className="btn primary" disabled={!!busy || !!P.warn.length} onClick={() => void apply()}>✔ Áp dụng các dòng đã chọn ({rows.filter((r, i) => pick.has(i) && r.ok && !r.same).length})</button>}
+          {rows.some((r) => r.ok) && <button type="button" className="btn primary" disabled={!!busy || !!loadError || !!P.warn.length} onClick={() => void apply()}>✔ Áp dụng các dòng đã chọn ({rows.filter((r, i) => pick.has(i) && r.ok && !r.same).length})</button>}
         </div>
       </div>
     </Modal>

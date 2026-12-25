@@ -35,8 +35,8 @@ CONFIG = re.compile(
 )
 APPROVAL = re.compile(r"(approval required|waiting for approval|environment protection)", re.I)
 CODE_FAILURE = re.compile(
-    r"(\\b(?:unit tests?|e2e|playwright|pytest|vitest|jest|assert(?:ion)?|"
-    r"typecheck|tsc|eslint|build|compile|compilation|tests?)\\b|"
+    r"(\b(?:unit tests?|e2e|playwright|pytest|vitest|jest|assert(?:ion)?|"
+    r"typecheck|tsc|eslint|build|compile|compilation|tests?)\b|"
     r"deno check|pg_prove|migration failed|exit code 1|"
     r"chạy kiểm thử|kiểm thử|lỗi biên dịch)",
     re.I,

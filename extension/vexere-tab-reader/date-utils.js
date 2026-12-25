@@ -35,8 +35,24 @@
     return all.length === 1 ? matches[0] : null;
   }
 
+  function hasDateShape(raw) {
+    const text = String(raw ?? '').trim();
+    return DATE_PATTERNS.some((item) => item.re.test(text));
+  }
+
   function isDateText(raw) {
     return toIso(raw) !== null;
+  }
+
+  // Chỉ trả ngày khi mọi nguồn có chứa mẫu ngày đều hợp lệ và thống nhất.
+  function resolveDateCandidates(...values) {
+    const candidates = values.map((raw) => String(raw ?? '').trim()).filter(Boolean);
+    for (const raw of candidates) {
+      if (hasDateShape(raw) && !toIso(raw)) return null;
+    }
+    const dates = candidates.map(toIso).filter(Boolean);
+    if (!dates.length || dates.some((date) => date !== dates[0])) return null;
+    return dates[0];
   }
 
   function fmtLike(sample, iso) {
@@ -52,5 +68,5 @@
     return day + '/' + month + '/' + year;
   }
 
-  globalThis.__tmsDateUtils = Object.freeze({ toIso, isDateText, fmtLike });
+  globalThis.__tmsDateUtils = Object.freeze({ toIso, hasDateShape, isDateText, resolveDateCandidates, fmtLike });
 })();

@@ -988,6 +988,7 @@ jobs:
           MAX_ROUNDS: ${{ inputs.max_rounds }}
           SELF_HEAL_DEADLINE: ${{ env.SELF_HEAL_DEADLINE }}
           SELF_HEAL_RUN_ID: ${{ inputs.run_id }}
+          RUN_ID: ${{ inputs.run_id }}
           SELF_HEAL_SOURCE_SHA: ${{ inputs.source_sha }}
           SELF_HEAL_SOURCE_REF: ${{ inputs.source_branch }}
         shell: bash

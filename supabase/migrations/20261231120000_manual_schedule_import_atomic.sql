@@ -8,7 +8,9 @@
 create or replace function public.import_schedule_atomic(
   p_rows jsonb,
   p_src text,
-  p_scope uuid[] default '{}'::uuid[]
+  p_scope uuid[] default '{}'::uuid[],
+  p_cancel_ids uuid[] default '{}'::uuid[],
+  p_cancel_reason text default null
 )
 returns jsonb
 language plpgsql
@@ -17,6 +19,7 @@ set search_path = ''
 as $$
 declare
   v_result jsonb;
+  v_trip_id uuid;
 begin
   if jsonb_typeof(p_rows) is distinct from 'array' then
     raise exception 'Dữ liệu nhập lịch phải là một mảng' using errcode = '22023';
@@ -40,9 +43,18 @@ begin
       using errcode = '23514';
   end if;
 
+  -- Cancellation and assignment share this transaction. A permission or state error
+  -- in any cancellation rolls back every assignment above.
+  foreach v_trip_id in array coalesce(p_cancel_ids, '{}'::uuid[]) loop
+    perform public.cancel_trip(
+      v_trip_id,
+      coalesce(nullif(trim(p_cancel_reason), ''), 'Không có tài xế trong lịch nhập')
+    );
+  end loop;
+
   return v_result;
 end;
 $$;
 
-revoke all on function public.import_schedule_atomic(jsonb, text, uuid[]) from public, anon;
+revoke all on function public.import_schedule_atomic(jsonb, text, uuid[], uuid[], text) from public, anon;
 grant execute on function public.import_schedule_atomic(jsonb, text, uuid[]) to authenticated;

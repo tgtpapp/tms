@@ -1149,6 +1149,10 @@ jobs:
                   done < <(git ls-files --others --exclude-standard | grep -E '^(web/tests/unit/|supabase/tests/unit/|extension/vexere-tab-reader/test/)' || true)
                   while IFS= read -r module; do
                     [[ -n "$module" ]] || continue
+                    module_test_list="$(node .github/scripts/run-module-unit-tests.mjs "$module" --list)"
+                    if grep -q '^web/tests/unit/' <<< "$module_test_list" && [[ ! -d web/node_modules ]]; then
+                      (cd web && npm ci --no-audit --no-fund) >> "$RUNNER_TEMP/module-tests.log" 2>&1
+                    fi
                     if ! node .github/scripts/run-module-unit-tests.mjs "$module" >> "$RUNNER_TEMP/module-tests.log" 2>&1; then
                       cat "$RUNNER_TEMP/module-tests.log" >> "$RUNNER_TEMP/test-failure.log"
                       break

@@ -533,8 +533,18 @@
     };
   }
 
-  async function waitForPageChange(beforeText, beforePage, loadMore) {
+  // Chỉ coi là đã tải trang mới khi phần lịch (không tính bộ phân trang) thực sự đổi
+  // và DOM đã ổn định, không còn spinner. Chỉ đổi số trang không đủ chứng minh dữ liệu đã tải.
+  function pageContentSignature() {
+    const clone = document.body?.cloneNode(true);
+    if (!clone) return '';
+    clone.querySelectorAll('[class*="pagination" i], [aria-label*="pagination" i]').forEach((el) => el.remove());
+    return String(clone.textContent ?? '').replace(/\\s+/g, ' ').trim();
+  }
+
+  async function waitForPageChange(beforeText, beforePage, loadMore, beforeContent) {
     const end = Date.now() + 12000;
+    const initialContent = beforeContent ?? pageContentSignature();
     while (Date.now() < end) {
       await sleep(200);
       const now = readPage();
@@ -542,8 +552,14 @@
       const pageChanged = state.current !== null && beforePage !== null && state.current !== beforePage;
       const contentChanged = loadMore ? now.text.length > beforeText.length : now.text !== beforeText;
       if (pageChanged || contentChanged) {
-        await settle(8000);
-        return true;
+        const remaining = Math.max(0, Math.min(8000, end - Date.now()));
+        const stable = await settle(remaining);
+        if (!stable) return false;
+        const settledContent = pageContentSignature();
+        const settledState = paginationState();
+        const settledPageChanged = settledState.current !== null && beforePage !== null && settledState.current !== beforePage;
+        // Tránh nhận nhầm thay đổi chữ ở indicator/spinner là dữ liệu chuyến đã tải xong.
+        if (settledContent !== initialContent && (loadMore || settledPageChanged || settledContent.length > 0)) return true;
       }
     }
     return false;

@@ -156,3 +156,56 @@ $$;
 
 revoke all on function public.import_schedule_atomic_full(jsonb, text, uuid[], uuid[], uuid[], text, jsonb, jsonb, jsonb, jsonb) from public, anon;
 grant execute on function public.import_schedule_atomic_full(jsonb, text, uuid[], uuid[], uuid[], text, jsonb, jsonb, jsonb, jsonb) to authenticated;
+
+
+-- Serialize active ticket writes with trip cancellation.
+-- The cancellation RPC locks the trip row before checking seat_inventory. Every
+-- insert/update that makes a ticket active must take the same lock first, so a
+-- concurrent ticket cannot slip in between the cancellation check and status flip.
+create or replace function app.lock_active_ticket_trip()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_trip_status text;
+begin
+  if new.status not in ('giu', 'dat', 'da_tt', 'cho_xep') then
+    return new;
+  end if;
+
+  -- Lock both source and destination in stable UUID order when a ticket moves.
+  if tg_op = 'UPDATE' then
+    perform t.id
+    from public.trips t
+    where t.tenant_id = new.tenant_id
+      and t.id = any (array[old.trip_id, new.trip_id])
+    order by t.id
+    for update;
+  else
+    perform t.id
+    from public.trips t
+    where t.tenant_id = new.tenant_id and t.id = new.trip_id
+    for update;
+  end if;
+
+  select t.status into v_trip_status
+  from public.trips t
+  where t.tenant_id = new.tenant_id and t.id = new.trip_id;
+
+  if not found then
+    raise exception 'Không tìm thấy chuyến của vé' using errcode = 'P0002';
+  end if;
+  if v_trip_status <> 'mo' then
+    raise exception 'Không thể tạo hoặc chuyển vé vào chuyến đã hủy' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function app.lock_active_ticket_trip() from public, anon, authenticated;
+drop trigger if exists seat_inventory_lock_active_trip on public.seat_inventory;
+create trigger seat_inventory_lock_active_trip
+  before insert or update of status, trip_id on public.seat_inventory
+  for each row execute function app.lock_active_ticket_trip();

@@ -97,6 +97,14 @@ begin
        or coalesce(x.position, 'lai_xe') <> 'lai_xe' then
       raise exception 'Thông tin lái xe mới không hợp lệ' using errcode = '22023';
     end if;
+    if exists (
+      select 1 from public.staff_members sm
+      where sm.tenant_id = v_tid and sm.position = 'lai_xe'
+        and lower(trim(sm.full_name)) = lower(trim(x.full_name))
+    ) then
+      raise exception 'Lái xe % vừa được thêm hoặc đã tồn tại; tải lại danh sách và chọn đúng hồ sơ', x.full_name
+        using errcode = '23505';
+    end if;
     perform public.save_staff(x.id, jsonb_build_object(
       'full_name', trim(x.full_name),
       'position', 'lai_xe',

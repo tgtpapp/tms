@@ -173,10 +173,13 @@ export function parseVexere(txt: string): Parsed {
     }
     const t = s.match(tmRe);
     if (t && route) { cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: '', lai: '', fin: false, huy: false, cho: 0, xacNhanChuaXe: false, xacNhanChuaLai: false }; out.push(cur); cnt[route] = (cnt[route] ?? 0) + 1; continue; }
-    if (!cur || cur.fin) continue;
+    if (!cur) continue;
+    // Trạng thái chuyến có thể nằm sau dòng thống kê vé (dòng này đã đặt fin=true).
+    // Phải đọc Hủy trước khi bỏ qua phần còn lại của một chuyến đã kết thúc.
+    if (/^(đã\s*)?hủy\b/i.test(s)) { cur.huy = true; cur.fin = true; continue; }
+    if (cur.fin) continue;
     if (/^Chưa (?:xếp|có) xe$/i.test(s)) { cur.xacNhanChuaXe = true; continue; }
     if (/^Chưa (?:xếp|có) lái$/i.test(s)) { cur.xacNhanChuaLai = true; continue; }
-    if (/^(đã\s*)?hủy\b/i.test(s)) { cur.huy = true; continue; }
     if (plateRe.test(s)) { cur.bks = s; continue; }
     const gh = s.match(/^(?:Ghế ngồi|Giường nằm|Limousine)\s+(\d+)\s*(chỗ|giường)/i);
     if (gh) { cur.cho = +gh[1]; continue; }

@@ -49,12 +49,18 @@ def resolve_heartbeat(
     source_run: dict[str, Any] | None = None,
 ) -> dict[str, str]:
     workflow_path = str(run.get("path") or "")
+    workflow_id = str(run.get("workflow_id") or "")
     workflow = {
+        "463711026": "TMS Main Self-Healing Agent",
+        "463707939": "TMS AI Auto Repair CI",
+        "462921286": "TMS CI Auto Repair Intake",
+        "422495370": "CI",
+    }.get(workflow_id, {
         ".github/workflows/tms-main-self-heal.yml": "TMS Main Self-Healing Agent",
         ".github/workflows/tms-ai-auto-repair.yml": "TMS AI Auto Repair CI",
         ".github/workflows/ci-auto-repair.yml": "TMS CI Auto Repair Intake",
         ".github/workflows/ci.yml": "CI",
-    }.get(workflow_path, str(run.get("name") or ""))
+    }.get(workflow_path, str(run.get("name") or "")))
     branch = str(run.get("head_branch") or "")
     event = str(run.get("event") or "")
     conclusion = str(run.get("conclusion") or "")

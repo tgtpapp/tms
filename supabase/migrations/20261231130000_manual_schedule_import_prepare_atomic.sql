@@ -209,3 +209,53 @@ drop trigger if exists seat_inventory_lock_active_trip on public.seat_inventory;
 create trigger seat_inventory_lock_active_trip
   before insert or update of status, trip_id on public.seat_inventory
   for each row execute function app.lock_active_ticket_trip();
+
+
+-- Serialize shipment assignment with trip cancellation as well.
+-- Any shipment attached to a trip blocks automatic cancellation, regardless
+-- of shipment status. Inserts and trip_id changes must therefore lock the
+-- same trip row before the cancellation RPC checks public.shipments.
+create or replace function app.lock_shipment_trip()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_trip_status text;
+begin
+  if tg_op = 'UPDATE' then
+    perform t.id
+    from public.trips t
+    where t.tenant_id = new.tenant_id
+      and t.id = any (array[old.trip_id, new.trip_id])
+    order by t.id
+    for update;
+  elsif new.trip_id is not null then
+    perform t.id
+    from public.trips t
+    where t.tenant_id = new.tenant_id and t.id = new.trip_id
+    for update;
+  end if;
+
+  if new.trip_id is not null then
+    select t.status into v_trip_status
+    from public.trips t
+    where t.tenant_id = new.tenant_id and t.id = new.trip_id;
+
+    if not found then
+      raise exception 'Không tìm thấy chuyến của phiếu gửi hàng' using errcode = 'P0002';
+    end if;
+    if v_trip_status <> 'mo' then
+      raise exception 'Không thể gắn phiếu gửi hàng vào chuyến đã hủy' using errcode = '23514';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function app.lock_shipment_trip() from public, anon, authenticated;
+drop trigger if exists shipments_lock_trip on public.shipments;
+create trigger shipments_lock_trip
+  before insert or update of trip_id on public.shipments
+  for each row execute function app.lock_shipment_trip();

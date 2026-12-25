@@ -341,7 +341,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       setBusy(`Đang xếp xe + lái xe ${plan.length} chuyến…`);
       try {
         const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule_atomic',
-          { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })), p_src: src, p_scope: null });
+          { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })), p_src: src, p_scope: [] });
         for (const x of res) {
           const lb = plan.find((p) => p.trip_id === x.trip_id)?.label ?? '';
           if (!x.ok) { errs.push(`${lb}: ${x.error ?? 'lỗi'}`); continue; }

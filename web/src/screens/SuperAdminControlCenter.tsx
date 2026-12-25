@@ -2,8 +2,9 @@
  *  Chỉ hiển thị sau khi admin.tsx xác minh is_platform_admin từ backend.
  *  Không import tenant shell hoặc thay đổi ngữ cảnh dữ liệu của nhà xe.
  */
-import { useMemo, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { config } from '../config';
+import { getExperienceMode, setExperienceMode, type ExperienceMode } from '../lib/experience';
 import { isDark, PRESETS, useUi } from '../lib/theme';
 import { supabase } from '../lib/supabase';
 import { SuperAdminOverview } from './SuperAdminOverview';
@@ -64,6 +65,14 @@ export function SuperAdminControlCenter() {
   const [tab, setTab] = useState<Tab>('overview');
   const [search, setSearch] = useState('');
   const [ui, setUi] = useUi();
+  // Phong cách Classic/Premium của riêng thiết bị này (cùng cơ chế như TMS nhà xe):
+  // admin.tsx áp Premium mặc định, control này cho phép quay lại Classic và lưu lựa chọn.
+  const [experience, setExperience] = useState<ExperienceMode>(getExperienceMode);
+  useEffect(() => {
+    const on = () => setExperience(getExperienceMode());
+    window.addEventListener('tms-experience', on);
+    return () => window.removeEventListener('tms-experience', on);
+  }, []);
 
   const active = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.key === tab) ?? NAV_GROUPS[0]!.items[0]!;
   const Screen = SCREEN[tab];
@@ -101,6 +110,19 @@ export function SuperAdminControlCenter() {
         <div className="sa-topbar-context"><span className="sa-context-dot" />Không gian quản trị nền tảng</div>
         <div className="sa-topbar-actions">
           <span className="sa-env-pill">{config.appEnv || 'PLATFORM'}</span>
+          <select
+            className="sa-experience-select"
+            aria-label="Phong cách ứng dụng"
+            value={experience}
+            onChange={(event) => {
+              const mode = event.target.value as ExperienceMode;
+              setExperienceMode(mode);
+              setExperience(mode);
+            }}
+          >
+            <option value="classic">Classic</option>
+            <option value="premium">Premium</option>
+          </select>
           <select
             className="sa-theme-select"
             aria-label="Mẫu giao diện"

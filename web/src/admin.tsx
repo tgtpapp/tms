@@ -16,12 +16,13 @@ import { clearCache } from './lib/offline';
 import { ToastProvider } from './lib/toast';
 import { AdminLogin } from './screens/AdminLogin';
 import { initTheme } from './lib/theme';
+import { initExperienceMode } from './lib/experience';
 import { SuperAdminControlCenter } from './screens/SuperAdminControlCenter';
 import './styles.css';
 initTheme();
+initExperienceMode(); // Classic/Premium: mặc định Premium, cho phép quay lại Classic trên thiết bị này.
 if (config.uiPremium) {
   document.documentElement.dataset.ui = 'premium';
-  document.documentElement.dataset.experience = 'premium';
   void import('./styles.premium.css');
 }
 

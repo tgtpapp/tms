@@ -40,12 +40,12 @@
 
 ## 3. Lệnh kiểm thử / CI cần có trong lượt chạy cuối
 
-- [ ] Unit test M03 schedule import.
-- [ ] Unit test M10 extension reader và date-utils.
-- [ ] Workflow Syntax & Ownership Contract.
-- [ ] Shared dependency regression: typecheck/build, migration từ đầu, pgTAP, Edge Function, E2E UI theo workflow.
-- [ ] Kiểm tra kết quả workflow gắn đúng với HEAD cuối cùng của PR, không lấy kết quả của commit cũ.
-- [ ] Nếu có job fail: ghi tên job, step, log lỗi và commit sửa; không báo xanh khi workflow còn chạy.
+- [x] Unit test M03 schedule import — job `Kiểm thử TMS M03`: **Pass** trên HEAD `48b642d...`.
+- [x] Unit test M10 extension reader và date-utils — job `Kiểm thử TMS M10`: **Pass** trên HEAD `48b642d...`.
+- [x] Workflow Syntax & Ownership Contract — run `51717461003`: **Success**.
+- [x] Shared dependency regression — run `51717461017`: **Success**; typecheck/build, Supabase local + migrations, pgTAP, Edge Function và Playwright module E2E đều hoàn tất thành công.
+- [x] Đối chiếu workflow với HEAD PR `48b642d011138de8ba7cd37a3ec6d1d8fea48031`; không dùng kết quả của commit cũ để kết luận.
+- [x] Không còn job bắt buộc đang chạy hoặc thất bại trong hai workflow trên.
 
 ## 4. Nhật ký CI
 
@@ -69,6 +69,15 @@
 - Nguyên nhân xác định từ log: fixture chỉ nạp `content.js`, trong khi file này yêu cầu `window.__tmsDateUtils` do `date-utils.js` khởi tạo. Content script ném lỗi trước khi đăng ký `window.__tmsTabRead`; các E2E sau đó lỗi `window.__tmsTabRead is not a function` và timeout.
 - Sửa tại commit `0e55c4b138faa6643b47838439630347e3ecb67a`: fixture nạp `date-utils.js` trước `content.js`, cùng thứ tự với `reader.js`. Đây là lỗi harness E2E, không phải bằng chứng parser ngày trên Vexere thật đã sai.
 - Cần chạy lại CI trên HEAD mới và xác minh tất cả DOM fixture pass. Chưa được coi lỗi đã đóng cho tới khi CI xác nhận.
+
+### Commit `48b642d011138de8ba7cd37a3ec6d1d8fea48031` — CI rerun sau khi sửa fixture
+
+- CI run `51717461017`: **Success**.
+- Syntax & Ownership Contract run `51717461003`: **Success**.
+- M03, M10: **Pass**.
+- Shared dependency regression: **Success**; Supabase local khởi động và chạy migrations từ đầu; pgTAP permissions/tenant isolation pass; project simulation, Edge Function, login/create-account E2E và Playwright module E2E pass.
+- Playwright step `Chạy kiểm thử giao diện theo spec module`: **Success**; bước ghi trace/tóm tắt lỗi bị skip đúng điều kiện vì không có lỗi test.
+- Kết luận: lỗi harness do thiếu `date-utils.js` đã được xác minh sửa qua CI. Đây không thay thế acceptance trên dữ liệu Vexere/Excel thực tế; các giới hạn DOM/iframe/Shadow DOM tại mục 2 vẫn còn nguyên.
 
 ## 5. Tiêu chí kết thúc
 

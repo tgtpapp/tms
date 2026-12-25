@@ -78,6 +78,33 @@
   const { toIso, fmtLike, hasDateShape, resolveDateCandidates } = DATE;
   const vnDate = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
 
+  // Đọc mọi nguồn ngày có cấu trúc trước khi xét chữ hiển thị. Một nguồn ngày sai hoặc
+  // các nguồn mâu thuẫn sẽ khiến resolveDateCandidates trả null (fail-closed).
+  function elementDateValues(el) {
+    if (!el) return [];
+    const values = [
+      el.value, el.defaultValue, el.getAttribute('value'),
+      el.getAttribute('data-date'), el.getAttribute('data-value'),
+      el.getAttribute('data-iso'), el.getAttribute('aria-label'),
+      el.getAttribute('title'), el.getAttribute('datetime'),
+      el.getAttribute('placeholder'),
+    ];
+    // Một số datepicker gắn dữ liệu ngày bằng data-* tùy framework.
+    for (const name of el.getAttributeNames?.() ?? []) {
+      if (/^data-(?:date|value|iso|selected-date|current-date)$/i.test(name)) values.push(el.getAttribute(name));
+    }
+    return values.map((v) => String(v ?? '').trim()).filter(Boolean);
+  }
+
+  function dateValuesInTree(el) {
+    if (!el) return [];
+    const values = elementDateValues(el);
+    for (const child of el.querySelectorAll?.('[data-date], [data-value], [data-iso], [datetime], [aria-label], [title]') ?? []) {
+      values.push(...elementDateValues(child));
+    }
+    return values;
+  }
+
   // Ô ngày: input kiểu date, hoặc ô văn bản có ngày và nhãn / tên liên quan đến "ngày"
   function dateInputs() {
     // Ô chỉ đọc (readonly) vẫn tính: Vexere hiển thị ngày trong ô chỉ đọc có biểu tượng lịch
@@ -85,11 +112,11 @@
     const hinted = cand.filter((i) => {
       if (i.type === 'date') return true;
       const hint = norm(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute('aria-label') ?? ''} ${i.closest('label, div')?.textContent?.slice(0, 40) ?? ''}`);
-      return hasDateShape(i.value ?? '') && /ngay|date|lich/.test(hint);
+      return elementDateValues(i).some(hasDateShape) && /ngay|date|lich/.test(hint);
     });
     if (hinted.length) return hinted;
     // Giao diện mới không có nhãn: ô hiển thị đúng một ngày đầy đủ
-    return cand.filter((i) => i.type === 'date' || hasDateShape(i.value ?? ''));
+    return cand.filter((i) => i.type === 'date' || elementDateValues(i).some(hasDateShape));
   }
 
   // Ô ngày KHÔNG phải <input>: Vexere ver2 hiện ngày trong khối bấm được (div / span / button) có biểu tượng lịch.
@@ -100,7 +127,7 @@
     const ung = [];
     for (const el of document.querySelectorAll('div, span, button, a, p, [role="button"]')) {
       if (!visible(el) || el.children.length > 3) continue;
-      if (!hasDateShape(el.textContent ?? '')) continue;
+      if (!dateValuesInTree(el).some(hasDateShape) && !hasDateShape(el.textContent ?? '')) continue;
       if (el.getBoundingClientRect().top >= mep) continue;
       const bam = el.closest('button, a, [role="button"]') || el;
       if (!ung.includes(bam)) ung.push(bam);
@@ -162,7 +189,7 @@
   function pageDate() {
     const inp = dateInputs()[0];
     const shown = dateDisplay();
-    return resolvePageDate(inp?.value, shown?.textContent, location.search, location.hash);
+    return resolvePageDate(elementDateValues(inp), dateValuesInTree(shown).concat(shown?.textContent ?? ''), location.search, location.hash);
   }
 
   function findExact(re) {

@@ -313,6 +313,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     const newStaff: { id: string; full_name: string; position: 'lai_xe'; joined_on: string; note: string }[] = [];
     const newTrips: { id: string; route_id: string; direction: Dir; service_date: string; depart_time: string; note: string | null }[] = [];
     const errs: string[] = [], cancelIds: string[] = [], reopenIds: string[] = [];
+    const madeE: string[] = [], madeV: string[] = [], madeR: string[] = [];
     let assignmentUnconfirmed = false;
     const routeIds = new Map<string, string>(), vehIds = new Map<string, string>(), empIds = new Map<string, string>();
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: TZ });

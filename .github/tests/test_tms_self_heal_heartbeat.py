@@ -155,6 +155,19 @@ class SelfHealHeartbeatTests(unittest.TestCase):
         result = MODULE.resolve_heartbeat(run, [], [], [], REPOSITORY, worker_runs=worker_runs, source_run={"status":"completed","conclusion":"failure"})
         self.assertEqual(result["status"], "IN_PROGRESS")
 
+    def test_workflow_id_identifies_auto_repair_without_path(self):
+        run = {
+            "workflow_id": 463707939,
+            "name": "TMS AI Auto Repair CI · feature/other",
+            "display_title": "TMS AI Auto Repair CI · feature/other",
+            "path": ".github/workflows/unexpected.yml",
+            "head_branch": "main",
+            "event": "workflow_run",
+            "conclusion": "success",
+        }
+        result = MODULE.resolve_heartbeat(run, [], [], [], REPOSITORY)
+        self.assertEqual(result["status"], "IGNORED")
+
     def test_unrelated_auto_repair_branch_is_ignored(self):
         run = {
             "name": "TMS AI Auto Repair CI · feature/other",

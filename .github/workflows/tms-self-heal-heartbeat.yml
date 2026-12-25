@@ -46,14 +46,16 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/$REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/heartbeat-run.json"
-          workflow_path="$(jq -r '.path' "$RUNNER_TEMP/heartbeat-run.json")"
-          case "$workflow_path" in
-            .github/workflows/tms-main-self-heal.yml) workflow="TMS Main Self-Healing Agent" ;;
-            .github/workflows/tms-ai-auto-repair.yml) workflow="TMS AI Auto Repair CI" ;;
-            .github/workflows/ci-auto-repair.yml) workflow="TMS CI Auto Repair Intake" ;;
-            .github/workflows/ci.yml) workflow="CI" ;;
-            *) echo "::error::Unexpected workflow path; refusing to publish heartbeat."; exit 1 ;;
+          workflow_id="$(jq -r '.workflow_id' "$RUNNER_TEMP/heartbeat-run.json")"
+          workflow_path="$(jq -r '.path // ""' "$RUNNER_TEMP/heartbeat-run.json")"
+          case "$workflow_id" in
+            463711026) workflow="TMS Main Self-Healing Agent" ;;
+            463707939) workflow="TMS AI Auto Repair CI" ;;
+            462921286) workflow="TMS CI Auto Repair Intake" ;;
+            422495370) workflow="CI" ;;
+            *) echo "Ignoring unrecognized workflow_id=$workflow_id path=$workflow_path"; exit 0 ;;
           esac
+          echo "Resolved heartbeat source workflow_id=$workflow_id path=$workflow_path"
           branch="$(jq -r '.head_branch' "$RUNNER_TEMP/heartbeat-run.json")"
 
           # Inspect only job summaries for the scoped recovery workers/intake.
@@ -89,15 +91,23 @@ jobs:
           [[ "$source_id" =~ ^[0-9]+$ ]] || source_id=""
 
           if [[ "$source_id" =~ ^[0-9]+$ ]]; then
-            gh api "repos/$REPOSITORY/actions/runs/$source_id" > "$RUNNER_TEMP/heartbeat-source-run.json"
+            if ! gh api "repos/$REPOSITORY/actions/runs/$source_id" > "$RUNNER_TEMP/heartbeat-source-run.json"; then
+              echo '{}' > "$RUNNER_TEMP/heartbeat-source-run.json"
+            fi
           else
             echo '{}' > "$RUNNER_TEMP/heartbeat-source-run.json"
           fi
 
           if [[ -n "$source_id" ]]; then
-            gh api "repos/$REPOSITORY/pulls"               -f state=open -f base=main -f head="$OWNER:$branch" -F per_page=100               > "$RUNNER_TEMP/heartbeat-prs.json"
-            gh api "repos/$REPOSITORY/actions/workflows/ci.yml/runs" -f branch="$branch" -f event=workflow_dispatch -F per_page=50 | jq '.workflow_runs // []' > "$RUNNER_TEMP/heartbeat-validation-runs.json"
-            gh api "repos/$REPOSITORY/actions/workflows/tms-main-self-heal.yml/runs" -f branch=main -f event=workflow_dispatch -F per_page=100 | jq '.workflow_runs // []' > "$RUNNER_TEMP/heartbeat-worker-runs.json"
+            if ! gh api "repos/$REPOSITORY/pulls" -f state=open -f base=main -f head="$OWNER:$branch" -F per_page=100 > "$RUNNER_TEMP/heartbeat-prs.json"; then
+              echo '[]' > "$RUNNER_TEMP/heartbeat-prs.json"
+            fi
+            if ! gh api "repos/$REPOSITORY/actions/workflows/ci.yml/runs" -f branch="$branch" -f event=workflow_dispatch -F per_page=50 | jq '.workflow_runs // []' > "$RUNNER_TEMP/heartbeat-validation-runs.json"; then
+              echo '[]' > "$RUNNER_TEMP/heartbeat-validation-runs.json"
+            fi
+            if ! gh api "repos/$REPOSITORY/actions/workflows/tms-main-self-heal.yml/runs" -f branch=main -f event=workflow_dispatch -F per_page=100 | jq '.workflow_runs // []' > "$RUNNER_TEMP/heartbeat-worker-runs.json"; then
+              echo '[]' > "$RUNNER_TEMP/heartbeat-worker-runs.json"
+            fi
           else
             echo '[]' > "$RUNNER_TEMP/heartbeat-prs.json"
             echo '[]' > "$RUNNER_TEMP/heartbeat-validation-runs.json"

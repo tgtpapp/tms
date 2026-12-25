@@ -60,10 +60,26 @@ class RecoveryClassificationTests(unittest.TestCase):
     def test_cancelled_is_not_retried(self):
         self.assertEqual(classify("cancelled", 1, [])["action"], "stop")
 
-    def test_unknown_failure_defaults_to_code_repair(self):
+    def test_code_failure_evidence_opens_repair(self):
         jobs = [{"id": 20, "name": "Unit tests", "conclusion": "failure",
-                 "steps": [{"name": "pytest", "conclusion": "failure"}]}]
-        self.assertEqual(classify("failure", 1, jobs)["action"], "open_repair_draft_pr")
+                 "steps": [{"name": "pytest assertion", "conclusion": "failure"}]}]
+        result = classify("failure", 1, jobs)
+        self.assertEqual(result["category"], "code_failure")
+        self.assertEqual(result["action"], "open_repair_draft_pr")
+
+    def test_unknown_failure_without_code_evidence_is_blocked(self):
+        jobs = [{"id": 23, "name": "Deploy", "conclusion": "failure",
+                 "steps": [{"name": "Post checkout", "conclusion": "failure"}]}]
+        result = classify("failure", 1, jobs)
+        self.assertEqual(result["category"], "unknown_failure")
+        self.assertEqual(result["action"], "blocked")
+        self.assertFalse(result["retryable"])
+
+    def test_failure_without_failed_job_evidence_is_blocked(self):
+        result = classify("failure", 1, [])
+        self.assertEqual(result["category"], "unknown_failure")
+        self.assertEqual(result["action"], "blocked")
+        self.assertFalse(result["retryable"])
 
 
 if __name__ == "__main__":

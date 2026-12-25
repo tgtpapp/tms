@@ -76,13 +76,13 @@ jobs:
               title="$(jq -r '.display_title // .run_name // ""' "$RUNNER_TEMP/heartbeat-run.json")"
               branch="$(grep -oE 'opencode/task-515-self-heal-[0-9]+' <<< "$title" || true)"
               if [[ -n "$branch" ]]; then
-                source_id="\${branch##*-}"
+                source_id="${branch##*-}"
               else
                 source_id=""
               fi
               ;;
             *)
-              source_id="$(sed -nE 's#^opencode/task-515-self-heal-([0-9]+)$#\\1#p' <<< "$branch")"
+              source_id="${branch##*-}"
               ;;
           esac
           [[ "$source_id" =~ ^[0-9]+$ ]] || source_id=""

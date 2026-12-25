@@ -870,7 +870,8 @@ jobs:
   deploy:
     name: Đưa database + Edge Function lên Supabase (bản chạy thật)
     needs: [test, changes, ci-gate]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success'
+    # always() is required because unrelated module jobs may be skipped in the transitive needs graph.
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true && needs.ci-gate.result == 'success' && needs.changes.outputs.unknown != 'true' && needs.changes.outputs.sb == 'true' && needs.test.result == 'success'
     runs-on: ubuntu-latest
     concurrency: deploy-production
     env:

@@ -105,6 +105,38 @@
     return values;
   }
 
+  // Một số datepicker render ngày thành ba span/div riêng (ví dụ: 25 / 12 / 2026).
+  // Chỉ ghép khi phần tử cha có ngữ cảnh datepicker rõ ràng, tránh đoán từ số bất kỳ.
+  function splitDateCandidate(el) {
+    if (!el) return null;
+    const meta = norm([
+      el.tagName, el.id, typeof el.className === 'string' ? el.className : '',
+      el.getAttribute('role'), el.getAttribute('aria-label'), el.getAttribute('title'),
+      el.getAttribute('data-testid'), el.getAttribute('aria-haspopup'),
+    ].filter(Boolean).join(' '));
+    const hasCalendarIcon = !!el.querySelector('svg[class*="calendar" i], [class*="calendar" i], [aria-label*="calendar" i], [data-icon*="calendar" i]');
+    if (!/(date|ngay|calendar|datepicker|date-picker)/.test(meta) && !hasCalendarIcon && !el.matches('[aria-haspopup="dialog"], [role="combobox"]')) return null;
+    const leaves = [...(el.querySelectorAll('span, div, time, p') ?? [])]
+      .filter((node) => visible(node) && node.children.length === 0)
+      .map((node) => String(node.textContent ?? '').trim())
+      .filter(Boolean);
+    const joined = leaves.join(' ').replace(/\\s+/g, ' ').trim();
+    const m = joined.match(/(?:^|\\D)(\\d{4})\\s+(\\d{1,2})\\s+(\\d{1,2})(?:\\D|$)/)
+      || joined.match(/(?:^|\\D)(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{4})(?:\\D|$)/);
+    if (!m) return null;
+    return m[1].length === 4 ? m[1] + '-' + m[2] + '-' + m[3] : m[1] + '/' + m[2] + '/' + m[3];
+  }
+
+  function dateTextCandidates(el) {
+    if (!el) return [];
+    const values = dateValuesInTree(el);
+    const split = splitDateCandidate(el);
+    if (split) values.push(split);
+    const text = String(el.textContent ?? '').trim();
+    if (text) values.push(text);
+    return values;
+  }
+
   // Ô ngày: input kiểu date, hoặc ô văn bản có ngày và nhãn / tên liên quan đến "ngày"
   function dateInputs() {
     // Ô chỉ đọc (readonly) vẫn tính: Vexere hiển thị ngày trong ô chỉ đọc có biểu tượng lịch
@@ -127,7 +159,7 @@
     const ung = [];
     for (const el of document.querySelectorAll('div, span, button, a, p, [role="button"]')) {
       if (!visible(el) || el.children.length > 3) continue;
-      if (!dateValuesInTree(el).some(hasDateShape) && !hasDateShape(el.textContent ?? '')) continue;
+      if (!dateTextCandidates(el).some(hasDateShape)) continue;
       if (el.getBoundingClientRect().top >= mep) continue;
       const bam = el.closest('button, a, [role="button"]') || el;
       if (!ung.includes(bam)) ung.push(bam);
@@ -190,7 +222,7 @@
   function pageDate() {
     const inp = dateInputs()[0];
     const shown = dateDisplay();
-    return resolvePageDate(elementDateValues(inp), dateValuesInTree(shown).concat(shown?.textContent ?? ''), location.search, location.hash);
+    return resolvePageDate(elementDateValues(inp), dateTextCandidates(shown), location.search, location.hash);
   }
 
   function findExact(re) {

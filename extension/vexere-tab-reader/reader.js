@@ -76,7 +76,7 @@ export async function readTab(tab, ngay) {
   if (INTERNAL.test(tab.url ?? '')) throw fail('internal_page', INTERNAL_MSG);
   const t = await ensureLoaded(tab);
   try {
-    await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['content.js'] });
+    await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['date-utils.js', 'content.js'] });
     const [r] = await chrome.scripting.executeScript({
       target: { tabId: t.id },
       args: [ngay ?? null],
@@ -88,7 +88,7 @@ export async function readTab(tab, ngay) {
     if (res?.error === 'date_url' && res.message) {
       await chrome.tabs.update(t.id, { url: res.message });
       await waitComplete(t.id);
-      await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['content.js'] });
+      await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['date-utils.js', 'content.js'] });
       const [r2] = await chrome.scripting.executeScript({
         target: { tabId: t.id },
         args: [ngay ?? null],

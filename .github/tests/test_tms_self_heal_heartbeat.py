@@ -130,6 +130,36 @@ class SelfHealHeartbeatTests(unittest.TestCase):
         result = MODULE.resolve_heartbeat(run, jobs, [PR], [], REPOSITORY)
         self.assertEqual(result["status"], "BLOCKED")
 
+    def test_main_intake_blocked_is_reported(self):
+        run = {
+            "name": "TMS auto-repair intake · 12345",
+            "path": ".github/workflows/ci-auto-repair.yml",
+            "display_title": "TMS auto-repair intake · 12345",
+            "head_branch": "main",
+            "event": "workflow_run",
+            "conclusion": "success",
+        }
+        result = MODULE.resolve_heartbeat(
+            run, [], [], [], REPOSITORY,
+            'Recovery decision: {"action":"blocked","category":"unknown_failure"}',
+        )
+        self.assertEqual(result["status"], "BLOCKED")
+
+    def test_main_intake_dispatch_is_in_progress(self):
+        run = {
+            "name": "TMS auto-repair intake · 12345",
+            "path": ".github/workflows/ci-auto-repair.yml",
+            "display_title": "TMS auto-repair intake · 12345",
+            "head_branch": "main",
+            "event": "workflow_run",
+            "conclusion": "success",
+        }
+        result = MODULE.resolve_heartbeat(
+            run, [], [], [], REPOSITORY,
+            'Recovery decision: {"action":"open_repair_draft_pr","category":"code_failure"}',
+        )
+        self.assertEqual(result["status"], "IN_PROGRESS")
+
     def test_unrelated_auto_repair_branch_is_ignored(self):
         run = {
             "name": "TMS AI Auto Repair CI · feature/other",

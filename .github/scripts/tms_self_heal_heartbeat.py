@@ -52,6 +52,7 @@ def resolve_heartbeat(
     workflow = {
         ".github/workflows/tms-main-self-heal.yml": "TMS Main Self-Healing Agent",
         ".github/workflows/tms-ai-auto-repair.yml": "TMS AI Auto Repair CI",
+        ".github/workflows/ci-auto-repair.yml": "TMS CI Auto Repair Intake",
         ".github/workflows/ci.yml": "CI",
     }.get(workflow_path, str(run.get("name") or ""))
     branch = str(run.get("head_branch") or "")
@@ -61,7 +62,7 @@ def resolve_heartbeat(
     run_url = str(run.get("html_url") or "")
     source_id = ""
 
-    if workflow == "TMS Main Self-Healing Agent":
+    if workflow in {"TMS Main Self-Healing Agent", "TMS CI Auto Repair Intake"}:
         title = str(run.get("display_title") or run.get("run_name") or "")
         match = MAIN_RUN_RE.search(title)
         if match:
@@ -98,7 +99,7 @@ def resolve_heartbeat(
         }
 
     expected_branch = f"opencode/task-515-self-heal-{source_id}"
-    if workflow != "TMS Main Self-Healing Agent" and branch != expected_branch:
+    if workflow not in {"TMS Main Self-Healing Agent", "TMS CI Auto Repair Intake"} and branch != expected_branch:
         return {
             "status": "BLOCKED",
             "reason": "Nhánh không khớp fingerprint CI nguồn.",
@@ -139,8 +140,8 @@ def resolve_heartbeat(
     reason = "Không tìm thấy duy nhất một Draft PR đúng nhánh/CI nguồn; không thể xác nhận kết quả."
     recovery_action = ""
     for line in worker_log.splitlines():
-        marker = "PR CI recovery decision:"
-        if marker in line:
+        marker = next((candidate for candidate in ("PR CI recovery decision:", "Recovery decision:") if candidate in line), "")
+        if marker:
             try:
                 recovery_action = str(json.loads(line.split(marker, 1)[1].strip()).get("action") or "")
             except (ValueError, TypeError):
@@ -170,6 +171,18 @@ def resolve_heartbeat(
             reason = "Đã tạo Draft PR; đang chờ CI xác thực, chưa được coi là PASS."
         elif conclusion != "success":
             status, reason = _status_from_failed_steps(jobs)
+    elif workflow == "TMS CI Auto Repair Intake":
+        if conclusion != "success":
+            status, reason = _status_from_failed_steps(jobs)
+        elif recovery_action == "open_repair_draft_pr":
+            status = "IN_PROGRESS"
+            reason = "Đã phân loại lỗi có thể sửa và giao Main Self-Heal worker; chờ Draft PR/CI xác thực."
+        elif recovery_action == "retry_failed_jobs":
+            status = "IN_PROGRESS"
+            reason = "Đã yêu cầu retry có giới hạn các job hạ tầng; chờ kết quả lượt retry."
+        else:
+            status = "BLOCKED"
+            reason = "CI Auto Repair Intake dừng an toàn; classifier không cho phép mở vòng sửa mã."
     elif workflow == "TMS AI Auto Repair CI":
         if conclusion == "failure":
             status, reason = _status_from_failed_steps(jobs)

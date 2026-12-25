@@ -5,6 +5,7 @@ on:
     workflows:
       - "TMS Main Self-Healing Agent"
       - "TMS AI Auto Repair CI"
+      - "TMS CI Auto Repair Intake"
       - "CI"
     types: [completed]
 
@@ -25,6 +26,9 @@ jobs:
        github.event.workflow_run.event == 'workflow_dispatch' &&
        github.event.workflow_run.head_branch == 'main') ||
       github.event.workflow_run.workflow_id == 463707939 ||
+      (github.event.workflow_run.workflow_id == 462921286 &&
+       github.event.workflow_run.event == 'workflow_run' &&
+       github.event.workflow_run.head_branch == 'main') ||
       (github.event.workflow_run.workflow_id == 422495370 &&
        github.event.workflow_run.event == 'workflow_dispatch' &&
        startsWith(github.event.workflow_run.head_branch, 'opencode/task-515-self-heal-'))
@@ -45,6 +49,7 @@ jobs:
           case "$workflow_path" in
             .github/workflows/tms-main-self-heal.yml) workflow="TMS Main Self-Healing Agent" ;;
             .github/workflows/tms-ai-auto-repair.yml) workflow="TMS AI Auto Repair CI" ;;
+            .github/workflows/ci-auto-repair.yml) workflow="TMS CI Auto Repair Intake" ;;
             .github/workflows/ci.yml) workflow="CI" ;;
             *) echo "::error::Unexpected workflow path; refusing to publish heartbeat."; exit 1 ;;
           esac
@@ -58,7 +63,7 @@ jobs:
           else
             gh api "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" |
               jq '[.jobs[] | {conclusion, steps: [.steps[]? | {name, conclusion}]}]' > "$RUNNER_TEMP/heartbeat-jobs.json"
-            if [[ "$workflow" == "TMS AI Auto Repair CI" ]]; then
+            if [[ "$workflow" == "TMS AI Auto Repair CI" || "$workflow" == "TMS CI Auto Repair Intake" ]]; then
               # Only this trusted workflow's own summary; never fetch CI job logs.
               gh run view "$RUN_ID" --repo "$REPOSITORY" --log > "$RUNNER_TEMP/heartbeat-worker.log" || true
             else

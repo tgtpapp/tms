@@ -24,8 +24,7 @@ jobs:
       (github.event.workflow_run.workflow_id == 463711026 &&
        github.event.workflow_run.event == 'workflow_dispatch' &&
        github.event.workflow_run.head_branch == 'main') ||
-      (github.event.workflow_run.workflow_id == 463707939 &&
-       startsWith(github.event.workflow_run.head_branch, 'opencode/task-515-self-heal-')) ||
+      github.event.workflow_run.workflow_id == 463707939 ||
       (github.event.workflow_run.workflow_id == 422495370 &&
        github.event.workflow_run.event == 'workflow_dispatch' &&
        startsWith(github.event.workflow_run.head_branch, 'opencode/task-515-self-heal-'))
@@ -91,6 +90,10 @@ jobs:
           python3 .github/scripts/tms_self_heal_heartbeat.py --run "$RUNNER_TEMP/heartbeat-run.json" --jobs "$RUNNER_TEMP/heartbeat-jobs.json" --prs "$RUNNER_TEMP/heartbeat-prs.json" --validation-runs "$RUNNER_TEMP/heartbeat-validation-runs.json" --repository "$REPOSITORY" --worker-log "$RUNNER_TEMP/heartbeat-worker.log" --worker-runs "$RUNNER_TEMP/heartbeat-worker-runs.json" --output "$RUNNER_TEMP/heartbeat-result.json"
 
           status="$(jq -r '.status' "$RUNNER_TEMP/heartbeat-result.json")"
+          if [[ "$status" == "IGNORED" ]]; then
+            echo "Ignoring unrelated Auto Repair workflow run."
+            exit 0
+          fi
           source_id="$(jq -r '.source_id' "$RUNNER_TEMP/heartbeat-result.json")"
           branch="$(jq -r '.branch' "$RUNNER_TEMP/heartbeat-result.json")"
           pr_url="$(jq -r '.pr_url' "$RUNNER_TEMP/heartbeat-result.json")"

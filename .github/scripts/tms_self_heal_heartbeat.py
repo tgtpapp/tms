@@ -11,6 +11,7 @@ from typing import Any
 
 BRANCH_RE = re.compile(r"^opencode/task-515-self-heal-(\d+)$")
 MAIN_RUN_RE = re.compile(r"(\d+)\s*$")
+AUTO_REPAIR_BRANCH_RE = re.compile(r"(opencode/task-515-self-heal-(\d+))")
 BLOCKED_STEP = re.compile(
     r"emergency stop|oidc|credential|token exchange|permission|scope|"
     r"validate pr|checkout exact|main guard|xác minh main|chặn scope",

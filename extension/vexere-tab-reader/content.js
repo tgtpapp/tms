@@ -180,7 +180,8 @@
     const q = new URLSearchParams(search);
     const h = new URLSearchParams(String(hash ?? '').replace(/^#/, ''));
     return resolveDateCandidates(
-      inputValue, displayText,
+      ...(Array.isArray(inputValue) ? inputValue : [inputValue]),
+      ...(Array.isArray(displayText) ? displayText : [displayText]),
       h.get('d'), h.get('date'), h.get('ngay'),
       q.get('d'), q.get('date'), q.get('ngay'),
     );

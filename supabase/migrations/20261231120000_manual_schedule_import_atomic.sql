@@ -9,6 +9,7 @@ create or replace function public.import_schedule_atomic(
   p_rows jsonb,
   p_src text,
   p_scope uuid[] default '{}'::uuid[],
+  p_reopen_ids uuid[] default '{}'::uuid[],
   p_cancel_ids uuid[] default '{}'::uuid[],
   p_cancel_reason text default null
 )
@@ -24,6 +25,11 @@ begin
   if jsonb_typeof(p_rows) is distinct from 'array' then
     raise exception 'Dữ liệu nhập lịch phải là một mảng' using errcode = '22023';
   end if;
+
+  -- Reopen selected cancelled trips before assignment. This is in the same transaction.
+  foreach v_trip_id in array coalesce(p_reopen_ids, '{}'::uuid[]) loop
+    perform public.reopen_trip(v_trip_id);
+  end loop;
 
   -- Explicitly invoke the current three-argument overload.
   v_result := public.import_schedule(p_rows, p_src, coalesce(p_scope, '{}'::uuid[]));
@@ -56,5 +62,5 @@ begin
 end;
 $$;
 
-revoke all on function public.import_schedule_atomic(jsonb, text, uuid[], uuid[], text) from public, anon;
+revoke all on function public.import_schedule_atomic(jsonb, text, uuid[], uuid[], uuid[], text) from public, anon;
 grant execute on function public.import_schedule_atomic(jsonb, text, uuid[]) to authenticated;

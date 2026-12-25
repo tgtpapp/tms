@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
+const dateUtilsScript = fileURLToPath(new URL('../../extension/vexere-tab-reader/date-utils.js', import.meta.url));
 const contentScript = fileURLToPath(new URL('../../extension/vexere-tab-reader/content.js', import.meta.url));
 
 async function openVexereFixture(page: Page, html: string) {
@@ -17,6 +18,8 @@ async function openVexereFixture(page: Page, html: string) {
     chip.textContent = 'Tất cả tuyến đường';
     document.body.prepend(chip);
   });
+  // Nạp đúng thứ tự như reader.js: content.js phụ thuộc __tmsDateUtils.
+  await page.addScriptTag({ path: dateUtilsScript });
   await page.addScriptTag({ path: contentScript });
 }
 

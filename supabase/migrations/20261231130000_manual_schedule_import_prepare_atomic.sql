@@ -1,0 +1,150 @@
+-- Keep every object created by a manual M03 import in the same database transaction
+-- as trip creation, assignment, reopen and soft cancellation.
+-- The six-argument RPC remains for existing callers; this exact ten-argument
+-- overload is used by the manual import UI.
+create or replace function public.import_schedule_atomic(
+  p_rows jsonb,
+  p_src text,
+  p_scope uuid[],
+  p_reopen_ids uuid[],
+  p_cancel_ids uuid[],
+  p_cancel_reason text,
+  p_new_routes jsonb,
+  p_new_vehicles jsonb,
+  p_new_staff jsonb,
+  p_new_trips jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tid uuid := app.current_tenant_id();
+  v_tz text;
+  v_min int;
+  x record;
+  v_trip_id uuid;
+  v_result jsonb;
+begin
+  if v_tid is null or not app.can_issue_order() then
+    raise exception 'Không có quyền nhập lịch điều hành' using errcode = '42501';
+  end if;
+  if jsonb_typeof(coalesce(p_rows, '[]'::jsonb)) is distinct from 'array'
+     or jsonb_typeof(coalesce(p_new_routes, '[]'::jsonb)) is distinct from 'array'
+     or jsonb_typeof(coalesce(p_new_vehicles, '[]'::jsonb)) is distinct from 'array'
+     or jsonb_typeof(coalesce(p_new_staff, '[]'::jsonb)) is distinct from 'array'
+     or jsonb_typeof(coalesce(p_new_trips, '[]'::jsonb)) is distinct from 'array' then
+    raise exception 'Dữ liệu nhập lịch không hợp lệ' using errcode = '22023';
+  end if;
+  if jsonb_array_length(coalesce(p_rows, '[]'::jsonb)) > 500
+     or jsonb_array_length(coalesce(p_new_routes, '[]'::jsonb)) > 500
+     or jsonb_array_length(coalesce(p_new_vehicles, '[]'::jsonb)) > 500
+     or jsonb_array_length(coalesce(p_new_staff, '[]'::jsonb)) > 500
+     or jsonb_array_length(coalesce(p_new_trips, '[]'::jsonb)) > 500 then
+    raise exception 'Dữ liệu nhập lịch vượt quá 500 dòng' using errcode = '22023';
+  end if;
+
+  -- Serialize imports for this tenant so two M03 imports cannot both pass
+  -- preflight and create the same route/vehicle/trip concurrently.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('m03-manual-import:' || v_tid::text, 0)
+  );
+
+  if jsonb_array_length(coalesce(p_new_routes, '[]'::jsonb)) > 0 and not app.has_permission('route.manage') then
+    raise exception 'Không có quyền tạo tuyến mới' using errcode = '42501';
+  end if;
+  if jsonb_array_length(coalesce(p_new_vehicles, '[]'::jsonb)) > 0 and not app.has_permission('vehicle.manage') then
+    raise exception 'Không có quyền tạo xe mới' using errcode = '42501';
+  end if;
+  if jsonb_array_length(coalesce(p_new_staff, '[]'::jsonb)) > 0 and not app.has_permission('staff.manage') then
+    raise exception 'Không có quyền tạo lái xe mới' using errcode = '42501';
+  end if;
+  if jsonb_array_length(coalesce(p_new_trips, '[]'::jsonb)) > 0 and not app.has_permission('trip.add') then
+    raise exception 'Không có quyền tạo chuyến mới' using errcode = '42501';
+  end if;
+
+  -- Insert master data inside this transaction. Any later error rolls all of it back.
+  for x in
+    select * from jsonb_to_recordset(coalesce(p_new_routes, '[]'::jsonb))
+      as r(id uuid, code text, name text)
+  loop
+    if x.id is null or nullif(trim(x.code), '') is null or nullif(trim(x.name), '') is null then
+      raise exception 'Thông tin tuyến mới không hợp lệ' using errcode = '22023';
+    end if;
+    insert into public.routes (id, tenant_id, code, name)
+    values (x.id, v_tid, trim(x.code), trim(x.name));
+  end loop;
+
+  for x in
+    select * from jsonb_to_recordset(coalesce(p_new_vehicles, '[]'::jsonb))
+      as v(id uuid, plate text, vehicle_type_id uuid)
+  loop
+    if x.id is null or nullif(trim(x.plate), '') is null
+       or not exists (select 1 from public.vehicle_types vt
+                      where vt.id = x.vehicle_type_id and vt.tenant_id = v_tid and vt.is_active) then
+      raise exception 'Thông tin xe mới hoặc loại xe không hợp lệ' using errcode = '22023';
+    end if;
+    insert into public.vehicles (id, tenant_id, plate, vehicle_type_id)
+    values (x.id, v_tid, trim(x.plate), x.vehicle_type_id);
+  end loop;
+
+  for x in
+    select * from jsonb_to_recordset(coalesce(p_new_staff, '[]'::jsonb))
+      as s(id uuid, full_name text, position text, joined_on date, note text)
+  loop
+    if x.id is null or nullif(trim(x.full_name), '') is null or x.joined_on is null
+       or coalesce(x.position, 'lai_xe') <> 'lai_xe' then
+      raise exception 'Thông tin lái xe mới không hợp lệ' using errcode = '22023';
+    end if;
+    perform public.save_staff(x.id, jsonb_build_object(
+      'full_name', trim(x.full_name),
+      'position', 'lai_xe',
+      'joined_on', x.joined_on,
+      'note', x.note
+    ));
+  end loop;
+
+  v_tz := app.tenant_tz(v_tid);
+  for x in
+    select * from jsonb_to_recordset(coalesce(p_new_trips, '[]'::jsonb))
+      as t(id uuid, route_id uuid, direction text, service_date date, depart_time text, note text)
+  loop
+    if x.id is null or x.direction not in ('di', 've') or x.service_date is null
+       or nullif(trim(x.depart_time), '') is null
+       or not exists (select 1 from public.routes r
+                      where r.id = x.route_id and r.tenant_id = v_tid and r.is_active) then
+      raise exception 'Thông tin chuyến mới không hợp lệ' using errcode = '22023';
+    end if;
+    v_min := app.route_minutes(v_tid, x.route_id);
+    if v_min <= 0 then
+      raise exception 'Tuyến chưa có thời gian chạy' using errcode = '22023';
+    end if;
+    if exists (
+      select 1 from public.trips t
+      where t.tenant_id = v_tid and t.route_id = x.route_id
+        and t.direction = x.direction and t.service_date = x.service_date
+        and (t.depart_at at time zone v_tz)::time = x.depart_time::time
+    ) then
+      raise exception 'Chuyến % đã được tạo bởi thao tác khác; tải lại lịch và đối chiếu', x.depart_time
+        using errcode = '23505';
+    end if;
+    insert into public.trips (id, tenant_id, route_id, direction, service_date, depart_at, arrive_at, note)
+    values (x.id, v_tid, x.route_id, x.direction, x.service_date,
+      (x.service_date + x.depart_time::time) at time zone v_tz,
+      ((x.service_date + x.depart_time::time) at time zone v_tz) + make_interval(mins => v_min),
+      coalesce(nullif(trim(x.note), ''), 'Tăng cường'));
+  end loop;
+
+  -- Reuse the existing guarded RPC for reopen + assignment + cancellation.
+  -- It raises on any failed assignment/cancel, rolling back master data above too.
+  v_result := public.import_schedule_atomic(
+    coalesce(p_rows, '[]'::jsonb), p_src, coalesce(p_scope, '{}'::uuid[]),
+    coalesce(p_reopen_ids, '{}'::uuid[]), coalesce(p_cancel_ids, '{}'::uuid[]), p_cancel_reason
+  );
+  return v_result;
+end;
+$$;
+
+revoke all on function public.import_schedule_atomic(jsonb, text, uuid[], uuid[], uuid[], text, jsonb, jsonb, jsonb, jsonb) from public, anon;
+grant execute on function public.import_schedule_atomic(jsonb, text, uuid[], uuid[], uuid[], text, jsonb, jsonb, jsonb, jsonb) to authenticated;

@@ -37,7 +37,6 @@ export function SuperAdminSelfHealing() {
   },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
   const workforceWorkers: GoldMinerWorker[] = runs.flatMap(run => {
-    const branches = Array.isArray(run.details?.branches) ? run.details.branches as Array<{branch?:string}> : [];
     const workers = Array.isArray(run.details?.worker_runs) ? run.details.worker_runs as Array<GoldMinerWorker & {id?:number}> : [];
     return workers.map(worker => ({ ...worker, runId: String(worker.id ?? run.id), branch: worker.branch ?? undefined }));
   });

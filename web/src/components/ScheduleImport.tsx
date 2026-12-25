@@ -395,7 +395,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
 
     setBusy(null);
     const done = errs.length
-      ? `NHẬP LỊCH CHƯA HOÀN TẤT (${assignmentUnconfirmed ? 'RPC báo lỗi; toàn bộ thay đổi trong giao dịch đã rollback' : 'dữ liệu chưa được ghi'}): không có thay đổi nào được xác nhận`
+      ? `NHẬP LỊCH CHƯA HOÀN TẤT (${assignmentUnconfirmed ? 'RPC báo lỗi hoặc chưa xác nhận kết quả; tải lại dữ liệu để kiểm tra trước khi nhập lại' : 'dữ liệu chưa được ghi'}): không có thay đổi nào được xác nhận`
       : `Đã nhập lịch nguyên tử: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
         + (madeE.length ? `, thêm ${madeE.length} lái xe` : '') + (madeV.length ? `, thêm ${madeV.length} xe` : '')
         + (madeR.length ? `, thêm ${madeR.length} tuyến` : '')

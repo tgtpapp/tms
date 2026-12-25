@@ -34,6 +34,13 @@ CONFIG = re.compile(
     re.I,
 )
 APPROVAL = re.compile(r"(approval required|waiting for approval|environment protection)", re.I)
+CODE_FAILURE = re.compile(
+    r"(\\b(?:unit tests?|e2e|playwright|pytest|vitest|jest|assert(?:ion)?|"
+    r"typecheck|tsc|eslint|build|compile|compilation|tests?)\\b|"
+    r"deno check|pg_prove|migration failed|exit code 1|"
+    r"chạy kiểm thử|kiểm thử|lỗi biên dịch)",
+    re.I,
+)
 
 
 def classify(conclusion: str, run_attempt: int, jobs: list[dict[str, Any]], log_text: str = "") -> dict[str, Any]:
@@ -67,10 +74,14 @@ def classify(conclusion: str, run_attempt: int, jobs: list[dict[str, Any]], log_
             category, action, reason = "permissions_or_config", "blocked", "Phát hiện dấu hiệu quyền, xác thực hoặc secret/config; không retry và không gọi agent."
         elif not failed and conclusion in {"timed_out", "startup_failure"}:
             category, action, reason = "infrastructure", "retry_failed_jobs", "Workflow timeout/startup failure không có job cụ thể; sẽ bị chặn ở bước kiểm tra job ID."
-        elif failed and len(infra_job_ids) == len(failed):
+        elif not failed:
+            category, action, reason = "unknown_failure", "blocked", "Run báo thất bại nhưng GitHub không cung cấp job thất bại; thiếu bằng chứng để retry hoặc giao agent."
+        elif len(infra_job_ids) == len(failed):
             category, action, reason = "infrastructure", "retry_failed_jobs", "Tất cả job thất bại đều được xác định là lỗi runner/hạ tầng; chỉ retry nhóm job thất bại."
+        elif CODE_FAILURE.search(evidence_text):
+            category, action, reason = "code_failure", "open_repair_draft_pr", "Có bằng chứng lỗi code/test/build; chuyển phân tích nguyên nhân gốc, không retry hàng loạt."
         else:
-            category, action, reason = "code_failure", "open_repair_draft_pr", "Có lỗi code/test hoặc lỗi hỗn hợp không thể quy chính xác từng job cho hạ tầng; chuyển phân tích nguyên nhân gốc, không retry hàng loạt."
+            category, action, reason = "unknown_failure", "blocked", "Không có dấu hiệu đủ rõ của lỗi code/test/build; dừng an toàn, không tự giao agent."
     failed_job_ids = [j.get("id") for j in jobs if j.get("conclusion") in {"failure", "timed_out", "startup_failure"} and j.get("id") is not None]
     if action == "retry_failed_jobs" and not failed_job_ids:
         action = "blocked"

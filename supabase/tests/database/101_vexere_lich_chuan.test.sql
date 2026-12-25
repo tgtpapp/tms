@@ -727,5 +727,25 @@ select ok(
   'Ghi vé khóa chuyến và từ chối chuyến đã hủy'
 );
 
+
+-- Shipment inserts and trip reassignment must share the cancellation trip lock.
+select ok(
+  exists (select 1 from pg_catalog.pg_trigger
+          where tgrelid = 'public.shipments'::regclass
+            and tgname = 'shipments_lock_trip'
+            and not tgisinternal),
+  'Ghi phiếu gửi hàng gắn chuyến được bảo vệ bởi trigger khóa chuyến'
+);
+select ok(
+  (select prosecdef from pg_catalog.pg_proc
+   where oid = 'app.lock_shipment_trip()'::regprocedure),
+  'Trigger khóa chuyến của phiếu gửi hàng chạy với quyền database cần thiết'
+);
+select ok(
+  position('for update' in lower(pg_catalog.pg_get_functiondef('app.lock_shipment_trip()'::regprocedure))) > 0
+  and position('v_trip_status <> ''mo''' in pg_catalog.pg_get_functiondef('app.lock_shipment_trip()'::regprocedure)) > 0,
+  'Gắn phiếu gửi hàng khóa chuyến và từ chối chuyến đã hủy'
+);
+
 select * from finish();
 rollback;

@@ -2,7 +2,7 @@
 -- as trip creation, assignment, reopen and soft cancellation.
 -- The six-argument RPC remains for existing callers; this exact ten-argument
 -- overload is used by the manual import UI.
-create or replace function public.import_schedule_atomic(
+create or replace function public.import_schedule_atomic_full(
   p_rows jsonb,
   p_src text,
   p_scope uuid[],
@@ -138,7 +138,7 @@ begin
 
   -- Reuse the existing guarded RPC for reopen + assignment + cancellation.
   -- It raises on any failed assignment/cancel, rolling back master data above too.
-  v_result := public.import_schedule_atomic(
+  v_result := public.import_schedule_atomic_full(
     coalesce(p_rows, '[]'::jsonb), p_src, coalesce(p_scope, '{}'::uuid[]),
     coalesce(p_reopen_ids, '{}'::uuid[]), coalesce(p_cancel_ids, '{}'::uuid[]), p_cancel_reason
   );
@@ -146,5 +146,5 @@ begin
 end;
 $$;
 
-revoke all on function public.import_schedule_atomic(jsonb, text, uuid[], uuid[], uuid[], text, jsonb, jsonb, jsonb, jsonb) from public, anon;
-grant execute on function public.import_schedule_atomic(jsonb, text, uuid[], uuid[], uuid[], text, jsonb, jsonb, jsonb, jsonb) to authenticated;
+revoke all on function public.import_schedule_atomic_full(jsonb, text, uuid[], uuid[], uuid[], text, jsonb, jsonb, jsonb, jsonb) from public, anon;
+grant execute on function public.import_schedule_atomic_full(jsonb, text, uuid[], uuid[], uuid[], text, jsonb, jsonb, jsonb, jsonb) to authenticated;

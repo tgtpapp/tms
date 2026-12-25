@@ -158,7 +158,10 @@
     const mep = bang ? bang.getBoundingClientRect().top : window.innerHeight * 0.7;
     const ung = [];
     for (const el of document.querySelectorAll('div, span, button, a, p, time, [role="button"], [role="combobox"], [aria-haspopup="dialog"], [data-datepicker], [class*="ant-picker"], [class*="flatpickr"], [class*="react-datepicker"], [class*="MuiInputBase"], [class*="date-picker"], [class*="datePicker"], [class*="date-editor"]')) {
-      if (!visible(el) || el.children.length > 3) continue;
+      const meta = norm([el.id, typeof el.className === 'string' ? el.className : '', el.getAttribute('role'), el.getAttribute('aria-haspopup'), el.getAttribute('data-datepicker')].filter(Boolean).join(' '));
+      const knownDateRoot = /date|ngay|calendar|datepicker|date-picker/.test(meta)
+        || el.matches('[role="combobox"], [aria-haspopup="dialog"], [data-datepicker]');
+      if (!visible(el) || (el.children.length > 3 && !knownDateRoot)) continue;
       if (!dateTextCandidates(el).some(hasDateShape)) continue;
       if (el.getBoundingClientRect().top >= mep) continue;
       const bam = el.closest('button, a, [role="button"]') || el;

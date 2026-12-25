@@ -55,8 +55,8 @@ jobs:
           esac
           branch="$(jq -r '.head_branch' "$RUNNER_TEMP/heartbeat-run.json")"
 
-          # Only inspect job summaries for the two self-healing workers.
-          # CI job matrices are intentionally not enumerated here.
+          # Inspect only job summaries for the scoped recovery workers/intake.
+          # Never fetch CI job matrices or raw CI logs.
           if [[ "$workflow" == "CI" ]]; then
             echo '[]' > "$RUNNER_TEMP/heartbeat-jobs.json"
             : > "$RUNNER_TEMP/heartbeat-jobs.json"
@@ -65,15 +65,99 @@ jobs:
               jq '[.jobs[] | {conclusion, steps: [.steps[]? | {name, conclusion}]}]' > "$RUNNER_TEMP/heartbeat-jobs.json"
           fi
 
-          if [[ "$workflow" == "TMS Main Self-Healing Agent" ]]; then
-            title="$(jq -r '.display_title // .run_name // ""' "$RUNNER_TEMP/heartbeat-run.json")"
-            source_id="$(grep -oE '[0-9]+$' <<< "$title" || true)"
-            if [[ -n "$source_id" ]]; then
-              branch="opencode/task-515-self-heal-$source_id"
-            fi
+          case "$workflow" in
+            "TMS Main Self-Healing Agent"|"TMS CI Auto Repair Intake")
+              title="$(jq -r '.display_title // .run_name // ""' "$RUNNER_TEMP/heartbeat-run.json")"
+              source_id="$(grep -oE '[0-9]+          [[ "$source_id" =~ ^[0-9]+$ ]] || source_id=""
+
+          if [[ "$source_id" =~ ^[0-9]+$ ]]; then
+            gh api "repos/$REPOSITORY/actions/runs/$source_id" > "$RUNNER_TEMP/heartbeat-source-run.json"
           else
-            source_id="$(sed -nE 's/^opencode\/task-515-self-heal-([0-9]+)$/\1/p' <<< "$branch")"
+            echo '{}' > "$RUNNER_TEMP/heartbeat-source-run.json"
           fi
+
+          if [[ -n "$source_id" ]]; then
+            gh api "repos/$REPOSITORY/pulls"               -f state=open -f base=main -f head="$OWNER:$branch" -F per_page=100               > "$RUNNER_TEMP/heartbeat-prs.json"
+            gh api "repos/$REPOSITORY/actions/workflows/ci.yml/runs" -f branch="$branch" -f event=workflow_dispatch -F per_page=50 | jq '.workflow_runs // []' > "$RUNNER_TEMP/heartbeat-validation-runs.json"
+            gh api "repos/$REPOSITORY/actions/workflows/tms-main-self-heal.yml/runs" -f branch=main -f event=workflow_dispatch -F per_page=100 | jq '.workflow_runs // []' > "$RUNNER_TEMP/heartbeat-worker-runs.json"
+          else
+            echo '[]' > "$RUNNER_TEMP/heartbeat-prs.json"
+            echo '[]' > "$RUNNER_TEMP/heartbeat-validation-runs.json"
+            echo '[]' > "$RUNNER_TEMP/heartbeat-worker-runs.json"
+          fi
+
+          python3 .github/scripts/tms_self_heal_heartbeat.py --run "$RUNNER_TEMP/heartbeat-run.json" --jobs "$RUNNER_TEMP/heartbeat-jobs.json" --prs "$RUNNER_TEMP/heartbeat-prs.json" --validation-runs "$RUNNER_TEMP/heartbeat-validation-runs.json" --repository "$REPOSITORY" --worker-runs "$RUNNER_TEMP/heartbeat-worker-runs.json" --source-run "$RUNNER_TEMP/heartbeat-source-run.json" --output "$RUNNER_TEMP/heartbeat-result.json"
+
+          status="$(jq -r '.status' "$RUNNER_TEMP/heartbeat-result.json")"
+          if [[ "$status" == "IGNORED" ]]; then
+            echo "Ignoring unrelated Auto Repair workflow run."
+            exit 0
+          fi
+          source_id="$(jq -r '.source_id' "$RUNNER_TEMP/heartbeat-result.json")"
+          branch="$(jq -r '.branch' "$RUNNER_TEMP/heartbeat-result.json")"
+          pr_url="$(jq -r '.pr_url' "$RUNNER_TEMP/heartbeat-result.json")"
+          validation_url="$(jq -r '.validation_url' "$RUNNER_TEMP/heartbeat-result.json")"
+          reason="$(jq -r '.reason' "$RUNNER_TEMP/heartbeat-result.json")"
+          worker_url="$(jq -r '.worker_url' "$RUNNER_TEMP/heartbeat-result.json")"
+
+          marker_id="${source_id:-unresolved-$RUN_ID}"
+          marker="<!-- tms-self-heal-heartbeat:515:$marker_id -->"
+          source_url=""
+          if [[ "$source_id" =~ ^[0-9]+$ ]]; then
+            source_url="https://github.com/$REPOSITORY/actions/runs/$source_id"
+          fi
+          body="$(cat <<EOF
+          $marker
+          ## TMS CI Self-Healing — $status
+
+          - **Nguồn CI:** ${source_url:-Không xác định}
+          - **Self-Heal run:** ${worker_url:-Chưa tìm thấy}
+          - **Heartbeat event run:** https://github.com/$REPOSITORY/actions/runs/$RUN_ID
+          - **Draft PR:** ${pr_url:-Chưa tạo được}
+          - **CI xác thực:** ${validation_url:-Chưa có}
+          - **Nhánh:** ${branch:-Không xác định}
+
+          **Kết quả:** $reason
+
+          Không tự merge, không deploy Production. Chỉ đánh dấu PASS khi CI xác thực đúng SHA của Draft PR thành công.
+          EOF
+          )"
+
+          comments="$(gh api --paginate --slurp "repos/$REPOSITORY/issues/515/comments?per_page=100")"
+          comment_id="$(jq -r --arg marker "$marker" '[.[][] | select((.body // "") | contains($marker))][0].id // empty' <<< "$comments")"
+          if [[ -n "$comment_id" ]]; then
+            gh api --method PATCH "repos/$REPOSITORY/issues/comments/$comment_id" -f body="$body" >/dev/null
+          else
+            gh api --method POST "repos/$REPOSITORY/issues/515/comments" -f body="$body" >/dev/null
+          fi
+
+          if [[ -n "$pr_url" ]]; then
+            pr_number="${pr_url##*/}"
+            pr_comments="$(gh api --paginate --slurp "repos/$REPOSITORY/issues/$pr_number/comments?per_page=100")"
+            pr_comment_id="$(jq -r --arg marker "$marker" '[.[][] | select((.body // "") | contains($marker))][0].id // empty' <<< "$pr_comments")"
+            if [[ -n "$pr_comment_id" ]]; then
+              gh api --method PATCH "repos/$REPOSITORY/issues/comments/$pr_comment_id" -f body="$body" >/dev/null
+            else
+              gh api --method POST "repos/$REPOSITORY/issues/$pr_number/comments" -f body="$body" >/dev/null
+            fi
+          fi
+
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "Heartbeat updated: $status"
+ <<< "$title" || true)"
+              if [[ -n "$source_id" ]]; then
+                branch="opencode/task-515-self-heal-$source_id"
+              fi
+              ;;
+            "TMS AI Auto Repair CI")
+              title="$(jq -r '.display_title // .run_name // ""' "$RUNNER_TEMP/heartbeat-run.json")"
+              branch="$(grep -oE 'opencode/task-515-self-heal-[0-9]+' <<< "$title" || true)"
+              source_id="${branch##*-}"
+              ;;
+            *)
+              source_id="$(sed -nE 's/^opencode\/task-515-self-heal-([0-9]+)$/\1/p' <<< "$branch")"
+              ;;
+          esac
           [[ "$source_id" =~ ^[0-9]+$ ]] || source_id=""
 
           if [[ "$source_id" =~ ^[0-9]+$ ]]; then

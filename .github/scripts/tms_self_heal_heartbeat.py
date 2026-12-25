@@ -136,6 +136,17 @@ def resolve_heartbeat(
     validation = matching_validation[0] if matching_validation else None
     validation_url = str(validation.get("html_url") or "") if validation else ""
 
+    worker_url = run_url if workflow == "TMS Main Self-Healing Agent" else ""
+    if not worker_url:
+        candidates = [
+            item for item in (worker_runs or [])
+            if item.get("path") == ".github/workflows/tms-main-self-heal.yml"
+            and str(item.get("display_title") or "").endswith(source_id)
+        ]
+        candidates.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+        if candidates:
+            worker_url = str(candidates[0].get("html_url") or "")
+
     status = "BLOCKED"
     reason = "Không tìm thấy duy nhất một Draft PR đúng nhánh/CI nguồn; không thể xác nhận kết quả."
     source_run = source_run or {}
@@ -172,7 +183,13 @@ def resolve_heartbeat(
         elif source_conclusion == "success":
             status = "PASS"
             reason = "CI nguồn đã PASS sau xử lý/retry; không cần mở vòng sửa mã."
-        elif source_conclusion in {"failure", "timed_out", "startup_failure"} and (worker_url or pr_url):
+        elif source_conclusion in {"failure", "timed_out", "startup_failure"} and (
+            worker_url or pr_url or any(
+                step.get("name") == "Kích hoạt OpenCode Self-Healing trên main"
+                and step.get("conclusion") == "success"
+                for job in jobs for step in job.get("steps", [])
+            )
+        ):
             status = "IN_PROGRESS"
             reason = "CI nguồn thất bại; Main Self-Heal worker đã được kích hoạt."
         elif conclusion != "success":
@@ -189,8 +206,12 @@ def resolve_heartbeat(
             status = "IN_PROGRESS"
             reason = "CI nguồn đang được retry; chờ kết quả lượt chạy."
         elif conclusion == "success" and not validation:
-            status = "BLOCKED"
-            reason = "Auto Repair kết thúc nhưng không có CI xác thực mới cho head SHA hiện tại."
+            if source_status in {"queued", "in_progress", "waiting", "pending"}:
+                status = "IN_PROGRESS"
+                reason = "CI nguồn đang được retry; chờ kết quả lượt chạy."
+            else:
+                status = "BLOCKED"
+                reason = "Auto Repair kết thúc nhưng không có CI xác thực mới cho head SHA hiện tại."
         elif conclusion == "success" and validation:
             worker_started = str(run.get("created_at") or "")
             validation_started = str(validation.get("created_at") or "")
@@ -201,17 +222,6 @@ def resolve_heartbeat(
                 status = "BLOCKED"
                 reason = "Auto Repair kết thúc nhưng không tạo CI xác thực mới sau khi xử lý lỗi."
 
-
-    worker_url = run_url if workflow == "TMS Main Self-Healing Agent" else ""
-    if not worker_url:
-        candidates = [
-            item for item in (worker_runs or [])
-            if item.get("path") == ".github/workflows/tms-main-self-heal.yml"
-            and str(item.get("display_title") or "").endswith(source_id)
-        ]
-        candidates.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
-        if candidates:
-            worker_url = str(candidates[0].get("html_url") or "")
 
     return {
         "status": status,

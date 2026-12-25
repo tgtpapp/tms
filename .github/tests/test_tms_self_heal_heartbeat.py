@@ -178,7 +178,7 @@ class SelfHealHeartbeatTests(unittest.TestCase):
         }
         result = MODULE.resolve_heartbeat(
             run, [], [PR], [], REPOSITORY,
-            'PR CI recovery decision: {"action":"blocked","category":"unknown_failure"}',
+            source_run={"status":"completed","conclusion":"failure"},
         )
         self.assertEqual(result["status"], "BLOCKED")
 

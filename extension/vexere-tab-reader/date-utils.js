@@ -47,16 +47,16 @@
   // Ghép các mảnh ngày đã được DOM xác định thuộc cùng một datepicker.
   // Hàm thuần để có thể kiểm thử độc lập, không tự suy luận từ số rời rạc.
   function fromSplitParts(raw) {
-    const text = String(raw ?? '').replace(/\\s+/g, ' ').trim();
+    const text = String(raw ?? '').replace(/\s+/g, ' ').trim();
     if (!text) return null;
-    const ymdRe = /(?:^|\\D)(\\d{4})[\\s./-]*(\\d{1,2})[\\s./-]*(\\d{1,2})(?:\\D|$)/g;
-    const dmyRe = /(?:^|\\D)(\\d{1,2})[\\s./-]*(\\d{1,2})[\\s./-]*(\\d{4})(?:\\D|$)/g;
+    const ymdRe = /(?:^|\D)(\d{4})[\s./-]*(\d{1,2})[\s./-]*(\d{1,2})(?:\D|$)/g;
+    const dmyRe = /(?:^|\D)(\d{1,2})[\s./-]*(\d{1,2})[\s./-]*(\d{4})(?:\D|$)/g;
     const ymdMatches = [...text.matchAll(ymdRe)];
     const dmyMatches = [...text.matchAll(dmyRe)];
     if (ymdMatches.length + dmyMatches.length !== 1) return null;
     const ymd = ymdMatches[0] ?? null;
     const match = ymd ?? dmyMatches[0];
-    return ymd ? toIso(`${match[1]}-${match[2]}-${match[3]}`) : toIso(`${match[1]}/${match[2]}/${match[3]}`);
+    return ymd ? toIso(match[1] + '-' + match[2] + '-' + match[3]) : toIso(match[1] + '/' + match[2] + '/' + match[3]);
   }
 
   // Chỉ trả ngày khi mọi nguồn có chứa mẫu ngày đều hợp lệ và thống nhất.

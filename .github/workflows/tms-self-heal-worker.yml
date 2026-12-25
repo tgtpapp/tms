@@ -986,6 +986,9 @@ jobs:
           REPAIR_BRANCH: ${{ env.REPAIR_BRANCH }}
           MAX_ROUNDS: ${{ inputs.max_rounds }}
           SELF_HEAL_DEADLINE: ${{ env.SELF_HEAL_DEADLINE }}
+          SELF_HEAL_RUN_ID: ${{ inputs.run_id }}
+          SELF_HEAL_SOURCE_SHA: ${{ inputs.source_sha }}
+          SELF_HEAL_SOURCE_REF: ${{ inputs.source_branch }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1055,6 +1058,22 @@ jobs:
               deno check "$file"
             done < <(grep -E '^supabase/functions/[^/]+/index\.ts$' <<< "$changed" || true)
             git diff --check
+            {
+              git diff --name-only "$SOURCE_SHA"
+              git ls-files --others --exclude-standard
+            } | sort -u > "$RUNNER_TEMP/follow-up-changed-files.txt"
+            if [[ ! -s "$RUNNER_TEMP/follow-up-changed-files.txt" ]]; then
+              echo "::error::Vòng sửa tiếp không tạo thay đổi mới; dừng an toàn."
+              exit 1
+            fi
+            deno check supabase/functions/platform-self-heal/scan-local.ts
+            deno run --allow-read=.,$RUNNER_TEMP --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,SELF_HEAL_SOURCE_SHA,SELF_HEAL_SOURCE_REF \
+              supabase/functions/platform-self-heal/scan-local.ts \
+              --depth=deep \
+              --baseline="$RUNNER_TEMP/baseline-scan.json" \
+              --changed-files="$RUNNER_TEMP/follow-up-changed-files.txt" \
+              --output="$RUNNER_TEMP/follow-up-scan-$((used + 1)).json"
+            cat "$RUNNER_TEMP/follow-up-scan-$((used + 1)).json" >> "$GITHUB_STEP_SUMMARY"
           {
             git diff --name-only "$SOURCE_SHA"
             git ls-files --others --exclude-standard
@@ -1083,6 +1102,27 @@ jobs:
               exit 1
             fi
             git -c user.name="TMS AI Self-Healing" -c user.email="tms-ai-self-healing@users.noreply.github.com" commit -m "fix(self-heal): continue after failed CI"
+            # Recheck source branch and emergency stop immediately before publishing this follow-up patch.
+            source_encoded="$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SOURCE_BRANCH"],safe=""))')"
+            source_state="$(gh api "repos/$GITHUB_REPOSITORY/branches/$source_encoded")"
+            source_current="$(jq -r '.commit.sha' <<< "$source_state")"
+            source_protected="$(jq -r '.protected' <<< "$source_state")"
+            if [[ "$source_protected" == "true" || "$source_current" != "$SOURCE_SHA" ]]; then
+              echo "::error::Nhánh nguồn đã thay đổi hoặc được bảo vệ; từ chối push vòng sửa tiếp."
+              exit 1
+            fi
+            : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub token}"
+            : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+            oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+              --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+            response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+              -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+              -H "Content-Type: application/json" \
+              -H "Authorization: Bearer $oidc" \
+              --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
+            unset oidc
+            jq -e '.claimed == true' <<< "$response" >/dev/null
             git push origin "HEAD:refs/heads/$REPAIR_BRANCH"
             used=$((used + 1))
             echo "SELF_HEAL_ROUNDS=$used" >> "$GITHUB_ENV"

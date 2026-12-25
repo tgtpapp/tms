@@ -270,6 +270,12 @@ test("branch self-heal worker enforces the complete bounded repair lifecycle wit
   assert.match(worker, /claimed == true/);
   assert.match(worker, /baseline-scan\.json/);
   assert.match(worker, /post-repair-scan\.json/);
+  const followUpStart = worker.indexOf("- name: Theo dõi CI và đọc log để tự sửa tiếp");
+  const followUp = worker.slice(followUpStart);
+  assert.match(followUp, /--baseline="\\$RUNNER_TEMP\\/baseline-scan\\.json"/, "every CI follow-up patch must compare against the original deep-scan baseline");
+  assert.match(followUp, /--changed-files="\\$RUNNER_TEMP\\/follow-up-changed-files\\.txt"/, "follow-up scan must cover the complete changed-file list");
+  assert.ok(followUp.indexOf("scan-local.ts") < followUp.indexOf('git push origin "HEAD:refs/heads/$REPAIR_BRANCH"'), "follow-up deep scan must pass before push");
+  assert.ok(followUp.lastIndexOf("claimed == true") < followUp.indexOf('git push origin "HEAD:refs/heads/$REPAIR_BRANCH"'), "Emergency Stop must be rechecked immediately before each follow-up push");
   assert.match(postRepairScanner, /uncovered_changed_source_files/);
   assert.match(postRepairScanner, /new_critical_or_high/);
   assert.match(postRepairScanner, /baseline\.complete !== true \|\| uncovered\.length > 0/);

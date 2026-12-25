@@ -138,7 +138,7 @@ begin
 
   -- Reuse the existing guarded RPC for reopen + assignment + cancellation.
   -- It raises on any failed assignment/cancel, rolling back master data above too.
-  v_result := public.import_schedule_atomic_full(
+  v_result := public.import_schedule_atomic(
     coalesce(p_rows, '[]'::jsonb), p_src, coalesce(p_scope, '{}'::uuid[]),
     coalesce(p_reopen_ids, '{}'::uuid[]), coalesce(p_cancel_ids, '{}'::uuid[]), p_cancel_reason
   );

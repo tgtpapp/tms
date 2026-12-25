@@ -43,7 +43,7 @@ test('Vexere canceled status after the ticket summary is not imported as an acti
     '16:00', '60F-007.86', 'Ghế ngồi 28 chỗ', '0% (0 vé: 0 ĐC, 0 T.t, 0 T)', 'Hủy', 'hung.thinhphatlimo', '-',
     '17:00', '60F-007.86', 'Nguyễn Hữu Phước', 'Ghế ngồi 28 chỗ', '4% (1 vé: 1 ĐC, 0 T.t, 27 T)', 'Chưa XB',
     '18:00', '60F-004.05', 'Vương Bá Thịnh', 'Ghế ngồi 14 chỗ', '7% (1 vé: 1 ĐC, 0 T.t, 13 T)', 'Chưa XB',
-  ].join('\\n');
+  ].join('\n');
   const parsed = parseVexere(rows);
   assert.equal(parsed.kind, 'vexere');
   assert.equal(parsed.ngay, '2026-12-25');

@@ -7,7 +7,7 @@ const source = await readFile(new URL('../date-utils.js', import.meta.url), 'utf
 const context = { Date, String, Number, RegExp, Object };
 context.globalThis = context;
 vm.runInNewContext(source, context);
-const { toIso, hasDateShape, isDateText, resolveDateCandidates, fmtLike } = context.__tmsDateUtils;
+const { toIso, hasDateShape, isDateText, fromSplitParts, resolveDateCandidates, fmtLike } = context.__tmsDateUtils;
 
 const cases = [
   ['25/12/2026', '2026-12-25'],
@@ -23,6 +23,17 @@ for (const [raw, expected] of cases) assert.equal(toIso(raw), expected, raw);
 for (const raw of ['', '31/02/2026', '29/02/2025', '2026-13-01', '2026/02/30', '01/01/1899', '01/01/2201', '25/12/2026 và 26/12/2026']) {
   assert.equal(toIso(raw), null, raw);
 }
+for (const [raw, expected] of [
+  ['25 12 2026', '2026-12-25'],
+  ['25 / 12 / 2026', '2026-12-25'],
+  ['25/12/2026', '2026-12-25'],
+  ['2026 12 25', '2026-12-25'],
+  ['2026 - 12 - 25', '2026-12-25'],
+  ['ngày 25 tháng 12 năm 2026', null],
+  ['31 02 2026', null],
+  ['25 12 2026 và 26 12 2026', null],
+]) assert.equal(fromSplitParts(raw), expected, `split: ${raw}`);
+assert.equal(fromSplitParts(''), null);
 assert.equal(isDateText('5/2/2026'), true);
 assert.equal(isDateText('31/02/2026'), false);
 assert.equal(hasDateShape('31/02/2026'), true);

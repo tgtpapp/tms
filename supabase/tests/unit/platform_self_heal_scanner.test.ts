@@ -127,13 +127,13 @@ Deno.test("deep scan capacity covers current repository source tree while quick 
 
 Deno.test("fixture lifecycle detects a defect, accepts a safe repair, and reports it resolved", () => {
   const fixturePath = "supabase/functions/platform-self-heal/fixture.ts";
-  const vulnerableFixture = "const result = eval(input);\\n";
+  const vulnerableFixture = "const result = eval(input);\n";
   const baseline = scanTextFile(fixturePath, vulnerableFixture, "deep");
   assertEquals(baseline.map(item => item.rule), ["dynamic-eval"]);
 
   // The repair is deliberately an in-memory fixture: no tenant data, live CI,
   // model provider, Git branch, PR, or deployment is touched.
-  const repairedFixture = "const result = input;\\n";
+  const repairedFixture = "const result = input;\n";
   const rescanned = scanTextFile(fixturePath, repairedFixture, "deep");
   const comparison = compareScanFindings(baseline, rescanned);
   assertEquals(comparison.counts, { new: 0, resolved: 1, persistent: 0 });
@@ -142,11 +142,11 @@ Deno.test("fixture lifecycle detects a defect, accepts a safe repair, and report
 
 Deno.test("fixture lifecycle rejects a repair that introduces critical credential material", () => {
   const fixturePath = "supabase/functions/platform-self-heal/fixture.ts";
-  const baseline = scanTextFile(fixturePath, "const result = input;\\n", "deep");
+  const baseline = scanTextFile(fixturePath, "const result = input;\n", "deep");
   const unsafeRepair = [
     "const result = input;",
     "const leaked = 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890';",
-  ].join("\\n");
+  ].join("\n");
   const rescanned = scanTextFile(fixturePath, unsafeRepair, "deep");
   const comparison = compareScanFindings(baseline, rescanned);
   const newCritical = comparison.newFindings.filter(item => item.severity === "critical");

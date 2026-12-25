@@ -69,6 +69,28 @@
   const visible = (el) => !!el && el.isConnected && el.getClientRects().length > 0 && shown(el);
   const problem = (error, message) => ({ error, message });
 
+  // querySelectorAll không xuyên qua Shadow DOM. Duyệt các shadow root mở để
+  // tìm bộ chọn ngày/lịch; không truy cập shadow root đóng.
+  function queryAllDeep(selector, root = document) {
+    const found = [];
+    const seen = new Set();
+    const visit = (scope) => {
+      if (!scope?.querySelectorAll) return;
+      for (const el of scope.querySelectorAll(selector)) {
+        if (!seen.has(el)) { seen.add(el); found.push(el); }
+      }
+      for (const host of scope.querySelectorAll('*')) {
+        if (host.shadowRoot) visit(host.shadowRoot);
+      }
+    };
+    visit(root);
+    return found;
+  }
+
+  function queryOneDeep(selector, root = document) {
+    return queryAllDeep(selector, root)[0] ?? null;
+  }
+
   // Ngày hôm nay theo giờ Việt Nam, dạng yyyy-mm-dd
   const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
@@ -99,7 +121,7 @@
   function dateValuesInTree(el) {
     if (!el) return [];
     const values = elementDateValues(el);
-    for (const child of el.querySelectorAll?.('[data-date], [data-value], [data-iso], [datetime], [aria-label], [title]') ?? []) {
+    for (const child of queryAllDeep('[data-date], [data-value], [data-iso], [datetime], [aria-label], [title]', el) ?? []) {
       values.push(...elementDateValues(child));
     }
     return values;
@@ -114,9 +136,9 @@
       el.getAttribute('role'), el.getAttribute('aria-label'), el.getAttribute('title'),
       el.getAttribute('data-testid'), el.getAttribute('aria-haspopup'),
     ].filter(Boolean).join(' '));
-    const hasCalendarIcon = !!el.querySelector('svg[class*="calendar" i], [class*="calendar" i], [aria-label*="calendar" i], [data-icon*="calendar" i]');
+    const hasCalendarIcon = !!queryOneDeep('svg[class*="calendar" i], [class*="calendar" i], [aria-label*="calendar" i], [data-icon*="calendar" i]', el);
     if (!/(date|ngay|calendar|datepicker|date-picker)/.test(meta) && !hasCalendarIcon && !el.matches('[aria-haspopup="dialog"], [role="combobox"]')) return null;
-    const leaves = [...(el.querySelectorAll('span, div, time, p') ?? [])]
+    const leaves = [...(queryAllDeep('span, div, time, p', el) ?? [])]
       .filter((node) => visible(node) && node.children.length === 0)
       .map((node) => String(node.textContent ?? '').trim())
       .filter(Boolean);
@@ -136,7 +158,7 @@
   // Ô ngày: input kiểu date, hoặc ô văn bản có ngày và nhãn / tên liên quan đến "ngày"
   function dateInputs() {
     // Ô chỉ đọc (readonly) vẫn tính: Vexere hiển thị ngày trong ô chỉ đọc có biểu tượng lịch
-    const cand = [...document.querySelectorAll('input')].filter((i) => visible(i) && !i.disabled && i.type !== 'password');
+    const cand = [...queryAllDeep('input')].filter((i) => visible(i) && !i.disabled && i.type !== 'password');
     const hinted = cand.filter((i) => {
       if (i.type === 'date') return true;
       const hint = norm(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute('aria-label') ?? ''} ${i.closest('label, div')?.textContent?.slice(0, 40) ?? ''}`);
@@ -150,10 +172,10 @@
   // Ô ngày KHÔNG phải <input>: Vexere ver2 hiện ngày trong khối bấm được (div / span / button) có biểu tượng lịch.
   // Chỉ xét phần phía trên bảng lịch để không nhặt nhầm ngày trong bảng chuyến.
   function dateDisplay() {
-    const bang = document.querySelector('table');
+    const bang = queryOneDeep('table');
     const mep = bang ? bang.getBoundingClientRect().top : window.innerHeight * 0.7;
     const ung = [];
-    for (const el of document.querySelectorAll('div, span, button, a, p, time, [role="button"], [role="combobox"], [aria-haspopup="dialog"], [data-datepicker], [class*="ant-picker"], [class*="flatpickr"], [class*="react-datepicker"], [class*="MuiInputBase"], [class*="date-picker"], [class*="datePicker"], [class*="date-editor"]')) {
+    for (const el of queryAllDeep('div, span, button, a, p, time, [role="button"], [role="combobox"], [aria-haspopup="dialog"], [data-datepicker], [class*="ant-picker"], [class*="flatpickr"], [class*="react-datepicker"], [class*="MuiInputBase"], [class*="date-picker"], [class*="datePicker"], [class*="date-editor"]')) {
       const meta = norm([el.id, typeof el.className === 'string' ? el.className : '', el.getAttribute('role'), el.getAttribute('aria-haspopup'), el.getAttribute('data-datepicker')].filter(Boolean).join(' '));
       const knownDateRoot = /date|ngay|calendar|datepicker|date-picker/.test(meta)
         || el.matches('[role="combobox"], [aria-haspopup="dialog"], [data-datepicker], [class*="ant-picker"], [class*="flatpickr"], [class*="react-datepicker"], [class*="MuiInputBase"], [class*="date-picker"], [class*="datePicker"], [class*="date-editor"]');
@@ -199,7 +221,7 @@
   // Mô tả ngắn những gì trang đang có, để lần sau báo lỗi là biết ngay cần bám vào đâu
   function moTaODA() {
     const or = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-    const ins = [...document.querySelectorAll('input')].filter(visible).slice(0, 6)
+    const ins = [...queryAllDeep('input')].filter(visible).slice(0, 6)
       .map((i) => `${i.type || 'text'}[${or(i.value, 12)}|${or(i.placeholder, 10)}]`);
     const chu = [...document.querySelectorAll('div, span, button, a')].filter((el) => visible(el) && el.children.length <= 2 && hasDateShape(el.textContent ?? ''))
       .slice(0, 4).map((el) => `${el.tagName.toLowerCase()}.${or(el.className, 16)}`);
@@ -279,8 +301,8 @@
     inp.click();
     await sleep(400);
     if (!calendarHeader()) {
-      const bieuTuong = inp.parentElement?.querySelector('button, [role="button"], svg, i')
-        ?? inp.querySelector('button, [role="button"], svg, i');
+      const bieuTuong = queryOneDeep('button, [role="button"], svg, i', inp.parentElement ?? inp)
+        ?? queryOneDeep('button, [role="button"], svg, i', inp);
       if (bieuTuong) bieuTuong.click();
       await sleep(400);
     }
@@ -303,14 +325,16 @@
   // Khung lịch (datepicker): tiêu đề và lưới ngày nằm trong khung này
   // Khối cha gần nhất của tiêu đề có chứa bảng (lưới ngày); không có thì tìm trên cả trang
   function khungLich(el) {
+    const tree = el?.getRootNode?.();
+    if (tree?.querySelector?.('table')) return tree;
     for (let p = el?.parentElement; p && p !== document.body; p = p.parentElement) {
       if (p.querySelector('table')) return p;
     }
-    return document;
+    return tree?.host ? tree : document;
   }
 
   function calendarHeader() {
-    for (const el of document.querySelectorAll('div, span, p, h2, h3, h4, th, caption')) {
+    for (const el of queryAllDeep('div, span, p, h2, h3, h4, th, caption')) {
       if (!visible(el) || el.children.length > 3) continue;
       const t = thangCuaTieuDe(el.textContent);
       if (t) return { el, m: t.m, y: t.y };
@@ -339,7 +363,7 @@
   function calendarCells(root = document) {
     const groups = new Map();
     const seen = new Set();
-    for (const el of root.querySelectorAll('td, div, span, button, a, li')) {
+    for (const el of queryAllDeep('td, div, span, button, a, li', root)) {
       if (!visible(el) || el.children.length > 4) continue;
       const first = (el.innerText || el.textContent || '').split('\n')[0].trim();
       if (!/^\d{1,2}$/.test(first)) continue;
@@ -394,9 +418,9 @@
   // Trang ver2 hiện mọi tuyến cùng lúc khi ô lọc là "Tất cả tuyến đường" (có thể kèm dấu × của thẻ lọc)
   const ALL_CHIP = /^tat ca tuyen( duong)?\b/;
   function allRoutesShown() {
-    const bang = document.querySelector('table');
+    const bang = queryOneDeep('table');
     const mep = bang ? bang.getBoundingClientRect().top : Infinity;
-    for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"], label, li')) {
+    for (const el of queryAllDeep('div, span, button, [role="combobox"], [role="button"], label, li')) {
       if (!visible(el) || el.closest('table')) continue;
       if (el.getBoundingClientRect().top >= mep) continue;   // chỉ xét bộ lọc phía trên bảng
       const t = norm(el.textContent);

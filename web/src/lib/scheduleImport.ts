@@ -145,7 +145,7 @@ export function parseVexere(txt: string): Parsed {
   const plateRe = /^\d{2}[A-ZĐ]{1,2}-\d{3,4}\.\d{2}$/i;
   const tmRe = /^(?:Đổi giờ)?\s*(\d{1,2}):(\d{2})$/;
   const chon = /^Chọn loại xe$/i;
-  const NOISE = /^(Chưa (?:xếp|có) (?:xe|lái)|Chuyến bán vé|Chuyến chở hàng|Chuyến chạy|Ẩn\\b|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB|Đã xuất bến|Đã hủy|Hủy)\\b?/i;
+  const NOISE = /^(Chưa (?:xếp|có) (?:xe|lái)|Chuyến bán vé|Chuyến chở hàng|Chuyến chạy|Ẩn\\b|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB|Đã xuất bến|Đã hủy|Hủy)/i;
   type Cur = { tuyen: string; gio: string; bks: string; lai: string; fin: boolean; huy: boolean; cho: number; xacNhanChuaXe: boolean; xacNhanChuaLai: boolean };
   const out: Cur[] = [];
   let route = '';

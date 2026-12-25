@@ -258,13 +258,14 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     setVe(null);
     const v = parseVexere(raw);
     if (v.items.length) {
+      setTripLoading(true); setTripError(null);
       setP(v); setSrc('lịch Vexere');
       setMsg({ ok: `Đọc được ${v.items.length} chuyến, ${v.routes} tuyến${v.ngay ? `, ngày ${fmtDate(v.ngay)}` : ''}${v.nHuy ? `, bỏ ${v.nHuy} chuyến hủy` : ''}.`,
         warn: [...(v.ngay && v.ngay !== day ? [`Lịch dán là ngày ${fmtDate(v.ngay)} nhưng đang xem ngày ${fmtDate(day)}: không áp dụng. Chọn đúng ngày ở Điều hành hoặc dán lịch đúng ngày.`] : []), ...v.warn] });
       return;
     }
     const t = parseRows(textToRows(raw));
-    if (t.items.length) { setP(t); setSrc('bảng dán từ Excel'); setMsg({ ok: `Đọc được ${t.items.length} chuyến, ${t.routes} tuyến.`, warn: [] }); return; }
+    if (t.items.length) { setTripLoading(true); setTripError(null); setP(t); setSrc('bảng dán từ Excel'); setMsg({ ok: `Đọc được ${t.items.length} chuyến, ${t.routes} tuyến.`, warn: [] }); return; }
     setP(null);
     setMsg({ ok: '', warn: ['Không nhận ra bảng lịch. Mở trang Điều hành xe của Vexere, chọn Chọn tất cả, Sao chép rồi dán lại; hoặc dán bảng từ Excel có cột Tuyến, Giờ, Biển số, Lái xe.'] });
   }
@@ -280,8 +281,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     try {
       const data: unknown[][] = /\.csv$/i.test(f.name) ? textToRows(await f.text()) : (await readXlsxFile(f)) as unknown[][];
       const t = parseRows(data.filter((r) => r.some((c) => String(c ?? '').trim() !== '')));
-      if (!t.items.length) { setP(null); setMsg({ ok: '', warn: ['Không nhận ra dữ liệu. Cần cột Tuyến, Giờ và Biển số hoặc Lái xe, hoặc bảng có hàng tiêu đề là các giờ chạy. Bấm "Tải file mẫu" để xem cách ghi.'] }); return; }
-      setP(t); setSrc(`file ${f.name}`);
+      if (!t.items.length) { setP(null); setTripLoading(false); setMsg({ ok: '', warn: ['Không nhận ra dữ liệu. Cần cột Tuyến, Giờ và Biển số hoặc Lái xe, hoặc bảng có hàng tiêu đề là các giờ chạy. Bấm "Tải file mẫu" để xem cách ghi.'] }); return; }
+      setTripLoading(true); setTripError(null); setP(t); setSrc(`file ${f.name}`);
       setMsg({ ok: `Đọc được ${t.items.length} chuyến từ ${f.name} (${t.kind === 'grid' ? 'bảng điều hành' : 'danh sách'}).`, warn: [] });
     } catch (e) {
       toast('error', `Không đọc được file: ${errMsg(e)}`);

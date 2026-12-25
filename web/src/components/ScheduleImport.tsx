@@ -117,15 +117,18 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
 
   const rows: Row[] = useMemo(() => {
     if (!P || !base) return [];
-    const opts = base.routes.filter((r) => r.is_active).flatMap((r) => (['di', 've'] as Dir[]).map((d) => ({ r, d, k: routeKey(dirName(r, d)) })));
+    const allOpts = base.routes.flatMap((r) => (['di', 've'] as Dir[]).map((d) => ({ r, d, k: routeKey(dirName(r, d)) })));
+    const opts = allOpts.filter((o) => o.r.is_active);
     const ambiguousRoutes = new Set<string>();
+    const inactiveRoutes = new Set<string>();
     const newRoutes: { k: string; kr: string; name: string; code: string }[] = [];
     const usedCodes = new Set(base.routes.map((r) => r.code.toUpperCase()));
     const resolveRoute = (t: string): Row['route'] => {
       const k = routeKey(t);
-      const match = uniqueMatch(opts, (o) => o.k === k);
-      if (match.count > 1) { ambiguousRoutes.add(k); return null; }
-      const hit = match.value;
+      const allMatch = uniqueMatch(allOpts, (o) => o.k === k);
+      if (allMatch.count > 1) { ambiguousRoutes.add(k); return null; }
+      if (allMatch.value && !allMatch.value.r.is_active) { inactiveRoutes.add(k); return null; }
+      const hit = allMatch.value;
       if (hit) return { id: hit.r.id, dir: hit.d };
       if (!opt.n || !t.trim()) return null;
       const nr = newRoutes.find((x) => x.k === k || x.kr === k);
@@ -174,6 +177,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       if (sourceKey && duplicateSourceKeys.has(sourceKey)) r.st = 'Nguồn nhập có nhiều dòng trùng ngày/tuyến/chiều/giờ; cần loại dòng trùng';
       else if (ngay !== day) { r.st = `Khác ngày: lịch ngày ${fmtDate(ngay)}, đang xem ${fmtDate(day)} nên không áp dụng`; r.tone = 'muted'; }
       else if (ambiguousRoutes.has(routeKey(it.tuyen))) r.st = 'Tên tuyến khớp nhiều tuyến/chiều trong TMS; cần sửa ánh xạ trước khi nhập';
+      else if (inactiveRoutes.has(routeKey(it.tuyen))) r.st = 'Tuyến đã ngừng hoạt động; không tự tạo tuyến trùng';
       else if (!route) r.st = 'Không xác định được tuyến';
       else if (!it.gio) r.st = 'Không đọc được giờ';
       else if (tripAmbiguous || goneAmbiguous) r.st = 'TMS có nhiều chuyến (đang mở/đã hủy) trùng ngày/tuyến/chiều/giờ; không tự chọn chuyến';

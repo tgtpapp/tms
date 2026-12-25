@@ -118,7 +118,6 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   const rows: Row[] = useMemo(() => {
     if (!P || !base) return [];
     const allOpts = base.routes.flatMap((r) => (['di', 've'] as Dir[]).map((d) => ({ r, d, k: routeKey(dirName(r, d)) })));
-    const opts = allOpts.filter((o) => o.r.is_active);
     const ambiguousRoutes = new Set<string>();
     const inactiveRoutes = new Set<string>();
     const newRoutes: { k: string; kr: string; name: string; code: string }[] = [];

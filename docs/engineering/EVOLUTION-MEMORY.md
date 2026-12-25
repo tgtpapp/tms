@@ -216,9 +216,9 @@
 - **Liên kết bằng chứng:** CI run 51574633904, commit b7077c7e87a906ea26511b18017cd3b3962afb74, log job "Kiểm thử TMS M07" / `web/tests/unit/cameraLive.test.ts:288`.
 ---
 
-## EM-001 — CI recovery không được suy diễn mọi lỗi thành lỗi code
+## EM-014 — CI recovery không được suy diễn mọi lỗi thành lỗi code
 
-- **ID / Ngày:** EM-001 / 2026-12-25.
+- **ID / Ngày:** EM-014 / 2026-12-25.
 - **Nhiệm vụ / phạm vi:** Issue #515 — Shared CI recovery classifier `.github/scripts/ci_recovery.py` và unit tests liên quan.
 - **Triệu chứng và bằng chứng:** classifier trên `main` mặc định mọi run thất bại không thuộc approval/config/infrastructure thành `code_failure`, kể cả khi không có job thất bại hoặc log/step không chỉ ra lỗi code. Điều này có thể gọi coding agent với bằng chứng không đủ.
 - **Nguyên nhân gốc:** nhánh `else` cuối trong `classify()` coi mọi failure chưa phân loại là lỗi code thay vì trạng thái không xác định.

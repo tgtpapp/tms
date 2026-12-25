@@ -124,7 +124,8 @@ test("main self-heal enforces Emergency Stop before credentials, agent execution
   const positions = gates.map(name => {
     const at = selfHeal.indexOf(`- name: ${name}`);
     assert.notEqual(at, -1, `missing ${name}`);
-    const step = selfHeal.slice(at, selfHeal.indexOf("\\n      - name:", at + 10));
+    const nextStep = selfHeal.indexOf("\n      - name:", at + 10);
+    const step = selfHeal.slice(at, nextStep < 0 ? selfHeal.length : nextStep);
     assert.match(step, /main_worker_claim/);
     assert.match(step, /claimed == true/);
     return at;
@@ -137,7 +138,7 @@ test("main self-heal enforces Emergency Stop before credentials, agent execution
   assert.match(selfHealEdge, /select\("stop_requested"\)/);
   assert.match(selfHealEdge, /settingsError \|\| !settings/);
   assert.match(selfHealEdge, /settings\.stop_requested/);
-  assert.match(selfHealEdge, /workflow_ref === "tgtpapp\\/tms\\/\.github\\/workflows\\/tms-main-self-heal\\.yml@refs\\/heads\\/main"/);
+  assert.ok(selfHealEdge.includes('workflow_ref === "tgtpapp/tms/.github/workflows/tms-main-self-heal.yml@refs/heads/main"'));
 });
 
 test("main self-heal accepts only a completed failed CI run for the exact main SHA and repository", () => {

@@ -281,7 +281,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return; }
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
     const plan: { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string }[] = [];
-    const errs: string[] = [], madeE: string[] = [], madeV: string[] = [], madeR: string[] = [], cancelIds: string[] = [];
+    const errs: string[] = [], madeE: string[] = [], madeV: string[] = [], madeR: string[] = [], cancelIds: string[] = [], reopenIds: string[] = [];
+    let assignmentRollback = false;
     const routeIds = new Map<string, string>(), vehIds = new Map<string, string>(), empIds = new Map<string, string>();
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
     const pickType = (cho: number) => {
@@ -328,7 +329,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         }
         // chuyến
         let tripId = r.trip?.id ?? null;
-        if (!tripId && r.reopen) { await rpc('reopen_trip', { p_trip_id: r.reopen.id }); tripId = r.reopen.id; back++; }
+        if (!tripId && r.reopen) { reopenIds.push(r.reopen.id); tripId = r.reopen.id; back++; }
         else if (!tripId) {
           tripId = await rpc<string>('add_extra_trip', { p_route_id: routeId, p_direction: r.route.dir, p_date: r.ngay, p_time: r.gio, p_note: null });
           nw++;
@@ -340,11 +341,11 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       }
     }
     // xếp xe + lái xe cả lô trong 1 lần (đổi tài / đổi nốt giữa các chuyến không bị báo trùng giờ; gồm cả chuyến đã xuất bến)
-    if ((plan.length || cancelIds.length) && !errs.length) {
+    if ((plan.length || cancelIds.length || reopenIds.length) && !errs.length) {
       setBusy(`Đang áp dụng ${plan.length} phân công và ${cancelIds.length} lệnh hủy mềm…`);
       try {
         const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule_atomic',
-          { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })), p_src: src, p_scope: [], p_cancel_ids: cancelIds,
+          { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })), p_src: src, p_scope: [], p_reopen_ids: reopenIds, p_cancel_ids: cancelIds,
             p_cancel_reason: `Không có tài xế trên ${src}` });
         del = cancelIds.length;
         for (const x of res) {
@@ -352,11 +353,11 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           if (!x.ok) { errs.push(`${lb}: ${x.error ?? 'lỗi'}`); continue; }
           if (x.warnings?.length) warnN++;
         }
-      } catch (e) { errs.push(errMsg(e)); }
+      } catch (e) { assignmentRollback = true; errs.push(errMsg(e)); }
     }
     setBusy(null);
     const done = errs.length
-      ? `NHẬP LỊCH CHƯA HOÀN TẤT (lô phân công đã rollback): cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
+      ? `NHẬP LỊCH CHƯA HOÀN TẤT (${assignmentRollback ? 'lô phân công/khôi phục/hủy đã rollback' : 'chưa ghi phân công/khôi phục/hủy'}): đã chuẩn bị ${up} chuyến cập nhật và ${nw} chuyến mới`
       : `Đã nhập lịch: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
       + (madeE.length ? `, thêm ${madeE.length} lái xe` : '') + (madeV.length ? `, thêm ${madeV.length} xe` : '') + (madeR.length ? `, thêm ${madeR.length} tuyến` : '')
       + (warnN ? `, ${warnN} chuyến có cảnh báo (đã ghi lý do)` : '') + (del ? `, xóa ${del} chuyến không có tài xế` : '') + (back ? `, khôi phục ${back} chuyến` : '');

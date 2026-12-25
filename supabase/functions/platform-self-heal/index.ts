@@ -28,6 +28,21 @@ async function isTrustedSelfHealWorker(token: string): Promise<boolean> {
     return false;
   }
 }
+async function isTrustedMainSelfHealWorker(token: string): Promise<boolean> {
+  try {
+    const { payload } = await jwtVerify(token, GITHUB_OIDC_JWKS, {
+      issuer: "https://token.actions.githubusercontent.com",
+      audience: "urn:tms:self-heal:worker",
+    });
+    return payload.repository === REPO
+      && payload.ref === "refs/heads/main"
+      && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
+      && payload.event_name === "workflow_dispatch"
+      && payload.workflow_ref === "tgtpapp/tms/.github/workflows/tms-main-self-heal.yml@refs/heads/main";
+  } catch {
+    return false;
+  }
+}
 const CORS = {
   "Access-Control-Allow-Origin": "https://tmsadmin.pages.dev",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -311,8 +326,25 @@ Deno.serve(async (req) => {
   }
 
   const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : "dispatch";
+  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  if (action === "main_worker_claim") {
+    const authorization = req.headers.get("Authorization") ?? "";
+    const oidcToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
+    if (!oidcToken || !await isTrustedMainSelfHealWorker(oidcToken)) {
+      return json(401, { error: "GitHub Actions main self-heal OIDC identity không hợp lệ; từ chối worker." });
+    }
+    const { data: settings, error: settingsError } = await service
+      .from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
+    if (settingsError || !settings) {
+      return json(503, { error: "Không xác minh được Emergency Stop; từ chối fail-closed." });
+    }
+    if (settings.stop_requested) {
+      return json(409, { error: "Emergency Stop đang bật; từ chối main self-heal worker." });
+    }
+    return json(200, { claimed: true, emergency_stop: false });
+  }
 
   if (action === "worker_claim") {
     const runId = typeof body?.run_id === "string" ? body.run_id : "";

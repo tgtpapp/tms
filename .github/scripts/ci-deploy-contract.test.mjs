@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 const selfHeal = readFileSync(".github/workflows/tms-main-self-heal.yml", "utf8");
+const selfHealEdge = readFileSync("supabase/functions/platform-self-heal/index.ts", "utf8");
 const autoRepair = readFileSync(".github/workflows/tms-ai-auto-repair.yml", "utf8");
 
 function jobBlock(name, nextJob) {
@@ -112,6 +113,31 @@ test("auto-repair skips OIDC exchange and provider setup when retry budget disab
     autoRepair.indexOf('echo "repair=false"') < autoRepair.indexOf("- name: Exchange GitHub OIDC token with OpenCode"),
     "retry budget must be decided before any OIDC exchange",
   );
+});
+
+test("main self-heal enforces Emergency Stop before credentials, agent execution and Draft PR publication", () => {
+  const gates = [
+    "Emergency Stop gate before OpenCode credential exchange",
+    "Emergency Stop recheck immediately before AI repair",
+    "Emergency Stop recheck immediately before publishing Draft PR",
+  ];
+  const positions = gates.map(name => {
+    const at = selfHeal.indexOf(`- name: ${name}`);
+    assert.notEqual(at, -1, `missing ${name}`);
+    const step = selfHeal.slice(at, selfHeal.indexOf("\\n      - name:", at + 10));
+    assert.match(step, /main_worker_claim/);
+    assert.match(step, /claimed == true/);
+    return at;
+  });
+  assert.ok(positions[0] < selfHeal.indexOf("- name: Exchange GitHub OIDC token with OpenCode"));
+  assert.ok(positions[1] < selfHeal.indexOf("- name: AI phân tích và tự sửa theo vòng lặp"));
+  assert.ok(positions[2] < selfHeal.indexOf("- name: Kiểm tra phạm vi, commit và tạo Draft PR sửa lỗi riêng"));
+  assert.match(selfHealEdge, /action === "main_worker_claim"/);
+  assert.match(selfHealEdge, /isTrustedMainSelfHealWorker\(oidcToken\)/);
+  assert.match(selfHealEdge, /select\("stop_requested"\)/);
+  assert.match(selfHealEdge, /settingsError \|\| !settings/);
+  assert.match(selfHealEdge, /settings\.stop_requested/);
+  assert.match(selfHealEdge, /workflow_ref === "tgtpapp\\/tms\\/\.github\\/workflows\\/tms-main-self-heal\\.yml@refs\\/heads\\/main"/);
 });
 
 test("main self-heal accepts only a completed failed CI run for the exact main SHA and repository", () => {

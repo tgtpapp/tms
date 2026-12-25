@@ -122,6 +122,24 @@ jobs:
           echo "current=true" >> "$GITHUB_OUTPUT"
           echo "Đã xác minh CI run #$RUN_ID thất bại trên main tại đúng commit $EXPECTED_SHA; main chưa thay đổi."
 
+      - name: Emergency Stop gate before OpenCode credential exchange
+        if: steps.main_guard.outputs.current == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $oidc" \
+            --data '{"action":"main_worker_claim"}')"
+          unset oidc
+          jq -e '.claimed == true and .emergency_stop == false' <<< "$response" >/dev/null
+
       - name: Exchange GitHub OIDC token with OpenCode
         if: steps.main_guard.outputs.current == 'true'
         shell: bash
@@ -341,6 +359,24 @@ jobs:
           }
           JSON
 
+      - name: Emergency Stop recheck immediately before AI repair
+        if: steps.main_guard.outputs.current == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $oidc" \
+            --data '{"action":"main_worker_claim"}')"
+          unset oidc
+          jq -e '.claimed == true and .emergency_stop == false' <<< "$response" >/dev/null
+
       - name: AI phân tích và tự sửa theo vòng lặp
         if: steps.main_guard.outputs.current == 'true'
         env:
@@ -409,6 +445,24 @@ jobs:
               break
             fi
           done
+
+      - name: Emergency Stop recheck immediately before publishing Draft PR
+        if: steps.main_guard.outputs.current == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $oidc" \
+            --data '{"action":"main_worker_claim"}')"
+          unset oidc
+          jq -e '.claimed == true and .emergency_stop == false' <<< "$response" >/dev/null
 
       - name: Kiểm tra phạm vi, commit và tạo Draft PR sửa lỗi riêng
         if: steps.main_guard.outputs.current == 'true'

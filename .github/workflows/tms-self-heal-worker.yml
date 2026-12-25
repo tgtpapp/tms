@@ -861,17 +861,21 @@ jobs:
               {
                 git diff --name-only "$SOURCE_SHA"
                 git ls-files --others --exclude-standard
-              } | sort -u > "$RUNNER_TEMP/worker-changed-paths.txt"
+              } | sort -u > "$RUNNER_TEMP/module-test-paths.txt"
               node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/worker-changed-paths.txt" > "$RUNNER_TEMP/module-test-scope.json"
               if jq -e '.modules | index("M07") != null' "$RUNNER_TEMP/module-test-scope.json" >/dev/null; then
                 echo "::error::BLOCKED_M07: refusing module unit-test selection." >> "$RUNNER_TEMP/test-failure.log"
               elif jq -e '.unknown == true' "$RUNNER_TEMP/module-test-scope.json" >/dev/null; then
                 echo "::error::UNKNOWN_SCOPE: refusing module unit-test selection." >> "$RUNNER_TEMP/test-failure.log"
               else
+                while IFS= read -r test_file; do
+                  [[ -n "$test_file" ]] || continue
+                  git add -N -- "$test_file"
+                done < <(git ls-files --others --exclude-standard | grep -E '^(web/tests/unit/|supabase/tests/unit/|extension/vexere-tab-reader/test/)' || true)
                 while IFS= read -r module; do
                   [[ -n "$module" ]] || continue
-                  node .github/scripts/run-module-unit-tests.mjs "$module" --list > "$RUNNER_TEMP/module-tests.txt"
-                  if grep -q '^web/tests/unit/' "$RUNNER_TEMP/module-tests.txt" && [[ ! -d web/node_modules ]]; then
+                  module_test_list="$(node .github/scripts/run-module-unit-tests.mjs "$module" --list)"
+                  if grep -q '^web/tests/unit/' <<< "$module_test_list" && [[ ! -d web/node_modules ]]; then
                     if ! (cd web && npm ci --no-audit --no-fund) > "$RUNNER_TEMP/web-test-install.log" 2>&1; then
                       cat "$RUNNER_TEMP/web-test-install.log" >> "$RUNNER_TEMP/test-failure.log"
                     fi

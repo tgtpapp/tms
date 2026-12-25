@@ -751,6 +751,7 @@ jobs:
       - name: Baseline deep scan before AI repair
         env:
           SELF_HEAL_RUN_ID: ${{ inputs.run_id }}
+          RUN_ID: ${{ inputs.run_id }}
           SELF_HEAL_SOURCE_SHA: ${{ inputs.source_sha }}
           SELF_HEAL_SOURCE_REF: ${{ inputs.source_branch }}
         run: |

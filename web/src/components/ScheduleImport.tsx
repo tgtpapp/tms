@@ -93,8 +93,6 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       if (t.error) { setTripError(`Không tải được lịch chuyến TMS: ${t.error.message}`); setTripLoading(false); return; }
       const all = (t.data ?? []) as Trip[];
       const list = all.filter((x) => x.status === 'mo');
-      setTrips(list);
-      setGone(all.filter((x) => x.status === 'huy'));
       if (all.length) {
         const ids = all.map((x) => x.id);
         const [c, si, sh] = await Promise.all([
@@ -108,6 +106,9 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         setCrew((c.data ?? []) as Crew[]);
         setBusyTrips(new Set([...(si.data ?? []), ...(sh.data ?? [])].map((x) => (x as { trip_id: string }).trip_id)));
       } else { setCrew([]); setBusyTrips(new Set()); }
+      if (!active) return;
+      setTrips(list);
+      setGone(all.filter((x) => x.status === 'huy'));
       setTripError(null);
       setTripLoading(false);
     })();

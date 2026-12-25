@@ -478,7 +478,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         <div className="actions">
           <button type="button" className="btn" onClick={template}>⬇ Tải file mẫu</button>
           <button type="button" className="btn link" onClick={onClose}>Đóng</button>
-          {rows.some((r) => r.ok) && <button type="button" className="btn primary" disabled={!!busy || !!loadError || tripLoading || !!P.warn.length} onClick={() => void apply()}>✔ Áp dụng các dòng đã chọn ({rows.filter((r, i) => pick.has(i) && r.ok && !r.same).length})</button>}
+          {rows.some((r) => r.ok) && <button type="button" className="btn primary" disabled={!!busy || !!loadError || tripLoading || !!P?.warn.length} onClick={() => void apply()}>✔ Áp dụng các dòng đã chọn ({rows.filter((r, i) => pick.has(i) && r.ok && !r.same).length})</button>}
         </div>
       </div>
     </Modal>

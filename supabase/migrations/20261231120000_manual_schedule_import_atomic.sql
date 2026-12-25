@@ -63,4 +63,4 @@ end;
 $$;
 
 revoke all on function public.import_schedule_atomic(jsonb, text, uuid[], uuid[], uuid[], text) from public, anon;
-grant execute on function public.import_schedule_atomic(jsonb, text, uuid[]) to authenticated;
+grant execute on function public.import_schedule_atomic(jsonb, text, uuid[], uuid[], uuid[], text) to authenticated;

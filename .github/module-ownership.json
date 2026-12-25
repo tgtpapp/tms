@@ -875,7 +875,8 @@
         "supabase/tests/database/53_admin_xem_viec_lai_xe.test.sql",
         "supabase/tests/database/55_dinh_vi_xe.test.sql",
         "supabase/tests/database/71_mau_so_lenh.test.sql",
-        "supabase/tests/database/102_dispatch_role_guard_import.test.sql"
+        "supabase/tests/database/102_dispatch_role_guard_import.test.sql",
+        "web/tests/unit/scheduleImport.test.ts"
       ]
     },
     {

@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { duplicateKeys, isExplicitVexereUnassignedDriver, parseVexere, uniqueMatch } from '../../src/lib/scheduleImport.ts';
+
+test('uniqueMatch returns the only exact match', () => {
+  const rows = [{ id: 'a', key: '06:00' }, { id: 'b', key: '07:00' }];
+  assert.deepEqual(uniqueMatch(rows, (x) => x.key === '06:00'), { value: rows[0], count: 1 });
+});
+
+test('uniqueMatch refuses zero or ambiguous matches', () => {
+  const rows = [{ id: 'a', key: 'same' }, { id: 'b', key: 'same' }];
+  assert.deepEqual(uniqueMatch(rows, (x) => x.key === 'missing'), { value: null, count: 0 });
+  assert.deepEqual(uniqueMatch(rows, (x) => x.key === 'same'), { value: null, count: 2 });
+});
+
+test('duplicateKeys finds repeated normalized schedule keys', () => {
+  const rows = ['2026-12-25|r1|di|06:00', '2026-12-25|r1|di|06:00', '2026-12-25|r1|ve|06:00'];
+  assert.deepEqual([...duplicateKeys(rows, (x) => x)], ['2026-12-25|r1|di|06:00']);
+});
+
+test('blank Excel driver is never interpreted as a cancellation command', () => {
+  assert.equal(isExplicitVexereUnassignedDriver('bảng dán từ Excel', { lai: '', xacNhanChuaLai: true }), false);
+  assert.equal(isExplicitVexereUnassignedDriver('file lich.xlsx', { lai: '', xacNhanChuaLai: false }), false);
+});
+
+
+test('Vexere canceled status after the ticket summary is not imported as an active trip', () => {
+  const rows = [
+    'Đặt vé', 'Vé online', 'QL XB', 'QL Bán vé', 'Báo cáo', 'Kh.Hàng', 'Nhân sự',
+    'QL Xe', 'Công nợ', 'Cài đặtMới', 'vexere-campVexere', 'Camp', 'Thúc đẩy vé bán',
+    'Thịnh Phát Limo', 'Trương Văn Hùng', 'ĐHX', 'ĐHX MỚI', 'ĐHX TRUNG CHUYỂN',
+    'Tuyến đường Nhóm tuyến đường',
+    '25/12/2026',
+    'Biên Hòa - Vũng Tàu',
+    'Chọn loại xe', 'Chọn loại chuyến', 'Ẩn các chuyến đã hủy', 'Ẩn các chuyến trước',
+    '14 Chuyến (2 X.Bến, 4 Hủy, 0 T.Cường)',
+    '37 Vé (36 Đ/c, 1 T.toán), -23 Trống',
+    'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú',
+    '05:00', 'Ghế ngồi 14 chỗ', '0% (0 vé: 0 ĐC, 0 T.t, 0 T)', 'Hủy', 'hung.thinhphatlimo', '-',
+    '06:00', '60B-056.83', 'NGUYỄN QUANG DUY', 'Ghế ngồi 14 chỗ', '7% (1 vé: 1 ĐC, 0 T.t, 13 T)', 'Đã xuất bến',
+    '07:00', 'Ghế ngồi 14 chỗ', '0% (0 vé: 0 ĐC, 0 T.t, 0 T)', 'Hủy', 'hung.thinhphatlimo', '-',
+    '08:00', '60F-007.86', 'Nguyễn Hữu Phước', 'Ghế ngồi 28 chỗ', '43% (12 vé: 12 ĐC, 0 T.t, 16 T)', 'Đã xuất bến',
+    '09:00', '60F-004.05', 'Ghế ngồi 14 chỗ', '0% (0 vé: 0 ĐC, 0 T.t, 0 T)', 'Hủy', 'hung.thinhphatlimo', '-',
+    '10:00', '60F-004.05', 'Vương Bá Thịnh', 'Ghế ngồi 14 chỗ', '7% (1 vé: 1 ĐC, 0 T.t, 13 T)', 'Chưa XB',
+    '11:00', '60F-008.56', 'Khổng Minh Ninh', 'Ghế ngồi 28 chỗ', '21% (6 vé: 5 ĐC, 1 T.t, 22 T)', 'Chưa XB',
+    '12:00', '60F-004.39', 'VŨ TIẾN HÙNG', 'Ghế ngồi 14 chỗ', '43% (6 vé: 6 ĐC, 0 T.t, 8 T)', 'Chưa XB',
+    '13:00', '60F-004.41', 'Lê Nguyên Phú', 'Ghế ngồi 14 chỗ', '36% (5 vé: 5 ĐC, 0 T.t, 9 T)', 'Chưa XB',
+    '14:00', '60B-056.83', 'NGUYỄN QUANG DUY', 'Ghế ngồi 14 chỗ', '7% (1 vé: 1 ĐC, 0 T.t, 13 T)', 'Chưa XB',
+    '15:00', '60H-194.06', 'Ngô Huỳnh Anh', 'Ghế ngồi 14 chỗ', '21% (3 vé: 3 ĐC, 0 T.t, 11 T)', 'Chưa XB',
+    '16:00', '60F-007.86', 'Ghế ngồi 28 chỗ', '0% (0 vé: 0 ĐC, 0 T.t, 0 T)', 'Hủy', 'hung.thinhphatlimo', '-',
+    '17:00', '60F-007.86', 'Nguyễn Hữu Phước', 'Ghế ngồi 28 chỗ', '4% (1 vé: 1 ĐC, 0 T.t, 27 T)', 'Chưa XB',
+    '18:00', '60F-004.05', 'Vương Bá Thịnh', 'Ghế ngồi 14 chỗ', '7% (1 vé: 1 ĐC, 0 T.t, 13 T)', 'Chưa XB',
+    '0 vé đã chọn',
+  ].join('\n');
+  const parsed = parseVexere(rows);
+  assert.equal(parsed.kind, 'vexere');
+  assert.equal(parsed.ngay, '2026-12-25');
+  assert.equal(parsed.nHuy, 4);
+  assert.equal(parsed.items.length, 10);
+  assert.deepEqual(parsed.items.map((item) => item.gio), [
+    '06:00', '08:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '17:00', '18:00',
+  ]);
+  assert.deepEqual(parsed.warn, []);
+});
+
+test('Vexere departure status is not mistaken for the driver name', () => {
+  const parsed = parseVexere([
+    'Đặt vé', 'Vé online', 'QL XB', 'QL Bán vé', 'Báo cáo', 'Kh.Hàng', 'Nhân sự',
+    'Thịnh Phát Limo', 'Trương Văn Hùng', 'ĐHX', 'ĐHX MỚI', 'ĐHX TRUNG CHUYỂN',
+    'Tuyến đường Nhóm tuyến đường', '25/12/2026', 'Biên Hòa - Vũng Tàu',
+    'Chọn loại xe', 'Chọn loại chuyến', 'Ẩn các chuyến đã hủy', 'Ẩn các chuyến trước',
+    '14 Chuyến (2 X.Bến, 4 Hủy, 0 T.Cường)',
+    '07:00', '60B-056.83', 'Đã xuất bến', 'Nguyễn Quang Duy',
+    'Ghế ngồi 14 chỗ', '7% (1 vé: 1 ĐC, 0 T.t, 13 T)',
+    '0 vé đã chọn',
+  ].join('\n'));
+  assert.equal(parsed.kind, 'vexere');
+  assert.equal(parsed.items.length, 1);
+  assert.equal(parsed.items[0].lai, 'Nguyễn Quang Duy');
+  assert.equal(parsed.items[0].bks, '60B-056.83');
+});
+
+test('only an explicit Vexere unassigned-driver marker authorizes cancellation', () => {
+  assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: '', xacNhanChuaLai: true }), true);
+  assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: '', xacNhanChuaLai: false }), false);
+  assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: 'Nguyễn Văn A', xacNhanChuaLai: true }), false);
+});

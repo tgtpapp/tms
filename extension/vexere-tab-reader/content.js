@@ -69,52 +69,118 @@
   const visible = (el) => !!el && el.isConnected && el.getClientRects().length > 0 && shown(el);
   const problem = (error, message) => ({ error, message });
 
+  // querySelectorAll không xuyên qua Shadow DOM. Duyệt các shadow root mở để
+  // tìm bộ chọn ngày/lịch; không truy cập shadow root đóng.
+  function queryAllDeep(selector, root = document) {
+    const found = [];
+    const seen = new Set();
+    const visit = (scope) => {
+      if (!scope?.querySelectorAll) return;
+      for (const el of scope.querySelectorAll(selector)) {
+        if (!seen.has(el)) { seen.add(el); found.push(el); }
+      }
+      for (const host of scope.querySelectorAll('*')) {
+        if (host.shadowRoot) visit(host.shadowRoot);
+      }
+    };
+    visit(root);
+    return found;
+  }
+
+  function queryOneDeep(selector, root = document) {
+    return queryAllDeep(selector, root)[0] ?? null;
+  }
+
   // Ngày hôm nay theo giờ Việt Nam, dạng yyyy-mm-dd
   const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
-  // Nhận ngày từ chữ: yyyy-mm-dd hoặc dd/mm/yyyy (dấu /, . hoặc -)
-  function toIso(s) {
-    const t = String(s ?? '');
-    let m = t.match(/(\d{4})-(\d{2})-(\d{2})/);
-    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-    m = t.match(/(\d{2})[./-](\d{2})[./-](\d{4})/);
-    return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
-  }
-  // Ghi ngày theo đúng kiểu ô đang dùng
-  function fmtLike(sample, iso) {
-    const [y, m, d] = iso.split('-');
-    if (/^\d{4}-/.test(sample)) return iso;
-    const sep = (sample.match(/\d{2}([./-])\d{2}/) || [])[1] ?? '/';
-    return `${d}${sep}${m}${sep}${y}`;
-  }
+  // Dùng chung parser ngày đã kiểm tra lịch thực tế; không tự đoán locale.
+  const DATE = window.__tmsDateUtils;
+  if (!DATE) throw new Error('Thiếu bộ chuẩn hóa ngày Vexere (date-utils.js).');
+  const { toIso, fmtLike, hasDateShape, resolveDateCandidates } = DATE;
   const vnDate = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
 
-  // Chữ là đúng một ngày đầy đủ: "09/12/2026", "9-12-2026", "2026-12-09"
-  const NGAY_CHU = /^\s*(?:\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\s*$/;
+  // Đọc mọi nguồn ngày có cấu trúc trước khi xét chữ hiển thị. Một nguồn ngày sai hoặc
+  // các nguồn mâu thuẫn sẽ khiến resolveDateCandidates trả null (fail-closed).
+  function elementDateValues(el) {
+    if (!el) return [];
+    const values = [
+      el.value, el.defaultValue, el.getAttribute('value'),
+      el.getAttribute('data-date'), el.getAttribute('data-value'),
+      el.getAttribute('data-iso'), el.getAttribute('aria-label'),
+      el.getAttribute('title'), el.getAttribute('datetime'),
+      el.getAttribute('placeholder'),
+    ];
+    // Một số datepicker gắn dữ liệu ngày bằng data-* tùy framework.
+    for (const name of el.getAttributeNames?.() ?? []) {
+      if (/^data-(?:date|value|iso|selected-date|current-date)$/i.test(name)) values.push(el.getAttribute(name));
+    }
+    return values.map((v) => String(v ?? '').trim()).filter(Boolean);
+  }
+
+  function dateValuesInTree(el) {
+    if (!el) return [];
+    const values = elementDateValues(el);
+    for (const child of queryAllDeep('[data-date], [data-value], [data-iso], [datetime], [aria-label], [title]', el) ?? []) {
+      values.push(...elementDateValues(child));
+    }
+    return values;
+  }
+
+  // Một số datepicker render ngày thành ba span/div riêng (ví dụ: 25 / 12 / 2026).
+  // Chỉ ghép khi phần tử cha có ngữ cảnh datepicker rõ ràng, tránh đoán từ số bất kỳ.
+  function splitDateCandidate(el) {
+    if (!el) return null;
+    const meta = norm([
+      el.tagName, el.id, typeof el.className === 'string' ? el.className : '',
+      el.getAttribute('role'), el.getAttribute('aria-label'), el.getAttribute('title'),
+      el.getAttribute('data-testid'), el.getAttribute('aria-haspopup'),
+    ].filter(Boolean).join(' '));
+    const hasCalendarIcon = !!queryOneDeep('svg[class*="calendar" i], [class*="calendar" i], [aria-label*="calendar" i], [data-icon*="calendar" i]', el);
+    if (!/(date|ngay|calendar|datepicker|date-picker)/.test(meta) && !hasCalendarIcon && !el.matches('[aria-haspopup="dialog"], [role="combobox"]')) return null;
+    const leaves = [...(queryAllDeep('span, div, time, p', el) ?? [])]
+      .filter((node) => visible(node) && node.children.length === 0)
+      .map((node) => String(node.textContent ?? '').trim())
+      .filter(Boolean);
+    return DATE.fromSplitParts(leaves.join(' '));
+  }
+
+  function dateTextCandidates(el) {
+    if (!el) return [];
+    const values = dateValuesInTree(el);
+    const split = splitDateCandidate(el);
+    if (split) values.push(split);
+    const text = String(el.textContent ?? '').trim();
+    if (text) values.push(text);
+    return values;
+  }
 
   // Ô ngày: input kiểu date, hoặc ô văn bản có ngày và nhãn / tên liên quan đến "ngày"
   function dateInputs() {
     // Ô chỉ đọc (readonly) vẫn tính: Vexere hiển thị ngày trong ô chỉ đọc có biểu tượng lịch
-    const cand = [...document.querySelectorAll('input')].filter((i) => visible(i) && !i.disabled && i.type !== 'password');
+    const cand = [...queryAllDeep('input')].filter((i) => visible(i) && !i.disabled && i.type !== 'password');
     const hinted = cand.filter((i) => {
       if (i.type === 'date') return true;
       const hint = norm(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute('aria-label') ?? ''} ${i.closest('label, div')?.textContent?.slice(0, 40) ?? ''}`);
-      return NGAY_CHU.test(i.value ?? '') && /ngay|date|lich/.test(hint);
+      return elementDateValues(i).some(hasDateShape) && /ngay|date|lich/.test(hint);
     });
     if (hinted.length) return hinted;
     // Giao diện mới không có nhãn: ô hiển thị đúng một ngày đầy đủ
-    return cand.filter((i) => i.type === 'date' || NGAY_CHU.test(i.value ?? ''));
+    return cand.filter((i) => i.type === 'date' || elementDateValues(i).some(hasDateShape));
   }
 
   // Ô ngày KHÔNG phải <input>: Vexere ver2 hiện ngày trong khối bấm được (div / span / button) có biểu tượng lịch.
   // Chỉ xét phần phía trên bảng lịch để không nhặt nhầm ngày trong bảng chuyến.
   function dateDisplay() {
-    const bang = document.querySelector('table');
+    const bang = queryOneDeep('table');
     const mep = bang ? bang.getBoundingClientRect().top : window.innerHeight * 0.7;
     const ung = [];
-    for (const el of document.querySelectorAll('div, span, button, a, p, [role="button"]')) {
-      if (!visible(el) || el.children.length > 3) continue;
-      if (!NGAY_CHU.test(el.textContent ?? '')) continue;
+    for (const el of queryAllDeep('div, span, button, a, p, time, [role="button"], [role="combobox"], [aria-haspopup="dialog"], [data-datepicker], [class*="ant-picker"], [class*="flatpickr"], [class*="react-datepicker"], [class*="MuiInputBase"], [class*="date-picker"], [class*="datePicker"], [class*="date-editor"]')) {
+      const meta = norm([el.id, typeof el.className === 'string' ? el.className : '', el.getAttribute('role'), el.getAttribute('aria-haspopup'), el.getAttribute('data-datepicker')].filter(Boolean).join(' '));
+      const knownDateRoot = /date|ngay|calendar|datepicker|date-picker/.test(meta)
+        || el.matches('[role="combobox"], [aria-haspopup="dialog"], [data-datepicker], [class*="ant-picker"], [class*="flatpickr"], [class*="react-datepicker"], [class*="MuiInputBase"], [class*="date-picker"], [class*="datePicker"], [class*="date-editor"]');
+      if (!visible(el) || (el.children.length > 3 && !knownDateRoot)) continue;
+      if (!dateTextCandidates(el).some(hasDateShape)) continue;
       if (el.getBoundingClientRect().top >= mep) continue;
       const bam = el.closest('button, a, [role="button"]') || el;
       if (!ung.includes(bam)) ung.push(bam);
@@ -129,11 +195,11 @@
   // không tự thêm tham số lạ — thêm bừa có thể làm trang chuyển sang màn khác.
   function urlVoiNgay(iso) {
     const u = new URL(location.href);
-    const dat = (v) => /^\d{1,2}[./-]\d{1,2}[./-]\d{4}$|^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '').trim());
+    const dat = (v) => toIso(v) !== null;
     let doi = false;
     for (const [k, v] of [...u.searchParams.entries()]) {
       if (!dat(v)) continue;
-      u.searchParams.set(k, /^\d{4}-/.test(v.trim()) ? iso : fmtLike(v.trim(), iso));
+      u.searchParams.set(k, fmtLike(v.trim(), iso));
       doi = true;
     }
     if (!doi) {
@@ -143,7 +209,7 @@
         const h = new URLSearchParams(raw);
         for (const [k, v] of [...h.entries()]) {
           if (!dat(v)) continue;
-          h.set(k, /^\d{4}-/.test(v.trim()) ? iso : fmtLike(v.trim(), iso));
+          h.set(k, fmtLike(v.trim(), iso));
           doi = true;
         }
         if (doi) u.hash = '#' + h.toString();
@@ -155,28 +221,29 @@
   // Mô tả ngắn những gì trang đang có, để lần sau báo lỗi là biết ngay cần bám vào đâu
   function moTaODA() {
     const or = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-    const ins = [...document.querySelectorAll('input')].filter(visible).slice(0, 6)
+    const ins = [...queryAllDeep('input')].filter(visible).slice(0, 6)
       .map((i) => `${i.type || 'text'}[${or(i.value, 12)}|${or(i.placeholder, 10)}]`);
-    const chu = [...document.querySelectorAll('div, span, button, a')].filter((el) => visible(el) && el.children.length <= 2 && NGAY_CHU.test(el.textContent ?? ''))
+    const chu = [...document.querySelectorAll('div, span, button, a')].filter((el) => visible(el) && el.children.length <= 2 && hasDateShape(el.textContent ?? ''))
       .slice(0, 4).map((el) => `${el.tagName.toLowerCase()}.${or(el.className, 16)}`);
     return `ô nhập: ${ins.join(' ') || 'không có'}; khối chữ ngày: ${chu.join(' ') || 'không có'}`;
   }
 
   // Ngày đang hiển thị trên trang (yyyy-mm-dd), hoặc null nếu không xác định được
   function resolvePageDate(inputValue, displayText, search, hash) {
-    const fromInput = toIso(inputValue);
-    if (fromInput) return fromInput;
-    const fromDisplay = toIso(displayText);
-    if (fromDisplay) return fromDisplay;
     const q = new URLSearchParams(search);
     const h = new URLSearchParams(String(hash ?? '').replace(/^#/, ''));
-    return toIso(h.get('d') ?? h.get('date') ?? h.get('ngay') ?? q.get('d') ?? q.get('date') ?? q.get('ngay') ?? '');
+    return resolveDateCandidates(
+      ...(Array.isArray(inputValue) ? inputValue : [inputValue]),
+      ...(Array.isArray(displayText) ? displayText : [displayText]),
+      h.get('d'), h.get('date'), h.get('ngay'),
+      q.get('d'), q.get('date'), q.get('ngay'),
+    );
   }
 
   function pageDate() {
     const inp = dateInputs()[0];
     const shown = dateDisplay();
-    return resolvePageDate(inp?.value, shown?.textContent, location.search, location.hash);
+    return resolvePageDate(elementDateValues(inp), dateTextCandidates(shown), location.search, location.hash);
   }
 
   function findExact(re) {
@@ -234,8 +301,8 @@
     inp.click();
     await sleep(400);
     if (!calendarHeader()) {
-      const bieuTuong = inp.parentElement?.querySelector('button, [role="button"], svg, i')
-        ?? inp.querySelector('button, [role="button"], svg, i');
+      const bieuTuong = queryOneDeep('button, [role="button"], svg, i', inp.parentElement ?? inp)
+        ?? queryOneDeep('button, [role="button"], svg, i', inp);
       if (bieuTuong) bieuTuong.click();
       await sleep(400);
     }
@@ -258,14 +325,16 @@
   // Khung lịch (datepicker): tiêu đề và lưới ngày nằm trong khung này
   // Khối cha gần nhất của tiêu đề có chứa bảng (lưới ngày); không có thì tìm trên cả trang
   function khungLich(el) {
+    const tree = el?.getRootNode?.();
+    if (tree?.querySelector?.('table')) return tree;
     for (let p = el?.parentElement; p && p !== document.body; p = p.parentElement) {
       if (p.querySelector('table')) return p;
     }
-    return document;
+    return tree?.host ? tree : document;
   }
 
   function calendarHeader() {
-    for (const el of document.querySelectorAll('div, span, p, h2, h3, h4, th, caption')) {
+    for (const el of queryAllDeep('div, span, p, h2, h3, h4, th, caption')) {
       if (!visible(el) || el.children.length > 3) continue;
       const t = thangCuaTieuDe(el.textContent);
       if (t) return { el, m: t.m, y: t.y };
@@ -294,7 +363,7 @@
   function calendarCells(root = document) {
     const groups = new Map();
     const seen = new Set();
-    for (const el of root.querySelectorAll('td, div, span, button, a, li')) {
+    for (const el of queryAllDeep('td, div, span, button, a, li', root)) {
       if (!visible(el) || el.children.length > 4) continue;
       const first = (el.innerText || el.textContent || '').split('\n')[0].trim();
       if (!/^\d{1,2}$/.test(first)) continue;
@@ -349,9 +418,9 @@
   // Trang ver2 hiện mọi tuyến cùng lúc khi ô lọc là "Tất cả tuyến đường" (có thể kèm dấu × của thẻ lọc)
   const ALL_CHIP = /^tat ca tuyen( duong)?\b/;
   function allRoutesShown() {
-    const bang = document.querySelector('table');
+    const bang = queryOneDeep('table');
     const mep = bang ? bang.getBoundingClientRect().top : Infinity;
-    for (const el of document.querySelectorAll('div, span, button, [role="combobox"], [role="button"], label, li')) {
+    for (const el of queryAllDeep('div, span, button, [role="combobox"], [role="button"], label, li')) {
       if (!visible(el) || el.closest('table')) continue;
       if (el.getBoundingClientRect().top >= mep) continue;   // chỉ xét bộ lọc phía trên bảng
       const t = norm(el.textContent);

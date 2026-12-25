@@ -10,6 +10,34 @@ export const norm = (s: string) => String(s ?? '').normalize('NFD').replace(/[̀
 /** so tên tuyến: bỏ dấu, bỏ "bx", mọi kiểu gạch / mũi tên coi như nhau */
 export const routeKey = (s: string) => norm(s).replace(/\b(bx|ben xe)\b/g, ' ').replace(/[⇄→⇒>–—-]+/g, '|').replace(/\s*\|\s*/g, '|').replace(/\s+/g, ' ').trim();
 export const plateKey = (s: string) => String(s ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+
+/** Chỉ trả về bản ghi khi khóa khớp duy nhất; không âm thầm lấy phần tử đầu tiên. */
+export function uniqueMatch<T>(items: readonly T[], predicate: (item: T) => boolean): { value: T | null; count: number } {
+  let value: T | null = null;
+  let count = 0;
+  for (const item of items) {
+    if (!predicate(item)) continue;
+    count++;
+    if (count === 1) value = item;
+  }
+  return { value: count === 1 ? value : null, count };
+}
+
+/** Trả về các khóa xuất hiện nhiều hơn một lần trong nguồn nhập. */
+export function duplicateKeys<T>(items: readonly T[], keyOf: (item: T) => string): Set<string> {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const key = keyOf(item);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return new Set([...counts].filter(([, count]) => count > 1).map(([key]) => key));
+}
+
+/** Ô lái trống chỉ được coi là lệnh hủy khi snapshot Vexere xác nhận rõ trạng thái chưa xếp lái. */
+export function isExplicitVexereUnassignedDriver(source: string, item: Pick<ImportItem, 'lai' | 'xacNhanChuaLai'>): boolean {
+  return source === 'lịch Vexere' && !item.lai.trim() && item.xacNhanChuaLai === true;
+}
+
 /** NGUYỄN QUANG DUY → Nguyễn Quang Duy */
 export const titleCase = (s: string) => String(s ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi').replace(/(^|\s)(\S)/g, (_m, a: string, b: string) => a + b.toLocaleUpperCase('vi'));
 
@@ -117,7 +145,7 @@ export function parseVexere(txt: string): Parsed {
   const plateRe = /^\d{2}[A-ZĐ]{1,2}-\d{3,4}\.\d{2}$/i;
   const tmRe = /^(?:Đổi giờ)?\s*(\d{1,2}):(\d{2})$/;
   const chon = /^Chọn loại xe$/i;
-  const NOISE = /^(Chưa (?:xếp|có) (?:xe|lái)|Chuyến bán vé|Chuyến chở hàng|Chuyến chạy|Ẩn\b|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB)/i;
+  const NOISE = /^(Chưa (?:xếp|có) (?:xe|lái)|Chuyến bán vé|Chuyến chở hàng|Chuyến chạy|Ẩn\b|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB|Đã xuất bến|Đã hủy|Hủy)/i;
   type Cur = { tuyen: string; gio: string; bks: string; lai: string; fin: boolean; huy: boolean; cho: number; xacNhanChuaXe: boolean; xacNhanChuaLai: boolean };
   const out: Cur[] = [];
   let route = '';
@@ -145,10 +173,13 @@ export function parseVexere(txt: string): Parsed {
     }
     const t = s.match(tmRe);
     if (t && route) { cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: '', lai: '', fin: false, huy: false, cho: 0, xacNhanChuaXe: false, xacNhanChuaLai: false }; out.push(cur); cnt[route] = (cnt[route] ?? 0) + 1; continue; }
-    if (!cur || cur.fin) continue;
+    if (!cur) continue;
+    // Trạng thái chuyến có thể nằm sau dòng thống kê vé (dòng này đã đặt fin=true).
+    // Phải đọc Hủy trước khi bỏ qua phần còn lại của một chuyến đã kết thúc.
+    if (/^(đã\s*)?hủy\b/i.test(s)) { cur.huy = true; cur.fin = true; continue; }
+    if (cur.fin) continue;
     if (/^Chưa (?:xếp|có) xe$/i.test(s)) { cur.xacNhanChuaXe = true; continue; }
     if (/^Chưa (?:xếp|có) lái$/i.test(s)) { cur.xacNhanChuaLai = true; continue; }
-    if (/^(đã\s*)?hủy\b/i.test(s)) { cur.huy = true; continue; }
     if (plateRe.test(s)) { cur.bks = s; continue; }
     const gh = s.match(/^(?:Ghế ngồi|Giường nằm|Limousine)\s+(\d+)\s*(chỗ|giường)/i);
     if (gh) { cur.cho = +gh[1]; continue; }

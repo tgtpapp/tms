@@ -13,6 +13,7 @@ globalThis.chrome = {
   scripting: {
     executeScript: async (o) => {
       if (o.files) {
+        assert.deepEqual(o.files, ['date-utils.js', 'content.js'], 'phải nạp bộ chuẩn hóa ngày trước content script');
         if (execMode === 'denied') throw new Error('Cannot access contents of url "https://nhaxe.vexere.com/x". Extension manifest must request permission');
         return [];
       }

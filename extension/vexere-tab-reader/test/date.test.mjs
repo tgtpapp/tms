@@ -34,4 +34,4 @@ assert.equal(resolveDateCandidates('', 'không có ngày', '2026-12-25'), '2026-
 assert.equal(fmtLike('9/12/2026', '2026-12-25'), '25/12/2026');
 assert.equal(fmtLike('2026/12/09', '2026-12-25'), '2026/12/25');
 assert.equal(fmtLike('2026-12-09', '2026-12-25'), '2026-12-25');
-console.log('Đạt 25 ca (chuẩn hóa ngày Vexere)');
+console.log('Đạt 26 ca (chuẩn hóa ngày Vexere)');

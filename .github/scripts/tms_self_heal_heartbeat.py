@@ -45,8 +45,8 @@ def resolve_heartbeat(
     pull_requests: list[dict[str, Any]],
     validation_runs: list[dict[str, Any]],
     repository: str,
-    worker_log: str = "",
     worker_runs: list[dict[str, Any]] | None = None,
+    source_run: dict[str, Any] | None = None,
 ) -> dict[str, str]:
     workflow_path = str(run.get("path") or "")
     workflow = {
@@ -138,15 +138,7 @@ def resolve_heartbeat(
 
     status = "BLOCKED"
     reason = "Không tìm thấy duy nhất một Draft PR đúng nhánh/CI nguồn; không thể xác nhận kết quả."
-    recovery_action = ""
-    for line in worker_log.splitlines():
-        marker = next((candidate for candidate in ("PR CI recovery decision:", "Recovery decision:") if candidate in line), "")
-        if marker:
-            try:
-                recovery_action = str(json.loads(line.split(marker, 1)[1].strip()).get("action") or "")
-            except (ValueError, TypeError):
-                recovery_action = ""
-
+    source_run = source_run or {}
     if validation and validation.get("conclusion") == "success":
         status = "PASS"
         reason = "CI xác thực trên đúng SHA của Draft PR đã PASS."
@@ -172,41 +164,43 @@ def resolve_heartbeat(
         elif conclusion != "success":
             status, reason = _status_from_failed_steps(jobs)
     elif workflow == "TMS CI Auto Repair Intake":
-        if conclusion != "success":
+        source_status = str(source_run.get("status") or "")
+        source_conclusion = str(source_run.get("conclusion") or "")
+        if source_status in {"queued", "in_progress", "waiting", "pending"}:
+            status = "IN_PROGRESS"
+            reason = "CI nguồn đang được retry hoặc chưa kết thúc."
+        elif source_conclusion == "success":
+            status = "PASS"
+            reason = "CI nguồn đã PASS sau xử lý/retry; không cần mở vòng sửa mã."
+        elif source_conclusion in {"failure", "timed_out", "startup_failure"} and (worker_url or pr_url):
+            status = "IN_PROGRESS"
+            reason = "CI nguồn thất bại; Main Self-Heal worker đã được kích hoạt."
+        elif conclusion != "success":
             status, reason = _status_from_failed_steps(jobs)
-        elif recovery_action == "open_repair_draft_pr":
-            status = "IN_PROGRESS"
-            reason = "Đã phân loại lỗi có thể sửa và giao Main Self-Heal worker; chờ Draft PR/CI xác thực."
-        elif recovery_action == "retry_failed_jobs":
-            status = "IN_PROGRESS"
-            reason = "Đã yêu cầu retry có giới hạn các job hạ tầng; chờ kết quả lượt retry."
         else:
             status = "BLOCKED"
-            reason = "CI Auto Repair Intake dừng an toàn; classifier không cho phép mở vòng sửa mã."
+            reason = "Intake kết thúc nhưng không có worker/PR được tạo và CI nguồn vẫn thất bại."
     elif workflow == "TMS AI Auto Repair CI":
+        source_status = str(source_run.get("status") or "")
+        source_conclusion = str(source_run.get("conclusion") or "")
         if conclusion == "failure":
             status, reason = _status_from_failed_steps(jobs)
-        elif recovery_action == "blocked":
-            status = "BLOCKED"
-            reason = "Bộ phân loại CI chặn tự sửa vì approval/quyền hoặc thiếu bằng chứng an toàn."
-        elif recovery_action == "retry_failed_jobs":
+        elif source_status in {"queued", "in_progress", "waiting", "pending"}:
             status = "IN_PROGRESS"
-            reason = "Đã yêu cầu retry có giới hạn riêng các job hạ tầng thất bại."
+            reason = "CI nguồn đang được retry; chờ kết quả lượt chạy."
         elif conclusion == "success" and not validation:
             status = "BLOCKED"
             reason = "Auto Repair kết thúc nhưng không có CI xác thực mới cho head SHA hiện tại."
         elif conclusion == "success" and validation:
             worker_started = str(run.get("created_at") or "")
             validation_started = str(validation.get("created_at") or "")
-            if recovery_action == "retry_failed_jobs":
-                status = "IN_PROGRESS"
-                reason = "Đã yêu cầu retry hạ tầng có giới hạn; chờ kết quả lượt retry."
-            elif validation_started and worker_started and validation_started > worker_started:
+            if validation_started and worker_started and validation_started > worker_started:
                 status = "IN_PROGRESS"
                 reason = "CI xác thực mới được dispatch; chờ kết quả hoặc chu kỳ Auto Repair tiếp theo."
             else:
                 status = "BLOCKED"
                 reason = "Auto Repair kết thúc nhưng không tạo CI xác thực mới sau khi xử lý lỗi."
+
 
     worker_url = run_url if workflow == "TMS Main Self-Healing Agent" else ""
     if not worker_url:
@@ -237,8 +231,8 @@ def main() -> None:
     parser.add_argument("--prs", required=True)
     parser.add_argument("--validation-runs", required=True)
     parser.add_argument("--repository", required=True)
-    parser.add_argument("--worker-log", default="")
     parser.add_argument("--worker-runs", default="")
+    parser.add_argument("--source-run", default="")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
@@ -246,9 +240,9 @@ def main() -> None:
     jobs = json.loads(Path(args.jobs).read_text())
     prs = json.loads(Path(args.prs).read_text())
     validations = json.loads(Path(args.validation_runs).read_text())
-    worker_log = Path(args.worker_log).read_text(errors="replace") if args.worker_log else ""
     worker_runs = json.loads(Path(args.worker_runs).read_text()) if args.worker_runs else []
-    result = resolve_heartbeat(run, jobs, prs, validations, args.repository, worker_log, worker_runs)
+    source_run = json.loads(Path(args.source_run).read_text()) if args.source_run else {}
+    result = resolve_heartbeat(run, jobs, prs, validations, args.repository, worker_runs, source_run)
     Path(args.output).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(result, ensure_ascii=False))
 

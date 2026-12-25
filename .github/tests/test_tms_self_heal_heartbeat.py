@@ -139,10 +139,7 @@ class SelfHealHeartbeatTests(unittest.TestCase):
             "event": "workflow_run",
             "conclusion": "success",
         }
-        result = MODULE.resolve_heartbeat(
-            run, [], [], [], REPOSITORY,
-            'Recovery decision: {"action":"blocked","category":"unknown_failure"}',
-        )
+        result = MODULE.resolve_heartbeat(run, [], [], [], REPOSITORY, source_run={"status":"completed","conclusion":"failure"})
         self.assertEqual(result["status"], "BLOCKED")
 
     def test_main_intake_dispatch_is_in_progress(self):
@@ -154,10 +151,8 @@ class SelfHealHeartbeatTests(unittest.TestCase):
             "event": "workflow_run",
             "conclusion": "success",
         }
-        result = MODULE.resolve_heartbeat(
-            run, [], [], [], REPOSITORY,
-            'Recovery decision: {"action":"open_repair_draft_pr","category":"code_failure"}',
-        )
+        worker_runs = [{"path":".github/workflows/tms-main-self-heal.yml","display_title":"TMS tự sửa CI · 12345","html_url":"https://github.com/tgtpapp/tms/actions/runs/200"}]
+        result = MODULE.resolve_heartbeat(run, [], [], [], REPOSITORY, worker_runs=worker_runs, source_run={"status":"completed","conclusion":"failure"})
         self.assertEqual(result["status"], "IN_PROGRESS")
 
     def test_unrelated_auto_repair_branch_is_ignored(self):
@@ -228,10 +223,7 @@ class SelfHealHeartbeatTests(unittest.TestCase):
             "conclusion": "failure",
             "created_at": "2026-12-25T03:00:00Z",
         }]
-        result = MODULE.resolve_heartbeat(
-            run, [], [PR], validations, REPOSITORY,
-            'PR CI recovery decision: {"action":"open_repair_draft_pr"}',
-        )
+        result = MODULE.resolve_heartbeat(run, [], [PR], validations, REPOSITORY, source_run={"status":"completed","conclusion":"failure"})
         self.assertEqual(result["status"], "BLOCKED")
 
     def test_unmatched_sha_never_passes(self):

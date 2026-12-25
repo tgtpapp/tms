@@ -59,16 +59,10 @@ jobs:
           # CI job matrices are intentionally not enumerated here.
           if [[ "$workflow" == "CI" ]]; then
             echo '[]' > "$RUNNER_TEMP/heartbeat-jobs.json"
-            : > "$RUNNER_TEMP/heartbeat-worker.log"
+            : > "$RUNNER_TEMP/heartbeat-jobs.json"
           else
             gh api "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" |
               jq '[.jobs[] | {conclusion, steps: [.steps[]? | {name, conclusion}]}]' > "$RUNNER_TEMP/heartbeat-jobs.json"
-            if [[ "$workflow" == "TMS AI Auto Repair CI" || "$workflow" == "TMS CI Auto Repair Intake" ]]; then
-              # Only this trusted workflow's own summary; never fetch CI job logs.
-              gh run view "$RUN_ID" --repo "$REPOSITORY" --log > "$RUNNER_TEMP/heartbeat-worker.log" || true
-            else
-              : > "$RUNNER_TEMP/heartbeat-worker.log"
-            fi
           fi
 
           if [[ "$workflow" == "TMS Main Self-Healing Agent" ]]; then
@@ -82,6 +76,12 @@ jobs:
           fi
           [[ "$source_id" =~ ^[0-9]+$ ]] || source_id=""
 
+          if [[ "$source_id" =~ ^[0-9]+$ ]]; then
+            gh api "repos/$REPOSITORY/actions/runs/$source_id" > "$RUNNER_TEMP/heartbeat-source-run.json"
+          else
+            echo '{}' > "$RUNNER_TEMP/heartbeat-source-run.json"
+          fi
+
           if [[ -n "$source_id" ]]; then
             gh api "repos/$REPOSITORY/pulls"               -f state=open -f base=main -f head="$OWNER:$branch" -F per_page=100               > "$RUNNER_TEMP/heartbeat-prs.json"
             gh api "repos/$REPOSITORY/actions/workflows/ci.yml/runs" -f branch="$branch" -f event=workflow_dispatch -F per_page=50 | jq '.workflow_runs // []' > "$RUNNER_TEMP/heartbeat-validation-runs.json"
@@ -92,7 +92,7 @@ jobs:
             echo '[]' > "$RUNNER_TEMP/heartbeat-worker-runs.json"
           fi
 
-          python3 .github/scripts/tms_self_heal_heartbeat.py --run "$RUNNER_TEMP/heartbeat-run.json" --jobs "$RUNNER_TEMP/heartbeat-jobs.json" --prs "$RUNNER_TEMP/heartbeat-prs.json" --validation-runs "$RUNNER_TEMP/heartbeat-validation-runs.json" --repository "$REPOSITORY" --worker-log "$RUNNER_TEMP/heartbeat-worker.log" --worker-runs "$RUNNER_TEMP/heartbeat-worker-runs.json" --output "$RUNNER_TEMP/heartbeat-result.json"
+          python3 .github/scripts/tms_self_heal_heartbeat.py --run "$RUNNER_TEMP/heartbeat-run.json" --jobs "$RUNNER_TEMP/heartbeat-jobs.json" --prs "$RUNNER_TEMP/heartbeat-prs.json" --validation-runs "$RUNNER_TEMP/heartbeat-validation-runs.json" --repository "$REPOSITORY" --worker-runs "$RUNNER_TEMP/heartbeat-worker-runs.json" --source-run "$RUNNER_TEMP/heartbeat-source-run.json" --output "$RUNNER_TEMP/heartbeat-result.json"
 
           status="$(jq -r '.status' "$RUNNER_TEMP/heartbeat-result.json")"
           if [[ "$status" == "IGNORED" ]]; then

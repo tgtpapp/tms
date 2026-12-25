@@ -1,6 +1,6 @@
 # Tự động phục hồi CI (#515) — hợp đồng nối workflow
 
-> Trạng thái: **logic quyết định đã có và có test** trong `.github/scripts/ci_recovery.py`
+> Trạng thái: **engine + test đã được thêm**. Hai workflow intake hiện có gọi script qua giao diện CLI cũ (`--jobs/--conclusion/--run-attempt/--log`); PR này giữ adapter tương thích để không làm gãy caller. Chưa có bằng chứng end-to-end cho chuỗi Detective → OpenCode → Draft PR → CI hoặc heartbeat; không báo PASS cho các phần đó.
 > (+ `.github/tests/test_ci_recovery.py`, chạy qua `python3 -m unittest discover -s .github/tests`
 > trong job CI hiện có). **Chưa có bằng chứng sống** trên GitHub cho tới khi workflow nối
 > bên dưới được áp dụng và một failure mô phỏng được xử lý thật. Không báo PASS cho phần này
@@ -31,9 +31,9 @@
 thất bại — CLAUDE.md mục 7A: lỗi một app không gán sang app kia) và đúng một `owner_action`
 khi BLOCKED.
 
-## Wiring workflow bắt buộc (áp ở bước tin cậy, ngoài phạm vi agent này)
+## Wiring workflow hiện có và phần còn thiếu
 
-Agent OpenCode bị cấm sửa `.github/workflows/**`, nên trigger này chưa có trong diff #515.
+Hai workflow `.github/workflows/ci-auto-repair.yml` (main) và `.github/workflows/tms-ai-auto-repair.yml` (PR) là caller của engine legacy. PR này giữ adapter CLI để bảo toàn hợp đồng caller. Các workflow vẫn cần nâng cấp riêng để tiêu thụ đầy đủ JSON quyết định, enforce `eligible.allowed`, ghi heartbeat upsert, lưu idempotency bền vững và chứng minh chuỗi Detective → OpenCode → Draft PR → CI. Những phần đó chưa được nghiệm thu sống.
 Workflow nối vào phải thỏa:
 
 ```yaml

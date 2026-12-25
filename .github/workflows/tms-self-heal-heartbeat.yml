@@ -28,7 +28,8 @@ jobs:
       github.event.workflow_run.workflow_id == 463707939 ||
       (github.event.workflow_run.workflow_id == 462921286 &&
        github.event.workflow_run.event == 'workflow_run' &&
-       github.event.workflow_run.head_branch == 'main') ||
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.conclusion != 'skipped') ||
       (github.event.workflow_run.workflow_id == 422495370 &&
        github.event.workflow_run.event == 'workflow_dispatch' &&
        startsWith(github.event.workflow_run.head_branch, 'opencode/task-515-self-heal-'))

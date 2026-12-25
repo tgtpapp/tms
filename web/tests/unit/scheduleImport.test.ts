@@ -65,7 +65,7 @@ test('Vexere departure status is not mistaken for the driver name', () => {
     '07:00', '60B-056.83', 'Đã xuất bến', 'Nguyễn Quang Duy',
     'Ghế ngồi 14 chỗ', '7% (1 vé: 1 ĐC, 0 T.t, 13 T)',
     '0 vé đã chọn',
-  ].join('\\n'));
+  ].join('\n'));
   assert.equal(parsed.kind, 'vexere');
   assert.equal(parsed.items.length, 1);
   assert.equal(parsed.items[0].lai, 'Nguyễn Quang Duy');

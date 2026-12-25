@@ -598,8 +598,9 @@
 
       if (state.loadMore) {
         const beforeText = snapshot.text;
+        const beforeContent = pageContentSignature();
         state.loadMore.click();
-        if (!(await waitForPageChange(beforeText, state.current, true))) {
+        if (!(await waitForPageChange(beforeText, state.current, true, beforeContent))) {
           const after = readPage();
           const afterState = paginationState();
           if (afterState.loadMore) return problem('incomplete', 'Đã bấm Xem thêm nhưng danh sách VeXeRe không tải thêm dữ liệu; không đồng bộ.');
@@ -617,8 +618,9 @@
         if (!state.next) return problem('incomplete', 'VeXeRe đang ở trang ' + state.current + '/' + state.total + ' nhưng không tìm thấy nút sang trang tiếp theo; lịch chưa đầy đủ.');
         const beforeText = snapshot.text;
         const beforePage = state.current;
+        const beforeContent = pageContentSignature();
         state.next.click();
-        if (!(await waitForPageChange(beforeText, beforePage, false))) return problem('incomplete', 'Không tải được trang VeXeRe tiếp theo sau trang ' + beforePage + '; không đồng bộ.');
+        if (!(await waitForPageChange(beforeText, beforePage, false, beforeContent))) return problem('incomplete', 'Không tải được trang VeXeRe tiếp theo sau trang ' + beforePage + '; không đồng bộ.');
         const afterState = paginationState();
         if (afterState.current !== null && afterState.current <= beforePage) return problem('incomplete', 'VeXeRe không chuyển sang trang kế tiếp; không đồng bộ.');
         snapshot = readPage();
@@ -633,8 +635,9 @@
       } else if (state.next) {
         const beforeText = snapshot.text;
         const beforePage = state.current;
+        const beforeContent = pageContentSignature();
         state.next.click();
-        if (!(await waitForPageChange(beforeText, beforePage, false))) return problem('incomplete', 'Nút trang tiếp theo VeXeRe vẫn bật nhưng nội dung không đổi; không đồng bộ.');
+        if (!(await waitForPageChange(beforeText, beforePage, false, beforeContent))) return problem('incomplete', 'Nút trang tiếp theo VeXeRe vẫn bật nhưng nội dung không đổi; không đồng bộ.');
         snapshot = readPage();
         if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
         chunks.push(snapshot.text);

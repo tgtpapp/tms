@@ -853,7 +853,34 @@ jobs:
                   cat "$RUNNER_TEMP/deno-check.log" >> "$RUNNER_TEMP/test-failure.log"
                 fi
               done < <(grep -E '^supabase/functions/[^/]+/index\.ts$' <<< "$changed" || true)
-              if grep -qE '^\.github/(scripts|tests)/.*\.py            fi
+              if grep -qE '^\.github/(scripts|tests)/.*\.py$' <<< "$changed"; then
+                if ! python -m unittest discover -s .github/tests -p 'test_*.py' -v > "$RUNNER_TEMP/python-check.log" 2>&1; then
+                  cat "$RUNNER_TEMP/python-check.log" >> "$RUNNER_TEMP/test-failure.log"
+                fi
+              fi
+              {
+                git diff --name-only "$SOURCE_SHA"
+                git ls-files --others --exclude-standard
+              } | sort -u > "$RUNNER_TEMP/worker-changed-paths.txt"
+              node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/worker-changed-paths.txt" > "$RUNNER_TEMP/module-test-scope.json"
+              if jq -e '.modules | index("M07") != null' "$RUNNER_TEMP/module-test-scope.json" >/dev/null; then
+                echo "::error::BLOCKED_M07: refusing module unit-test selection." >> "$RUNNER_TEMP/test-failure.log"
+              elif jq -e '.unknown == true' "$RUNNER_TEMP/module-test-scope.json" >/dev/null; then
+                echo "::error::UNKNOWN_SCOPE: refusing module unit-test selection." >> "$RUNNER_TEMP/test-failure.log"
+              else
+                while IFS= read -r module; do
+                  [[ -n "$module" ]] || continue
+                  node .github/scripts/run-module-unit-tests.mjs "$module" --list > "$RUNNER_TEMP/module-tests.txt"
+                  if grep -q '^web/tests/unit/' "$RUNNER_TEMP/module-tests.txt" && [[ ! -d web/node_modules ]]; then
+                    if ! (cd web && npm ci --no-audit --no-fund) > "$RUNNER_TEMP/web-test-install.log" 2>&1; then
+                      cat "$RUNNER_TEMP/web-test-install.log" >> "$RUNNER_TEMP/test-failure.log"
+                    fi
+                  fi
+                  if ! node .github/scripts/run-module-unit-tests.mjs "$module" > "$RUNNER_TEMP/module-unit-tests.log" 2>&1; then
+                    cat "$RUNNER_TEMP/module-unit-tests.log" >> "$RUNNER_TEMP/test-failure.log"
+                  fi
+                done < <(jq -r '.modules[]' "$RUNNER_TEMP/module-test-scope.json")
+              fi
             if [[ ! -s "$RUNNER_TEMP/test-failure.log" ]]; then
               passed=true
               echo "Vòng $round: kiểm thử mục tiêu PASS." | tee -a "$RUNNER_TEMP/repair-history.log"

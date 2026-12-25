@@ -318,6 +318,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         ?? act.find((t) => t.id === base.defType) ?? act.find((t) => tot(t) === 16) ?? act[0];
     };
     for (const r of sel) {
+      if (errs.length) break; // fail fast: do not create more master/trip records after first preparation error
       const label = `${fmtDate(r.ngay)} ${r.gio} ${r.tuyen}`;
       setBusy(`Đang áp dụng ${label}…`);
       if (r.del && r.trip) { cancelIds.push(r.trip.id); continue; }
@@ -364,6 +365,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       } catch (e) {
         const m = errMsg(e);
         errs.push(`${label}: ${/no_overlap/.test(m) ? 'xe hoặc lái xe trùng giờ với chuyến khác' : m}`);
+        break;
       }
     }
     // xếp xe + lái xe cả lô trong 1 lần (đổi tài / đổi nốt giữa các chuyến không bị báo trùng giờ; gồm cả chuyến đã xuất bến)

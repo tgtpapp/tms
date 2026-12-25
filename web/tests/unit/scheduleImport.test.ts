@@ -55,6 +55,23 @@ test('Vexere canceled status after the ticket summary is not imported as an acti
   assert.deepEqual(parsed.warn, []);
 });
 
+test('Vexere departure status is not mistaken for the driver name', () => {
+  const parsed = parseVexere([
+    'Đặt vé', 'Vé online', 'QL XB', 'QL Bán vé', 'Báo cáo', 'Kh.Hàng', 'Nhân sự',
+    'Thịnh Phát Limo', 'Trương Văn Hùng', 'ĐHX', 'ĐHX MỚI', 'ĐHX TRUNG CHUYỂN',
+    'Tuyến đường Nhóm tuyến đường', '25/12/2026', 'Biên Hòa - Vũng Tàu',
+    'Chọn loại xe', 'Chọn loại chuyến', 'Ẩn các chuyến đã hủy', 'Ẩn các chuyến trước',
+    '14 Chuyến (2 X.Bến, 4 Hủy, 0 T.Cường)',
+    '07:00', '60B-056.83', 'Đã xuất bến', 'Nguyễn Quang Duy',
+    'Ghế ngồi 14 chỗ', '7% (1 vé: 1 ĐC, 0 T.t, 13 T)',
+    '0 vé đã chọn',
+  ].join('\\n'));
+  assert.equal(parsed.kind, 'vexere');
+  assert.equal(parsed.items.length, 1);
+  assert.equal(parsed.items[0].lai, 'Nguyễn Quang Duy');
+  assert.equal(parsed.items[0].bks, '60B-056.83');
+});
+
 test('only an explicit Vexere unassigned-driver marker authorizes cancellation', () => {
   assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: '', xacNhanChuaLai: true }), true);
   assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: '', xacNhanChuaLai: false }), false);

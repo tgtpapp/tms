@@ -81,6 +81,20 @@ class RecoveryClassificationTests(unittest.TestCase):
         self.assertEqual(result["action"], "blocked")
         self.assertFalse(result["retryable"])
 
+    def test_generic_exit_code_is_not_code_failure_evidence(self):
+        jobs = [{"id": 24, "name": "Deploy", "conclusion": "failure",
+                 "steps": [{"name": "Post checkout", "conclusion": "failure"}]}]
+        result = classify("failure", 1, jobs, "Process completed with exit code 1")
+        self.assertEqual(result["category"], "unknown_failure")
+        self.assertEqual(result["action"], "blocked")
+
+    def test_generic_tests_word_is_not_code_failure_evidence(self):
+        jobs = [{"id": 25, "name": "Deploy", "conclusion": "failure",
+                 "steps": [{"name": "Post tests cleanup", "conclusion": "failure"}]}]
+        result = classify("failure", 1, jobs)
+        self.assertEqual(result["category"], "unknown_failure")
+        self.assertEqual(result["action"], "blocked")
+
 
 if __name__ == "__main__":
     unittest.main()

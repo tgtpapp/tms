@@ -83,8 +83,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const list = all.filter((x) => x.status === 'mo');
       setTrips(list);
       setGone(all.filter((x) => x.status === 'huy'));
-      if (list.length) {
-        const ids = list.map((x) => x.id);
+      if (all.length) {
+        const ids = all.map((x) => x.id);
         const [c, si, sh] = await Promise.all([
           supabase.from('trip_crew').select('trip_id, role, staff_id, active').in('trip_id', ids).eq('active', true),
           supabase.from('seat_inventory').select('trip_id').in('trip_id', ids).in('status', ['giu', 'dat', 'da_tt']),
@@ -99,11 +99,14 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   const rows: Row[] = useMemo(() => {
     if (!P || !base) return [];
     const opts = base.routes.filter((r) => r.is_active).flatMap((r) => (['di', 've'] as Dir[]).map((d) => ({ r, d, k: routeKey(dirName(r, d)) })));
+    const ambiguousRoutes = new Set<string>();
     const newRoutes: { k: string; kr: string; name: string; code: string }[] = [];
     const usedCodes = new Set(base.routes.map((r) => r.code.toUpperCase()));
     const resolveRoute = (t: string): Row['route'] => {
       const k = routeKey(t);
-      const hit = opts.find((o) => o.k === k);
+      const hits = opts.filter((o) => o.k === k);
+      if (hits.length > 1) { ambiguousRoutes.add(k); return null; }
+      const hit = hits[0];
       if (hit) return { id: hit.r.id, dir: hit.d };
       if (!opt.n || !t.trim()) return null;
       const nr = newRoutes.find((x) => x.k === k || x.kr === k);
@@ -116,36 +119,55 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       newRoutes.push({ k, kr: routeKey(reverseName(name)), name, code });
       return { id: null, dir: 'di', newName: name, newCode: code };
     };
-    const findVeh = (b: string) => (b ? base.vehicles.find((v) => plateKey(v.plate) === plateKey(b)) ?? null : null);
+    const vehCands = (b: string) => b ? base.vehicles.filter((v) => v.is_active && plateKey(v.plate) === plateKey(b)) : [];
+    const findVeh = (b: string) => { const c = vehCands(b); return c.length === 1 ? c[0] : null; };
     const empCands = (n: string) => base.staff.filter((s) => s.is_active && norm(s.full_name) === norm(n));
-    const findEmp = (n: string) => {
-      if (!n) return null;
-      const c = empCands(n);
-      const drivers = c.filter((s) => s.position === 'lai_xe');
-      return drivers.length === 1 ? drivers[0] : c.length === 1 ? c[0] : null;
-    };
+    const driverCands = (n: string) => empCands(n).filter((s) => s.position === 'lai_xe');
+    const findEmp = (n: string) => { const c = driverCands(n); return c.length === 1 ? c[0] : null; };
+    const sourceCounts = new Map<string, number>();
+    for (const it of P.items) {
+      const route = resolveRoute(it.tuyen);
+      if (!route?.id || !it.gio) continue;
+      const k = `${it.ngay || day}|${route.id}|${route.dir}|${it.gio}`;
+      sourceCounts.set(k, (sourceCounts.get(k) ?? 0) + 1);
+    }
+    const duplicateSourceKeys = new Set([...sourceCounts].filter(([, count]) => count > 1).map(([key]) => key));
     const out: Row[] = P.items.map((it): Row => {
       const ngay = it.ngay || day;
       const route = resolveRoute(it.tuyen);
       const v = findVeh(it.bks), e = findEmp(it.lai);
       const addV = !v && it.bks && opt.v ? it.bks.toUpperCase() : null;
       const addE = !e && it.lai && opt.e && empCands(it.lai).length === 0 ? titleCase(it.lai) : null;
-      const trip = route?.id && it.gio ? trips.find((t) => t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio) ?? null : null;
+      const tripMatches = route?.id && it.gio ? trips.filter((t) => t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio) : [];
+      const trip = tripMatches.length === 1 ? tripMatches[0] : null;
+      const tripAmbiguous = tripMatches.length > 1;
+      const vehicleAmbiguous = !!it.bks && vehCands(it.bks).length > 1;
+      const driverMatches = it.lai ? driverCands(it.lai) : [];
+      const driverAmbiguous = driverMatches.length > 1;
       const d1 = trip ? crew.find((c) => c.trip_id === trip.id && c.role === 'lai_xe_1') : undefined;
       const curV = trip?.vehicle_id ? base.vehicles.find((x) => x.id === trip.vehicle_id)?.plate ?? '' : '';
       const curE = d1 ? base.staff.find((x) => x.id === d1.staff_id)?.full_name ?? '' : '';
       const r: Row = { ngay, tuyen: it.tuyen, gio: it.gio, rb: it.bks, rl: it.lai, cho: it.cho, route, trip, v, e, addV, addE, curV, curE, same: false, ok: false, st: '', tone: 'bad' };
       const vOk = !!(v || addV), eOk = !!(e || addE);
-      if (ngay !== day) { r.st = `Khác ngày: lịch ngày ${fmtDate(ngay)}, đang xem ${fmtDate(day)} nên không áp dụng`; r.tone = 'muted'; }
+      const sourceKey = route?.id ? `${ngay}|${route.id}|${route.dir}|${it.gio}` : '';
+      if (sourceKey && duplicateSourceKeys.has(sourceKey)) r.st = 'Nguồn nhập có nhiều dòng trùng ngày/tuyến/chiều/giờ; cần loại dòng trùng';
+      else if (ngay !== day) { r.st = `Khác ngày: lịch ngày ${fmtDate(ngay)}, đang xem ${fmtDate(day)} nên không áp dụng`; r.tone = 'muted'; }
+      else if (ambiguousRoutes.has(routeKey(it.tuyen))) r.st = 'Tên tuyến khớp nhiều tuyến/chiều trong TMS; cần sửa ánh xạ trước khi nhập';
       else if (!route) r.st = 'Không xác định được tuyến';
       else if (!it.gio) r.st = 'Không đọc được giờ';
+      else if (tripAmbiguous) r.st = 'TMS có nhiều chuyến trùng ngày/tuyến/chiều/giờ; không tự chọn chuyến';
+      else if (vehicleAmbiguous) r.st = `Biển số ${it.bks} khớp nhiều xe; cần chuẩn hóa danh mục xe`;
+      else if (driverAmbiguous) r.st = `Tên lái xe ${it.lai} khớp nhiều hồ sơ; cần chọn đúng nhân sự`;
       else if (!it.lai) {
-        // Giờ không có tài xế trên Vexere: xóa chuyến đó (hủy, khôi phục được khi bản dán sau có tài xế)
+        // Chỉ snapshot Vexere có nhãn xác nhận rõ "Chưa xếp lái" mới được xem là lệnh hủy.
+        // Ô trống trong Excel/CSV không đồng nghĩa với yêu cầu hủy chuyến.
+        const explicitUnassigned = src === 'lịch Vexere' && it.xacNhanChuaLai === true;
         const locked = !!(trip?.departed_at && !trip.edit_unlocked_at);
-        if (!trip) { r.st = 'Không có tài xế: không tạo chuyến'; r.tone = 'muted'; }
-        else if (locked) { r.st = 'Không có tài xế nhưng chuyến đã xuất bến: không xóa'; r.tone = 'muted'; }
-        else if (busyTrips.has(trip.id)) { r.st = 'Không có tài xế nhưng chuyến đã có vé / hàng: không xóa, xử lý tay'; r.tone = 'bad'; }
-        else { r.ok = true; r.del = true; r.st = 'Không có tài xế: sẽ xóa chuyến này'; r.tone = 'warn'; }
+        if (!explicitUnassigned) { r.st = 'Thiếu lái xe nhưng nguồn không xác nhận "Chưa xếp lái": không hủy chuyến'; r.tone = 'bad'; }
+        else if (!trip) { r.st = 'Vexere xác nhận chưa xếp lái: không tạo chuyến'; r.tone = 'muted'; }
+        else if (locked) { r.st = 'Không có tài xế nhưng chuyến đã xuất bến: không hủy'; r.tone = 'muted'; }
+        else if (busyTrips.has(trip.id)) { r.st = 'Không có tài xế nhưng chuyến đã có vé / hàng: không hủy, xử lý tay'; r.tone = 'bad'; }
+        else { r.ok = true; r.del = true; r.st = 'Vexere xác nhận chưa xếp lái: sẽ hủy mềm chuyến này'; r.tone = 'warn'; }
       }
       else if ((it.bks && !vOk) || (it.lai && !eOk)) r.st = `Có ${[it.bks && !vOk && 'xe', it.lai && !eOk && 'lái xe'].filter(Boolean).join(', ')} không khớp danh sách, nhập tay`;
       else if (!vOk || !eOk) r.st = !vOk && !eOk ? 'Thiếu cả lái xe và xe' : !eOk ? 'Thiếu lái xe: không có lái xe thì xe không chạy được' : 'Thiếu xe: lái xe chưa biết chạy xe nào';
@@ -243,7 +265,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
 
   async function apply() {
     if (!base) return;
+    if (P?.warn.length) { toast('error', `Dữ liệu nguồn có cảnh báo, chưa cho phép ghi: ${P.warn.join(' · ')}`); return; }
     const sel = rows.filter((r, i) => pick.has(i) && r.ok && !r.same);
+    const tripIds = sel.map((r) => r.trip?.id ?? r.reopen?.id).filter(Boolean) as string[];
+    if (new Set(tripIds).size !== tripIds.length) { toast('error', 'Nhiều dòng đang cùng tác động một chuyến TMS; chưa ghi dữ liệu.'); return; }
     if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return; }
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
     const plan: { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string }[] = [];
@@ -313,8 +338,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (plan.length) {
       setBusy(`Đang xếp xe + lái xe ${plan.length} chuyến…`);
       try {
-        const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule',
-          { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })), p_src: src });
+        const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule_atomic',
+          { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })), p_src: src, p_scope: null });
         for (const x of res) {
           const lb = plan.find((p) => p.trip_id === x.trip_id)?.label ?? '';
           if (!x.ok) { errs.push(`${lb}: ${x.error ?? 'lỗi'}`); continue; }
@@ -412,7 +437,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         <div className="actions">
           <button type="button" className="btn" onClick={template}>⬇ Tải file mẫu</button>
           <button type="button" className="btn link" onClick={onClose}>Đóng</button>
-          {rows.some((r) => r.ok) && <button type="button" className="btn primary" disabled={!!busy} onClick={() => void apply()}>✔ Áp dụng các dòng đã chọn ({rows.filter((r, i) => pick.has(i) && r.ok && !r.same).length})</button>}
+          {rows.some((r) => r.ok) && <button type="button" className="btn primary" disabled={!!busy || !!P.warn.length} onClick={() => void apply()}>✔ Áp dụng các dòng đã chọn ({rows.filter((r, i) => pick.has(i) && r.ok && !r.same).length})</button>}
         </div>
       </div>
     </Modal>

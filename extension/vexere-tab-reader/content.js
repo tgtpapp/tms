@@ -157,7 +157,7 @@
     const bang = document.querySelector('table');
     const mep = bang ? bang.getBoundingClientRect().top : window.innerHeight * 0.7;
     const ung = [];
-    for (const el of document.querySelectorAll('div, span, button, a, p, [role="button"]')) {
+    for (const el of document.querySelectorAll('div, span, button, a, p, time, [role="button"], [role="combobox"], [aria-haspopup="dialog"], [data-datepicker], [class*="ant-picker"], [class*="flatpickr"], [class*="react-datepicker"], [class*="MuiInputBase"], [class*="date-picker"], [class*="datePicker"], [class*="date-editor"]')) {
       if (!visible(el) || el.children.length > 3) continue;
       if (!dateTextCandidates(el).some(hasDateShape)) continue;
       if (el.getBoundingClientRect().top >= mep) continue;

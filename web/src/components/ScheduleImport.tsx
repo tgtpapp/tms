@@ -94,7 +94,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         const ids = all.map((x) => x.id);
         const [c, si, sh] = await Promise.all([
           supabase.from('trip_crew').select('trip_id, role, staff_id, active').in('trip_id', ids).eq('active', true),
-          supabase.from('seat_inventory').select('trip_id').in('trip_id', ids).in('status', ['giu', 'dat', 'da_tt']),
+          supabase.from('seat_inventory').select('trip_id').in('trip_id', ids).in('status', ['giu', 'dat', 'da_tt', 'cho_xep']),
           supabase.from('shipments').select('trip_id').in('trip_id', ids),
         ]);
         const failed = [c, si, sh].find((x) => x.error);
@@ -186,8 +186,12 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         const locked = !!(trip?.departed_at && !trip.edit_unlocked_at);
         if (trip && locked) { r.ok = true; r.st = r.same ? 'Khớp lịch hiện có (chuyến đã xuất bến)' : 'Khác lịch hiện có, chuyến đã xuất bến: sẽ cập nhật'; r.tone = r.same ? 'ok' : 'warn'; }
         else if (trip) { r.ok = true; r.st = r.same ? 'Khớp lịch hiện có' : !trip.vehicle_id && !d1 ? 'Điền vào chuyến đang trống' : 'Khác lịch hiện có, sẽ cập nhật'; r.tone = r.same ? 'ok' : 'warn'; }
+        else if (route.id && goneMatch.value && (goneMatch.value.departed_at || busyTrips.has(goneMatch.value.id))) {
+          r.st = goneMatch.value.departed_at ? 'Chuyến đã hủy nhưng đã xuất bến: không tự khôi phục' : 'Chuyến đã hủy nhưng còn vé / hàng: không tự khôi phục';
+          r.tone = 'bad';
+        }
         else if (route.id && (r.reopen = goneMatch.value)) {
-          r.ok = true; r.st = 'Chuyến đã xóa trước đó, nay có tài xế: khôi phục và cập nhật'; r.tone = 'warn';
+          r.ok = true; r.st = 'Chuyến đã hủy trước đó, nay có tài xế: khôi phục và cập nhật'; r.tone = 'warn';
         }
         else if (opt.n) { r.ok = true; r.st = route.id ? 'Tạo chuyến mới' : 'Tạo chuyến (tuyến mới)'; r.tone = 'warn'; }
         else r.st = 'Chưa có chuyến này';

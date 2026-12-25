@@ -59,6 +59,17 @@
 - Supabase local setup và Deno setup: **Pass**.
 - pgTAP, migration và các bước tiếp theo: chờ workflow hoàn tất.
 
+
+### Commit `a549e360a40171228e1a0ac3cb9c1945efe684e0` — CI regression finding
+
+- Workflow Syntax & Ownership Contract: **Pass**.
+- M03 unit tests: **Pass**.
+- M10 unit tests: **Pass**.
+- Shared dependency regression: **Fail** ở Playwright `web/e2e/vexere-date-dom.spec.ts`.
+- Nguyên nhân xác định từ log: fixture chỉ nạp `content.js`, trong khi file này yêu cầu `window.__tmsDateUtils` do `date-utils.js` khởi tạo. Content script ném lỗi trước khi đăng ký `window.__tmsTabRead`; các E2E sau đó lỗi `window.__tmsTabRead is not a function` và timeout.
+- Sửa tại commit `0e55c4b138faa6643b47838439630347e3ecb67a`: fixture nạp `date-utils.js` trước `content.js`, cùng thứ tự với `reader.js`. Đây là lỗi harness E2E, không phải bằng chứng parser ngày trên Vexere thật đã sai.
+- Cần chạy lại CI trên HEAD mới và xác minh tất cả DOM fixture pass. Chưa được coi lỗi đã đóng cho tới khi CI xác nhận.
+
 ## 5. Tiêu chí kết thúc
 
 Chỉ đóng lượt xử lý khi:

@@ -75,13 +75,40 @@ jobs:
           else
             base="${{ github.event.before }}"
           fi
+          # A missing manual baseline may use the previous commit; an explicitly supplied
+          # baseline must resolve to a real commit. Never turn an invalid baseline into
+          # an unknown scope, because unknown expands the full module matrix.
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "$base" ]; then
+            base="$(git rev-parse HEAD^ 2>/dev/null)" || {
+              echo "::error::Không xác định được baseline mặc định cho workflow_dispatch; dừng fail-closed."
+              exit 1
+            }
+          fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            echo "::error::Thiếu baseline hợp lệ; dừng phân loại fail-closed, không mở ma trận module."
+            exit 1
+          fi
+          if ! [[ "$base" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "::error::Baseline phải là SHA commit 40 ký tự; từ chối phân loại."
+            exit 1
+          fi
+          if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$base" || {
+              echo "::error::Không fetch được baseline $base; dừng fail-closed, không chạy ma trận."
+              exit 1
+            }
+          fi
+          if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "::error::Baseline $base không tồn tại trong checkout; dừng fail-closed."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$base" HEAD; then
+            echo "::error::Baseline $base không phải tổ tiên của HEAD; từ chối diff không an toàn."
+            exit 1
+          fi
           echo "base_sha=$base" >> "$GITHUB_OUTPUT"
           printf '%s' "$base" > "$RUNNER_TEMP/ci-base-sha.txt"
-          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            git diff --name-only "$base" HEAD > /tmp/changed-files.txt
-          else
-            printf '%s\n' '.unclassified-ci-trigger' > /tmp/changed-files.txt
-          fi
+          git diff --name-only "$base" HEAD > /tmp/changed-files.txt
           classification="$(node .github/scripts/classify-module-scope.mjs < /tmp/changed-files.txt)"
           printf '%s\n' "$classification" > /tmp/module-scope.json
           unknown="$(jq -r '.unknown' /tmp/module-scope.json)"

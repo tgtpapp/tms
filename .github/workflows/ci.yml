@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       base_sha:
-        description: "Commit main trước bản tự sửa để chỉ kiểm tra phần thay đổi"
+        description: "ĐỂ TRỐNG để chỉ kiểm tra commit mới nhất (HEAD^ → HEAD). Chỉ nhập SHA 40 ký tự khi chủ động muốn kiểm tra toàn bộ thay đổi kể từ baseline cũ."
         required: false
         type: string
       deploy_production:

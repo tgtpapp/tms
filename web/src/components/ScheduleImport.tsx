@@ -224,7 +224,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       if ((t.departed_at && !t.edit_unlocked_at) || busyTrips.has(t.id)) continue;
       out.push({ ngay: day, tuyen: dirName(base.routes.find((x) => x.id === t.route_id), t.direction), gio: hhmm(t.depart_at), rb: '', rl: '', cho: 0,
         route: { id: t.route_id, dir: t.direction }, trip: t, v: null, e: null, addV: null, addE: null, curV: '', curE: '', same: false,
-        ok: true, del: true, st: `Không có trong ${src || 'lịch dán'}, chưa xếp xe / lái: sẽ xóa chuyến này`, tone: 'warn' });
+        ok: true, del: true, st: `Không có trong ${src || 'lịch dán'}, chưa xếp xe / lái: sẽ hủy mềm chuyến này`, tone: 'warn' });
     }
     return out;
   }, [P, base, trips, crew, opt, day, gone, busyTrips, src]);
@@ -375,11 +375,12 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       } catch (e) { assignmentUnconfirmed = true; errs.push(errMsg(e)); }
     }
     setBusy(null);
-    const done = errs.length
+    const done = (errs.length
       ? `NHẬP LỊCH CHƯA HOÀN TẤT (${assignmentUnconfirmed ? 'không xác nhận được kết quả RPC; cần tải lại để kiểm tra' : 'chưa ghi phân công/khôi phục/hủy'}): đã chuẩn bị ${up} chuyến cập nhật và ${nw} chuyến mới`
-      : `Đã nhập lịch: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
+      : `Đã nhập lịch: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`)
       + (madeE.length ? `, thêm ${madeE.length} lái xe` : '') + (madeV.length ? `, thêm ${madeV.length} xe` : '') + (madeR.length ? `, thêm ${madeR.length} tuyến` : '')
-      + (warnN ? `, ${warnN} chuyến có cảnh báo (đã ghi lý do)` : '') + (del ? `, xóa ${del} chuyến không có tài xế` : '') + (back ? `, khôi phục ${back} chuyến` : '');
+      + (warnN ? `, ${warnN} chuyến có cảnh báo (đã ghi lý do)` : '') + (del ? `, hủy mềm ${del} chuyến không có lái xe` : '') + (back ? `, khôi phục ${back} chuyến` : '')
+      + (errs.length && (madeE.length || madeV.length || madeR.length || nw || back) ? '. Lưu ý: một số danh mục/chuyến mới có thể đã được tạo ở bước chuẩn bị; hãy tải lại và kiểm tra trước khi nhập lại' : '');
     toast(errs.length ? 'error' : 'ok', errs.length ? `${done}. ${errs.length} dòng lỗi: ${errs.slice(0, 3).join(' · ')}` : done);
     await onDone();
     setP((p) => (p ? { ...p } : p));   // so sánh lại với lịch vừa cập nhật (dán tiếp được)
@@ -435,7 +436,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             <div>
               <b>{src}</b> · <b>{rows.length}</b> chuyến · {days.length === 1 ? `ngày ${fmtDate(days[0])}` : `${days.length} ngày (${fmtDate(days[0])} → ${fmtDate(days[days.length - 1])})`}
               <span className="muted small"> · chữ đỏ là chỗ không khớp danh sách, sẽ không được điền; chữ cam là tên / xe mới sẽ được thêm</span>
-              <div className="small">Khớp lịch hiện có <b>{nSame}</b> · Khác lịch hiện có <b className="state-sap_het">{nDiff}</b> · Chuyến mới <b>{nNew}</b> · Xóa (không có tài xế) <b className="state-sap_het">{nDel}</b> · Không áp dụng được <b className="state-het_han">{nBad}</b></div>
+              <div className="small">Khớp lịch hiện có <b>{nSame}</b> · Khác lịch hiện có <b className="state-sap_het">{nDiff}</b> · Chuyến mới <b>{nNew}</b> · Hủy mềm (không có tài xế) <b className="state-sap_het">{nDel}</b> · Không áp dụng được <b className="state-het_han">{nBad}</b></div>
             </div>
             <div className="table-wrap import-tbl">
               <table className="plist">

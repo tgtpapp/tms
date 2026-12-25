@@ -44,6 +44,18 @@
     return toIso(raw) !== null;
   }
 
+  // Ghép các mảnh ngày đã được DOM xác định thuộc cùng một datepicker.
+  // Hàm thuần để có thể kiểm thử độc lập, không tự suy luận từ số rời rạc.
+  function fromSplitParts(raw) {
+    const text = String(raw ?? '').replace(/\\s+/g, ' ').trim();
+    if (!text) return null;
+    const ymd = text.match(/(?:^|\\D)(\\d{4})[\\s./-]*(\\d{1,2})[\\s./-]*(\\d{1,2})(?:\\D|$)/);
+    const dmy = text.match(/(?:^|\\D)(\\d{1,2})[\\s./-]*(\\d{1,2})[\\s./-]*(\\d{4})(?:\\D|$)/);
+    const match = ymd || dmy;
+    if (!match) return null;
+    return ymd ? toIso(`${match[1]}-${match[2]}-${match[3]}`) : toIso(`${match[1]}/${match[2]}/${match[3]}`);
+  }
+
   // Chỉ trả ngày khi mọi nguồn có chứa mẫu ngày đều hợp lệ và thống nhất.
   function resolveDateCandidates(...values) {
     const candidates = values.map((raw) => String(raw ?? '').trim()).filter(Boolean);
@@ -68,5 +80,5 @@
     return day + '/' + month + '/' + year;
   }
 
-  globalThis.__tmsDateUtils = Object.freeze({ toIso, hasDateShape, isDateText, resolveDateCandidates, fmtLike });
+  globalThis.__tmsDateUtils = Object.freeze({ toIso, hasDateShape, isDateText, fromSplitParts, resolveDateCandidates, fmtLike });
 })();

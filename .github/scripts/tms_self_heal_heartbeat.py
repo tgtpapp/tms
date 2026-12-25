@@ -66,6 +66,22 @@ def resolve_heartbeat(
         match = MAIN_RUN_RE.search(title)
         if match:
             source_id = match.group(1)
+    elif workflow == "TMS AI Auto Repair CI":
+        title = str(run.get("display_title") or run.get("run_name") or "")
+        match = AUTO_REPAIR_BRANCH_RE.search(title)
+        if match:
+            branch = match.group(1)
+            source_id = match.group(2)
+        else:
+            return {
+                "status": "IGNORED",
+                "reason": "Auto Repair run không thuộc nhánh TMS Main Self-Heal cần theo dõi.",
+                "source_id": "",
+                "branch": branch,
+                "pr_url": "",
+                "validation_url": "",
+                "worker_url": "",
+            }
     else:
         match = BRANCH_RE.fullmatch(branch)
         if match:

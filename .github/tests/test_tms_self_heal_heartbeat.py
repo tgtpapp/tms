@@ -117,6 +117,7 @@ class SelfHealHeartbeatTests(unittest.TestCase):
     def test_auto_repair_oidc_failure_is_blocked(self):
         run = {
             "name": "TMS AI Auto Repair CI · " + BRANCH,
+            "path": ".github/workflows/tms-ai-auto-repair.yml",
             "display_title": "TMS AI Auto Repair CI · " + BRANCH,
             "head_branch": "main",
             "event": "workflow_run",
@@ -129,9 +130,22 @@ class SelfHealHeartbeatTests(unittest.TestCase):
         result = MODULE.resolve_heartbeat(run, jobs, [PR], [], REPOSITORY)
         self.assertEqual(result["status"], "BLOCKED")
 
+    def test_unrelated_auto_repair_branch_is_ignored(self):
+        run = {
+            "name": "TMS AI Auto Repair CI · feature/other",
+            "path": ".github/workflows/tms-ai-auto-repair.yml",
+            "display_title": "TMS AI Auto Repair CI · feature/other",
+            "head_branch": "main",
+            "event": "workflow_run",
+            "conclusion": "success",
+        }
+        result = MODULE.resolve_heartbeat(run, [], [], [], REPOSITORY)
+        self.assertEqual(result["status"], "IGNORED")
+
     def test_classifier_block_is_reported_as_blocked(self):
         run = {
             "name": "TMS AI Auto Repair CI · " + BRANCH,
+            "path": ".github/workflows/tms-ai-auto-repair.yml",
             "display_title": "TMS AI Auto Repair CI · " + BRANCH,
             "head_branch": "main",
             "event": "workflow_run",
@@ -146,6 +160,7 @@ class SelfHealHeartbeatTests(unittest.TestCase):
     def test_validation_success_overrides_later_worker_completion(self):
         run = {
             "name": "TMS AI Auto Repair CI · " + BRANCH,
+            "path": ".github/workflows/tms-ai-auto-repair.yml",
             "display_title": "TMS AI Auto Repair CI · " + BRANCH,
             "head_branch": "main",
             "event": "workflow_run",

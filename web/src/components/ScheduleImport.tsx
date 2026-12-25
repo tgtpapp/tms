@@ -129,9 +129,11 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       newRoutes.push({ k, kr: routeKey(reverseName(name)), name, code });
       return { id: null, dir: 'di', newName: name, newCode: code };
     };
-    const vehCands = (b: string) => b ? base.vehicles.filter((v) => v.is_active && plateKey(v.plate) === plateKey(b)) : [];
+    const allVehCands = (b: string) => b ? base.vehicles.filter((v) => plateKey(v.plate) === plateKey(b)) : [];
+    const vehCands = (b: string) => allVehCands(b).filter((v) => v.is_active);
     const findVeh = (b: string) => uniqueMatch(vehCands(b), () => true).value;
-    const empCands = (n: string) => base.staff.filter((s) => s.is_active && norm(s.full_name) === norm(n));
+    const allEmpCands = (n: string) => base.staff.filter((s) => norm(s.full_name) === norm(n));
+    const empCands = (n: string) => allEmpCands(n).filter((s) => s.is_active);
     const driverCands = (n: string) => empCands(n).filter((s) => s.position === 'lai_xe');
     const findEmp = (n: string) => uniqueMatch(driverCands(n), () => true).value;
     const sourceKeys = P.items.map((it) => {
@@ -143,14 +145,15 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const ngay = it.ngay || day;
       const route = resolveRoute(it.tuyen);
       const v = findVeh(it.bks), e = findEmp(it.lai);
-      const addV = !v && it.bks && opt.v ? it.bks.toUpperCase() : null;
-      const addE = !e && it.lai && opt.e && empCands(it.lai).length === 0 ? titleCase(it.lai) : null;
+      const addV = !v && allVehCands(it.bks).length === 0 && it.bks && opt.v ? it.bks.toUpperCase() : null;
+      const addE = !e && allEmpCands(it.lai).length === 0 && it.lai && opt.e ? titleCase(it.lai) : null;
       const tripMatch = uniqueMatch(trips, (t) => !!route?.id && !!it.gio && t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio);
       const trip = tripMatch.value;
       const tripAmbiguous = tripMatch.count > 1;
       const goneMatch = uniqueMatch(gone, (t) => !!route?.id && !!it.gio && t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio);
       const goneAmbiguous = goneMatch.count > 1;
-      const vehicleAmbiguous = !!it.bks && vehCands(it.bks).length > 1;
+      const vehicleAmbiguous = !!it.bks && allVehCands(it.bks).length > 1;
+      const vehicleInactive = !!it.bks && allVehCands(it.bks).length === 1 && !allVehCands(it.bks)[0]!.is_active;
       const driverMatches = it.lai ? driverCands(it.lai) : [];
       const driverAmbiguous = driverMatches.length > 1;
       const d1 = trip ? crew.find((c) => c.trip_id === trip.id && c.role === 'lai_xe_1') : undefined;
@@ -166,6 +169,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       else if (!it.gio) r.st = 'Không đọc được giờ';
       else if (tripAmbiguous || goneAmbiguous) r.st = 'TMS có nhiều chuyến (đang mở/đã hủy) trùng ngày/tuyến/chiều/giờ; không tự chọn chuyến';
       else if (vehicleAmbiguous) r.st = `Biển số ${it.bks} khớp nhiều xe; cần chuẩn hóa danh mục xe`;
+      else if (vehicleInactive) r.st = `Xe ${it.bks} đã ngừng hoạt động; không tự tạo hồ sơ trùng`;
       else if (driverAmbiguous) r.st = `Tên lái xe ${it.lai} khớp nhiều hồ sơ; cần chọn đúng nhân sự`;
       else if (!it.lai) {
         // Chỉ snapshot Vexere có nhãn xác nhận rõ "Chưa xếp lái" mới được xem là lệnh hủy.
@@ -203,7 +207,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     // xóa luôn để lịch trong app khớp đúng lịch Vexere. Chuyến đã xếp xe / lái, đã xuất bến, đã có vé / hàng thì giữ.
     const used = new Set(out.map((r) => r.trip?.id).filter(Boolean));
     const keys = new Set(out.filter((r) => r.ngay === day && r.route?.id).map((r) => `${r.route!.id}|${r.route!.dir}`));
-    for (const t of trips) {
+    if (src === 'lịch Vexere') for (const t of trips) {
       if (t.service_date !== day || used.has(t.id) || !keys.has(`${t.route_id}|${t.direction}`)) continue;
       if (t.vehicle_id || crew.some((c) => c.trip_id === t.id && c.active && (c.role === 'lai_xe_1' || c.role === 'lai_xe_2'))) continue;
       if ((t.departed_at && !t.edit_unlocked_at) || busyTrips.has(t.id)) continue;

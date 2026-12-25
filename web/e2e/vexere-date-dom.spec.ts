@@ -181,3 +181,41 @@ test.describe('VeXeRe schedule pagination', () => {
   });
 
 });
+
+test.describe('VeXeRe pagination delayed-render regression', () => {
+  test('không đánh dấu hoàn tất khi indicator đổi trước nhưng dữ liệu chuyến tải chậm', async ({ page }) => {
+    await openVexereFixture(page, `
+      <main>
+        <div id="service-date" role="button" style="margin-bottom:80px">15/12/2026</div>
+        <table id="schedule"><tbody>
+          <tr><td>BX Miền Đông - Đà Lạt</td></tr>
+          <tr><td>2 Chuyến (0 Hủy)</td></tr>
+          <tr><td>06:00</td><td>60F-004.05</td><td>Nguyễn Văn A</td></tr>
+        </tbody></table>
+        <nav class="pagination" aria-label="pagination">
+          <span id="page-indicator">Trang 1 / 2</span>
+          <button id="next-page" aria-label="Next page">Next</button>
+        </nav>
+      </main>
+      <script>
+        document.querySelector('#next-page').addEventListener('click', () => {
+          // Vexere có thể cập nhật số trang trước khi API trả về danh sách chuyến.
+          document.querySelector('#page-indicator').textContent = 'Trang 2 / 2';
+          document.querySelector('#next-page').disabled = true;
+          setTimeout(() => {
+            document.querySelector('#schedule tbody').innerHTML =
+              '<tr><td>BX Miền Đông - Đà Lạt</td></tr>' +
+              '<tr><td>2 Chuyến (0 Hủy)</td></tr>' +
+              '<tr><td>07:00</td><td>60F-004.05</td><td>Nguyễn Văn B</td></tr>';
+          }, 1500);
+        });
+      </script>
+    `);
+
+    const result = await readForDate(page, '2026-12-15');
+    expect(result).toMatchObject({ complete: true, pageDate: '2026-12-15', pageCount: 2 });
+    expect(result.text).toContain('06:00');
+    expect(result.text).toContain('07:00');
+    expect(result.text).toContain('Nguyễn Văn B');
+  });
+});

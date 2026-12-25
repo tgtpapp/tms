@@ -602,8 +602,18 @@
     };
   }
 
-  async function waitForPageChange(beforeText, beforePage, loadMore) {
+  // Chỉ coi là đã tải trang mới khi phần lịch (không tính bộ phân trang) thực sự đổi
+  // và DOM đã ổn định, không còn spinner. Chỉ đổi số trang không đủ chứng minh dữ liệu đã tải.
+  function pageContentSignature() {
+    const clone = document.body?.cloneNode(true);
+    if (!clone) return '';
+    clone.querySelectorAll('[class*="pagination" i], [aria-label*="pagination" i]').forEach((el) => el.remove());
+    return String(clone.textContent ?? '').replace(/\s+/g, ' ').trim();
+  }
+
+  async function waitForPageChange(beforeText, beforePage, loadMore, beforeContent) {
     const end = Date.now() + 12000;
+    const initialContent = beforeContent ?? pageContentSignature();
     while (Date.now() < end) {
       await sleep(200);
       const now = readPage();
@@ -611,8 +621,14 @@
       const pageChanged = state.current !== null && beforePage !== null && state.current !== beforePage;
       const contentChanged = loadMore ? now.text.length > beforeText.length : now.text !== beforeText;
       if (pageChanged || contentChanged) {
-        await settle(8000);
-        return true;
+        const remaining = Math.max(0, Math.min(8000, end - Date.now()));
+        const stable = await settle(remaining);
+        if (!stable) return false;
+        const settledContent = pageContentSignature();
+
+
+        // Tránh nhận nhầm thay đổi chữ ở indicator/spinner là dữ liệu chuyến đã tải xong.
+        if (settledContent !== initialContent) return true;
       }
     }
     return false;
@@ -651,8 +667,9 @@
 
       if (state.loadMore) {
         const beforeText = snapshot.text;
+        const beforeContent = pageContentSignature();
         state.loadMore.click();
-        if (!(await waitForPageChange(beforeText, state.current, true))) {
+        if (!(await waitForPageChange(beforeText, state.current, true, beforeContent))) {
           const after = readPage();
           const afterState = paginationState();
           if (afterState.loadMore) return problem('incomplete', 'Đã bấm Xem thêm nhưng danh sách VeXeRe không tải thêm dữ liệu; không đồng bộ.');
@@ -670,8 +687,9 @@
         if (!state.next) return problem('incomplete', 'VeXeRe đang ở trang ' + state.current + '/' + state.total + ' nhưng không tìm thấy nút sang trang tiếp theo; lịch chưa đầy đủ.');
         const beforeText = snapshot.text;
         const beforePage = state.current;
+        const beforeContent = pageContentSignature();
         state.next.click();
-        if (!(await waitForPageChange(beforeText, beforePage, false))) return problem('incomplete', 'Không tải được trang VeXeRe tiếp theo sau trang ' + beforePage + '; không đồng bộ.');
+        if (!(await waitForPageChange(beforeText, beforePage, false, beforeContent))) return problem('incomplete', 'Không tải được trang VeXeRe tiếp theo sau trang ' + beforePage + '; không đồng bộ.');
         const afterState = paginationState();
         if (afterState.current !== null && afterState.current <= beforePage) return problem('incomplete', 'VeXeRe không chuyển sang trang kế tiếp; không đồng bộ.');
         snapshot = readPage();
@@ -686,8 +704,9 @@
       } else if (state.next) {
         const beforeText = snapshot.text;
         const beforePage = state.current;
+        const beforeContent = pageContentSignature();
         state.next.click();
-        if (!(await waitForPageChange(beforeText, beforePage, false))) return problem('incomplete', 'Nút trang tiếp theo VeXeRe vẫn bật nhưng nội dung không đổi; không đồng bộ.');
+        if (!(await waitForPageChange(beforeText, beforePage, false, beforeContent))) return problem('incomplete', 'Nút trang tiếp theo VeXeRe vẫn bật nhưng nội dung không đổi; không đồng bộ.');
         snapshot = readPage();
         if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
         chunks.push(snapshot.text);

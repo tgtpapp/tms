@@ -17,7 +17,9 @@ SPEC.loader.exec_module(MODULE)
 
 
 def failed_job(name="Kiểm tra + kiểm thử (giao diện, database, Edge Function, trình duyệt)", **extra):
-    job = {"name": name, "status": "completed", "conclusion": "failure", "steps": [
+    job = {"name": name, "status": "completed", "conclusion": "failure",
+           "log_excerpt": "AssertionError: expected result to match",
+           "steps": [
         {"name": "Chạy kiểm thử giao diện", "conclusion": "failure"},
     ]}
     job.update(extra)
@@ -26,7 +28,10 @@ def failed_job(name="Kiểm tra + kiểm thử (giao diện, database, Edge Func
 
 def run_payload(conclusion="failure", status="completed", **extra):
     run = {"id": 12345, "name": "CI", "status": status, "conclusion": conclusion,
-           "event": "pull_request", "head_branch": "opencode/task-515"}
+           "event": "pull_request", "head_branch": "opencode/task-515",
+           "head_sha": "a" * 40,
+           "repository": {"full_name": "tgtpapp/tms"},
+           "head_repository": {"full_name": "tgtpapp/tms"}}
     run.update(extra)
     return run
 
@@ -128,9 +133,24 @@ class ClassificationTests(unittest.TestCase):
         self.assertFalse(decision.blocked)
 
     def test_webhook_envelope_is_unwrapped(self):
-        envelope = {"workflow_run": run_payload("success")}
+        envelope = {"repository": {"full_name": "tgtpapp/tms"},
+                    "workflow_run": run_payload("success")}
         decision = MODULE.classify_run(envelope, [])
         self.assertEqual(decision.category, "success")
+
+    def test_successful_job_annotations_do_not_affect_failure_classification(self):
+        successful = {"name": "Unrelated passed job", "status": "completed",
+                      "conclusion": "success",
+                      "annotations": [{"message": "Resource not accessible by integration"}]}
+        decision = MODULE.classify_run(run_payload(), [successful, failed_job()])
+        self.assertEqual(decision.category, "code_failure")
+
+    def test_failure_without_code_evidence_is_blocked(self):
+        job = failed_job(log_excerpt="")
+        decision = MODULE.classify_run(run_payload(), [job])
+        self.assertEqual(decision.category, "unknown")
+        self.assertTrue(decision.blocked)
+        self.assertEqual(decision.action, "report_blocked")
 
 
 class AppScopeTests(unittest.TestCase):
@@ -239,13 +259,36 @@ class EligibilityConcurrencyBotTests(unittest.TestCase):
         self.assertEqual(why, "workflow_out_of_scope")
 
     def test_fork_head_not_eligible(self):
-        run = run_payload(
-            repository={"full_name": "tgtpapp/tms"},
-            head_repository={"full_name": "someone/fork"},
-        )
+        run = run_payload(head_repository={"full_name": "someone/fork"})
         ok, why = MODULE.is_eligible_run(run)
         self.assertFalse(ok)
         self.assertEqual(why, "fork_head_not_eligible")
+
+    def test_missing_workflow_name_fails_closed(self):
+        run = {**run_payload()}
+        run.pop("name")
+        ok, why = MODULE.is_eligible_run(run)
+        self.assertFalse(ok)
+        self.assertEqual(why, "missing_workflow_name")
+
+    def test_missing_repository_fails_closed(self):
+        run = {**run_payload()}
+        run.pop("repository")
+        ok, why = MODULE.is_eligible_run(run)
+        self.assertFalse(ok)
+        self.assertEqual(why, "missing_repository")
+
+    def test_missing_head_sha_fails_closed(self):
+        run = {**run_payload()}
+        run.pop("head_sha")
+        ok, why = MODULE.is_eligible_run(run)
+        self.assertFalse(ok)
+        self.assertEqual(why, "missing_or_invalid_head_sha")
+
+    def test_unexpected_event_fails_closed(self):
+        ok, why = MODULE.is_eligible_run({**run_payload(), "event": "schedule"})
+        self.assertFalse(ok)
+        self.assertEqual(why, "event_out_of_scope")
 
     def test_concurrency_group_stable_per_pr(self):
         a = MODULE.concurrency_group(run_payload(id=1), pr_number=515)
@@ -323,6 +366,38 @@ class HeartbeatReportTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def test_legacy_cli_matches_deployed_workflow_contract(self):
+        with tempfile.TemporaryDirectory() as directory:
+            jobs_file = Path(directory) / "jobs.json"
+            log_file = Path(directory) / "failed.log"
+            jobs_file.write_text(json.dumps({"jobs": [failed_job()]}), encoding="utf-8")
+            log_file.write_text("AssertionError: expected result to match", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = MODULE.main([
+                    "--jobs", str(jobs_file), "--conclusion", "failure",
+                    "--run-attempt", "1", "--log", str(log_file),
+                ])
+            self.assertEqual(code, 0)
+            payload = json.loads(out.getvalue())
+            self.assertEqual(payload["action"], "open_repair_draft_pr")
+            self.assertEqual(payload["category"], "code_failure")
+
+    def test_legacy_cli_retries_only_transient_failures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            jobs_file = Path(directory) / "jobs.json"
+            log_file = Path(directory) / "failed.log"
+            jobs_file.write_text(json.dumps({"jobs": [failed_job(conclusion="timed_out")]}), encoding="utf-8")
+            log_file.write_text("runner lost communication with the server", encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = MODULE.main([
+                    "--jobs", str(jobs_file), "--conclusion", "timed_out",
+                    "--run-attempt", "1", "--log", str(log_file),
+                ])
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(out.getvalue())["action"], "retry_failed_jobs")
+
     def run_cli(self, run, jobs, extra=()):
         with tempfile.TemporaryDirectory() as directory:
             run_file = Path(directory) / "run.json"

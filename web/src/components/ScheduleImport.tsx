@@ -216,8 +216,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     // xóa luôn để lịch trong app khớp đúng lịch Vexere. Chuyến đã xếp xe / lái, đã xuất bến, đã có vé / hàng thì giữ.
     const used = new Set(out.map((r) => r.trip?.id).filter(Boolean));
     const keys = new Set(out.filter((r) => r.ngay === day && r.route?.id).map((r) => `${r.route!.id}|${r.route!.dir}`));
+    const unsafeKeys = new Set(out.filter((r) => r.ngay === day && r.route?.id && !r.ok).map((r) => `${r.route!.id}|${r.route!.dir}`));
     if (src === 'lịch Vexere') for (const t of trips) {
-      if (t.service_date !== day || used.has(t.id) || !keys.has(`${t.route_id}|${t.direction}`)) continue;
+      const routeKeyForTrip = `${t.route_id}|${t.direction}`;
+      if (t.service_date !== day || used.has(t.id) || !keys.has(routeKeyForTrip) || unsafeKeys.has(routeKeyForTrip)) continue;
       if (t.vehicle_id || crew.some((c) => c.trip_id === t.id && c.active && (c.role === 'lai_xe_1' || c.role === 'lai_xe_2'))) continue;
       if ((t.departed_at && !t.edit_unlocked_at) || busyTrips.has(t.id)) continue;
       out.push({ ngay: day, tuyen: dirName(base.routes.find((x) => x.id === t.route_id), t.direction), gio: hhmm(t.depart_at), rb: '', rl: '', cho: 0,

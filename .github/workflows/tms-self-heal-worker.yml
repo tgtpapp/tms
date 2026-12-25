@@ -862,7 +862,7 @@ jobs:
                 git diff --name-only "$SOURCE_SHA"
                 git ls-files --others --exclude-standard
               } | sort -u > "$RUNNER_TEMP/module-test-paths.txt"
-              node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/worker-changed-paths.txt" > "$RUNNER_TEMP/module-test-scope.json"
+              node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/module-test-paths.txt" > "$RUNNER_TEMP/module-test-scope.json"
               if jq -e '.modules | index("M07") != null' "$RUNNER_TEMP/module-test-scope.json" >/dev/null; then
                 echo "::error::BLOCKED_M07: refusing module unit-test selection." >> "$RUNNER_TEMP/test-failure.log"
               elif jq -e '.unknown == true' "$RUNNER_TEMP/module-test-scope.json" >/dev/null; then

@@ -374,7 +374,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!errs.length && (plan.length || cancelIds.length || reopenIds.length || newRoutes.length || newVehicles.length || newStaff.length || newTrips.length)) {
       setBusy(`Đang ghi nguyên tử ${plan.length} phân công, ${newTrips.length} chuyến mới và danh mục…`);
       try {
-        const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule_atomic',
+        const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule_atomic_full',
           { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
             p_src: src, p_scope: [], p_reopen_ids: reopenIds, p_cancel_ids: cancelIds,
             p_cancel_reason: `Không có tài xế trên ${src}`,

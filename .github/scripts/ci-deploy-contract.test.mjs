@@ -311,6 +311,17 @@ test("branch self-heal worker enforces the complete bounded repair lifecycle wit
   assert.match(worker, /classify-module-scope\.mjs/);
   assert.match(worker, /BLOCKED_M07/);
   assert.match(worker, /unknown.*true/);
+  const moduleScopeGuard = worker.indexOf('node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/module-test-paths.txt"');
+  const moduleTestRunner = worker.indexOf('node .github/scripts/run-module-unit-tests.mjs "$module"');
+  const passedGate = worker.indexOf('if [[ ! -s "$RUNNER_TEMP/test-failure.log" ]]; then\n            passed=true');
+  assert.ok(moduleScopeGuard > 0 && moduleTestRunner > moduleScopeGuard, "repair must classify ownership and run the affected module's unit suite");
+  assert.ok(worker.indexOf('index("M07")', moduleScopeGuard) < moduleTestRunner, "M07 scope must be rejected before any module test is selected");
+  assert.ok(worker.indexOf('unknown.*true', moduleScopeGuard) < moduleTestRunner, "unknown ownership must fail closed before module tests");
+  assert.ok(moduleTestRunner < passedGate, "unit tests must pass before the repair round is accepted");
+  assert.match(worker, /git add -N -- "\$test_file"/);
+  assert.match(worker, /run-module-unit-tests\.mjs "\$module"/);
+  assert.match(worker, /BLOCKED_M07/);
+  assert.match(worker, /UNKNOWN_SCOPE/);
   assert.match(worker, /gh pr create[^\n]*--draft/);
   assert.match(worker, /workflowName == \\"CI\\"/);
   assert.match(worker, /headSha == \\"\$sha\\"/);

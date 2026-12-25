@@ -141,6 +141,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const tripMatches = route?.id && it.gio ? trips.filter((t) => t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio) : [];
       const trip = tripMatches.length === 1 ? tripMatches[0] : null;
       const tripAmbiguous = tripMatches.length > 1;
+      const goneMatches = route?.id && it.gio ? gone.filter((t) => t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio) : [];
+      const goneAmbiguous = goneMatches.length > 1;
       const vehicleAmbiguous = !!it.bks && vehCands(it.bks).length > 1;
       const driverMatches = it.lai ? driverCands(it.lai) : [];
       const driverAmbiguous = driverMatches.length > 1;
@@ -149,13 +151,13 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const curE = d1 ? base.staff.find((x) => x.id === d1.staff_id)?.full_name ?? '' : '';
       const r: Row = { ngay, tuyen: it.tuyen, gio: it.gio, rb: it.bks, rl: it.lai, cho: it.cho, route, trip, v, e, addV, addE, curV, curE, same: false, ok: false, st: '', tone: 'bad' };
       const vOk = !!(v || addV), eOk = !!(e || addE);
-      const sourceKey = route?.id ? `${ngay}|${route.id}|${route.dir}|${it.gio}` : '';
+      const sourceKey = route ? `${ngay}|${route.id ?? routeKey(route.newName ?? it.tuyen)}|${route.dir}|${it.gio}` : '';
       if (sourceKey && duplicateSourceKeys.has(sourceKey)) r.st = 'Nguồn nhập có nhiều dòng trùng ngày/tuyến/chiều/giờ; cần loại dòng trùng';
       else if (ngay !== day) { r.st = `Khác ngày: lịch ngày ${fmtDate(ngay)}, đang xem ${fmtDate(day)} nên không áp dụng`; r.tone = 'muted'; }
       else if (ambiguousRoutes.has(routeKey(it.tuyen))) r.st = 'Tên tuyến khớp nhiều tuyến/chiều trong TMS; cần sửa ánh xạ trước khi nhập';
       else if (!route) r.st = 'Không xác định được tuyến';
       else if (!it.gio) r.st = 'Không đọc được giờ';
-      else if (tripAmbiguous) r.st = 'TMS có nhiều chuyến trùng ngày/tuyến/chiều/giờ; không tự chọn chuyến';
+      else if (tripAmbiguous || goneAmbiguous) r.st = 'TMS có nhiều chuyến (đang mở/đã hủy) trùng ngày/tuyến/chiều/giờ; không tự chọn chuyến';
       else if (vehicleAmbiguous) r.st = `Biển số ${it.bks} khớp nhiều xe; cần chuẩn hóa danh mục xe`;
       else if (driverAmbiguous) r.st = `Tên lái xe ${it.lai} khớp nhiều hồ sơ; cần chọn đúng nhân sự`;
       else if (!it.lai) {
@@ -177,7 +179,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         const locked = !!(trip?.departed_at && !trip.edit_unlocked_at);
         if (trip && locked) { r.ok = true; r.st = r.same ? 'Khớp lịch hiện có (chuyến đã xuất bến)' : 'Khác lịch hiện có, chuyến đã xuất bến: sẽ cập nhật'; r.tone = r.same ? 'ok' : 'warn'; }
         else if (trip) { r.ok = true; r.st = r.same ? 'Khớp lịch hiện có' : !trip.vehicle_id && !d1 ? 'Điền vào chuyến đang trống' : 'Khác lịch hiện có, sẽ cập nhật'; r.tone = r.same ? 'ok' : 'warn'; }
-        else if (route.id && (r.reopen = gone.find((t) => t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio) ?? null)) {
+        else if (route.id && (r.reopen = goneMatches[0] ?? null)) {
           r.ok = true; r.st = 'Chuyến đã xóa trước đó, nay có tài xế: khôi phục và cập nhật'; r.tone = 'warn';
         }
         else if (opt.n) { r.ok = true; r.st = route.id ? 'Tạo chuyến mới' : 'Tạo chuyến (tuyến mới)'; r.tone = 'warn'; }
@@ -348,7 +350,9 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       } catch (e) { errs.push(errMsg(e)); }
     }
     setBusy(null);
-    const done = `Đã nhập lịch: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
+    const done = errs.length
+      ? `NHẬP LỊCH CHƯA HOÀN TẤT (lô phân công đã rollback): cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
+      : `Đã nhập lịch: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
       + (madeE.length ? `, thêm ${madeE.length} lái xe` : '') + (madeV.length ? `, thêm ${madeV.length} xe` : '') + (madeR.length ? `, thêm ${madeR.length} tuyến` : '')
       + (warnN ? `, ${warnN} chuyến có cảnh báo (đã ghi lý do)` : '') + (del ? `, xóa ${del} chuyến không có tài xế` : '') + (back ? `, khôi phục ${back} chuyến` : '');
     toast(errs.length ? 'error' : 'ok', errs.length ? `${done}. ${errs.length} dòng lỗi: ${errs.slice(0, 3).join(' · ')}` : done);

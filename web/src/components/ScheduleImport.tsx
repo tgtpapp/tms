@@ -44,7 +44,9 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   const [src, setSrc] = useState('');
   const [opt, setOpt] = useState({ e: true, v: true, n: true });
   const [base, setBase] = useState<{ routes: Route[]; vehicles: Veh[]; staff: Staff[]; types: VType[]; defType: string } | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [baseError, setBaseError] = useState<string | null>(null);
+  const [tripError, setTripError] = useState<string | null>(null);
+  const loadError = baseError ?? tripError;
   const [trips, setTrips] = useState<Trip[]>([]);
   const [crew, setCrew] = useState<Crew[]>([]);
   const [gone, setGone] = useState<Trip[]>([]);          // chuyến đã hủy cùng ngày (để khôi phục khi có tài xế lại)
@@ -65,14 +67,14 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         supabase.from('tenant_settings').select('value').eq('key', 'chuyen.loai_xe_mac_dinh').maybeSingle(),
       ]);
       const failed = [r, v, s, t, d].find((x) => x.error);
-      if (failed?.error) { setLoadError(`Không tải đủ danh mục nhập lịch: ${failed.error.message}`); return; }
+      if (failed?.error) { setBaseError(`Không tải đủ danh mục nhập lịch: ${failed.error.message}`); return; }
       // người bán vé (Cấp lệnh) có thể không được xem danh sách xe: lấy thêm danh sách xe đang chạy của hàm xếp nhanh
       const vehs = (v.data ?? []) as Veh[];
       const pick = await rpc<{ vehicles: { id: string; plate: string }[] }>('assign_pick_lists').catch(() => null);
       for (const x of pick?.vehicles ?? []) if (!vehs.some((y) => y.id === x.id)) vehs.push({ id: x.id, plate: x.plate, is_active: true });
       setBase({ routes: (r.data ?? []) as Route[], vehicles: vehs, staff: (s.data ?? []) as Staff[], types: (t.data ?? []) as VType[],
         defType: typeof d.data?.value === 'string' ? d.data.value : '' });
-      setLoadError(null);
+      setBaseError(null);
     })();
   }, []);
 
@@ -83,7 +85,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     void (async () => {
       const t = await supabase.from('trips').select('id, route_id, direction, service_date, depart_at, vehicle_id, status, departed_at, edit_unlocked_at')
         .in('service_date', days).in('status', ['mo', 'huy']);
-      if (t.error) { setLoadError(`Không tải được lịch chuyến TMS: ${t.error.message}`); return; }
+      if (t.error) { setTripError(`Không tải được lịch chuyến TMS: ${t.error.message}`); return; }
       const all = (t.data ?? []) as Trip[];
       const list = all.filter((x) => x.status === 'mo');
       setTrips(list);
@@ -96,10 +98,11 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           supabase.from('shipments').select('trip_id').in('trip_id', ids),
         ]);
         const failed = [c, si, sh].find((x) => x.error);
-        if (failed?.error) { setLoadError(`Không tải đủ tổ lái/vé/hàng để kiểm tra an toàn: ${failed.error.message}`); return; }
+        if (failed?.error) { setTripError(`Không tải đủ tổ lái/vé/hàng để kiểm tra an toàn: ${failed.error.message}`); return; }
         setCrew((c.data ?? []) as Crew[]);
         setBusyTrips(new Set([...(si.data ?? []), ...(sh.data ?? [])].map((x) => (x as { trip_id: string }).trip_id)));
       } else { setCrew([]); setBusyTrips(new Set()); }
+      setTripError(null);
     })();
   }, [days]);
 

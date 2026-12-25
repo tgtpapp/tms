@@ -26,9 +26,16 @@ test('blank Excel driver is never interpreted as a cancellation command', () => 
 
 test('Vexere canceled status after the ticket summary is not imported as an active trip', () => {
   const rows = [
+    'Đặt vé', 'Vé online', 'QL XB', 'QL Bán vé', 'Báo cáo', 'Kh.Hàng', 'Nhân sự',
+    'QL Xe', 'Công nợ', 'Cài đặtMới', 'vexere-campVexere', 'Camp', 'Thúc đẩy vé bán',
+    'Thịnh Phát Limo', 'Trương Văn Hùng', 'ĐHX', 'ĐHX MỚI', 'ĐHX TRUNG CHUYỂN',
+    'Tuyến đường Nhóm tuyến đường',
     '25/12/2026',
     'Biên Hòa - Vũng Tàu',
+    'Chọn loại xe', 'Chọn loại chuyến', 'Ẩn các chuyến đã hủy', 'Ẩn các chuyến trước',
     '14 Chuyến (2 X.Bến, 4 Hủy, 0 T.Cường)',
+    '37 Vé (36 Đ/c, 1 T.toán), -23 Trống',
+    'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú',
     '05:00', 'Ghế ngồi 14 chỗ', '0% (0 vé: 0 ĐC, 0 T.t, 0 T)', 'Hủy', 'hung.thinhphatlimo', '-',
     '06:00', '60B-056.83', 'NGUYỄN QUANG DUY', 'Ghế ngồi 14 chỗ', '7% (1 vé: 1 ĐC, 0 T.t, 13 T)', 'Đã xuất bến',
     '07:00', 'Ghế ngồi 14 chỗ', '0% (0 vé: 0 ĐC, 0 T.t, 0 T)', 'Hủy', 'hung.thinhphatlimo', '-',
@@ -43,6 +50,7 @@ test('Vexere canceled status after the ticket summary is not imported as an acti
     '16:00', '60F-007.86', 'Ghế ngồi 28 chỗ', '0% (0 vé: 0 ĐC, 0 T.t, 0 T)', 'Hủy', 'hung.thinhphatlimo', '-',
     '17:00', '60F-007.86', 'Nguyễn Hữu Phước', 'Ghế ngồi 28 chỗ', '4% (1 vé: 1 ĐC, 0 T.t, 27 T)', 'Chưa XB',
     '18:00', '60F-004.05', 'Vương Bá Thịnh', 'Ghế ngồi 14 chỗ', '7% (1 vé: 1 ĐC, 0 T.t, 13 T)', 'Chưa XB',
+    '0 vé đã chọn',
   ].join('\n');
   const parsed = parseVexere(rows);
   assert.equal(parsed.kind, 'vexere');

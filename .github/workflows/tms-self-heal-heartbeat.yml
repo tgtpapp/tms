@@ -59,7 +59,6 @@ jobs:
           # Never fetch CI job matrices or raw CI logs.
           if [[ "$workflow" == "CI" ]]; then
             echo '[]' > "$RUNNER_TEMP/heartbeat-jobs.json"
-            : > "$RUNNER_TEMP/heartbeat-jobs.json"
           else
             gh api "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" |
               jq '[.jobs[] | {conclusion, steps: [.steps[]? | {name, conclusion}]}]' > "$RUNNER_TEMP/heartbeat-jobs.json"
@@ -68,7 +67,25 @@ jobs:
           case "$workflow" in
             "TMS Main Self-Healing Agent"|"TMS CI Auto Repair Intake")
               title="$(jq -r '.display_title // .run_name // ""' "$RUNNER_TEMP/heartbeat-run.json")"
-              source_id="$(grep -oE '[0-9]+          [[ "$source_id" =~ ^[0-9]+$ ]] || source_id=""
+              source_id="$(grep -oE '[0-9]+$' <<< "$title" || true)"
+              if [[ -n "$source_id" ]]; then
+                branch="opencode/task-515-self-heal-$source_id"
+              fi
+              ;;
+            "TMS AI Auto Repair CI")
+              title="$(jq -r '.display_title // .run_name // ""' "$RUNNER_TEMP/heartbeat-run.json")"
+              branch="$(grep -oE 'opencode/task-515-self-heal-[0-9]+' <<< "$title" || true)"
+              if [[ -n "$branch" ]]; then
+                source_id="\${branch##*-}"
+              else
+                source_id=""
+              fi
+              ;;
+            *)
+              source_id="$(sed -nE 's#^opencode/task-515-self-heal-([0-9]+)$#\\1#p' <<< "$branch")"
+              ;;
+          esac
+          [[ "$source_id" =~ ^[0-9]+$ ]] || source_id=""
 
           if [[ "$source_id" =~ ^[0-9]+$ ]]; then
             gh api "repos/$REPOSITORY/actions/runs/$source_id" > "$RUNNER_TEMP/heartbeat-source-run.json"

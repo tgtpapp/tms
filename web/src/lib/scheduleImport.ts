@@ -10,6 +10,34 @@ export const norm = (s: string) => String(s ?? '').normalize('NFD').replace(/[̀
 /** so tên tuyến: bỏ dấu, bỏ "bx", mọi kiểu gạch / mũi tên coi như nhau */
 export const routeKey = (s: string) => norm(s).replace(/\b(bx|ben xe)\b/g, ' ').replace(/[⇄→⇒>–—-]+/g, '|').replace(/\s*\|\s*/g, '|').replace(/\s+/g, ' ').trim();
 export const plateKey = (s: string) => String(s ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+
+/** Chỉ trả về bản ghi khi khóa khớp duy nhất; không âm thầm lấy phần tử đầu tiên. */
+export function uniqueMatch<T>(items: readonly T[], predicate: (item: T) => boolean): { value: T | null; count: number } {
+  let value: T | null = null;
+  let count = 0;
+  for (const item of items) {
+    if (!predicate(item)) continue;
+    count++;
+    if (count === 1) value = item;
+  }
+  return { value: count === 1 ? value : null, count };
+}
+
+/** Trả về các khóa xuất hiện nhiều hơn một lần trong nguồn nhập. */
+export function duplicateKeys<T>(items: readonly T[], keyOf: (item: T) => string): Set<string> {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const key = keyOf(item);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return new Set([...counts].filter(([, count]) => count > 1).map(([key]) => key));
+}
+
+/** Ô lái trống chỉ được coi là lệnh hủy khi snapshot Vexere xác nhận rõ trạng thái chưa xếp lái. */
+export function isExplicitVexereUnassignedDriver(source: string, item: Pick<ImportItem, 'lai' | 'xacNhanChuaLai'>): boolean {
+  return source === 'lịch Vexere' && !item.lai.trim() && item.xacNhanChuaLai === true;
+}
+
 /** NGUYỄN QUANG DUY → Nguyễn Quang Duy */
 export const titleCase = (s: string) => String(s ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi').replace(/(^|\s)(\S)/g, (_m, a: string, b: string) => a + b.toLocaleUpperCase('vi'));
 

@@ -299,7 +299,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
     const plan: { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string }[] = [];
     const errs: string[] = [], madeE: string[] = [], madeV: string[] = [], madeR: string[] = [], cancelIds: string[] = [], reopenIds: string[] = [];
-    let assignmentRollback = false;
+    let assignmentUnconfirmed = false;
     const routeIds = new Map<string, string>(), vehIds = new Map<string, string>(), empIds = new Map<string, string>();
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
     const pickType = (cho: number) => {
@@ -370,11 +370,11 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           if (!x.ok) { errs.push(`${lb}: ${x.error ?? 'lỗi'}`); continue; }
           if (x.warnings?.length) warnN++;
         }
-      } catch (e) { assignmentRollback = true; errs.push(errMsg(e)); }
+      } catch (e) { assignmentUnconfirmed = true; errs.push(errMsg(e)); }
     }
     setBusy(null);
     const done = errs.length
-      ? `NHẬP LỊCH CHƯA HOÀN TẤT (${assignmentRollback ? 'lô phân công/khôi phục/hủy đã rollback' : 'chưa ghi phân công/khôi phục/hủy'}): đã chuẩn bị ${up} chuyến cập nhật và ${nw} chuyến mới`
+      ? `NHẬP LỊCH CHƯA HOÀN TẤT (${assignmentUnconfirmed ? 'không xác nhận được kết quả RPC; cần tải lại để kiểm tra' : 'chưa ghi phân công/khôi phục/hủy'}): đã chuẩn bị ${up} chuyến cập nhật và ${nw} chuyến mới`
       : `Đã nhập lịch: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
       + (madeE.length ? `, thêm ${madeE.length} lái xe` : '') + (madeV.length ? `, thêm ${madeV.length} xe` : '') + (madeR.length ? `, thêm ${madeR.length} tuyến` : '')
       + (warnN ? `, ${warnN} chuyến có cảnh báo (đã ghi lý do)` : '') + (del ? `, xóa ${del} chuyến không có tài xế` : '') + (back ? `, khôi phục ${back} chuyến` : '');

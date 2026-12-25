@@ -162,9 +162,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const addE = !e && allEmpCands(it.lai).length === 0 && it.lai && opt.e ? titleCase(it.lai) : null;
       const tripMatch = uniqueMatch(trips, (t) => !!route?.id && !!it.gio && t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio);
       const trip = tripMatch.value;
-      const tripAmbiguous = tripMatch.count > 1;
       const goneMatch = uniqueMatch(gone, (t) => !!route?.id && !!it.gio && t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio);
-      const goneAmbiguous = goneMatch.count > 1;
+      const tripAmbiguous = tripMatch.count + goneMatch.count > 1;
       const vehicleAmbiguous = !!it.bks && allVehCands(it.bks).length > 1;
       const vehicleInactive = !!it.bks && allVehCands(it.bks).length === 1 && !allVehCands(it.bks)[0]!.is_active;
       const driverMatches = it.lai ? driverCands(it.lai) : [];
@@ -181,7 +180,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       else if (inactiveRoutes.has(routeKey(it.tuyen))) r.st = 'Tuyến đã ngừng hoạt động; không tự tạo tuyến trùng';
       else if (!route) r.st = 'Không xác định được tuyến';
       else if (!it.gio) r.st = 'Không đọc được giờ';
-      else if (tripAmbiguous || goneAmbiguous) r.st = 'TMS có nhiều chuyến (đang mở/đã hủy) trùng ngày/tuyến/chiều/giờ; không tự chọn chuyến';
+      else if (tripAmbiguous) r.st = 'TMS có nhiều chuyến (đang mở/đã hủy) trùng ngày/tuyến/chiều/giờ; không tự chọn chuyến';
       else if (vehicleAmbiguous) r.st = `Biển số ${it.bks} khớp nhiều xe; cần chuẩn hóa danh mục xe`;
       else if (vehicleInactive) r.st = `Xe ${it.bks} đã ngừng hoạt động; không tự tạo hồ sơ trùng`;
       else if (driverAmbiguous) r.st = `Tên lái xe ${it.lai} khớp nhiều hồ sơ; cần chọn đúng nhân sự`;

@@ -1,4 +1,5 @@
 name: TMS AI Auto Repair CI
+run-name: TMS AI Auto Repair CI · ${{ github.event.workflow_run.head_branch }}
 
 on:
   workflow_run:

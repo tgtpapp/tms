@@ -120,11 +120,7 @@
       .filter((node) => visible(node) && node.children.length === 0)
       .map((node) => String(node.textContent ?? '').trim())
       .filter(Boolean);
-    const joined = leaves.join(' ').replace(/\s+/g, ' ').trim();
-    const m = joined.match(/(?:^|\D)(\d{4})[\s./-]*(\d{1,2})[\s./-]*(\d{1,2})(?:\D|$)/)
-      || joined.match(/(?:^|\D)(\d{1,2})[\s./-]*(\d{1,2})[\s./-]*(\d{4})(?:\D|$)/);
-    if (!m) return null;
-    return m[1].length === 4 ? m[1] + '-' + m[2] + '-' + m[3] : m[1] + '/' + m[2] + '/' + m[3];
+    return DATE.fromSplitParts(leaves.join(' '));
   }
 
   function dateTextCandidates(el) {

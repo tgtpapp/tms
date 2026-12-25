@@ -72,25 +72,14 @@
   // Ngày hôm nay theo giờ Việt Nam, dạng yyyy-mm-dd
   const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
-  // Nhận ngày từ chữ: yyyy-mm-dd hoặc dd/mm/yyyy (dấu /, . hoặc -)
-  function toIso(s) {
-    const t = String(s ?? '');
-    let m = t.match(/(\d{4})-(\d{2})-(\d{2})/);
-    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-    m = t.match(/(\d{2})[./-](\d{2})[./-](\d{4})/);
-    return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
-  }
-  // Ghi ngày theo đúng kiểu ô đang dùng
-  function fmtLike(sample, iso) {
-    const [y, m, d] = iso.split('-');
-    if (/^\d{4}-/.test(sample)) return iso;
-    const sep = (sample.match(/\d{2}([./-])\d{2}/) || [])[1] ?? '/';
-    return `${d}${sep}${m}${sep}${y}`;
-  }
+  // Dùng chung parser ngày đã kiểm tra lịch thực tế; không tự đoán locale.
+  const DATE = window.__tmsDateUtils;
+  if (!DATE) throw new Error('Thiếu bộ chuẩn hóa ngày Vexere (date-utils.js).');
+  const { toIso, fmtLike, isDateText } = DATE;
   const vnDate = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
 
   // Chữ là đúng một ngày đầy đủ: "09/12/2026", "9-12-2026", "2026-12-09"
-  const NGAY_CHU = /^\s*(?:\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\s*$/;
+  const NGAY_CHU = /^\s*(?:(?:\d{1,2}[./-]){2}\d{4}|\d{4}[-/]\d{1,2}[-/]\d{1,2})\s*$/;
 
   // Ô ngày: input kiểu date, hoặc ô văn bản có ngày và nhãn / tên liên quan đến "ngày"
   function dateInputs() {
@@ -99,11 +88,11 @@
     const hinted = cand.filter((i) => {
       if (i.type === 'date') return true;
       const hint = norm(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute('aria-label') ?? ''} ${i.closest('label, div')?.textContent?.slice(0, 40) ?? ''}`);
-      return NGAY_CHU.test(i.value ?? '') && /ngay|date|lich/.test(hint);
+      return isDateText(i.value ?? '') && /ngay|date|lich/.test(hint);
     });
     if (hinted.length) return hinted;
     // Giao diện mới không có nhãn: ô hiển thị đúng một ngày đầy đủ
-    return cand.filter((i) => i.type === 'date' || NGAY_CHU.test(i.value ?? ''));
+    return cand.filter((i) => i.type === 'date' || isDateText(i.value ?? ''));
   }
 
   // Ô ngày KHÔNG phải <input>: Vexere ver2 hiện ngày trong khối bấm được (div / span / button) có biểu tượng lịch.
@@ -114,7 +103,7 @@
     const ung = [];
     for (const el of document.querySelectorAll('div, span, button, a, p, [role="button"]')) {
       if (!visible(el) || el.children.length > 3) continue;
-      if (!NGAY_CHU.test(el.textContent ?? '')) continue;
+      if (!isDateText(el.textContent ?? '')) continue;
       if (el.getBoundingClientRect().top >= mep) continue;
       const bam = el.closest('button, a, [role="button"]') || el;
       if (!ung.includes(bam)) ung.push(bam);
@@ -129,11 +118,11 @@
   // không tự thêm tham số lạ — thêm bừa có thể làm trang chuyển sang màn khác.
   function urlVoiNgay(iso) {
     const u = new URL(location.href);
-    const dat = (v) => /^\d{1,2}[./-]\d{1,2}[./-]\d{4}$|^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '').trim());
+    const dat = (v) => toIso(v) !== null;
     let doi = false;
     for (const [k, v] of [...u.searchParams.entries()]) {
       if (!dat(v)) continue;
-      u.searchParams.set(k, /^\d{4}-/.test(v.trim()) ? iso : fmtLike(v.trim(), iso));
+      u.searchParams.set(k, fmtLike(v.trim(), iso));
       doi = true;
     }
     if (!doi) {
@@ -143,7 +132,7 @@
         const h = new URLSearchParams(raw);
         for (const [k, v] of [...h.entries()]) {
           if (!dat(v)) continue;
-          h.set(k, /^\d{4}-/.test(v.trim()) ? iso : fmtLike(v.trim(), iso));
+          h.set(k, fmtLike(v.trim(), iso));
           doi = true;
         }
         if (doi) u.hash = '#' + h.toString();
@@ -157,7 +146,7 @@
     const or = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
     const ins = [...document.querySelectorAll('input')].filter(visible).slice(0, 6)
       .map((i) => `${i.type || 'text'}[${or(i.value, 12)}|${or(i.placeholder, 10)}]`);
-    const chu = [...document.querySelectorAll('div, span, button, a')].filter((el) => visible(el) && el.children.length <= 2 && NGAY_CHU.test(el.textContent ?? ''))
+    const chu = [...document.querySelectorAll('div, span, button, a')].filter((el) => visible(el) && el.children.length <= 2 && isDateText(el.textContent ?? ''))
       .slice(0, 4).map((el) => `${el.tagName.toLowerCase()}.${or(el.className, 16)}`);
     return `ô nhập: ${ins.join(' ') || 'không có'}; khối chữ ngày: ${chu.join(' ') || 'không có'}`;
   }

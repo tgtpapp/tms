@@ -662,5 +662,51 @@ select is((select count(*)::int from public.staff_members where id = '88888888-8
 select is((select count(*)::int from public.trips where id = '88888888-8888-8888-8888-888888888884'), 0,
   'Rollback không để lại chuyến mới');
 
+-- Cùng payload sau rollback phải chạy thành công và ghi đủ mọi thành phần.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.import_schedule_atomic(%L::jsonb, %L, %L::uuid[], %L::uuid[], %L::uuid[], null, %L::jsonb, %L::jsonb, %L::jsonb, %L::jsonb)',
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', '88888888-8888-8888-8888-888888888884',
+    'vehicle_id', '88888888-8888-8888-8888-888888888882',
+    'driver1', '88888888-8888-8888-8888-888888888883'
+  )),
+  'M03 test success',
+  '{}'::uuid[], '{}'::uuid[], '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888881',
+    'code', 'ATOMIC-ROLLBACK', 'name', 'Tuyến atomic rollback'
+  )),
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888882',
+    'plate', '51B-888.88', 'vehicle_type_id', (select id from public.vehicle_types where code = 'G29')
+  )),
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888883',
+    'full_name', 'Lái xe atomic rollback', 'position', 'lai_xe',
+    'joined_on', '2020-01-01', 'note', 'test success'
+  )),
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888884',
+    'route_id', '88888888-8888-8888-8888-888888888881',
+    'direction', 'di', 'service_date', app.local_today() + 5,
+    'depart_time', '07:30', 'note', null
+  ))
+), 'Tạo danh mục, chuyến và phân công trong cùng RPC');
+reset role;
+select is((select count(*)::int from public.routes where id = '88888888-8888-8888-8888-888888888881'), 1,
+  'RPC thành công ghi tuyến mới');
+select is((select count(*)::int from public.vehicles where id = '88888888-8888-8888-8888-888888888882'), 1,
+  'RPC thành công ghi xe mới');
+select is((select count(*)::int from public.staff_members where id = '88888888-8888-8888-8888-888888888883'), 1,
+  'RPC thành công ghi lái xe mới');
+select is((select count(*)::int from public.trips where id = '88888888-8888-8888-8888-888888888884' and status = 'mo'), 1,
+  'RPC thành công ghi chuyến mới');
+select is((select vehicle_id from public.trips where id = '88888888-8888-8888-8888-888888888884'),
+  '88888888-8888-8888-8888-888888888882'::uuid, 'Chuyến mới được xếp xe');
+select is((select staff_id from public.trip_crew where trip_id = '88888888-8888-8888-8888-888888888884' and role = 'lai_xe_1' and active),
+  '88888888-8888-8888-8888-888888888883'::uuid, 'Chuyến mới được xếp lái xe');
+
 select * from finish();
 rollback;

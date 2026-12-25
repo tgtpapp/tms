@@ -305,9 +305,14 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     const tripIds = sel.map((r) => r.trip?.id ?? r.reopen?.id).filter(Boolean) as string[];
     if (new Set(tripIds).size !== tripIds.length) { toast('error', 'Nhiều dòng đang cùng tác động một chuyến TMS; chưa ghi dữ liệu.'); return; }
     if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return; }
+
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
     const plan: { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string }[] = [];
-    const errs: string[] = [], madeE: string[] = [], madeV: string[] = [], madeR: string[] = [], cancelIds: string[] = [], reopenIds: string[] = [];
+    const newRoutes: { id: string; code: string; name: string }[] = [];
+    const newVehicles: { id: string; plate: string; vehicle_type_id: string }[] = [];
+    const newStaff: { id: string; full_name: string; position: 'lai_xe'; joined_on: string; note: string }[] = [];
+    const newTrips: { id: string; route_id: string; direction: Dir; service_date: string; depart_time: string; note: string | null }[] = [];
+    const errs: string[] = [], cancelIds: string[] = [], reopenIds: string[] = [];
     let assignmentUnconfirmed = false;
     const routeIds = new Map<string, string>(), vehIds = new Map<string, string>(), empIds = new Map<string, string>();
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
@@ -317,82 +322,89 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       return (cho ? act.find((t) => [cho, cho + 1, cho + 2].includes(tot(t))) : undefined)
         ?? act.find((t) => t.id === base.defType) ?? act.find((t) => tot(t) === 16) ?? act[0];
     };
+
     for (const r of sel) {
-      if (errs.length) break; // fail fast: do not create more master/trip records after first preparation error
+      if (errs.length) break;
       const label = `${fmtDate(r.ngay)} ${r.gio} ${r.tuyen}`;
-      setBusy(`Đang áp dụng ${label}…`);
+      setBusy(`Đang chuẩn bị ${label}…`);
       if (r.del && r.trip) { cancelIds.push(r.trip.id); continue; }
       try {
-        // tuyến
         let routeId = r.route?.id ?? null;
-        if (!routeId && r.route?.newName) {
-          routeId = routeIds.get(r.route.newCode ?? '') ?? null;
+        if (!routeId && r.route?.newName && r.route.newCode) {
+          routeId = routeIds.get(r.route.newCode) ?? null;
           if (!routeId) {
-            const ins = await supabase.from('routes').insert({ code: r.route.newCode, name: r.route.newName }).select('id').single();
-            if (ins.error) throw new Error(`Không tạo được tuyến ${r.route.newName}: ${ins.error.message}`);
-            routeId = (ins.data as { id: string }).id;
-            routeIds.set(r.route.newCode ?? '', routeId);
-            madeR.push(r.route.newName);
+            routeId = crypto.randomUUID();
+            routeIds.set(r.route.newCode, routeId);
+            newRoutes.push({ id: routeId, code: r.route.newCode, name: r.route.newName });
           }
         }
         if (!routeId || !r.route) throw new Error('Không xác định được tuyến');
-        // xe
+
         let vehId = r.v?.id ?? vehIds.get(plateKey(r.rb)) ?? null;
         if (!vehId && r.addV) {
           const ty = pickType(r.cho);
           if (!ty) throw new Error('Chưa có loại xe nào để thêm xe mới');
-          const id = crypto.randomUUID();
-          const ins = await supabase.from('vehicles').insert({ id, plate: r.addV, vehicle_type_id: ty.id });
-          if (ins.error) throw new Error(`Không thêm được xe ${r.addV}: ${ins.error.message}`);
-          vehId = id; vehIds.set(plateKey(r.rb), id); madeV.push(r.addV);
+          vehId = crypto.randomUUID();
+          vehIds.set(plateKey(r.rb), vehId);
+          newVehicles.push({ id: vehId, plate: r.addV, vehicle_type_id: ty.id });
         }
-        // lái xe
+
         let empId = r.e?.id ?? empIds.get(norm(r.rl)) ?? null;
         if (!empId && r.addE) {
-          const id = crypto.randomUUID();
-          await rpc('save_staff', { p_id: id, p: { full_name: r.addE, position: 'lai_xe', joined_on: today,
-            note: `Thêm tự động từ ${src} ngày ${fmtDate(r.ngay)}, cần bổ sung hồ sơ` } });
-          empId = id; empIds.set(norm(r.rl), id); madeE.push(r.addE);
+          empId = crypto.randomUUID();
+          empIds.set(norm(r.rl), empId);
+          newStaff.push({ id: empId, full_name: r.addE, position: 'lai_xe', joined_on: today,
+            note: `Thêm tự động từ ${src} ngày ${fmtDate(r.ngay)}, cần bổ sung hồ sơ` });
         }
-        // chuyến
+
         let tripId = r.trip?.id ?? null;
         if (!tripId && r.reopen) { reopenIds.push(r.reopen.id); tripId = r.reopen.id; back++; }
         else if (!tripId) {
-          tripId = await rpc<string>('add_extra_trip', { p_route_id: routeId, p_direction: r.route.dir, p_date: r.ngay, p_time: r.gio, p_note: null });
+          tripId = crypto.randomUUID();
+          newTrips.push({ id: tripId, route_id: routeId, direction: r.route.dir, service_date: r.ngay, depart_time: r.gio, note: null });
           nw++;
         } else up++;
         plan.push({ trip_id: tripId, vehicle_id: vehId, driver1: empId, label });
       } catch (e) {
         const m = errMsg(e);
         errs.push(`${label}: ${/no_overlap/.test(m) ? 'xe hoặc lái xe trùng giờ với chuyến khác' : m}`);
-        break;
       }
     }
-    // xếp xe + lái xe cả lô trong 1 lần (đổi tài / đổi nốt giữa các chuyến không bị báo trùng giờ; gồm cả chuyến đã xuất bến)
-    if ((plan.length || cancelIds.length || reopenIds.length) && !errs.length) {
-      setBusy(`Đang áp dụng ${plan.length} phân công và ${cancelIds.length} lệnh hủy mềm…`);
+
+    if (!errs.length && (plan.length || cancelIds.length || reopenIds.length || newRoutes.length || newVehicles.length || newStaff.length || newTrips.length)) {
+      setBusy(`Đang ghi nguyên tử ${plan.length} phân công, ${newTrips.length} chuyến mới và danh mục…`);
       try {
         const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule_atomic',
-          { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })), p_src: src, p_scope: [], p_reopen_ids: reopenIds, p_cancel_ids: cancelIds,
-            p_cancel_reason: `Không có tài xế trên ${src}` });
-        del = cancelIds.length;
+          { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
+            p_src: src, p_scope: [], p_reopen_ids: reopenIds, p_cancel_ids: cancelIds,
+            p_cancel_reason: `Không có tài xế trên ${src}`,
+            p_new_routes: newRoutes, p_new_vehicles: newVehicles, p_new_staff: newStaff, p_new_trips: newTrips });
         for (const x of res) {
           const lb = plan.find((p) => p.trip_id === x.trip_id)?.label ?? '';
           if (!x.ok) { errs.push(`${lb}: ${x.error ?? 'lỗi'}`); continue; }
           if (x.warnings?.length) warnN++;
         }
+        if (!errs.length) {
+          del = cancelIds.length;
+          for (const x of newRoutes) madeR.push(x.name);
+          for (const x of newVehicles) madeV.push(x.plate);
+          for (const x of newStaff) madeE.push(x.full_name);
+        }
       } catch (e) { assignmentUnconfirmed = true; errs.push(errMsg(e)); }
     }
+
     setBusy(null);
-    const done = (errs.length
-      ? `NHẬP LỊCH CHƯA HOÀN TẤT (${assignmentUnconfirmed ? 'không xác nhận được kết quả RPC; cần tải lại để kiểm tra' : 'chưa ghi phân công/khôi phục/hủy'}): đã chuẩn bị ${up} chuyến cập nhật và ${nw} chuyến mới`
-      : `Đã nhập lịch: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`)
-      + (madeE.length ? `, thêm ${madeE.length} lái xe` : '') + (madeV.length ? `, thêm ${madeV.length} xe` : '') + (madeR.length ? `, thêm ${madeR.length} tuyến` : '')
-      + (warnN ? `, ${warnN} chuyến có cảnh báo (đã ghi lý do)` : '') + (del ? `, hủy mềm ${del} chuyến không có lái xe` : '') + (back ? `, khôi phục ${back} chuyến` : '')
-      + (errs.length && (madeE.length || madeV.length || madeR.length || nw || back) ? '. Lưu ý: một số danh mục/chuyến mới có thể đã được tạo ở bước chuẩn bị; hãy tải lại và kiểm tra trước khi nhập lại' : '');
+    const done = errs.length
+      ? `NHẬP LỊCH CHƯA HOÀN TẤT (${assignmentUnconfirmed ? 'RPC báo lỗi; toàn bộ thay đổi trong giao dịch đã rollback' : 'dữ liệu chưa được ghi'}): không có thay đổi nào được xác nhận`
+      : `Đã nhập lịch nguyên tử: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
+        + (madeE.length ? `, thêm ${madeE.length} lái xe` : '') + (madeV.length ? `, thêm ${madeV.length} xe` : '')
+        + (madeR.length ? `, thêm ${madeR.length} tuyến` : '')
+        + (warnN ? `, ${warnN} chuyến có cảnh báo (đã ghi lý do)` : '')
+        + (del ? `, hủy mềm ${del} chuyến không có lái xe` : '')
+        + (back ? `, khôi phục ${back} chuyến` : '');
     toast(errs.length ? 'error' : 'ok', errs.length ? `${done}. ${errs.length} dòng lỗi: ${errs.slice(0, 3).join(' · ')}` : done);
     await onDone();
-    setP((p) => (p ? { ...p } : p));   // so sánh lại với lịch vừa cập nhật (dán tiếp được)
+    setP((p) => (p ? { ...p } : p));
   }
 
   const nSame = rows.filter((r) => r.same).length;

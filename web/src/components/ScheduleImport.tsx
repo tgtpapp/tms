@@ -46,6 +46,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   const [base, setBase] = useState<{ routes: Route[]; vehicles: Veh[]; staff: Staff[]; types: VType[]; defType: string } | null>(null);
   const [baseError, setBaseError] = useState<string | null>(null);
   const [tripError, setTripError] = useState<string | null>(null);
+  const [tripLoading, setTripLoading] = useState(false);
   const loadError = baseError ?? tripError;
   const [trips, setTrips] = useState<Trip[]>([]);
   const [crew, setCrew] = useState<Crew[]>([]);
@@ -81,11 +82,15 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   // chuyến + tổ lái của các ngày trong dữ liệu nhập
   const days = useMemo(() => [...new Set((P?.items ?? []).map((x) => x.ngay || day))].sort(), [P, day]);
   useEffect(() => {
-    if (!days.length) return;
+    if (!days.length) { setTripLoading(false); return; }
+    let active = true;
+    setTripLoading(true);
+    setTripError(null);
     void (async () => {
       const t = await supabase.from('trips').select('id, route_id, direction, service_date, depart_at, vehicle_id, status, departed_at, edit_unlocked_at')
         .in('service_date', days).in('status', ['mo', 'huy']);
-      if (t.error) { setTripError(`Không tải được lịch chuyến TMS: ${t.error.message}`); return; }
+      if (!active) return;
+      if (t.error) { setTripError(`Không tải được lịch chuyến TMS: ${t.error.message}`); setTripLoading(false); return; }
       const all = (t.data ?? []) as Trip[];
       const list = all.filter((x) => x.status === 'mo');
       setTrips(list);
@@ -97,13 +102,16 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           supabase.from('seat_inventory').select('trip_id').in('trip_id', ids).in('status', ['giu', 'dat', 'da_tt', 'cho_xep']),
           supabase.from('shipments').select('trip_id').in('trip_id', ids),
         ]);
+        if (!active) return;
         const failed = [c, si, sh].find((x) => x.error);
-        if (failed?.error) { setTripError(`Không tải đủ tổ lái/vé/hàng để kiểm tra an toàn: ${failed.error.message}`); return; }
+        if (failed?.error) { setTripError(`Không tải đủ tổ lái/vé/hàng để kiểm tra an toàn: ${failed.error.message}`); setTripLoading(false); return; }
         setCrew((c.data ?? []) as Crew[]);
         setBusyTrips(new Set([...(si.data ?? []), ...(sh.data ?? [])].map((x) => (x as { trip_id: string }).trip_id)));
       } else { setCrew([]); setBusyTrips(new Set()); }
       setTripError(null);
+      setTripLoading(false);
     })();
+    return () => { active = false; };
   }, [days]);
 
   const rows: Row[] = useMemo(() => {
@@ -281,7 +289,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   }
 
   async function apply() {
-    if (!base || loadError) { toast('error', loadError ?? 'Chưa tải đủ dữ liệu TMS để nhập lịch'); return; }
+    if (!base || loadError || tripLoading) { toast('error', loadError ?? 'Đang tải dữ liệu đối chiếu TMS; vui lòng chờ trước khi nhập lịch'); return; }
     if (P?.warn.length) { toast('error', `Dữ liệu nguồn có cảnh báo, chưa cho phép ghi: ${P.warn.join(' · ')}`); return; }
     const sel = rows.filter((r, i) => pick.has(i) && r.ok && !r.same);
     const tripIds = sel.map((r) => r.trip?.id ?? r.reopen?.id).filter(Boolean) as string[];
@@ -451,12 +459,13 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             </div>
           </>
         )}
+        {tripLoading && <p className="small state-sap_het">Đang tải lịch chuyến, tổ lái, vé và hàng để đối chiếu an toàn…</p>}
         {loadError && <p className="small state-het_han">{loadError}. Không cho phép nhập khi dữ liệu đối chiếu chưa tải đầy đủ.</p>}
         {busy && <p className="small state-sap_het">{busy}</p>}
         <div className="actions">
           <button type="button" className="btn" onClick={template}>⬇ Tải file mẫu</button>
           <button type="button" className="btn link" onClick={onClose}>Đóng</button>
-          {rows.some((r) => r.ok) && <button type="button" className="btn primary" disabled={!!busy || !!loadError || !!P.warn.length} onClick={() => void apply()}>✔ Áp dụng các dòng đã chọn ({rows.filter((r, i) => pick.has(i) && r.ok && !r.same).length})</button>}
+          {rows.some((r) => r.ok) && <button type="button" className="btn primary" disabled={!!busy || !!loadError || tripLoading || !!P.warn.length} onClick={() => void apply()}>✔ Áp dụng các dòng đã chọn ({rows.filter((r, i) => pick.has(i) && r.ok && !r.same).length})</button>}
         </div>
       </div>
     </Modal>

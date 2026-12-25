@@ -588,5 +588,27 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
   (select v from t.ids where k = 'X2'), 'Hoán đổi lái: T21 giữ X2');
 
+-- ---------------------------------------------------------------- 11) Manual M03 import RPC: explicit overload + atomic reopen/assign/cancel.
+select ok(
+  to_regprocedure('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)') is not null,
+  'Có RPC import_schedule_atomic với chữ ký tường minh'
+);
+select ok(
+  has_function_privilege('authenticated', 'public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)', 'EXECUTE'),
+  'Người dùng đã xác thực được gọi RPC nhập lịch nguyên tử'
+);
+select ok(
+  position('public.import_schedule(p_rows, p_src, coalesce(p_scope' in
+    pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)) > 0,
+  'RPC nguyên tử gọi đúng overload import_schedule ba tham số'
+);
+select ok(
+  position('public.reopen_trip(v_trip_id)' in
+    pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)) > 0
+  and position('public.cancel_trip(' in
+    pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)) > 0,
+  'Khôi phục và hủy chuyến nằm trong cùng RPC nguyên tử'
+);
+
 select * from finish();
 rollback;

@@ -75,7 +75,7 @@
   // Dùng chung parser ngày đã kiểm tra lịch thực tế; không tự đoán locale.
   const DATE = window.__tmsDateUtils;
   if (!DATE) throw new Error('Thiếu bộ chuẩn hóa ngày Vexere (date-utils.js).');
-  const { toIso, fmtLike, isDateText } = DATE;
+  const { toIso, fmtLike, hasDateShape, resolveDateCandidates } = DATE;
   const vnDate = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
 
   // Ô ngày: input kiểu date, hoặc ô văn bản có ngày và nhãn / tên liên quan đến "ngày"
@@ -85,11 +85,11 @@
     const hinted = cand.filter((i) => {
       if (i.type === 'date') return true;
       const hint = norm(`${i.name} ${i.id} ${i.placeholder} ${i.getAttribute('aria-label') ?? ''} ${i.closest('label, div')?.textContent?.slice(0, 40) ?? ''}`);
-      return isDateText(i.value ?? '') && /ngay|date|lich/.test(hint);
+      return hasDateShape(i.value ?? '') && /ngay|date|lich/.test(hint);
     });
     if (hinted.length) return hinted;
     // Giao diện mới không có nhãn: ô hiển thị đúng một ngày đầy đủ
-    return cand.filter((i) => i.type === 'date' || isDateText(i.value ?? ''));
+    return cand.filter((i) => i.type === 'date' || hasDateShape(i.value ?? ''));
   }
 
   // Ô ngày KHÔNG phải <input>: Vexere ver2 hiện ngày trong khối bấm được (div / span / button) có biểu tượng lịch.
@@ -100,7 +100,7 @@
     const ung = [];
     for (const el of document.querySelectorAll('div, span, button, a, p, [role="button"]')) {
       if (!visible(el) || el.children.length > 3) continue;
-      if (!isDateText(el.textContent ?? '')) continue;
+      if (!hasDateShape(el.textContent ?? '')) continue;
       if (el.getBoundingClientRect().top >= mep) continue;
       const bam = el.closest('button, a, [role="button"]') || el;
       if (!ung.includes(bam)) ung.push(bam);
@@ -143,20 +143,20 @@
     const or = (x, n) => String(x ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
     const ins = [...document.querySelectorAll('input')].filter(visible).slice(0, 6)
       .map((i) => `${i.type || 'text'}[${or(i.value, 12)}|${or(i.placeholder, 10)}]`);
-    const chu = [...document.querySelectorAll('div, span, button, a')].filter((el) => visible(el) && el.children.length <= 2 && isDateText(el.textContent ?? ''))
+    const chu = [...document.querySelectorAll('div, span, button, a')].filter((el) => visible(el) && el.children.length <= 2 && hasDateShape(el.textContent ?? ''))
       .slice(0, 4).map((el) => `${el.tagName.toLowerCase()}.${or(el.className, 16)}`);
     return `ô nhập: ${ins.join(' ') || 'không có'}; khối chữ ngày: ${chu.join(' ') || 'không có'}`;
   }
 
   // Ngày đang hiển thị trên trang (yyyy-mm-dd), hoặc null nếu không xác định được
   function resolvePageDate(inputValue, displayText, search, hash) {
-    const fromInput = toIso(inputValue);
-    if (fromInput) return fromInput;
-    const fromDisplay = toIso(displayText);
-    if (fromDisplay) return fromDisplay;
     const q = new URLSearchParams(search);
     const h = new URLSearchParams(String(hash ?? '').replace(/^#/, ''));
-    return toIso(h.get('d') ?? h.get('date') ?? h.get('ngay') ?? q.get('d') ?? q.get('date') ?? q.get('ngay') ?? '');
+    return resolveDateCandidates(
+      inputValue, displayText,
+      h.get('d'), h.get('date'), h.get('ngay'),
+      q.get('d'), q.get('date'), q.get('ngay'),
+    );
   }
 
   function pageDate() {

@@ -610,5 +610,57 @@ select ok(
   'Khôi phục và hủy chuyến nằm trong cùng RPC nguyên tử'
 );
 
+-- ---------------------------------------------------------------- 12) M03 manual import creates master data + trips in the same transaction.
+select ok(
+  to_regprocedure('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)') is not null,
+  'Có overload M03 atomic bao gồm danh mục và chuyến mới'
+);
+select ok(
+  has_function_privilege('authenticated',
+    'public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)', 'EXECUTE'),
+  'Người dùng đã xác thực được gọi RPC M03 atomic đầy đủ'
+);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select throws_ok(format(
+  'select public.import_schedule_atomic(%L::jsonb, %L, %L::uuid[], %L::uuid[], %L::uuid[], null, %L::jsonb, %L::jsonb, %L::jsonb, %L::jsonb)',
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', '88888888-8888-8888-8888-888888888884',
+    'vehicle_id', '99999999-9999-9999-9999-999999999999',
+    'driver1', (select v from t.ids where k = 'D1')
+  )),
+  'M03 test rollback',
+  '{}'::uuid[], '{}'::uuid[], '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888881',
+    'code', 'ATOMIC-ROLLBACK', 'name', 'Tuyến atomic rollback'
+  )),
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888882',
+    'plate', '51B-888.88', 'vehicle_type_id', (select id from public.vehicle_types where code = 'G29')
+  )),
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888883',
+    'full_name', 'Lái xe atomic rollback', 'position', 'lai_xe',
+    'joined_on', '2020-01-01', 'note', 'test rollback'
+  )),
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888884',
+    'route_id', '88888888-8888-8888-8888-888888888881',
+    'direction', 'di', 'service_date', app.local_today() + 5,
+    'depart_time', '07:30', 'note', null
+  ))
+), '23514', null, 'Lỗi phân công phải rollback cả tuyến, xe, lái xe và chuyến mới');
+reset role;
+select is((select count(*)::int from public.routes where id = '88888888-8888-8888-8888-888888888881'), 0,
+  'Rollback không để lại tuyến mới');
+select is((select count(*)::int from public.vehicles where id = '88888888-8888-8888-8888-888888888882'), 0,
+  'Rollback không để lại xe mới');
+select is((select count(*)::int from public.staff_members where id = '88888888-8888-8888-8888-888888888883'), 0,
+  'Rollback không để lại hồ sơ lái xe mới');
+select is((select count(*)::int from public.trips where id = '88888888-8888-8888-8888-888888888884'), 0,
+  'Rollback không để lại chuyến mới');
+
 select * from finish();
 rollback;

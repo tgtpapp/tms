@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { rpc, supabase } from '../lib/supabase';
+import { GoldMinerWorkforce, type GoldMinerWorker } from './GoldMinerWorkforce';
 import { formatPlatformError, platformStatusLabel } from '../lib/platformLocale';
 
 type Settings = {
@@ -35,6 +36,11 @@ export function SuperAdminSelfHealing() {
     setRuns(refreshed ?? []);
   },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
+  const workforceWorkers: GoldMinerWorker[] = runs.flatMap(run => {
+    const branches = Array.isArray(run.details?.branches) ? run.details.branches as Array<{branch?:string}> : [];
+    const workers = Array.isArray(run.details?.worker_runs) ? run.details.worker_runs as Array<GoldMinerWorker & {id?:number}> : [];
+    return workers.map(worker => ({ ...worker, runId: String(worker.id ?? run.id), branch: worker.branch ?? undefined }));
+  });
   const update = (patch:Partial<Settings>) => setSettings(v=>({...v,...patch}));
   async function save() {
     setBusy(true);setMessage('');
@@ -64,6 +70,22 @@ export function SuperAdminSelfHealing() {
     }
     catch(e){setMessage(formatPlatformError(e));} finally{setBusy(false);}
   }
+  async function runSourceScan(depth:'quick'|'deep') {
+    setBusy(true);setMessage('');
+    try {
+      const id=await rpc<string>('platform_self_heal_run_now');
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'scan',run_id:id,depth}});
+      if(error) throw new Error(error.message);
+      if(data?.error) throw new Error(String(data.error));
+      const scan=data?.scan;
+      const summary=scan?.summary;
+      setMessage(scan
+        ? `Quét ${depth==='quick'?'nhanh':'sâu'}: ${summary?.total ?? 0} phát hiện (nghiêm trọng: ${summary?.critical ?? 0}, cao: ${summary?.high ?? 0}, trung bình: ${summary?.medium ?? 0}); ${scan.complete?'phạm vi quét hoàn tất':'kết quả chưa đầy đủ'}.`
+        : 'Lượt quét đã kết thúc nhưng chưa có báo cáo chi tiết.');
+      await load();
+    } catch(e) { setMessage(formatPlatformError(e)); }
+    finally { setBusy(false); }
+  }
   async function stop() {
     setBusy(true);setMessage('');
     try {
@@ -78,6 +100,7 @@ export function SuperAdminSelfHealing() {
   }
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
+    <GoldMinerWorkforce workers={workforceWorkers} />
     <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:14}}>
       <div><h2 style={{margin:'0 0 4px'}}>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p className="muted small" style={{margin:0}}>Quét và xử lý lỗi trên từng nhánh mã nguồn độc lập, chỉ hoạt động trong khung giờ được cho phép.</p></div>
       <span style={{marginLeft:'auto',fontWeight:700,color:settings.stop_requested?'var(--danger)':settings.enabled?'var(--success)':'var(--muted)'}}>{settings.stop_requested?'DỪNG KHẨN CẤP':settings.enabled?'ĐANG BẬT':'ĐANG TẮT'}</span>
@@ -106,7 +129,9 @@ export function SuperAdminSelfHealing() {
       </label>
       <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:16}}>
         <button className="btn primary" disabled={busy} onClick={()=>void save()}>{busy?'Đang xử lý…':'Lưu lịch bảo trì'}</button>
-        <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runNow()}>Chạy bảo trì ngay</button>
+        <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runSourceScan('quick')}>Quét nhanh mã nguồn</button>
+        <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runSourceScan('deep')}>Quét sâu mã nguồn</button>
+        <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runNow()}>Quét CI và giao việc sửa lỗi</button>
         <button className="btn danger" disabled={busy} onClick={()=>void stop()}>Dừng khẩn cấp</button>
       </div>
     </div>
@@ -123,7 +148,25 @@ export function SuperAdminSelfHealing() {
       <p className="small muted">Phạm vi tự sửa hiện tại là nhánh mã nguồn trên GitHub, quy trình kiểm tra tự động và mã nguồn. Bộ lập lịch kiểm tra mỗi 5 phút theo giờ Việt Nam; chỉ chạy khi bật, đúng ngày và khung giờ. Mỗi lượt xử lý tối đa 3 nhánh đủ điều kiện.</p>
     </div>
     <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu bảo trì</b><button className="btn small" onClick={()=>void load()}>Làm mới</button></div>
-      {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=><div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}><b>{r.mode==='manual'?'Chạy thủ công':'Theo lịch'} · {platformStatusLabel(r.status)}</b><div className="small muted">{new Date(r.requested_at).toLocaleString('vi-VN')} · {r.id}</div></div>)}</div>}
+      {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=>{
+        const scan=r.details?.scan as {scan_id?:string;commit_sha?:string;depth?:string;complete?:boolean;summary?:{total?:number;critical?:number;high?:number;medium?:number};coverage?:{source_files_scanned?:number;source_files_eligible?:number;dependency_advisories?:string;runtime_health?:string};comparison?:{status?:string;counts?:{new?:number;resolved?:number;persistent?:number};baseline_commit_sha?:string|null};findings?:Array<{id:string;severity:string;path:string;line:number;message:string}>}|undefined;
+        return <div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}>
+          <b>{r.mode==='manual'?'Chạy thủ công':'Theo lịch'} · {platformStatusLabel(r.status)}</b>
+          <div className="small muted">{new Date(r.requested_at).toLocaleString('vi-VN')} · {r.id}</div>
+          {scan?<div className="small" style={{marginTop:8}}>
+            <div>Quét {scan.depth==='deep'?'sâu':'nhanh'} · {scan.complete?'Đủ phạm vi':'Chưa đủ phạm vi'} · {scan.coverage?.source_files_scanned??0}/{scan.coverage?.source_files_eligible??0} tệp nguồn</div>
+            <div>Phát hiện: {scan.summary?.total??0} · Critical {scan.summary?.critical??0} · High {scan.summary?.high??0} · Medium {scan.summary?.medium??0}</div>
+            {scan.comparison?.status==='compared'&&scan.comparison.counts?<div>Đối chiếu lượt trước: mới {scan.comparison.counts.new??0} · đã hết {scan.comparison.counts.resolved??0} · còn lại {scan.comparison.counts.persistent??0}</div>:null}
+            {scan.comparison?.status==='first_complete_scan'?<div className="muted">Đây là lượt quét đầy đủ đầu tiên; chưa có dữ liệu nền để đối chiếu.</div>:null}
+            {scan.comparison?.status==='incomplete_current_scan'?<div className="muted">Không kết luận phát hiện mới/đã hết vì lượt quét hiện tại chưa đủ phạm vi.</div>:null}
+            {scan.comparison?.status==='unavailable'?<div className="muted">Không đọc được lịch sử để đối chiếu; kết quả quét vẫn được lưu riêng.</div>:null}
+            <div className="muted">Commit: {scan.commit_sha?.slice(0,12)??'không rõ'} · Scan ID: {scan.scan_id??r.id}</div>
+            <div className="muted">Dependabot: {scan.coverage?.dependency_advisories??'không rõ'} · Runtime Production: không quét</div>
+            {scan.findings?.slice(0,5).map(f=><div key={f.id} style={{marginTop:4}}>[{f.severity.toUpperCase()}] {f.path}:{f.line} — {f.message}</div>)}
+            {(scan.findings?.length??0)>5?<div className="muted">Còn {(scan.findings?.length??0)-5} phát hiện khác.</div>:null}
+          </div>:null}
+        </div>;
+      })}</div>}
     </div>
     {message?<p role="status" className="small">{message}</p>:null}
   </section>;

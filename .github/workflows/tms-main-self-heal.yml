@@ -122,6 +122,24 @@ jobs:
           echo "current=true" >> "$GITHUB_OUTPUT"
           echo "Đã xác minh CI run #$RUN_ID thất bại trên main tại đúng commit $EXPECTED_SHA; main chưa thay đổi."
 
+      - name: Emergency Stop gate before OpenCode credential exchange
+        if: steps.main_guard.outputs.current == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $oidc" \
+            --data '{"action":"main_worker_claim"}')"
+          unset oidc
+          jq -e '.claimed == true and .emergency_stop == false' <<< "$response" >/dev/null
+
       - name: Exchange GitHub OIDC token with OpenCode
         if: steps.main_guard.outputs.current == 'true'
         shell: bash
@@ -341,6 +359,24 @@ jobs:
           }
           JSON
 
+      - name: Emergency Stop recheck immediately before AI repair
+        if: steps.main_guard.outputs.current == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $oidc" \
+            --data '{"action":"main_worker_claim"}')"
+          unset oidc
+          jq -e '.claimed == true and .emergency_stop == false' <<< "$response" >/dev/null
+
       - name: AI phân tích và tự sửa theo vòng lặp
         if: steps.main_guard.outputs.current == 'true'
         env:
@@ -353,7 +389,8 @@ jobs:
           for attempt in 1 2 3; do
             cat > "$RUNNER_TEMP/repair-task.md" <<'PROMPT'
           Bạn là TMS autonomous self-healing coding agent.
-          Đọc toàn bộ CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md và bài học liên quan trong docs/engineering/EVOLUTION-MEMORY.md trước khi sửa.
+          Đọc toàn bộ CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md, docs/engineering/EVOLUTION-MEMORY.md và docs/engineering/SELF-HEAL-ERROR-TAXONOMY-100.md trước khi sửa.
+          Phân loại lỗi bằng một mã SH phù hợp hoặc UNCLASSIFIED; ghi severity P0-P3, bằng chứng, app/module scope, root cause và confidence. Không đoán khi thiếu bằng chứng.
           Đọc log CI, artifact/trace trích xuất, sau đó lần theo source, callers/callees và luồng dữ liệu để tìm nguyên nhân gốc. Không chỉ sửa dòng báo lỗi đầu tiên.
           Tự chủ sửa tất cả lỗi code, giao diện, logic, test, API, Edge Function, RLS/RBAC và cách ly tenant có bằng chứng liên quan. Không xin duyệt vì số file nhiều, vì lỗi bảo mật, hay vì cần thêm kiểm thử. Có thể sửa nhiều file và bổ sung test cần thiết.
           Không được xóa/bỏ qua/skip/nới lỏng test, vô hiệu hóa CI, che lỗi, thay dữ liệu thật bằng mock để làm xanh. TUYỆT ĐỐI KHÔNG xử lý M07 – Quản trị hệ thống (người dùng, vai trò, quyền, cấu hình, chi nhánh); không đọc/sửa/tạo/xóa file, test, issue, PR hoặc workflow thuộc M07. Nếu log liên quan M07, dừng và báo BLOCKED_M07, không sửa phần đó. Không sửa workflow GitHub, CLAUDE.md, AGENTS.md, secrets, .env, private key hoặc dữ liệu Production. Không dùng Gemini hoặc model trả phí. Không chạy shell, subagent hoặc web.
@@ -408,6 +445,24 @@ jobs:
               break
             fi
           done
+
+      - name: Emergency Stop recheck immediately before publishing Draft PR
+        if: steps.main_guard.outputs.current == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $oidc" \
+            --data '{"action":"main_worker_claim"}')"
+          unset oidc
+          jq -e '.claimed == true and .emergency_stop == false' <<< "$response" >/dev/null
 
       - name: Kiểm tra phạm vi, commit và tạo Draft PR sửa lỗi riêng
         if: steps.main_guard.outputs.current == 'true'

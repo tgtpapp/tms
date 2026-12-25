@@ -122,34 +122,605 @@ jobs:
           {
             "$schema": "https://opencode.ai/config.json",
             "permissions": [
-              { "action": "read", "resource": "*", "effect": "allow" },
-              { "action": "read", "resource": "*.env", "effect": "deny" },
-              { "action": "read", "resource": "*.env.*", "effect": "deny" },
-              { "action": "read", "resource": "*.pem", "effect": "deny" },
-              { "action": "read", "resource": "*.key", "effect": "deny" },
-              { "action": "read", "resource": "**/secrets/**", "effect": "deny" },
-              { "action": "edit", "resource": "*", "effect": "allow" },
-              { "action": "edit", "resource": ".github/workflows/**", "effect": "deny" },
-              { "action": "edit", "resource": "CLAUDE.md", "effect": "deny" },
-              { "action": "edit", "resource": "AGENTS.md", "effect": "deny" },
-              { "action": "edit", "resource": "*.env*", "effect": "deny" },
-              { "action": "edit", "resource": "*.pem", "effect": "deny" },
-              { "action": "edit", "resource": "*.key", "effect": "deny" },
-              { "action": "shell", "resource": "*", "effect": "deny" },
-              { "action": "subagent", "resource": "*", "effect": "deny" },
-              { "action": "external_directory", "resource": "*", "effect": "deny" },
-              { "action": "webfetch", "resource": "*", "effect": "deny" },
-              { "action": "websearch", "resource": "*", "effect": "deny" },
-              { "action": "question", "resource": "*", "effect": "deny" }
+              {
+                "action": "read",
+                "resource": "*",
+                "effect": "allow"
+              },
+              {
+                "action": "read",
+                "resource": "*.env",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "*.env.*",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "*.pem",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "*.key",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "**/secrets/**",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "*",
+                "effect": "allow"
+              },
+              {
+                "action": "edit",
+                "resource": ".github/workflows/**",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "CLAUDE.md",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "AGENTS.md",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "*.env*",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "*.pem",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "*.key",
+                "effect": "deny"
+              },
+              {
+                "action": "shell",
+                "resource": "*",
+                "effect": "deny"
+              },
+              {
+                "action": "subagent",
+                "resource": "*",
+                "effect": "deny"
+              },
+              {
+                "action": "external_directory",
+                "resource": "*",
+                "effect": "deny"
+              },
+              {
+                "action": "webfetch",
+                "resource": "*",
+                "effect": "deny"
+              },
+              {
+                "action": "websearch",
+                "resource": "*",
+                "effect": "deny"
+              },
+              {
+                "action": "question",
+                "resource": "*",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/screens/Users.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/screens/Users.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/screens/Roles.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/screens/Roles.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/screens/Settings.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/screens/Settings.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/screens/Branches.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/screens/Branches.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/screens/Audit.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/screens/Audit.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/screens/Account.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/screens/Account.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/components/PermMatrix.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/components/PermMatrix.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/components/BranchCameras.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/components/BranchCameras.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/components/MyDevices.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/components/MyDevices.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/lib/adminMenu.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/lib/adminMenu.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/01_phan_quyen_nha_xe.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/01_phan_quyen_nha_xe.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/02_quyen_tuong_minh.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/02_quyen_tuong_minh.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/30_phan_quyen_o.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/30_phan_quyen_o.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/31_quyen_rieng_tung_nguoi.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/31_quyen_rieng_tung_nguoi.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/46_thiet_bi_dang_nhap.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/46_thiet_bi_dang_nhap.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/65_ma_quyen_cu.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/65_ma_quyen_cu.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/67_luu_tru_theo_quyen_ca_nha_xe.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/67_luu_tru_theo_quyen_ca_nha_xe.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/110_camera_phong_ve.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/110_camera_phong_ve.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/components/DeviceGate.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/components/DeviceGate.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/lib/permissions.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/lib/permissions.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/lib/login.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/lib/login.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/lib/device.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/lib/device.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/components/AdminMenu.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/components/AdminMenu.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/components/IconPackSettings.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/components/IconPackSettings.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/components/UiSettings.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/components/UiSettings.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/screens/Login.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/screens/Login.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/screens/Support.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/screens/Support.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/lib/limit.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/lib/limit.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/lib/support.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/lib/support.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/functions/qr-login/index.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/functions/qr-login/index.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/functions/support/index.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/functions/support/index.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/03_cau_hinh_nha_xe.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/03_cau_hinh_nha_xe.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/12_cong_ty.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/12_cong_ty.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/22_xoa_danh_muc.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/22_xoa_danh_muc.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/26_don_nhat_ky.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/26_don_nhat_ky.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/49_may_tinh_chi_qr.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/49_may_tinh_chi_qr.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/58_may_tinh_mat_khau.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/58_may_tinh_mat_khau.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/99_bao_mat.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/99_bao_mat.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/components/NotifySettings.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/components/NotifySettings.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/tests/unit/adminMenu.test.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/tests/unit/adminMenu.test.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/tests/unit/iconPack.test.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/tests/unit/iconPack.test.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/e2e/z-camera-phong-ve.spec.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/e2e/z-camera-phong-ve.spec.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/e2e/admin_users.e2e.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/e2e/admin_users.e2e.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "supabase/tests/database/53_admin_xem_viec_lai_xe.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/53_admin_xem_viec_lai_xe.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/tests/unit/camera.test.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/tests/unit/camera.test.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/tests/unit/cameraLive.test.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/tests/unit/cameraLive.test.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/components/CameraDock.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/components/CameraDock.tsx",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/lib/camera.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/lib/camera.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "read",
+                "resource": "web/src/lib/cameraLive.ts",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "web/src/lib/cameraLive.ts",
+                "effect": "deny"
+              }
             ],
             "providers": {
               "opencode": {
-                "env": ["TMS_OPENCODE_TOKEN"],
-                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
+                "env": [
+                  "TMS_OPENCODE_TOKEN"
+                ],
+                "settings": {
+                  "apiKey": "{env:TMS_OPENCODE_TOKEN}"
+                }
               }
             }
           }
           JSON
+          cp opencode.json "$RUNNER_TEMP/opencode-permissions.json"
 
       - name: Collect failed CI evidence
         env:
@@ -176,6 +747,19 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+
+      - name: Baseline deep scan before AI repair
+        env:
+          SELF_HEAL_RUN_ID: ${{ inputs.run_id }}
+          RUN_ID: ${{ inputs.run_id }}
+          SELF_HEAL_SOURCE_SHA: ${{ inputs.source_sha }}
+          SELF_HEAL_SOURCE_REF: ${{ inputs.source_branch }}
+        run: |
+          set -euo pipefail
+          deno check supabase/functions/platform-self-heal/scan-local.ts
+          deno run --allow-read=.,$RUNNER_TEMP --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,SELF_HEAL_SOURCE_SHA,SELF_HEAL_SOURCE_REF \
+            supabase/functions/platform-self-heal/scan-local.ts \
+            --depth=deep --output="$RUNNER_TEMP/baseline-scan.json"
 
       - name: Recheck emergency stop before AI repair
         env:
@@ -217,9 +801,11 @@ jobs:
           echo "SELF_HEAL_DEADLINE=$deadline" >> "$GITHUB_ENV"
           cat > "$RUNNER_TEMP/self-heal-task.md" <<'PROMPT'
           Bạn là TMS autonomous branch maintenance agent.
-          Đọc CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md và docs/engineering/EVOLUTION-MEMORY.md nếu tồn tại.
+          Đọc CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md, docs/engineering/EVOLUTION-MEMORY.md và docs/engineering/SELF-HEAL-ERROR-TAXONOMY-100.md.
+          Phân loại lỗi bằng một mã SH phù hợp hoặc UNCLASSIFIED; ghi severity P0-P3, bằng chứng, app/module scope, root cause và confidence. Không đoán khi thiếu bằng chứng.
           Xác minh lỗi từ log, truy nguyên root cause và sửa thực chất trên nhánh repair riêng hiện tại.
           Chỉ sửa phần trực tiếp liên quan; không refactor hoặc mở rộng phạm vi.
+          Tuyệt đối không xử lý M07 – Quản trị hệ thống; không đọc/sửa/tạo/xóa file, test, issue, PR hoặc workflow thuộc M07. Nếu bằng chứng liên quan M07, dừng và báo BLOCKED_M07.
           Không dùng Gemini; không sửa .github/workflows, CLAUDE.md, AGENTS.md, secrets, .env, khóa riêng hoặc dữ liệu Production.
           Không xóa/skip/nới lỏng test, không che lỗi, không tự merge hoặc deploy.
           Không truy cập dữ liệu nghiệp vụ tenant.
@@ -245,6 +831,7 @@ jobs:
               echo "===== LOG THẤT BẠI GẦN NHẤT ====="
               cat "$RUNNER_TEMP/latest-failure.log"
             } > "$RUNNER_TEMP/full-task.md"
+            cp "$RUNNER_TEMP/opencode-permissions.json" opencode.json
             if ! timeout 660s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
               echo "OpenCode không tạo được patch mới trong vòng $round." | tee -a "$RUNNER_TEMP/repair-history.log"
               break
@@ -271,7 +858,34 @@ jobs:
                   cat "$RUNNER_TEMP/python-check.log" >> "$RUNNER_TEMP/test-failure.log"
                 fi
               fi
+              {
+                git diff --name-only "$SOURCE_SHA"
+                git ls-files --others --exclude-standard
+              } | sort -u > "$RUNNER_TEMP/module-test-paths.txt"
+              node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/module-test-paths.txt" > "$RUNNER_TEMP/module-test-scope.json"
+              if jq -e '.modules | index("M07") != null' "$RUNNER_TEMP/module-test-scope.json" >/dev/null; then
+                echo "::error::BLOCKED_M07: refusing module unit-test selection." >> "$RUNNER_TEMP/test-failure.log"
+              elif jq -e '.unknown == true' "$RUNNER_TEMP/module-test-scope.json" >/dev/null; then
+                echo "::error::UNKNOWN_SCOPE: refusing module unit-test selection." >> "$RUNNER_TEMP/test-failure.log"
+              else
+                while IFS= read -r test_file; do
+                  [[ -n "$test_file" ]] || continue
+                  git add -N -- "$test_file"
+                done < <(git ls-files --others --exclude-standard | grep -E '^(web/tests/unit/|supabase/tests/unit/|extension/vexere-tab-reader/test/)' || true)
+                while IFS= read -r module; do
+                  [[ -n "$module" ]] || continue
+                  module_test_list="$(node .github/scripts/run-module-unit-tests.mjs "$module" --list)"
+                  if grep -q '^web/tests/unit/' <<< "$module_test_list" && [[ ! -d web/node_modules ]]; then
+                    if ! (cd web && npm ci --no-audit --no-fund) > "$RUNNER_TEMP/web-test-install.log" 2>&1; then
+                      cat "$RUNNER_TEMP/web-test-install.log" >> "$RUNNER_TEMP/test-failure.log"
+                    fi
+                  fi
+                  if ! node .github/scripts/run-module-unit-tests.mjs "$module" > "$RUNNER_TEMP/module-unit-tests.log" 2>&1; then
+                    cat "$RUNNER_TEMP/module-unit-tests.log" >> "$RUNNER_TEMP/test-failure.log"
+                  fi
+                done < <(jq -r '.modules[]' "$RUNNER_TEMP/module-test-scope.json")
             fi
+              fi
             if [[ ! -s "$RUNNER_TEMP/test-failure.log" ]]; then
               passed=true
               echo "Vòng $round: kiểm thử mục tiêu PASS." | tee -a "$RUNNER_TEMP/repair-history.log"
@@ -302,6 +916,29 @@ jobs:
           echo "SELF_HEAL_ELAPSED=$(( $(date +%s) - started ))" >> "$GITHUB_ENV"
           echo "SELF_HEAL_TESTS=passed" >> "$GITHUB_ENV"
 
+      - name: Deep re-scan changed files and compare with baseline
+        env:
+          SELF_HEAL_RUN_ID: ${{ inputs.run_id }}
+          SELF_HEAL_SOURCE_SHA: ${{ inputs.source_sha }}
+          SELF_HEAL_SOURCE_REF: ${{ inputs.source_branch }}
+        run: |
+          set -euo pipefail
+          {
+            git diff --name-only "$SOURCE_SHA"
+            git ls-files --others --exclude-standard
+          } | sort -u > "$RUNNER_TEMP/changed-files.txt"
+          if [[ ! -s "$RUNNER_TEMP/changed-files.txt" ]]; then
+            echo "::error::Không có tệp thay đổi để quét xác minh."
+            exit 1
+          fi
+          deno run --allow-read=.,$RUNNER_TEMP --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,SELF_HEAL_SOURCE_SHA,SELF_HEAL_SOURCE_REF \
+            supabase/functions/platform-self-heal/scan-local.ts \
+            --depth=deep \
+            --baseline="$RUNNER_TEMP/baseline-scan.json" \
+            --changed-files="$RUNNER_TEMP/changed-files.txt" \
+            --output="$RUNNER_TEMP/post-repair-scan.json"
+          cat "$RUNNER_TEMP/post-repair-scan.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Recheck emergency stop before publishing repair PR
         env:
           RUN_ID: ${{ inputs.run_id }}
@@ -331,6 +968,19 @@ jobs:
         run: |
           set -euo pipefail
           git diff --check
+          {
+            git diff --name-only "$SOURCE_SHA"
+            git ls-files --others --exclude-standard
+          } | sort -u > "$RUNNER_TEMP/self-heal-changed-paths.txt"
+          node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/self-heal-changed-paths.txt" > "$RUNNER_TEMP/self-heal-scope.json"
+          if jq -e '.modules | index("M07") != null' "$RUNNER_TEMP/self-heal-scope.json" >/dev/null; then
+            echo "::error::BLOCKED_M07: patch chạm M07 hoặc dependency có M07; từ chối publish."
+            exit 1
+          fi
+          if jq -e '.unknown == true' "$RUNNER_TEMP/self-heal-scope.json" >/dev/null; then
+            echo "::error::UNKNOWN_SCOPE: patch có đường dẫn chưa được ownership manifest xác nhận."
+            exit 1
+          fi
           git add -u
           git add --all -- ':!opencode.json' ':!*.env' ':!*.pem' ':!*.key' ':!.github/workflows/**' ':!CLAUDE.md' ':!AGENTS.md'
           while IFS= read -r path; do
@@ -364,6 +1014,10 @@ jobs:
           REPAIR_BRANCH: ${{ env.REPAIR_BRANCH }}
           MAX_ROUNDS: ${{ inputs.max_rounds }}
           SELF_HEAL_DEADLINE: ${{ env.SELF_HEAL_DEADLINE }}
+          SELF_HEAL_RUN_ID: ${{ inputs.run_id }}
+          RUN_ID: ${{ inputs.run_id }}
+          SELF_HEAL_SOURCE_SHA: ${{ inputs.source_sha }}
+          SELF_HEAL_SOURCE_REF: ${{ inputs.source_branch }}
         shell: bash
         run: |
           set -euo pipefail
@@ -417,6 +1071,7 @@ jobs:
               echo "CI run $failed_run failed on $sha. Read the complete sanitized failure log, identify root cause, and do not repeat the previous failed hypothesis."
               cat "$RUNNER_TEMP/latest-failure.log"
             } > "$RUNNER_TEMP/full-task.md"
+            cp "$RUNNER_TEMP/opencode-permissions.json" opencode.json
             if ! timeout 660s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
               echo "::error::OpenCode không tạo được patch mới từ log CI."
               exit 1
@@ -431,6 +1086,36 @@ jobs:
               [[ -n "$file" ]] || continue
               deno check "$file"
             done < <(grep -E '^supabase/functions/[^/]+/index\.ts$' <<< "$changed" || true)
+            git diff --check
+            {
+              git diff --name-only "$SOURCE_SHA"
+              git ls-files --others --exclude-standard
+            } | sort -u > "$RUNNER_TEMP/follow-up-changed-files.txt"
+            if [[ ! -s "$RUNNER_TEMP/follow-up-changed-files.txt" ]]; then
+              echo "::error::Vòng sửa tiếp không tạo thay đổi mới; dừng an toàn."
+              exit 1
+            fi
+            deno check supabase/functions/platform-self-heal/scan-local.ts
+            deno run --allow-read=.,$RUNNER_TEMP --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,SELF_HEAL_SOURCE_SHA,SELF_HEAL_SOURCE_REF \
+              supabase/functions/platform-self-heal/scan-local.ts \
+              --depth=deep \
+              --baseline="$RUNNER_TEMP/baseline-scan.json" \
+              --changed-files="$RUNNER_TEMP/follow-up-changed-files.txt" \
+              --output="$RUNNER_TEMP/follow-up-scan-$((used + 1)).json"
+            cat "$RUNNER_TEMP/follow-up-scan-$((used + 1)).json" >> "$GITHUB_STEP_SUMMARY"
+          {
+            git diff --name-only "$SOURCE_SHA"
+            git ls-files --others --exclude-standard
+          } | sort -u > "$RUNNER_TEMP/self-heal-changed-paths.txt"
+          node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/self-heal-changed-paths.txt" > "$RUNNER_TEMP/self-heal-scope.json"
+          if jq -e '.modules | index("M07") != null' "$RUNNER_TEMP/self-heal-scope.json" >/dev/null; then
+            echo "::error::BLOCKED_M07: patch chạm M07 hoặc dependency có M07; từ chối publish."
+            exit 1
+          fi
+          if jq -e '.unknown == true' "$RUNNER_TEMP/self-heal-scope.json" >/dev/null; then
+            echo "::error::UNKNOWN_SCOPE: patch có đường dẫn chưa được ownership manifest xác nhận."
+            exit 1
+          fi
             git add -u
             git add --all -- ':!opencode.json' ':!*.env' ':!*.pem' ':!*.key' ':!.github/workflows/**' ':!CLAUDE.md' ':!AGENTS.md'
             while IFS= read -r path; do
@@ -446,6 +1131,27 @@ jobs:
               exit 1
             fi
             git -c user.name="TMS AI Self-Healing" -c user.email="tms-ai-self-healing@users.noreply.github.com" commit -m "fix(self-heal): continue after failed CI"
+            # Recheck source branch and emergency stop immediately before publishing this follow-up patch.
+            source_encoded="$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SOURCE_BRANCH"],safe=""))')"
+            source_state="$(gh api "repos/$GITHUB_REPOSITORY/branches/$source_encoded")"
+            source_current="$(jq -r '.commit.sha' <<< "$source_state")"
+            source_protected="$(jq -r '.protected' <<< "$source_state")"
+            if [[ "$source_protected" == "true" || "$source_current" != "$SOURCE_SHA" ]]; then
+              echo "::error::Nhánh nguồn đã thay đổi hoặc được bảo vệ; từ chối push vòng sửa tiếp."
+              exit 1
+            fi
+            : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub token}"
+            : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+            oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+              --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+            response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+              -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+              -H "Content-Type: application/json" \
+              -H "Authorization: Bearer $oidc" \
+              --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
+            unset oidc
+            jq -e '.claimed == true' <<< "$response" >/dev/null
             git push origin "HEAD:refs/heads/$REPAIR_BRANCH"
             used=$((used + 1))
             echo "SELF_HEAL_ROUNDS=$used" >> "$GITHUB_ENV"

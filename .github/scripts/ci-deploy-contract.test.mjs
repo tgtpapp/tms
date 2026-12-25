@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 const selfHeal = readFileSync(".github/workflows/tms-main-self-heal.yml", "utf8");
+const selfHealEdge = readFileSync("supabase/functions/platform-self-heal/index.ts", "utf8");
 const autoRepair = readFileSync(".github/workflows/tms-ai-auto-repair.yml", "utf8");
 
 function jobBlock(name, nextJob) {
@@ -114,6 +115,32 @@ test("auto-repair skips OIDC exchange and provider setup when retry budget disab
   );
 });
 
+test("main self-heal enforces Emergency Stop before credentials, agent execution and Draft PR publication", () => {
+  const gates = [
+    "Emergency Stop gate before OpenCode credential exchange",
+    "Emergency Stop recheck immediately before AI repair",
+    "Emergency Stop recheck immediately before publishing Draft PR",
+  ];
+  const positions = gates.map(name => {
+    const at = selfHeal.indexOf(`- name: ${name}`);
+    assert.notEqual(at, -1, `missing ${name}`);
+    const nextStep = selfHeal.indexOf("\n      - name:", at + 10);
+    const step = selfHeal.slice(at, nextStep < 0 ? selfHeal.length : nextStep);
+    assert.match(step, /main_worker_claim/);
+    assert.match(step, /claimed == true/);
+    return at;
+  });
+  assert.ok(positions[0] < selfHeal.indexOf("- name: Exchange GitHub OIDC token with OpenCode"));
+  assert.ok(positions[1] < selfHeal.indexOf("- name: AI phân tích và tự sửa theo vòng lặp"));
+  assert.ok(positions[2] < selfHeal.indexOf("- name: Kiểm tra phạm vi, commit và tạo Draft PR sửa lỗi riêng"));
+  assert.match(selfHealEdge, /action === "main_worker_claim"/);
+  assert.match(selfHealEdge, /isTrustedMainSelfHealWorker\(oidcToken\)/);
+  assert.match(selfHealEdge, /select\("stop_requested"\)/);
+  assert.match(selfHealEdge, /settingsError \|\| !settings/);
+  assert.match(selfHealEdge, /settings\.stop_requested/);
+  assert.ok(selfHealEdge.includes('workflow_ref === "tgtpapp/tms/.github/workflows/tms-main-self-heal.yml@refs/heads/main"'));
+});
+
 test("main self-heal accepts only a completed failed CI run for the exact main SHA and repository", () => {
   assert.ok(selfHeal.includes('repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID'), "must fetch the source CI run by immutable run ID");
   assert.ok(selfHeal.includes('run.get("path") == ".github/workflows/ci.yml"'), "source must be the canonical CI workflow");
@@ -197,6 +224,26 @@ test("Shared CI-only changes do not run unrelated app unit suites or Edge checks
   assert.doesNotMatch(edgeCheck[1], /shared_ci/);
 });
 
+
+test("branch self-heal worker denies every current M07 path and rejects M07 patches", () => {
+  const worker = readFileSync(".github/workflows/tms-self-heal-worker.yml", "utf8");
+  const manifest = JSON.parse(readFileSync(".github/module-ownership.json", "utf8"));
+  const blocked = [...new Set(manifest.rules.filter((rule) => rule.scope === "M07").flatMap((rule) => rule.paths))];
+  assert.ok(blocked.length > 0, "M07 ownership manifest must define protected paths");
+  const configMatch = worker.match(/cat > opencode\.json <<\x27JSON\x27\n([\s\S]*?)\n          JSON/);
+  assert.ok(configMatch, "worker must define an explicit OpenCode permission config");
+  const configText = configMatch[1].split("\n").map((line) => line.replace(/^          /, "")).join("\n");
+  const permissions = JSON.parse(configText).permissions;
+  for (const path of blocked) {
+    assert.ok(permissions.some((item) => item.action === "read" && item.resource === path && item.effect === "deny"), `worker missing M07 read deny: ${path}`);
+    assert.ok(permissions.some((item) => item.action === "edit" && item.resource === path && item.effect === "deny"), `worker missing M07 edit deny: ${path}`);
+  }
+  assert.match(worker, /classify-module-scope\.mjs/);
+  assert.match(worker, /index\("M07"\)/);
+  assert.match(worker, /BLOCKED_M07/);
+  assert.match(worker, /unknown.*true/);
+});
+
 test("main self-heal preserves original CI baseline and blocks M07 source scope", () => {
   assert.match(selfHeal, /base_sha:[\s\S]*required: true/);
   assert.ok(selfHeal.includes('git merge-base --is-ancestor "$BASE_SHA" "$EXPECTED_SHA"'), "baseline must be an ancestor of failed SHA");
@@ -219,4 +266,68 @@ test("main self-heal preserves original CI baseline and blocks M07 source scope"
   assert.ok(intake.includes("BLOCKED_M07"), "M07 source scope must stop before another agent or M07 tests");
   assert.ok(intake.includes("steps.scope.outputs.eligible == 'true'"), "M07 guard must gate dispatch");
   assert.ok(intake.includes('"base_sha": os.environ["BASE_SHA"]'), "baseline must be forwarded to next repair cycle");
+});
+
+
+test("branch self-heal worker enforces the complete bounded repair lifecycle without auto-merge or deploy", () => {
+  const worker = readFileSync(".github/workflows/tms-self-heal-worker.yml", "utf8");
+  const postRepairScanner = readFileSync("supabase/functions/platform-self-heal/scan-local.ts", "utf8");
+  const orderedSteps = [
+    "Validate target branch and immutable source SHA",
+    "Baseline deep scan before AI repair",
+    "Recheck emergency stop before AI repair",
+    "Analyze, repair and retest until passing (bounded loop)",
+    "Deep re-scan changed files and compare with baseline",
+    "Recheck emergency stop before publishing repair PR",
+    "Create isolated repair branch and Draft PR to source branch",
+    "Theo dõi CI và đọc log để tự sửa tiếp",
+  ];
+  let previous = -1;
+  for (const name of orderedSteps) {
+    const position = worker.indexOf(`- name: ${name}`);
+    assert.ok(position > previous, `worker lifecycle step missing or out of order: ${name}`);
+    previous = position;
+  }
+  assert.match(worker, /SOURCE_SHA: \$\{\{ inputs\.source_sha \}\}/);
+  assert.match(worker, /git checkout --detach "\$SOURCE_SHA"/);
+  assert.match(worker, /actual" != "\$SOURCE_SHA"/);
+  assert.match(worker, /rounds="\$\{MAX_ROUNDS:-3\}"/);
+  assert.match(worker, /\[\[ "\$rounds" =~ \^\[1-5\]\$ \]\]/);
+  assert.match(worker, /deadline=\$\(\(started \+ minutes \* 60\)\)/);
+  assert.match(worker, /claimed == true/);
+  assert.match(worker, /baseline-scan\.json/);
+  assert.match(worker, /post-repair-scan\.json/);
+  const followUpStart = worker.indexOf("- name: Theo dõi CI và đọc log để tự sửa tiếp");
+  const followUp = worker.slice(followUpStart);
+  assert.ok(followUp.includes('--baseline="$RUNNER_TEMP/baseline-scan.json"'), "every CI follow-up patch must compare against the original deep-scan baseline");
+  assert.ok(followUp.includes('RUN_ID: ${{ inputs.run_id }}'), "follow-up Emergency Stop request must use the current run id");
+  assert.ok(followUp.includes('--changed-files="$RUNNER_TEMP/follow-up-changed-files.txt"'), "follow-up scan must cover the complete changed-file list");
+  assert.ok(followUp.indexOf("scan-local.ts") < followUp.indexOf('git push origin "HEAD:refs/heads/$REPAIR_BRANCH"'), "follow-up deep scan must pass before push");
+  assert.ok(followUp.lastIndexOf("claimed == true") < followUp.indexOf('git push origin "HEAD:refs/heads/$REPAIR_BRANCH"'), "Emergency Stop must be rechecked immediately before each follow-up push");
+  assert.match(postRepairScanner, /uncovered_changed_source_files/);
+  assert.match(postRepairScanner, /new_critical_or_high/);
+  assert.match(postRepairScanner, /baseline\.complete !== true \|\| uncovered\.length > 0/);
+  assert.match(postRepairScanner, /newBlocking > 0/);
+  assert.match(worker, /classify-module-scope\.mjs/);
+  assert.match(worker, /BLOCKED_M07/);
+  assert.match(worker, /unknown.*true/);
+  const moduleScopeGuard = worker.indexOf('node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/module-test-paths.txt"');
+  const moduleTestRunner = worker.indexOf('node .github/scripts/run-module-unit-tests.mjs "$module"');
+  const passedGate = worker.indexOf("passed=true", moduleTestRunner);
+  assert.ok(moduleScopeGuard > 0 && moduleTestRunner > moduleScopeGuard, "repair must classify ownership and run the affected module's unit suite");
+  assert.ok(worker.indexOf('index("M07")', moduleScopeGuard) < moduleTestRunner, "M07 scope must be rejected before any module test is selected");
+  assert.ok(worker.indexOf(".unknown == true", moduleScopeGuard) < moduleTestRunner, "unknown ownership must fail closed before module tests");
+  assert.ok(moduleTestRunner < passedGate, "unit tests must pass before the repair round is accepted");
+  assert.match(worker, /git add -N -- "\$test_file"/);
+  assert.match(worker, /run-module-unit-tests\.mjs "\$module"/);
+  assert.ok(worker.includes('module_test_list="$(node .github/scripts/run-module-unit-tests.mjs "$module" --list)"'), "module test list must be discovered before execution");
+  assert.ok(worker.includes("grep -q '^web/tests/unit/' <<< \"$module_test_list\""), "web unit dependencies must be installed when selected");
+  assert.match(worker, /BLOCKED_M07/);
+  assert.match(worker, /UNKNOWN_SCOPE/);
+  assert.match(worker, /gh pr create[^\n]*--draft/);
+  assert.match(worker, /workflowName == \\"CI\\"/);
+  assert.match(worker, /headSha == \\"\$sha\\"/);
+  assert.match(worker, /conclusion.*success/);
+  assert.match(worker, /conclusion.*failure/);
+  assert.doesNotMatch(worker, /gh pr merge|gh workflow run .*deploy|wrangler deploy|supabase db push/i);
 });

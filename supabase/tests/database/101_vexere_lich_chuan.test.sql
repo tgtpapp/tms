@@ -624,7 +624,7 @@ select ok(
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select throws_ok(format(
-  'select public.import_schedule_atomic(%L::jsonb, %L, %L::uuid[], %L::uuid[], %L::uuid[], null, %L::jsonb, %L::jsonb, %L::jsonb, %L::jsonb)',
+  'select public.import_schedule_atomic_full(%L::jsonb, %L, %L::uuid[], %L::uuid[], %L::uuid[], null, %L::jsonb, %L::jsonb, %L::jsonb, %L::jsonb)',
   jsonb_build_array(jsonb_build_object(
     'trip_id', '88888888-8888-8888-8888-888888888884',
     'vehicle_id', '99999999-9999-9999-9999-999999999999',
@@ -666,7 +666,7 @@ select is((select count(*)::int from public.trips where id = '88888888-8888-8888
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(
-  'select public.import_schedule_atomic(%L::jsonb, %L, %L::uuid[], %L::uuid[], %L::uuid[], null, %L::jsonb, %L::jsonb, %L::jsonb, %L::jsonb)',
+  'select public.import_schedule_atomic_full(%L::jsonb, %L, %L::uuid[], %L::uuid[], %L::uuid[], null, %L::jsonb, %L::jsonb, %L::jsonb, %L::jsonb)',
   jsonb_build_array(jsonb_build_object(
     'trip_id', '88888888-8888-8888-8888-888888888884',
     'vehicle_id', '88888888-8888-8888-8888-888888888882',

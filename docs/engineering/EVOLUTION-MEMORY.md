@@ -214,3 +214,17 @@
 - **Bài học tái sử dụng:** khi viết test tuần tự trên một module store singleton, mỗi bước nào hủy session/store hoặc ghi đè mock RPC phải được đặt sau các bước giả định trạng thái "đang phát", hoặc phải dựng lại trạng thái trước bước kế tiếp.
 - **Phòng ngừa cho lần sau:** đọc kỹ tác dụng phụ của mọi hàm setup/teardown (`destroyGroupSessions`, `stopAllCameraStreams`, `pruneUnauthorizedSessions`) trước khi chèn bước mới vào giữa một kịch bản dài; kiểm tra số POST/peer kỳ vọng khớp với vòng đời Session.
 - **Liên kết bằng chứng:** CI run 51574633904, commit b7077c7e87a906ea26511b18017cd3b3962afb74, log job "Kiểm thử TMS M07" / `web/tests/unit/cameraLive.test.ts:288`.
+---
+
+## EM-014 — CI recovery không được suy diễn mọi lỗi thành lỗi code
+
+- **ID / Ngày:** EM-014 / 2026-12-25.
+- **Nhiệm vụ / phạm vi:** Issue #515 — Shared CI recovery classifier `.github/scripts/ci_recovery.py` và unit tests liên quan.
+- **Triệu chứng và bằng chứng:** classifier trên `main` mặc định mọi run thất bại không thuộc approval/config/infrastructure thành `code_failure`, kể cả khi không có job thất bại hoặc log/step không chỉ ra lỗi code. Điều này có thể gọi coding agent với bằng chứng không đủ.
+- **Nguyên nhân gốc:** nhánh `else` cuối trong `classify()` coi mọi failure chưa phân loại là lỗi code thay vì trạng thái không xác định.
+- **Sửa:** chỉ dispatch repair khi evidence chứa dấu hiệu cụ thể của test/build/typecheck/compile; failure thiếu job evidence hoặc không đủ dấu hiệu được trả `unknown_failure / blocked`. Giữ nguyên retry có giới hạn cho runner và các chặn approval/config.
+- **Kiểm chứng:** thêm unit tests cho code evidence, failure không có job, và failed job không có code evidence. Chờ CI trên PR mainline để xác nhận.
+- **Known-good baseline / rollback:** commit main tại `00c7f7be8116ff9919708b7ba45af4ecbf282f5e`; revert patch classifier và tests nếu kiểm tra hồi quy phát hiện phân loại sai.
+- **Bài học tái sử dụng:** failure không đồng nghĩa code defect; coding agent chỉ được kích hoạt khi log/failed step có bằng chứng đủ cụ thể.
+- **Phòng ngừa:** duy trì nhánh `unknown_failure` fail-closed và test mọi nhánh phân loại trước khi thay đổi workflow intake.
+- **Liên kết bằng chứng:** Issue #515; PR sửa mainline follow-up.

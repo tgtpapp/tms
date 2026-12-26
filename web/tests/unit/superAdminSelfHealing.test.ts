@@ -4,6 +4,10 @@ import { readFileSync } from 'node:fs';
 
 const screenPath = new URL('../../src/screens/SuperAdminSelfHealing.tsx', import.meta.url);
 const source = readFileSync(screenPath, 'utf8');
+const edgePath = new URL('../../../supabase/functions/platform-self-heal/index.ts', import.meta.url);
+const edgeSource = readFileSync(edgePath, 'utf8');
+const workerPath = new URL('../../../.github/workflows/tms-self-heal-prompt-worker.yml', import.meta.url);
+const workerSource = readFileSync(workerPath, 'utf8');
 
 test('SA05 prompt library defines every TMS and Super Admin module', () => {
   assert.match(source, /export const MODULE_PROMPTS/);
@@ -22,14 +26,25 @@ test('SA05 prompt library defines every TMS and Super Admin module', () => {
   assert.match(source, /Chưa sao chép tự động được/);
 });
 
-test('SA05 does not fake prompt dispatch and bounds the prompt editor', () => {
-  assert.match(source, /Chưa giao được từ khung prompt/);
-  assert.match(source, /disabled title=/);
-  assert.match(source, /không nhận nội dung prompt hay mã module/);
-  assert.match(source, /giả lập đã gửi/);
+test('SA05 sends the selected module prompt through the authenticated backend', () => {
+  assert.match(source, /async function dispatchPrompt\(\)/);
+  assert.match(source, /action: 'prompt_dispatch'/);
+  assert.match(source, /module_code: selectedPrompt\.code/);
+  assert.match(source, /prompt: selectedPromptText/);
+  assert.match(source, /Giao OpenCode thực hiện/);
+  assert.match(source, /M07/);
   assert.match(source, /55vh/);
   assert.match(source, /overflowY:'auto'/);
   assert.match(source, /platform_self_heal_run_now/);
   assert.match(source, /Quét nhanh mã nguồn/);
   assert.match(source, /Dừng khẩn cấp/);
+  assert.match(edgeSource, /isTrustedPromptWorker/);
+  assert.match(edgeSource, /action === "prompt_dispatch"/);
+  assert.match(edgeSource, /moduleCode === "M07"/);
+  assert.match(edgeSource, /platform_self_heal_dispatch_claim/);
+  assert.match(edgeSource, /PROMPT_WORKFLOW/);
+  assert.match(workerSource, /prompt_worker_claim/);
+  assert.match(workerSource, /classify-module-scope/);
+  assert.match(workerSource, /--base main --head/);
+  assert.match(workerSource, /--draft/);
 });

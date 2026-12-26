@@ -36,7 +36,7 @@ select throws_ok($$ select public.platform_migration_create_job('platform','serv
   '22023',null,'RPC từ chối đích NULL dù gọi trực tiếp');
 select throws_ok($$ select public.platform_migration_create_job('platform','   ','server-moi') $$,
   '22023',null,'RPC từ chối nguồn chỉ có khoảng trắng');
-select throws_ok($ select public.platform_migration_create_job('platform','server-cu','   ') $,
+select throws_ok($q$ select public.platform_migration_create_job('platform','server-cu','   ') $q$,
   '22023',null,'RPC từ chối đích chỉ có khoảng trắng');
 select throws_ok($q$ select public.platform_migration_create_job('platform',E'\t\t','server-moi') $q$,
   '22023',null,'RPC từ chối nguồn chỉ có tab');
@@ -70,7 +70,7 @@ select throws_ok($$ select public.platform_migration_update_step(
   '22023',null,'Bước 1 từ chối nguồn rỗng khi gọi trực tiếp RPC');
 select throws_ok($q$ select public.platform_migration_update_step(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',
-  '{"source_ref":"server-cu","dest_ref":""}'::jsonb,null) $,
+  '{"source_ref":"server-cu","dest_ref":""}'::jsonb,null) $q$,
   '22023',null,'Bước 1 từ chối đích rỗng khi gọi trực tiếp RPC');
 select throws_ok($q$ select public.platform_migration_update_step(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',

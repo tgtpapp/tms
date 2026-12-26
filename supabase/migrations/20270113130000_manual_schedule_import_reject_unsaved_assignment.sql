@@ -25,10 +25,11 @@ begin
   if v_tid is null or not app.can_issue_order() then raise exception 'Không có quyền xếp xe' using errcode = '42501'; end if;
   if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 500 then raise exception 'Dữ liệu không hợp lệ' using errcode = '22023'; end if;
   select array_agg((e ->> 'trip_id')::uuid) into v_ids from jsonb_array_elements(p_rows) e;
-  -- NULL and [] both mean infer the route scope from trips in this batch.
-  -- This is required by import_schedule_atomic(), which normalizes NULL to [].
-  if p_scope is null or cardinality(p_scope) = 0 then
-    -- Legacy two-argument callers and manual-import callers both infer scope.
+  -- A NULL scope means infer only the routes represented by this import batch.
+  -- An explicit empty array intentionally disables cleanup outside the batch.
+  if p_scope is null then
+    -- NULL (legacy two-argument RPC) infers routes represented by this batch.
+    -- An explicit empty array means no out-of-batch cleanup (tab sync contract).
     select coalesce(array_agg(distinct t.route_id), '{}'::uuid[]) into v_scope
     from public.trips t where t.tenant_id = v_tid and t.id = any(coalesce(v_ids, '{}'::uuid[]));
   else

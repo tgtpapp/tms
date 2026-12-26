@@ -135,9 +135,10 @@ test("main self-heal enforces Emergency Stop before credentials, agent execution
   assert.ok(positions[2] < selfHeal.indexOf("- name: Kiểm tra phạm vi, commit và tạo Draft PR sửa lỗi riêng"));
   assert.match(selfHealEdge, /action === "main_worker_claim"/);
   assert.match(selfHealEdge, /isTrustedMainSelfHealWorker\(oidcToken\)/);
-  assert.match(selfHealEdge, /select\("stop_requested"\)/);
+  assert.match(selfHealEdge, /select\("enabled,stop_requested"\)/);
   assert.match(selfHealEdge, /settingsError \|\| !settings/);
   assert.match(selfHealEdge, /settings\.stop_requested/);
+  assert.match(selfHealEdge, /settings\.enabled/);
   assert.ok(selfHealEdge.includes('workflow_ref === "tgtpapp/tms/.github/workflows/tms-main-self-heal.yml@refs/heads/main"'));
 });
 
@@ -171,8 +172,29 @@ test("PR auto-repair resumes on dispatched CI and resolves the exact open PR by 
   assert.ok(!autoRepair.includes('github.event.workflow_run.pull_requests[0].number'), "later workflow_dispatch runs must not depend on missing pull_requests metadata");
   assert.ok(autoRepair.includes("attempts >= 8"), "PR retry budget must remain bounded at eight attempts");
   assert.ok(autoRepair.includes('echo "repair=false" >> "$GITHUB_OUTPUT"'), "ineligible or ambiguous branches must skip cleanly rather than fail the recovery workflow");
-  assert.ok(autoRepair.includes("Không có đúng một PR OpenCode được phép"), "the skip path must be explicit and auditable");
+  assert.ok(autoRepair.includes("Không có đúng một PR nội bộ được phép"), "the skip path must be explicit and auditable");
   assert.ok(autoRepair.includes("Tối đa 8 lượt tự sửa cho PR"), "user-facing retry report must match the enforced budget");
+});
+
+test("failed main push CI automatically dispatches the bounded main self-heal workflow", () => {
+  assert.match(autoRepair, /workflow_run:\\s+workflows: \\[\\"CI\\"\\]/);
+  assert.match(autoRepair, /dispatch-main-repair:[\\s\\S]*workflow_run\.event == 'push'[\\s\\S]*head_branch == 'main'/);
+  assert.ok(autoRepair.includes('--name ci-source-baseline'), "main repair must use the immutable CI baseline artifact");
+  assert.ok(autoRepair.includes('gh workflow run tms-main-self-heal.yml'), "code failures on main must dispatch the main self-heal worker");
+  assert.ok(autoRepair.includes('repair_id="$REPAIR_ID"'), "dispatch must bind the normalized failure fingerprint");
+  assert.ok(autoRepair.includes('run.get("head_sha") == sha'), "dispatch must validate the exact failed commit");
+});
+
+test("PR self-repair is limited to an exact open same-repository PR and guarded by SA05", () => {
+  assert.ok(autoRepair.includes('and branch != "main"'), "main itself must use the dedicated main worker");
+  assert.ok(autoRepair.includes('pr.get("head", {}).get("sha") == sha'), "repair must match the exact failed PR SHA");
+  assert.ok(autoRepair.includes('"action":"ci_worker_claim"'), "PR worker must claim SA05 permission before running");
+  assert.equal((autoRepair.match(/ci_worker_claim/g) || []).length >= 2, true, "SA05 Emergency Stop must be checked before OpenCode and before publishing");
+  assert.ok(selfHealEdge.includes('action === "ci_worker_claim"'), "Edge Function must expose the guarded CI worker claim");
+  assert.ok(selfHealEdge.includes('isTrustedCiAutoRepairWorker(oidcToken)'), "Edge Function must verify the exact auto-repair workflow OIDC identity");
+  assert.ok(selfHealEdge.includes('workflow_ref === "tgtpapp/tms/.github/workflows/tms-ai-auto-repair.yml@refs/heads/main"'));
+  assert.match(selfHealEdge, /settings\.enabled/);
+  assert.match(selfHealEdge, /settings\.stop_requested/);
 });
 
 test("main retry budget paginates the complete commit history", () => {

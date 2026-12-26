@@ -11,6 +11,7 @@ import { dirName, reverseName, type Dir } from '../lib/routes';
 import { parseVxLayoutPayload, parseVxPayload, type VxLayout, type VxPayload } from '../lib/vexereTickets';
 import { VexereSeatSync } from './VexereSeatSync';
 import { VexereTicketSync } from './VexereTicketSync';
+import { isSafeAutoApplyRow } from '../lib/scheduleImportAutoApply';
 import { duplicateKeys, isExplicitVexereUnassignedDriver, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
 
 interface Route { id: string; code: string; name: string; name_ve: string | null; is_active: boolean }
@@ -249,13 +250,18 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
 
   /** Đọc bảng lịch / vé từ tab Vexere đang mở (Chrome Extension): chữ đưa vào ô dán rồi đọc như dán tay */
   async function readFromTab() {
+    // Hủy snapshot cũ trước khi bật auto-apply cho lần đọc mới; tránh effect dùng rows cũ
+    // trong khoảng debounce 350ms trước khi parser hoàn tất dữ liệu mới.
+    setAutoApplyEnabled(false);
+    setP(null); setVe(null); setSd(null); setSrc(''); setTxt('');
     setTabBusy(true);
     setMsg({ ok: 'Đang đọc dữ liệu từ tab kia…', warn: [] });
     try {
       const r = await readOtherTab('vexere', day);
-      setAutoApplyEnabled(true);
       setTxt(r.text);
+      setAutoApplyEnabled(true);
     } catch (e) {
+      setAutoApplyEnabled(false);
       setMsg({ ok: '', warn: [e instanceof Error ? e.message : errMsg(e)] });
     } finally { setTabBusy(false); }
   }
@@ -268,10 +274,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
 
   function readText(raw: string) {
     const lay = parseVxLayoutPayload(raw);
-    if (lay) { setP(null); setVe(null); setSd(lay); setMsg({ ok: `Đọc được ${lay.length} sơ đồ ghế Vexere.`, warn: [] }); return; }
+    if (lay) { setAutoApplyEnabled(false); setP(null); setVe(null); setSd(lay); setSrc(''); setMsg({ ok: `Đọc được ${lay.length} sơ đồ ghế Vexere.`, warn: [] }); return; }
     setSd(null);
     const vx = parseVxPayload(raw);
-    if (vx) { setP(null); setVe(vx); setMsg({ ok: `Đọc được vé Vexere ${vx.chuyen.length} chuyến, ngày ${fmtDate(vx.ngay)}.`, warn: [] }); return; }
+    if (vx) { setAutoApplyEnabled(false); setP(null); setVe(vx); setSrc(''); setMsg({ ok: `Đọc được vé Vexere ${vx.chuyen.length} chuyến, ngày ${fmtDate(vx.ngay)}.`, warn: [] }); return; }
     setVe(null);
     const v = parseVexere(raw);
     if (v.items.length) {
@@ -282,8 +288,9 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       return;
     }
     const t = parseRows(textToRows(raw));
-    if (t.items.length) { setTripLoading(true); setTripError(null); setP(t); setSrc('bảng dán từ Excel'); setMsg({ ok: `Đọc được ${t.items.length} chuyến, ${t.routes} tuyến.`, warn: [] }); return; }
-    setP(null);
+    if (t.items.length) { setAutoApplyEnabled(false); setTripLoading(true); setTripError(null); setP(t); setSrc('bảng dán từ Excel'); setMsg({ ok: `Đọc được ${t.items.length} chuyến, ${t.routes} tuyến.`, warn: [] }); return; }
+    setAutoApplyEnabled(false);
+    setP(null); setSrc('');
     setMsg({ ok: '', warn: ['Không nhận ra bảng lịch. Mở trang Điều hành xe của Vexere, chọn Chọn tất cả, Sao chép rồi dán lại; hoặc dán bảng từ Excel có cột Tuyến, Giờ, Biển số, Lái xe.'] });
   }
   // Dán vào là đọc + so sánh ngay; ô dán tự xóa để dán lần khác (so sánh nhiều lần)
@@ -476,8 +483,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length) return;
     // Auto-apply tuyệt đối không chạm chuyến có vé/hàng hoặc đã có lịch sử xuất bến,
     // kể cả khi có cờ mở khóa chỉnh sửa; các dòng này vẫn hiện để người dùng kiểm tra tay.
-    const matched = rows.filter((r) => r.trip && r.route?.id && r.ok && !r.same && !r.del && r.v && r.e
-      && !r.trip.departed_at && !busyTrips.has(r.trip.id));
+    const matched = rows.filter((r) => isSafeAutoApplyRow(r, busyTrips));
     setAutoApplyEnabled(false);
     if (!matched.length) return;
     const key = [day, ...matched.map((r) => String(r.trip!.id) + ':' + String(r.v!.id) + ':' + String(r.e!.id)).sort()].join('|');

@@ -105,3 +105,19 @@ test('only an explicit Vexere unassigned-driver marker authorizes cancellation',
   assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: '', xacNhanChuaLai: false }), false);
   assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: 'Nguyễn Văn A', xacNhanChuaLai: true }), false);
 });
+
+
+test('auto-apply only accepts complete matched rows without protected trip state', async () => {
+  const { isSafeAutoApplyRow } = await import('../../src/lib/scheduleImportAutoApply.ts');
+  const safe = { trip: { id: 't1', departed_at: null }, route: { id: 'r1' }, ok: true, same: false, del: false, v: { id: 'v1' }, e: { id: 'e1' } };
+  assert.equal(isSafeAutoApplyRow(safe, new Set()), true);
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: { id: 't1', departed_at: '2026-12-26T01:00:00Z' } }, new Set()), false);
+  assert.equal(isSafeAutoApplyRow(safe, new Set(['t1'])), false, 'chuyến có vé/hàng phải được giữ lại');
+  assert.equal(isSafeAutoApplyRow({ ...safe, route: { id: null } }, new Set()), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, ok: false }, new Set()), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, same: true }, new Set()), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, del: true }, new Set()), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, v: null }, new Set()), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, e: null }, new Set()), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: null }, new Set()), false);
+});

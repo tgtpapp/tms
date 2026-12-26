@@ -65,7 +65,9 @@ begin
     if coalesce(jsonb_typeof(v_checks), '') <> 'array' then
       raise exception 'Bước 2 cần danh sách kiểm tra dạng mảng' using errcode = '22023';
     end if;
-    if jsonb_array_length(v_checks) < 14
+    if jsonb_array_length(v_checks) <> 14
+       or (select count(distinct checks.value->>'name')
+           from jsonb_array_elements(v_checks) as checks(value)) <> 14
        or exists (
          select 1
          from jsonb_array_elements(v_checks) as checks(value)

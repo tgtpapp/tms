@@ -199,6 +199,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   }
   const matched = /* @__PURE__ */ new Set();
   const explicitUnassigned = /* @__PURE__ */ new Set();
+  const partialUnassignedTrips = /* @__PURE__ */ new Set();
   const hits = [];
   const reopens = [];
   const adds = [];
@@ -218,15 +219,24 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     const e = findEmp(it.lai);
     if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} ch\u01B0a \xE1nh x\u1EA1 duy nh\u1EA5t trong TMS. D\u1EEBng to\xE0n b\u1ED9 ng\xE0y tr\u01B0\u1EDBc khi ghi.`);
     if (it.lai && !e) throw new Error(`${label}: l\xE1i xe ${it.lai} ch\u01B0a \xE1nh x\u1EA1 duy nh\u1EA5t trong TMS. D\u1EEBng to\xE0n b\u1ED9 ng\xE0y tr\u01B0\u1EDBc khi ghi.`);
-    const thieuPhanCong = !v || !e;
+    const khongCoXe = !hasVehicle && it.xacNhanChuaXe === true;
+    const khongCoLai = !hasDriver && it.xacNhanChuaLai === true;
+    const hoanToanChuaPhanCong = khongCoXe && khongCoLai;
+    const chiThieuMotPhanCong = khongCoXe !== khongCoLai;
     const cung = (t) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
     const moMatches = trips.filter((t) => cung(t) && t.status === "mo");
     const huyMatches = trips.filter((t) => cung(t) && t.status === "huy");
     if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS c\xF3 nhi\u1EC1u chuy\u1EBFn tr\xF9ng gi\u1EDD; d\u1EEBng \u0111\u1ED3ng b\u1ED9 \u0111\u1EC3 tr\xE1nh gh\xE9p/h\u1EE7y nh\u1EA7m.`);
     const mo = moMatches[0];
     if (mo) {
-      if (thieuPhanCong) {
+      if (hoanToanChuaPhanCong) {
         explicitUnassigned.add(mo.id);
+        continue;
+      }
+      if (chiThieuMotPhanCong) {
+        matched.add(mo.id);
+        partialUnassignedTrips.add(mo.id);
+        out.can_sua.push(`${label} (chỉ thiếu xe hoặc lái; giữ nguyên phân công hiện tại, cần kiểm tra thủ công)`);
         continue;
       }
       matched.add(mo.id);
@@ -235,15 +245,28 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     }
     const huy = huyMatches[0];
     if (huy) {
-      if (thieuPhanCong) continue;
+      if (hoanToanChuaPhanCong) continue;
+      if (chiThieuMotPhanCong) {
+        partialUnassignedTrips.add(huy.id);
+        out.can_sua.push(`${label} (chỉ thiếu xe hoặc lái; giữ trạng thái hủy, không tự mở lại)`);
+        continue;
+      }
       reopens.push({ trip: huy, veh: v.id, drv: e.id, label });
       continue;
     }
-    adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
+    if (hoanToanChuaPhanCong) {
+      adds.push({ route, time: it.gio, veh: null, drv: null, label });
+      continue;
+    }
+    if (chiThieuMotPhanCong) {
+      out.can_sua.push(`${label} (chỉ có xe hoặc lái; không tự tạo chuyến thiếu phân công)`);
+      continue;
+    }
+    adds.push({ route, time: it.gio, veh: v.id, drv: e.id, label });
   }
   const nhom = /* @__PURE__ */ new Map();
   for (const t of trips) {
-    if (t.status !== "mo" || matched.has(t.id) || explicitUnassigned.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
+    if (t.status !== "mo" || matched.has(t.id) || explicitUnassigned.has(t.id) || partialUnassignedTrips.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
     const k = `${t.route_id}|${t.direction}`;
     const g = nhom.get(k) ?? { trips: [], adds: [] };
     g.trips.push(t);
@@ -258,7 +281,10 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     }
   }
   const protectedAssignmentKeys = /* @__PURE__ */ new Set();
-  const missingCandidates = trips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id) && (huyChuyenCon || explicitUnassigned.has(t.id)));
+  for (const t of trips) {
+    if (partialUnassignedTrips.has(t.id)) protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
+  }
+  const missingCandidates = trips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id) && !partialUnassignedTrips.has(t.id) && (huyChuyenCon || explicitUnassigned.has(t.id)));
   const missing = [];
   for (const t of missingCandidates) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;

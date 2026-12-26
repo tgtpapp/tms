@@ -1,9 +1,21 @@
 name: TMS OpenCode Free Coding Agent
-run-name: TMS AI Code Agent · ${{ github.event.issue.number || github.run_id }}
+run-name: TMS AI Code Agent · ${{ github.event.issue.number || inputs.issue_number || github.run_id }}
 
 on:
   issues:
     types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "Issue đã được owner tạo và có marker OpenCode"
+        required: true
+        type: string
+      task_scope:
+        description: "Phạm vi module được phép sửa"
+        required: true
+        type: choice
+        options:
+          - SA05
 
 permissions:
   contents: write
@@ -12,18 +24,26 @@ permissions:
   issues: write
 
 concurrency:
-  group: opencode-issue-${{ github.event.issue.number || github.run_id }}
+  group: opencode-issue-${{ github.event.issue.number || inputs.issue_number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   opencode-free-agent:
     if: >-
-      github.event_name == 'issues' &&
-      github.event.action == 'opened' &&
-      github.event.issue.state == 'open' &&
-      contains(github.event.issue.body, '<!-- tms-opencode-free-task -->') &&
-      github.event.issue.author_association == 'OWNER' &&
-      github.actor == 'tgtpapp'
+      github.actor == 'tgtpapp' &&
+      (
+        (
+          github.event_name == 'issues' &&
+          github.event.action == 'opened' &&
+          github.event.issue.state == 'open' &&
+          contains(github.event.issue.body, '<!-- tms-opencode-free-task -->') &&
+          github.event.issue.author_association == 'OWNER'
+        ) ||
+        (
+          github.event_name == 'workflow_dispatch' &&
+          inputs.task_scope == 'SA05'
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -33,6 +53,33 @@ jobs:
           ref: main
           persist-credentials: false
           fetch-depth: 1
+
+      - name: Resolve and validate owner task
+        id: task
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ISSUE_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Issue number không hợp lệ"; exit 1; }
+          issue_json="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUMBER}")"
+          jq -e '
+            .state == "open" and
+            .user.login == "tgtpapp" and
+            (.body | contains("<!-- tms-opencode-free-task -->"))
+          ' <<<"$issue_json" >/dev/null || {
+            echo "::error::Chỉ nhận Issue đang mở do owner tgtpapp tạo và có marker OpenCode."
+            exit 1
+          }
+          title="$(jq -r '.title' <<<"$issue_json")"
+          body="$(jq -r '.body' <<<"$issue_json")"
+          printf '%s\\n' "$body" > task-body.md
+          {
+            echo "ISSUE_NUMBER=$ISSUE_NUMBER"
+            echo "ISSUE_TITLE=$title"
+          } >> "$GITHUB_ENV"
+          echo "Đã xác thực Issue #$ISSUE_NUMBER của owner."
 
       - name: Exchange GitHub OIDC token with OpenCode
         shell: bash
@@ -128,16 +175,18 @@ jobs:
 
       - name: Prepare owner task
         env:
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          ISSUE_TITLE: ${{ github.event.issue.title }}
-          ISSUE_BODY: ${{ github.event.issue.body }}
+          TASK_SCOPE: ${{ github.event_name == 'workflow_dispatch' && inputs.task_scope || 'ISSUE_REQUEST' }}
         run: |
           set -euo pipefail
           {
             echo "# Owner request: #$ISSUE_NUMBER — $ISSUE_TITLE"
             echo
-            printf '%s\n' "$ISSUE_BODY"
+            echo "## Enforced task scope"
+            echo "$TASK_SCOPE"
+            echo
+            cat task-body.md
           } > task-context.md
+          echo "TASK_SCOPE=$TASK_SCOPE" >> "$GITHUB_ENV"
 
       - name: Run OpenCode free coding agent
         run: |
@@ -146,6 +195,7 @@ jobs:
           You are the TMS repository coding agent.
           Before inspecting implementation or editing, read the complete root CLAUDE.md and AGENTS.md. Read the relevant module entry in docs/MODULE-REGISTRY.md and relevant lessons in docs/engineering/EVOLUTION-MEMORY.md. Follow them as mandatory.
           Trace the root cause and affected callers/callees. Work only on the owner-assigned task. Preserve tenant isolation, RLS/RBAC, data integrity, and existing Classic/Premium behavior. Security defects directly related to the task are in scope; do not stop merely because multiple related files are needed.
+          If the enforced task scope is SA05, read .github/module-ownership.json and edit only paths matched by the SA05 rule. Do not edit other Super Admin modules, tenant modules, shared code, workflow files, or ownership policy. The post-run validator is authoritative and rejects every out-of-scope path.
           Never read secrets, .env files, private keys, tokens, or production data. Do not use Gemini for coding. Do not edit .github/workflows, CLAUDE.md, or AGENTS.md. Do not use shell, subagents, web access, git, push, PR, deployment, or production migrations. Do not modify production data or secrets. Do not fabricate test results. Make the smallest complete safe fix and add/update focused tests. If essential facts are missing, leave code unchanged and explain the blocker.
           The trusted workflow will inspect the diff, run applicable checks, and publish a Draft PR. Do not perform those actions yourself.
           PROMPT
@@ -160,7 +210,8 @@ jobs:
       - name: Validate patch and block protected paths
         id: patch
         env:
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_NUMBER: ${{ env.ISSUE_NUMBER }}
+          TASK_SCOPE: ${{ env.TASK_SCOPE }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -189,7 +240,23 @@ jobs:
                 ;;
             esac
           done
-          printf '%s\n' "${changed[@]}" > changed-files.txt
+          printf '%s\\n' "${changed[@]}" > changed-files.txt
+          if [[ "${TASK_SCOPE:-}" == "SA05" ]]; then
+            node --input-type=module <<'NODE'
+            import fs from 'node:fs';
+            import { globToRegExp } from './.github/scripts/classify-module-scope.mjs';
+            const manifest = JSON.parse(fs.readFileSync('.github/module-ownership.json', 'utf8'));
+            const rule = manifest.rules.find((entry) => entry.scope === 'SA05');
+            if (!rule) throw new Error('Không tìm thấy ownership rule SA05');
+            const files = fs.readFileSync('changed-files.txt', 'utf8').split(/\\r?\\n/).filter(Boolean);
+            const rejected = files.filter((file) => !rule.paths.some((pattern) => globToRegExp(pattern).test(file)));
+            if (rejected.length) {
+              console.error('SA05 scope violation:', rejected.join(', '));
+              process.exit(1);
+            }
+            console.log('SA05 ownership validated:', files.join(', '));
+            NODE
+          fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
           git diff --cached --stat
 

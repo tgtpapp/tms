@@ -19,6 +19,7 @@ export function SuperAdminSelfHealing() {
   const [runs,setRuns] = useState<Run[]>([]);
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState(false);
+  const [scanActive,setScanActive] = useState(false);
   const [message,setMessage] = useState('');
   const [datesText,setDatesText] = useState('');
   const load = useCallback(async () => {
@@ -70,7 +71,7 @@ export function SuperAdminSelfHealing() {
     catch(e){setMessage(formatPlatformError(e));} finally{setBusy(false);}
   }
   async function runSourceScan(depth:'quick'|'deep') {
-    setBusy(true);setMessage('');
+    setBusy(true);setScanActive(true);setMessage('');
     try {
       const id=await rpc<string>('platform_self_heal_run_now');
       const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'scan',run_id:id,depth}});
@@ -83,7 +84,7 @@ export function SuperAdminSelfHealing() {
         : 'Lượt quét đã kết thúc nhưng chưa có báo cáo chi tiết.');
       await load();
     } catch(e) { setMessage(formatPlatformError(e)); }
-    finally { setBusy(false); }
+    finally { setScanActive(false);setBusy(false); }
   }
   async function stop() {
     setBusy(true);setMessage('');
@@ -99,7 +100,7 @@ export function SuperAdminSelfHealing() {
   }
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
-    <GoldMinerWorkforce workers={workforceWorkers} />
+    <GoldMinerWorkforce workers={workforceWorkers} scanActive={scanActive} />
     <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:14}}>
       <div><h2 style={{margin:'0 0 4px'}}>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p className="muted small" style={{margin:0}}>Quét và xử lý lỗi trên từng nhánh mã nguồn độc lập, chỉ hoạt động trong khung giờ được cho phép.</p></div>
       <span style={{marginLeft:'auto',fontWeight:700,color:settings.stop_requested?'var(--danger)':settings.enabled?'var(--success)':'var(--muted)'}}>{settings.stop_requested?'DỪNG KHẨN CẤP':settings.enabled?'ĐANG BẬT':'ĐANG TẮT'}</span>

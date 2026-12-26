@@ -307,7 +307,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return; }
 
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
-    const plan: { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string }[] = [];
+    const plan: { trip_id: string; route_id: string; vehicle_id: string | null; driver1: string | null; label: string }[] = [];
     const newRoutes: { id: string; code: string; name: string }[] = [];
     const newVehicles: { id: string; plate: string; vehicle_type_id: string }[] = [];
     const newStaff: { id: string; full_name: string; position: 'lai_xe'; joined_on: string; note: string }[] = [];

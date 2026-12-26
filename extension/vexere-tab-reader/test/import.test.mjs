@@ -277,7 +277,8 @@ const rowOf = (db, id) => {
     '06:00', 'Chưa xếp xe', 'Chưa xếp lái', '0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
   ].join('\n');
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null), T('t_later', 'r1', 'di', '09:00', 'v9')] });
-  const r = await importNewTrips(unassigned, db, '2026-12-06', { huyChuyenCon: false });
+  const ngayTuongLai = new Date(Date.now() + 86400000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+  const r = await importNewTrips(unassigned, db, ngayTuongLai, { huyChuyenCon: true });
   assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t6']);
   assert.equal(r.huy.length, 1, 'hủy mềm đúng chuyến hiện rõ nhưng thiếu cả xe và lái');
   assert.equal(db.state.trips.find((t) => t.id === 't_later')?.status, 'mo', 'không hủy chuyến vắng khỏi snapshot ngày tương lai');
@@ -297,7 +298,8 @@ const rowOf = (db, id) => {
     crew: [{ trip_id: 't6', staff_id: 's2' }],
     tickets: { t6: ['dat'] },
   });
-  const r = await importNewTrips(unassigned, db, '2026-12-06', { huyChuyenCon: false });
+  const ngayTuongLai = new Date(Date.now() + 86400000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+  const r = await importNewTrips(unassigned, db, ngayTuongLai, { huyChuyenCon: true });
   assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);
   assert.equal(db.state.trips[0].status, 'mo', 'còn vé thì không hủy mềm');
   assert.equal(db.state.trips[0].vehicle_id, 'v9', 'giữ xe cũ khi chuyến còn vé');

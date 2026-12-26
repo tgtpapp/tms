@@ -228,3 +228,18 @@
 - **Bài học tái sử dụng:** failure không đồng nghĩa code defect; coding agent chỉ được kích hoạt khi log/failed step có bằng chứng đủ cụ thể.
 - **Phòng ngừa:** duy trì nhánh `unknown_failure` fail-closed và test mọi nhánh phân loại trước khi thay đổi workflow intake.
 - **Liên kết bằng chứng:** Issue #515; PR sửa mainline follow-up.
+
+---
+
+## EM-015 — Thêm test SA05 không khai báo ownership làm đỏ classifier; Emergency Stop báo dừng giả khi hủy worker thất bại
+
+- **ID / Ngày:** EM-015 / 2026-12-25.
+- **Nhiệm vụ / phạm vi:** SA05 — `supabase/functions/platform-self-heal/index.ts`, `self_heal_logic.ts`, `supabase/tests/unit/self_heal_logic.test.ts`, `.github/module-ownership.json`; tiếp nối Issue #517 / PR #518 đã đóng và CI run #4581 (51371312759) FAILURE.
+- **Triệu chứng và bằng chứng:** GitHub không còn trả job/log của run #4581 nên không truy được bước đỏ gốc. Đối chiếu code: `.github/scripts/classify-module-scope.test.mjs:180-185` khẳng định mọi file tracked phải có owner; SA05 trong `.github/module-ownership.json` chỉ khai `platform_self_heal_scanner.test.ts`, không có đường dẫn cho `self_heal_logic.test.ts`. Runner SA05 cũng chỉ chọn test qua manifest. Ngoài ra, đọc `index.ts` trên main thấy `stop` bỏ qua HTTP lỗi của API hủy worker vẫn trả `stopped:true`, truy vấn DB chỉ lấy trạng thái `running/cancelled` (thiếu `queued/dispatching`), và chỉ hủy workflow worker chứ bỏ sót main self-heal worker.
+- **Nguyên nhân gốc:** **Đã xác nhận từ code (cơ chế gây FAIL):** thêm file test tracked mà không thêm ownership trong cùng commit thì classifier coverage test FAIL xác định; việc cơ chế này đúng là nguyên nhân của run #4581 cụ thể là **giả thuyết mạnh nhưng chưa xác nhận** vì log run cũ không còn. **Đã xác nhận từ code:** Edge Function dùng logic OIDC chép tay trùng lặp thay vì `self_heal_logic.ts`, và Emergency Stop nuốt lỗi hủy worker.
+- **Giải pháp đã thử:** nối `index.ts` vào `isTrustedWorkerClaims` dùng chung; `stop` khóa `stop_requested` trước, bao gồm `queued/dispatching/running/cancelled`, hủy cả `tms-self-heal-worker.yml` lẫn `tms-main-self-heal.yml`, trả BLOCKED (`stopped:false`) khi không đọc được danh sách hoặc hủy thất bại và chỉ ghi DB `cancelled` sau khi hủy thành công; `status` cũng kiểm tra kết quả hủy. Thêm `self_heal_logic.test.ts` phủ allowlist OIDC từng claim, cross-workflow, tập trạng thái dừng và chọn worker; thêm đường dẫn test vào SA05 trong ownership manifest cùng commit.
+- **Kết quả:** chưa chạy Deno test/classifier trong môi trường agent (không có shell); cần CI SA05 + Shared CI chạy lại để xác nhận. Chưa có live evidence cho runtime OIDC thật (token GitHub Actions → Edge Function) và chưa deploy Production.
+- **Known-good baseline / rollback:** revert các file trên về trạng thái main trước nhiệm vụ này; lưu ý baseline cũ vẫn còn lỗi báo dừng giả ở Emergency Stop.
+- **Bài học tái sử dụng:** thêm bất kỳ file tracked mới nào (đặc biệt `supabase/tests/unit/*.test.ts`) phải thêm ownership trong `.github/module-ownership.json` cùng commit, nếu không Shared CI đỏ vì coverage classifier chứ không phải vì test của module. Thao tác hủy từ xa chỉ được báo thành công khi API hủy trả 202/409 cho mọi worker; lỗi đọc/hủy phải là BLOCKED tường minh.
+- **Phòng ngừa cho lần sau:** trước khi thêm test/file mới, tìm scope trong manifest và thêm path cùng lúc; chạy classifier coverage + focused Deno tests trong CI; không tuyên bố OIDC runtime PASS nếu chưa có token GitHub Actions thật gọi vào Edge Function.
+- **Liên kết bằng chứng:** Issue #517, PR #518 (đã đóng), CI run 51371312759; `.github/scripts/classify-module-scope.test.mjs:180-185`, SA05 paths trong `.github/module-ownership.json`.

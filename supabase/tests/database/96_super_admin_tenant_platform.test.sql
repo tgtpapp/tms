@@ -44,12 +44,48 @@ select is((select count(*)::int from public.platform_migration_get_assets(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),1,'Đọc danh sách tài sản migration không lỗi');
 select is((select count(*)::int from public.platform_migration_get_tenants(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),1,'Phạm vi migration có đúng tenant được chọn');
-select lives_ok($$ select public.platform_migration_update_step(
+select throws_ok($$ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),7,'ok','{"cutover":"approved_and_done"}'::jsonb,null) $$,
+  '55000',null,'Không cho phép đánh dấu Cutover khi chưa có adapter thực thi');
+
+select throws_ok($$ select public.platform_migration_update_step(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok','{"verified":true}'::jsonb,null) $$,
-  'Cập nhật trạng thái bước migration');
+  '55000',null,'Không cho nhảy bước kiểm tra khi bước 1 chưa hoàn tất');
+
+select lives_ok($$ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',
+  '{"source_ref":"server-cu","dest_ref":"server-moi"}'::jsonb,null) $$,
+  'Xác nhận bước 1 đúng nguồn và đích đã khai báo');
+
+select throws_ok($$ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok','{"verified":true}'::jsonb,null) $$,
+  '22023',null,'Không chấp nhận bằng chứng kiểm tra thiếu');
+
+select lives_ok($$ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok',
+  jsonb_build_object('checks',(select jsonb_agg(jsonb_build_object('name','check-'||n,'verified',true)) from generate_series(1,14) n)),null) $$,
+  'Xác nhận đủ 14 hạng mục kiểm tra có bằng chứng');
+
+select throws_ok($$ select public.platform_migration_add_tenant(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'tenant-trial-test') $$,
+  '55000',null,'Khóa phạm vi tenant sau khi bắt đầu kiểm tra');
+
+select throws_ok($$ select public.platform_migration_add_asset(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'domain','late-change.example') $$,
+  '55000',null,'Khóa phạm vi tài sản sau khi bắt đầu kiểm tra');
+
+select throws_ok($$ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'pending','{}'::jsonb,null) $$,
+  '22023',null,'Không cho reset bước đã hoàn tất');
+
+select throws_ok($$ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),4,'ok','{"backup":"completed"}'::jsonb,null) $$,
+  '55000',null,'Không cho giả lập hoàn tất backup khi chưa có adapter');
+
 select is((select status from public.platform_migration_get_steps(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1)) where step_number=2),'ok',
-  'Trạng thái bước được lưu đúng');
+  'Trạng thái bước kiểm tra được lưu sau khi đủ bằng chứng');
+
 
 select lives_ok($$ select public.platform_tenant_subscription_set(
   (select id from public.tenants where code='tenant-trial-test'),'premium',14,null,'Nghiệm thu chuyển gói') $$,

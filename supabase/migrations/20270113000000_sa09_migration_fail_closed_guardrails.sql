@@ -139,7 +139,7 @@ begin
   if v_tenant_id is null then raise exception 'Không tìm thấy nhà xe' using errcode = 'P0002'; end if;
   insert into app.migration_job_tenants(job_id,tenant_id) values(p_job_id,v_tenant_id)
   returning id into v_link_id;
-  perform public.platform_write_audit('add','migration_job_tenant',v_link_id::text,
+  perform public.platform_write_audit('create','migration_job_tenant',v_link_id::text,
     jsonb_build_object('job_id',p_job_id,'tenant_id',v_tenant_id));
   return v_link_id;
 end;
@@ -170,7 +170,7 @@ begin
   insert into app.migration_job_assets(job_id,asset_type,asset_name)
   values(p_job_id,p_asset_type,trim(p_asset_name))
   returning id into v_id;
-  perform public.platform_write_audit('add','migration_job_asset',v_id::text,
+  perform public.platform_write_audit('create','migration_job_asset',v_id::text,
     jsonb_build_object('job_id',p_job_id,'asset_type',p_asset_type,'asset_name',trim(p_asset_name)));
   return v_id;
 end;

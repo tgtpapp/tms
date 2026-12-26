@@ -177,12 +177,16 @@ test("PR auto-repair resumes on dispatched CI and resolves the exact open PR by 
 });
 
 test("failed main push CI automatically dispatches the bounded main self-heal workflow", () => {
-  assert.match(autoRepair, /workflow_run:\s+workflows: \["CI"\]/);
-  assert.match(autoRepair, /dispatch-main-repair:[\s\S]*workflow_run\.event == 'push'[\s\S]*head_branch == 'main'/);
-  assert.ok(autoRepair.includes('--name ci-source-baseline'), "main repair must use the immutable CI baseline artifact");
-  assert.ok(autoRepair.includes('gh workflow run tms-main-self-heal.yml'), "code failures on main must dispatch the main self-heal worker");
-  assert.ok(autoRepair.includes('repair_id="$REPAIR_ID"'), "dispatch must bind the normalized failure fingerprint");
-  assert.ok(autoRepair.includes('run.get("head_sha") == sha'), "dispatch must validate the exact failed commit");
+  const intake = readFileSync(".github/workflows/ci-auto-repair.yml", "utf8");
+  assert.match(intake, /workflow_run:\s+workflows: \["CI"\]/);
+  assert.match(intake, /branches: \[main\]/);
+  assert.match(intake, /github\.event\.workflow_run\.event == 'push'/);
+  assert.ok(intake.includes("actions/workflows/tms-main-self-heal.yml/dispatches"), "main CI intake must dispatch the dedicated main worker");
+  assert.ok(intake.includes('--name ci-source-baseline'), "main repair must use the immutable CI baseline artifact");
+  assert.ok(intake.includes('git diff --name-only "$base_sha" "$HEAD_SHA"'), "main repair must classify the original source diff");
+  assert.ok(intake.includes('run.get("head_sha") == sha') === false, "main intake must not use PR-only metadata");
+  assert.ok(intake.includes('"repair_id": os.environ["REPAIR_ID"]'), "dispatch must bind the normalized failure fingerprint");
+  assert.ok(intake.includes('current" != "$HEAD_SHA"'), "stale main failures must stop before dispatch");
 });
 
 test("PR self-repair is limited to an exact open same-repository PR and guarded by SA05", () => {

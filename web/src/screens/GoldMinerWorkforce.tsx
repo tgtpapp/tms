@@ -30,7 +30,7 @@ const statusText = (worker: GoldMinerWorker) => {
   return 'Chưa có trạng thái';
 };
 
-export function GoldMinerWorkforce({ workers }: { workers: GoldMinerWorker[] }) {
+export function GoldMinerWorkforce({ workers, activityLabel }: { workers: GoldMinerWorker[]; activityLabel?: string }) {
   const [theme, setTheme] = useState<ThemeName>('cyber');
   const [motion, setMotion] = useState(true);
   useEffect(() => {
@@ -47,8 +47,8 @@ export function GoldMinerWorkforce({ workers }: { workers: GoldMinerWorker[] }) 
   const passed = workers.filter(w => w.verificationStatus === 'passed').length;
   const failed = workers.filter(w => w.conclusion === 'failure' || w.conclusion === 'timed_out').length;
   const current = active.find(w => w.status === 'in_progress') ?? active[0];
-  const isWorking = workers.some(w => w.status === 'in_progress');
-  const activityLabel = current ? (current.status === 'in_progress' ? 'ĐANG KHAI THÁC' : 'ĐANG CHỜ') : 'KHÔNG CÓ WORKER ĐANG CHẠY';
+  const isWorking = Boolean(activityLabel) || workers.some(w => w.status === 'in_progress');
+  const sceneLabel = activityLabel ?? (current ? (current.status === 'in_progress' ? 'ĐANG KHAI THÁC' : 'ĐANG CHỜ') : 'HẦM MỎ ĐANG CHỜ');
   const uniqueWorkers = useMemo(() => workers.filter((worker, index, all) =>
     all.findIndex(candidate => candidate.runId === worker.runId && candidate.title === worker.title) === index
   ), [workers]);
@@ -65,12 +65,15 @@ export function GoldMinerWorkforce({ workers }: { workers: GoldMinerWorker[] }) 
       .gmw button{cursor:pointer}.gmw button:focus-visible,.gmw select:focus-visible{outline:2px solid var(--gm-accent);outline-offset:2px}
       .gmw-status{font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--gm-accent);border:1px solid var(--gm-line);background:var(--gm-panel);border-radius:999px;padding:7px 10px}
       .gmw-scene{position:relative;border:1px solid var(--gm-line);border-radius:14px;overflow:hidden;background:#102b43;aspect-ratio:16/7;min-height:210px}
-      .gmw-scene svg{display:block;width:100%;height:100%}.gmw-scene .rope{transform-origin:50% 0;animation:gmw-swing 3.2s ease-in-out infinite alternate}
-      .gmw-scene .miner{transform-origin:50% 100%}.gmw-scene.is-active .miner{animation:gmw-work 1.1s ease-in-out infinite alternate}
-      .gmw-scene.is-active .spark{animation:gmw-spark 1.3s ease-in-out infinite}.gmw-scene .gold-pulse{animation:gmw-glow 2s ease-in-out infinite alternate}
-      .gmw-scene.is-idle .rope,.gmw-scene.is-idle .miner,.gmw-scene.is-idle .spark,.gmw-scene.is-idle .gold-pulse{animation:none}
-      @keyframes gmw-swing{from{transform:rotate(-8deg)}to{transform:rotate(12deg)}}@keyframes gmw-work{from{transform:translateY(0)}to{transform:translateY(3px)}}
-      @keyframes gmw-spark{0%,100%{opacity:.25}50%{opacity:1}}@keyframes gmw-glow{from{opacity:.7}to{opacity:1}}
+      .gmw-scene svg{display:block;width:100%;height:100%}.gmw-scene .rope{transform-origin:50% 0}
+      .gmw-scene .miner{transform-origin:50% 100%}.gmw-scene .cart{transform-box:fill-box;transform-origin:center}
+      .gmw-scene.is-idle .rope{animation:gmw-idle-swing 5s ease-in-out infinite alternate}.gmw-scene.is-idle .miner{animation:gmw-idle-breathe 2.8s ease-in-out infinite alternate}
+      .gmw-scene.is-idle .spark{animation:gmw-spark 2.4s ease-in-out infinite}.gmw-scene.is-idle .gold-pulse{animation:gmw-idle-glow 3.2s ease-in-out infinite alternate}
+      .gmw-scene.is-active .rope{animation:gmw-swing 2.1s ease-in-out infinite alternate}.gmw-scene.is-active .miner{animation:gmw-work .8s ease-in-out infinite alternate}
+      .gmw-scene.is-active .spark{animation:gmw-spark .8s ease-in-out infinite}.gmw-scene.is-active .gold-pulse{animation:gmw-glow 1.1s ease-in-out infinite alternate}.gmw-scene.is-active .cart{animation:gmw-cart 3.8s ease-in-out infinite alternate}
+      .gmw-scene.is-paused *{animation:none!important}
+      @keyframes gmw-swing{from{transform:rotate(-12deg)}to{transform:rotate(15deg)}}@keyframes gmw-idle-swing{from{transform:rotate(-3deg)}to{transform:rotate(4deg)}}@keyframes gmw-work{from{transform:translateY(0)}to{transform:translateY(5px)}}@keyframes gmw-idle-breathe{from{transform:translateY(0)}to{transform:translateY(2px)}}
+      @keyframes gmw-spark{0%,100%{opacity:.2}50%{opacity:1}}@keyframes gmw-glow{from{opacity:.65}to{opacity:1}}@keyframes gmw-idle-glow{from{opacity:.75}to{opacity:1}}@keyframes gmw-cart{from{translate:0 0}to{translate:18px 0}}
       .gmw-scene-label{position:absolute;left:12px;top:12px;background:#071b31d9;color:#e8f5ff;border:1px solid #47718b;border-radius:8px;padding:7px 10px;font-size:10px;font-weight:800;letter-spacing:.1em}
       .gmw-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:10px}
       .gmw-stat{background:var(--gm-panel);border:1px solid var(--gm-line);border-radius:11px;padding:10px 12px;min-width:0}
@@ -91,8 +94,8 @@ export function GoldMinerWorkforce({ workers }: { workers: GoldMinerWorker[] }) 
         <button type="button" onClick={()=>setMotion(value=>!value)} aria-pressed={motion}>{motion?'Tắt hoạt ảnh':'Bật hoạt ảnh'}</button>
       </div>
     </div>
-    <div className={`gmw-scene ${isWorking && motion ? 'is-active' : 'is-idle'}`}>
-      <span className="gmw-scene-label">{activityLabel}</span>
+    <div className={`gmw-scene ${!motion ? 'is-paused' : isWorking ? 'is-active' : 'is-idle'}`}>
+      <span className="gmw-scene-label" aria-live="polite">{sceneLabel}</span>
       <svg viewBox="0 0 1200 520" role="img" aria-label="Bản đồ hầm mỏ với thợ mỏ, móc kéo, vàng, kim cương và xe goòng" preserveAspectRatio="xMidYMid meet">
         <defs>
           <linearGradient id="gmw-sky" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#173c59"/><stop offset="1" stopColor="#081b2b"/></linearGradient>
@@ -131,7 +134,7 @@ export function GoldMinerWorkforce({ workers }: { workers: GoldMinerWorker[] }) 
           <path d="M5 270 q-18 18 0 31 q18 -13 4 -27" fill="none" stroke="#d7e2e9" strokeWidth="8" strokeLinecap="round"/>
           <circle className="spark" cx="5" cy="270" r="15" fill="#ffe07a" opacity=".4"/>
         </g>
-        <g transform="translate(780 445)">
+        <g className="cart" transform="translate(780 445)">
           <path d="M0 0 H180 L160 55 H20Z" fill="#9c6735" stroke="#e4b16c" strokeWidth="6"/>
           <path d="M15 8 L40 -22 H148 L170 8" fill="none" stroke="#d7a05d" strokeWidth="7"/>
           <circle cx="42" cy="62" r="17" fill="#222b32" stroke="#aebbc4" strokeWidth="7"/><circle cx="145" cy="62" r="17" fill="#222b32" stroke="#aebbc4" strokeWidth="7"/>
@@ -151,6 +154,6 @@ export function GoldMinerWorkforce({ workers }: { workers: GoldMinerWorker[] }) 
       <div className="gmw-worker-main"><b>{worker.title || 'OpenCode Repair Agent'}</b><small>{statusText(worker)}{worker.branch ? ' · '+worker.branch : ''}</small></div>
       {worker.url ? <a href={worker.url} target="_blank" rel="noreferrer">Mở CI ↗</a> : null}
     </div>)}</div> : <div className="gmw-empty">Chưa có dữ liệu worker từ GitHub Actions trong các lượt chạy hiện có. Bản đồ đang ở trạng thái nghỉ; chưa mô phỏng Agent đang khai thác.</div>}
-    <div className="gmw-sub" style={{marginTop:10}}>Vàng chỉ được tính là thành quả sau khi có kết luận PASS. Hoạt ảnh chỉ chạy khi worker có trạng thái đang thực thi. Dữ liệu lấy từ lịch sử Self-Healing hiện có.</div>
+    <div className="gmw-sub" style={{marginTop:10}}>Vàng chỉ được tính là thành quả sau khi có kết luận PASS. Hoạt ảnh chạy khi quét mã nguồn/CI hoặc worker có trạng thái đang thực thi. Dữ liệu lấy từ lịch sử Self-Healing hiện có.</div>
   </section>;
 }

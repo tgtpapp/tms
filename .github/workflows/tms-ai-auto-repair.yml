@@ -115,19 +115,19 @@ jobs:
               and pr.get("head", {}).get("ref") == branch
               and pr.get("head", {}).get("sha") == sha
               and (pr.get("head", {}).get("repo") or {}).get("full_name") == repository
-              and (branch.startswith("opencode/task-") or pr.get("number") in {385, 489})
+              and branch != "main"
           ]
           if len(matches) == 1:
               print(matches[0]["number"])
           else:
-              # A failed CI run on an unowned/non-OpenCode branch is not a repair error.
+              # A failed CI run is eligible only when it resolves to one exact open same-repository PR head.
               # Skip cleanly; never turn an ineligible branch into a failed self-heal workflow.
               print("")
           PY
           )"
           if [[ -z "$PR_NUMBER" ]]; then
             echo "repair=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Không có đúng một PR OpenCode được phép cho branch/SHA này; bỏ qua an toàn."
+            echo "::notice::Không có đúng một PR nội bộ được phép cho branch/SHA này; bỏ qua an toàn."
             exit 0
           fi
           [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
@@ -159,6 +159,24 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: SA05 Emergency Stop and enabled gate before OpenCode
+        if: steps.target.outputs.repair == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $oidc" \
+            --data '{"action":"ci_worker_claim"}')"
+          unset oidc
+          jq -e '.claimed == true and .enabled == true and .emergency_stop == false' <<< "$response" >/dev/null
 
       - name: Exchange GitHub OIDC token with OpenCode
         if: steps.target.outputs.repair == 'true'
@@ -535,6 +553,24 @@ jobs:
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "AI đã đọc log CI #$RUN_ID nhưng không tạo được patch mới. Xem log run để biết nguyên nhân/điểm nghẽn."
           echo "::error::OpenCode did not create a repair patch."
           exit 1
+
+      - name: SA05 Emergency Stop recheck before publishing repair
+        if: steps.validate.outputs.has_patch == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $oidc" \
+            --data '{"action":"ci_worker_claim"}')"
+          unset oidc
+          jq -e '.claimed == true and .enabled == true and .emergency_stop == false' <<< "$response" >/dev/null
 
       - name: Commit and push candidate after checks
         if: steps.validate.outputs.has_patch == 'true'

@@ -133,11 +133,12 @@ test("main self-heal enforces Emergency Stop before credentials, agent execution
   assert.ok(positions[0] < selfHeal.indexOf("- name: Exchange GitHub OIDC token with OpenCode"));
   assert.ok(positions[1] < selfHeal.indexOf("- name: AI phân tích và tự sửa theo vòng lặp"));
   assert.ok(positions[2] < selfHeal.indexOf("- name: Kiểm tra phạm vi, commit và tạo Draft PR sửa lỗi riêng"));
-  assert.match(selfHealEdge, /action === "main_worker_claim"/);
+  assert.match(selfHealEdge, /action === "main_worker_claim_v2"/);
   assert.match(selfHealEdge, /isTrustedMainSelfHealWorker\(oidcToken\)/);
-  assert.match(selfHealEdge, /select\("stop_requested"\)/);
+  assert.match(selfHealEdge, /select\("enabled,stop_requested"\)/);
   assert.match(selfHealEdge, /settingsError \|\| !settings/);
   assert.match(selfHealEdge, /settings\.stop_requested/);
+  assert.match(selfHealEdge, /settings\.enabled/);
   assert.ok(selfHealEdge.includes('workflow_ref === "tgtpapp/tms/.github/workflows/tms-main-self-heal.yml@refs/heads/main"'));
 });
 
@@ -171,8 +172,33 @@ test("PR auto-repair resumes on dispatched CI and resolves the exact open PR by 
   assert.ok(!autoRepair.includes('github.event.workflow_run.pull_requests[0].number'), "later workflow_dispatch runs must not depend on missing pull_requests metadata");
   assert.ok(autoRepair.includes("attempts >= 8"), "PR retry budget must remain bounded at eight attempts");
   assert.ok(autoRepair.includes('echo "repair=false" >> "$GITHUB_OUTPUT"'), "ineligible or ambiguous branches must skip cleanly rather than fail the recovery workflow");
-  assert.ok(autoRepair.includes("Không có đúng một PR OpenCode được phép"), "the skip path must be explicit and auditable");
+  assert.ok(autoRepair.includes("Không có đúng một PR nội bộ được phép"), "the skip path must be explicit and auditable");
   assert.ok(autoRepair.includes("Tối đa 8 lượt tự sửa cho PR"), "user-facing retry report must match the enforced budget");
+});
+
+test("failed main push CI automatically dispatches the bounded main self-heal workflow", () => {
+  const intake = readFileSync(".github/workflows/ci-auto-repair.yml", "utf8");
+  assert.match(intake, /workflow_run:\s+workflows: \["CI"\]/);
+  assert.match(intake, /branches: \[main\]/);
+  assert.match(intake, /github\.event\.workflow_run\.event == 'push'/);
+  assert.ok(intake.includes("actions/workflows/tms-main-self-heal.yml/dispatches"), "main CI intake must dispatch the dedicated main worker");
+  assert.ok(intake.includes('--name ci-source-baseline'), "main repair must use the immutable CI baseline artifact");
+  assert.ok(intake.includes('git diff --name-only "$base_sha" "$HEAD_SHA"'), "main repair must classify the original source diff");
+  assert.ok(intake.includes('run.get("head_sha") == sha') === false, "main intake must not use PR-only metadata");
+  assert.ok(intake.includes('"repair_id": os.environ["REPAIR_ID"]'), "dispatch must bind the normalized failure fingerprint");
+  assert.ok(intake.includes('current" != "$HEAD_SHA"'), "stale main failures must stop before dispatch");
+});
+
+test("PR self-repair is limited to an exact open same-repository PR and guarded by SA05", () => {
+  assert.ok(autoRepair.includes('and branch != "main"'), "main itself must use the dedicated main worker");
+  assert.ok(autoRepair.includes('pr.get("head", {}).get("sha") == sha'), "repair must match the exact failed PR SHA");
+  assert.ok(autoRepair.includes('"action":"ci_worker_claim"'), "PR worker must claim SA05 permission before running");
+  assert.equal((autoRepair.match(/ci_worker_claim/g) || []).length >= 2, true, "SA05 Emergency Stop must be checked before OpenCode and before publishing");
+  assert.ok(selfHealEdge.includes('action === "ci_worker_claim"'), "Edge Function must expose the guarded CI worker claim");
+  assert.ok(selfHealEdge.includes('isTrustedCiAutoRepairWorker(oidcToken)'), "Edge Function must verify the exact auto-repair workflow OIDC identity");
+  assert.ok(selfHealEdge.includes('workflow_ref === "tgtpapp/tms/.github/workflows/tms-ai-auto-repair.yml@refs/heads/main"'));
+  assert.match(selfHealEdge, /settings\.enabled/);
+  assert.match(selfHealEdge, /settings\.stop_requested/);
 });
 
 test("main retry budget paginates the complete commit history", () => {

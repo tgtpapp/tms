@@ -136,7 +136,7 @@ jobs:
             -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $oidc" \
-            --data '{"action":"main_worker_claim"}')"
+            --data '{"action":"main_worker_claim_v2"}')"
           unset oidc
           jq -e '.claimed == true and .emergency_stop == false' <<< "$response" >/dev/null
 
@@ -373,7 +373,7 @@ jobs:
             -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $oidc" \
-            --data '{"action":"main_worker_claim"}')"
+            --data '{"action":"main_worker_claim_v2"}')"
           unset oidc
           jq -e '.claimed == true and .emergency_stop == false' <<< "$response" >/dev/null
 
@@ -460,7 +460,7 @@ jobs:
             -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $oidc" \
-            --data '{"action":"main_worker_claim"}')"
+            --data '{"action":"main_worker_claim_v2"}')"
           unset oidc
           jq -e '.claimed == true and .emergency_stop == false' <<< "$response" >/dev/null
 

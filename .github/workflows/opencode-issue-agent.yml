@@ -9,6 +9,7 @@ on:
       issue_number:
         description: "Issue đã được owner tạo và có marker OpenCode"
         required: true
+        default: "571"
         type: string
       task_scope:
         description: "Phạm vi module được phép sửa"
@@ -248,7 +249,7 @@ import { globToRegExp } from './.github/scripts/classify-module-scope.mjs';
 const manifest = JSON.parse(fs.readFileSync('.github/module-ownership.json', 'utf8'));
 const rule = manifest.rules.find((entry) => entry.scope === 'SA05');
 if (!rule) throw new Error('Không tìm thấy ownership rule SA05');
-const files = fs.readFileSync('changed-files.txt', 'utf8').split(/\\r?\n/).filter(Boolean);
+const files = fs.readFileSync('changed-files.txt', 'utf8').split(/\r?\n/).filter(Boolean);
 const rejected = files.filter((file) => !rule.paths.some((pattern) => globToRegExp(pattern).test(file)));
 if (rejected.length) {
   console.error('SA05 scope violation:', rejected.join(', '));

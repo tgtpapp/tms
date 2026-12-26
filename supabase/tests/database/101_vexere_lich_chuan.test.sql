@@ -421,7 +421,7 @@ select is((select count(*)::int from public.seat_inventory where trip_id = (sele
 
 -- Xung đột xe phải chỉ rõ chuyến đang giữ xe, kể cả khi chuyến đó vừa được xếp trong lô.
 create temp table vexere_conflict_capture (sqlstate text, message text) on commit drop;
-do $
+do $vexere_conflict$
 declare
   v_state text;
   v_message text;
@@ -445,7 +445,7 @@ begin
     insert into pg_temp.vexere_conflict_capture values (v_state, v_message);
   end;
 end;
-$;
+$vexere_conflict$;
 select is((select sqlstate from pg_temp.vexere_conflict_capture limit 1),
   '23514', 'DB chặn phân công xe có thời gian chồng lấn');
 select ok((select message like format('%%Xe bị trùng giờ với chuyến %s%%', (select v from t.ids where k = 'T16'))

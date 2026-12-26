@@ -19,7 +19,7 @@ export function SuperAdminSelfHealing() {
   const [runs,setRuns] = useState<Run[]>([]);
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState(false);
-  const [scanActive,setScanActive] = useState(false);
+  const [scanActivity,setScanActivity] = useState<string|null>(null);
   const [message,setMessage] = useState('');
   const [datesText,setDatesText] = useState('');
   const load = useCallback(async () => {
@@ -59,7 +59,7 @@ export function SuperAdminSelfHealing() {
     finally { setBusy(false); }
   }
   async function runNow() {
-    setBusy(true);setMessage('');
+    setBusy(true);setScanActivity('ĐANG QUÉT CI / TÌM NHÁNH LỖI');setMessage('');
     try {
       const id=await rpc<string>('platform_self_heal_run_now');
       const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{run_id:id}});
@@ -68,10 +68,10 @@ export function SuperAdminSelfHealing() {
       setMessage(data?.dispatched ? 'Đã giao tác tử tự động xử lý '+data.dispatched+' nhánh có CI thất bại.' : (data?.message ?? 'Đã quét các nhánh; không có nhánh nào đủ điều kiện.'));
       await load();
     }
-    catch(e){setMessage(formatPlatformError(e));} finally{setBusy(false);}
+    catch(e){setMessage(formatPlatformError(e));} finally{setScanActivity(null);setBusy(false);}
   }
   async function runSourceScan(depth:'quick'|'deep') {
-    setBusy(true);setScanActive(true);setMessage('');
+    setBusy(true);setScanActivity('ĐANG QUÉT MÃ NGUỒN');setMessage('');
     try {
       const id=await rpc<string>('platform_self_heal_run_now');
       const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'scan',run_id:id,depth}});
@@ -84,7 +84,7 @@ export function SuperAdminSelfHealing() {
         : 'Lượt quét đã kết thúc nhưng chưa có báo cáo chi tiết.');
       await load();
     } catch(e) { setMessage(formatPlatformError(e)); }
-    finally { setScanActive(false);setBusy(false); }
+    finally { setScanActivity(null);setBusy(false); }
   }
   async function stop() {
     setBusy(true);setMessage('');
@@ -100,7 +100,7 @@ export function SuperAdminSelfHealing() {
   }
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
-    <GoldMinerWorkforce workers={workforceWorkers} scanActive={scanActive} />
+    <GoldMinerWorkforce workers={workforceWorkers} activityLabel={scanActivity ?? undefined} />
     <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:14}}>
       <div><h2 style={{margin:'0 0 4px'}}>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p className="muted small" style={{margin:0}}>Quét và xử lý lỗi trên từng nhánh mã nguồn độc lập, chỉ hoạt động trong khung giờ được cho phép.</p></div>
       <span style={{marginLeft:'auto',fontWeight:700,color:settings.stop_requested?'var(--danger)':settings.enabled?'var(--success)':'var(--muted)'}}>{settings.stop_requested?'DỪNG KHẨN CẤP':settings.enabled?'ĐANG BẬT':'ĐANG TẮT'}</span>
@@ -147,7 +147,7 @@ export function SuperAdminSelfHealing() {
       </ul>
       <p className="small muted">Phạm vi tự sửa hiện tại là nhánh mã nguồn trên GitHub, quy trình kiểm tra tự động và mã nguồn. Bộ lập lịch kiểm tra mỗi 5 phút theo giờ Việt Nam; chỉ chạy khi bật, đúng ngày và khung giờ. Mỗi lượt xử lý tối đa 3 nhánh đủ điều kiện.</p>
     </div>
-    <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu bảo trì</b><button className="btn small" onClick={()=>void load()}>Làm mới</button></div>
+    <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu bảo trì</b><button className="btn small" disabled={busy} onClick={()=>void load()}>Làm mới</button></div>
       {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=>{
         const scan=r.details?.scan as {scan_id?:string;commit_sha?:string;depth?:string;complete?:boolean;summary?:{total?:number;critical?:number;high?:number;medium?:number};coverage?:{source_files_scanned?:number;source_files_eligible?:number;dependency_advisories?:string;runtime_health?:string};comparison?:{status?:string;counts?:{new?:number;resolved?:number;persistent?:number};baseline_commit_sha?:string|null};findings?:Array<{id:string;severity:string;path:string;line:number;message:string}>}|undefined;
         return <div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}>

@@ -255,8 +255,9 @@ jobs:
         if: contains(fromJSON(needs.changes.outputs.modules), 'M03') || contains(fromJSON(needs.changes.outputs.modules), 'M10')
         working-directory: web
         run: |
-          npm run build:ext
-          npm run build:zip
+          # Fail if committed generated files are stale; do not regenerate before checking.
+          npm run build:ext -- --check
+          npm run build:zip -- --check
           npm run test:extension:vexere
       - name: Lưu bundle extension đã build để cập nhật artifact chuẩn
         if: contains(fromJSON(needs.changes.outputs.modules), 'M03') || contains(fromJSON(needs.changes.outputs.modules), 'M10')
@@ -635,8 +636,9 @@ jobs:
         if: contains(fromJSON(needs.changes.outputs.modules), 'M03') || contains(fromJSON(needs.changes.outputs.modules), 'M10')
         working-directory: web
         run: |
-          npm run build:ext
-          npm run build:zip
+          # Fail if committed generated files are stale; do not regenerate before checking.
+          npm run build:ext -- --check
+          npm run build:zip -- --check
           npm run test:extension:vexere
       - name: Upload Vexere extension build outputs
         if: contains(fromJSON(needs.changes.outputs.modules), 'M03') || contains(fromJSON(needs.changes.outputs.modules), 'M10')

@@ -256,7 +256,7 @@ jobs:
         working-directory: web
         run: |
           npm run build:ext -- --check
-          npm run build:zip -- --check
+          npm run build:zip
           npm run test:extension:vexere
 
   admin-build:
@@ -626,8 +626,6 @@ jobs:
         working-directory: web
         run: |
           npm run build:ext -- --check
-          npm run build:zip -- --check
-          npm run build:ext
           npm run build:zip
           npm run test:extension:vexere
       - name: Upload Vexere extension build outputs

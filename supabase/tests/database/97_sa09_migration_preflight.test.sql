@@ -14,14 +14,14 @@ select throws_ok($q$ select public.platform_migration_create_job('platform',null
 select throws_ok($q$ select public.platform_migration_create_job('platform','server-cu',null) $q$,'22023',null,'Từ chối đích NULL');
 select throws_ok($q$ select public.platform_migration_create_job('platform','   ','server-moi') $q$,'22023',null,'Từ chối nguồn chỉ có dấu cách');
 select throws_ok($q$ select public.platform_migration_create_job('platform','server-cu','   ') $q$,'22023',null,'Từ chối đích chỉ có dấu cách');
-select throws_ok($q$ select public.platform_migration_create_job('platform',E'\\t\\t','server-moi') $q$,'22023',null,'Từ chối nguồn chỉ có tab');
-select throws_ok($q$ select public.platform_migration_create_job('platform','server-cu',E'\\n\\r') $q$,'22023',null,'Từ chối đích chỉ có xuống dòng');
+select throws_ok($q$ select public.platform_migration_create_job('platform',E'\t\t','server-moi') $q$,'22023',null,'Từ chối nguồn chỉ có tab');
+select throws_ok($q$ select public.platform_migration_create_job('platform','server-cu',E'\n\r') $q$,'22023',null,'Từ chối đích chỉ có xuống dòng');
 
-select lives_ok($q$ select public.platform_migration_create_job('platform',E' \\tserver-cu\\n',E'\\nserver-moi\\t ') $q$,'Chấp nhận endpoint hợp lệ có khoảng trắng bao quanh và lưu giá trị đã trim');
+select lives_ok($q$ select public.platform_migration_create_job('platform',E' \tserver-cu\n',E'\nserver-moi\t ') $q$,'Chấp nhận endpoint hợp lệ có khoảng trắng bao quanh và lưu giá trị đã trim');
 select is((select count(*)::int from public.platform_migration_get_steps((select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),8,'Job có đủ 8 bước');
 
-select throws_ok($q$ select public.platform_migration_update_step((select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',jsonb_build_object('source_ref',E'\\t','dest_ref','server-moi'),null) $q$,'22023',null,'Bước 1 từ chối nguồn chỉ có tab');
-select throws_ok($q$ select public.platform_migration_update_step((select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',jsonb_build_object('source_ref','server-cu','dest_ref',E'\\n\\r'),null) $q$,'22023',null,'Bước 1 từ chối đích chỉ có xuống dòng');
+select throws_ok($q$ select public.platform_migration_update_step((select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',jsonb_build_object('source_ref',E'\t','dest_ref','server-moi'),null) $q$,'22023',null,'Bước 1 từ chối nguồn chỉ có tab');
+select throws_ok($q$ select public.platform_migration_update_step((select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',jsonb_build_object('source_ref','server-cu','dest_ref',E'\n\r'),null) $q$,'22023',null,'Bước 1 từ chối đích chỉ có xuống dòng');
 select lives_ok($q$ select public.platform_migration_update_step((select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok','{"source_ref":"server-cu","dest_ref":"server-moi"}'::jsonb,null) $q$,'Bước 1 xác nhận đúng nguồn/đích đã trim');
 
 select throws_ok($q$ select public.platform_migration_update_step((select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok',jsonb_build_object('checks',(select jsonb_agg(jsonb_build_object('name','fake-'||n,'verified',true)) from generate_series(1,14) n)),null) $q$,'22023',null,'Bước 2 từ chối tên checklist giả');

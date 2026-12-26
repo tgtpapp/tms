@@ -27,7 +27,9 @@ begin
   select array_agg((e ->> 'trip_id')::uuid) into v_ids from jsonb_array_elements(p_rows) e;
   -- A NULL scope means infer only the routes represented by this import batch.
   -- An explicit empty array intentionally disables cleanup outside the batch.
-  if p_scope is null or cardinality(p_scope) = 0 then
+  if p_scope is null then
+    -- NULL (legacy two-argument RPC) infers routes represented by this batch.
+    -- An explicit empty array means no out-of-batch cleanup (tab sync contract).
     select coalesce(array_agg(distinct t.route_id), '{}'::uuid[]) into v_scope
     from public.trips t where t.tenant_id = v_tid and t.id = any(coalesce(v_ids, '{}'::uuid[]));
   else

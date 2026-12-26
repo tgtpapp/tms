@@ -403,25 +403,21 @@ select is((select status from public.trips where id = (select v from t.ids where
 -- ---------------------------------------------------------------- 9) Full reconciliation: soft-cancel thiếu phân công giữ nguyên vé và giao dịch.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok(format(
+select throws_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3,
   '{}'::uuid[],
   '[]'::jsonb,
   '[]'::jsonb,
   array[(select v from t.ids where k = 'T16')]::uuid[]
-), 'Đồng bộ thiếu xe/lái hủy mềm chuyến có vé trong transaction');
+), '23514', null, 'DB từ chối hủy mềm chuyến còn vé hiệu lực');
 reset role;
 select is((select status from public.trips where id = (select v from t.ids where k = 'T16')),
-  'huy', 'Chuyến thiếu phân công được ẩn bằng trạng thái hủy mềm');
+  'mo', 'Chuyến còn vé được giữ ở trạng thái mở');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
-  null, 'Hủy mềm gỡ xe khỏi chuyến');
-select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'T16') and active),
-  0, 'Hủy mềm gỡ tài xế đang hoạt động');
+  (select v from t.ids where k = 'X1'), 'Chuyến còn vé giữ nguyên xe đã phân công');
 select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
-  1, 'Hủy mềm giữ nguyên vé/ghế hiện hữu');
-select ok((select cancel_reason from public.trips where id = (select v from t.ids where k = 'T16')) like 'Không có trong lịch Vexere%',
-  'Lý do hủy mềm giúp giao diện nhận diện và ẩn chuyến nguồn Vexere');
+  1, 'Vé giữ chỗ được bảo toàn khi từ chối hủy mềm');
 
 -- Chuyến mới có giờ nhưng thiếu tài xế: tạo và ẩn trong cùng RPC, không để chuyến mở thiếu phân công.
 select lives_ok(format(

@@ -405,3 +405,6 @@ begin
   return new;
 end;
 $function$;
+
+-- Refresh PostgREST after the import RPC and trigger function definitions change.
+NOTIFY pgrst, 'reload schema';

@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
+import { buildModuleTaskIssue, decideModuleTaskDedup, mapOpenCodeTaskStatus, validateModuleTaskInput, MODULE_TASK_KIND } from "./module-task.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -318,6 +319,231 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   return json(202, { accepted: true, dispatched: dispatched.length, branches: dispatched });
 }
 
+// Manual OpenCode assignment from SA05. Reuses the issue-marker workflow
+// (opencode-issue-agent.yml) strictly server-side: the GitHub token never
+// reaches the browser, and the issue is only created after Super Admin auth,
+// allowlist/length validation, emergency-stop and duplicate checks pass.
+// That workflow only runs for issues opened by the repo owner account, so a
+// non-owner token identity is reported as BLOCKED instead of a fake success.
+async function dispatchModuleTask(
+  service: ReturnType<typeof createClient<any>>,
+  requesterId: string,
+  body: { task_id?: unknown; module_code?: unknown; prompt?: unknown; depth?: unknown; branch_strategy?: unknown },
+) {
+  const validation = validateModuleTaskInput(body);
+  if (!validation.ok) return json(400, { error: validation.error, code: "VALIDATION_FAILED" });
+  const task = validation.value;
+
+  const { data: settingsRow, error: settingsError } = await service
+    .from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
+  if (settingsError || !settingsRow) {
+    return json(503, { error: "Không xác minh được trạng thái dừng khẩn cấp; từ chối giao việc fail-closed.", code: "BLOCKED" });
+  }
+  if (settingsRow.stop_requested) {
+    return json(409, { error: "Đang bật dừng khẩn cấp; không giao được việc cho OpenCode.", code: "BLOCKED" });
+  }
+
+  const { data: existingRuns, error: existingError } = await service
+    .from("platform_self_heal_runs")
+    .select("id,status,details")
+    .contains("details", { kind: MODULE_TASK_KIND, opencode_task_id: task.taskId })
+    .order("requested_at", { ascending: false })
+    .limit(1);
+  if (existingError) return json(500, { error: "Không kiểm tra được task trùng; từ chối giao việc.", code: "BLOCKED" });
+  const existing = (existingRuns ?? [])[0] as { id: string; status: string; details?: Record<string, unknown> } | undefined;
+  const decision = decideModuleTaskDedup(existing?.details ?? null);
+  if (decision === "reuse" && existing) {
+    const details = (existing.details ?? {}) as Record<string, unknown>;
+    return json(200, {
+      deduplicated: true,
+      task_id: task.taskId,
+      run_id: existing.id,
+      issue_number: typeof details.issue_number === "number" ? details.issue_number : null,
+      issue_url: typeof details.issue_url === "string" ? details.issue_url : null,
+      status: mapOpenCodeTaskStatus(existing.status, details),
+    });
+  }
+  if (decision === "in_progress" && existing) {
+    return json(409, {
+      error: "Task này đang được gửi; vui lòng chờ kết quả thay vì gửi lại để tránh giao việc trùng.",
+      code: "DUPLICATE",
+      run_id: existing.id,
+      task_id: task.taskId,
+    });
+  }
+
+  const baseDetails: Record<string, unknown> = {
+    kind: MODULE_TASK_KIND,
+    opencode_task_id: task.taskId,
+    module_code: task.moduleCode,
+    module_name: task.moduleName,
+    depth: task.depth,
+    branch_strategy: task.branchStrategy,
+    prompt: task.prompt,
+    requested_by: requesterId,
+    module_task_status: "queued",
+  };
+  // Record the task before touching GitHub so retries/double-clicks dedupe
+  // and failed attempts stay visible in SA05 history.
+  const { data: createdRun, error: insertError } = await service
+    .from("platform_self_heal_runs")
+    .insert({ requested_by: requesterId, mode: "manual", status: "queued", details: baseDetails })
+    .select("id")
+    .single();
+  if (insertError || !createdRun) {
+    return json(500, { error: "Không tạo được bản ghi task; chưa giao việc cho OpenCode.", code: "BLOCKED" });
+  }
+  const runId = createdRun.id as string;
+  const markTerminal = async (moduleTaskStatus: "failed" | "blocked", message: string) => {
+    await service.from("platform_self_heal_runs").update({
+      status: "failure",
+      details: { ...baseDetails, module_task_status: moduleTaskStatus, error: message },
+    }).eq("id", runId);
+  };
+
+  const tokenResponse = await fetch("https://api.github.com/user", { headers: ghHeaders }).catch(() => null);
+  const tokenLogin = tokenResponse?.ok
+    ? ((await tokenResponse.json().catch(() => null)) as { login?: string } | null)?.login
+    : undefined;
+  if (tokenLogin !== "tgtpapp") {
+    const message = "Token GitHub phía máy chủ không phải tài khoản chủ sở hữu nên workflow OpenCode theo issue sẽ không kích hoạt; task bị chặn và chưa được giao.";
+    await markTerminal("blocked", message);
+    return json(409, { error: message, code: "BLOCKED", run_id: runId, task_id: task.taskId });
+  }
+
+  // Final emergency-stop recheck immediately before creating the GitHub issue.
+  const { data: finalSettings, error: finalSettingsError } = await service
+    .from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
+  if (finalSettingsError || !finalSettings) {
+    const message = "Không xác minh được trạng thái dừng khẩn cấp trước khi giao việc; task bị chặn và chưa được giao.";
+    await markTerminal("blocked", message);
+    return json(503, { error: message, code: "BLOCKED", run_id: runId, task_id: task.taskId });
+  }
+  if (finalSettings.stop_requested) {
+    const message = "Dừng khẩn cấp đã bật trước khi giao việc; task bị chặn và chưa được giao.";
+    await markTerminal("blocked", message);
+    return json(409, { error: message, code: "BLOCKED", run_id: runId, task_id: task.taskId });
+  }
+
+  const issue = buildModuleTaskIssue(task, requesterId, new Date().toISOString());
+  const issueResponse = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
+    method: "POST",
+    headers: { ...ghHeaders, "Content-Type": "application/json" },
+    body: JSON.stringify(issue),
+  });
+  if (issueResponse.status !== 201) {
+    const detail = (await issueResponse.text()).slice(0, 300);
+    const message = `GitHub không tạo được issue giao việc (HTTP ${issueResponse.status}).`;
+    await markTerminal("failed", `${message} ${detail}`.trim());
+    return json(502, { error: message, detail, code: "GITHUB_CREATE_FAILED", run_id: runId, task_id: task.taskId });
+  }
+  const issuePayload = await issueResponse.json().catch(() => null) as { number?: number; html_url?: string } | null;
+  if (!issuePayload?.number || !issuePayload.html_url) {
+    const message = "GitHub trả về issue không hợp lệ; không xác nhận được liên kết theo dõi.";
+    await markTerminal("failed", message);
+    return json(502, { error: message, code: "GITHUB_CREATE_FAILED", run_id: runId, task_id: task.taskId });
+  }
+  const { error: updateError } = await service.from("platform_self_heal_runs").update({
+    details: {
+      ...baseDetails,
+      issue_number: issuePayload.number,
+      issue_url: issuePayload.html_url,
+      module_task_status: "queued",
+    },
+  }).eq("id", runId);
+  if (updateError) {
+    return json(502, {
+      error: "Issue giao việc đã được tạo trên GitHub nhưng chưa ghi được liên kết vào SA05; hãy dùng liên kết trong phản hồi này để theo dõi.",
+      code: "RECORDED_PARTIAL",
+      run_id: runId,
+      task_id: task.taskId,
+      issue_number: issuePayload.number,
+      issue_url: issuePayload.html_url,
+    });
+  }
+  return json(201, {
+    task_id: task.taskId,
+    run_id: runId,
+    issue_number: issuePayload.number,
+    issue_url: issuePayload.html_url,
+    status: "queued",
+  });
+}
+
+// Evidence-based refresh for module tasks: Draft PR branch
+// opencode/task-<issue> and the issue-agent workflow run are read from
+// GitHub; nothing is inferred as running/done without that evidence.
+async function refreshModuleTaskStatus(
+  service: ReturnType<typeof createClient<any>>,
+  runId: string,
+) {
+  const { data: run, error: runError } = await service
+    .from("platform_self_heal_runs").select("id,status,details").eq("id", runId).maybeSingle();
+  if (runError || !run) return json(404, { error: "Không tìm thấy yêu cầu bảo trì." });
+  const details = ((run.details ?? {}) as Record<string, unknown>);
+  if (details.kind !== MODULE_TASK_KIND) return json(404, { error: "Không tìm thấy task OpenCode theo module." });
+  const currentStatus = mapOpenCodeTaskStatus(run.status, details);
+  if (currentStatus === "draft_pr_ready" || currentStatus === "failed" || currentStatus === "blocked") {
+    return json(200, { status: currentStatus, run_id: runId, found: true });
+  }
+  const issueNumber = typeof details.issue_number === "number" ? details.issue_number : null;
+  if (!issueNumber) return json(200, { status: currentStatus, run_id: runId, found: false });
+
+  let sawGitHubEvidence = false;
+  const prResponse = await fetch(
+    `https://api.github.com/repos/${REPO}/pulls?state=all&head=${encodeURIComponent(`tgtpapp:opencode/task-${issueNumber}`)}&per_page=5`,
+    { headers: ghHeaders },
+  ).catch(() => null);
+  if (prResponse?.ok) {
+    sawGitHubEvidence = true;
+    const pulls = await prResponse.json().catch(() => []) as Array<{ html_url?: string; state?: string; draft?: boolean }>;
+    const pull = pulls.find((item) => item.state === "open" && item.draft && item.html_url)
+      ?? pulls.find((item) => item.html_url);
+    if (pull?.html_url) {
+      const nextDetails = { ...details, draft_pr_url: pull.html_url, module_task_status: "draft_pr_ready" };
+      await service.from("platform_self_heal_runs").update({ status: "success", details: nextDetails }).eq("id", runId);
+      return json(200, { status: "draft_pr_ready", run_id: runId, draft_pr_url: pull.html_url, found: true });
+    }
+  }
+
+  const runsResponse = await fetch(
+    `https://api.github.com/repos/${REPO}/actions/workflows/opencode-issue-agent.yml/runs?per_page=50`,
+    { headers: ghHeaders },
+  ).catch(() => null);
+  if (runsResponse?.ok) {
+    sawGitHubEvidence = true;
+    const payload = await runsResponse.json().catch(() => null) as {
+      workflow_runs?: Array<{ id: number; display_title?: string; name?: string; status?: string; conclusion?: string | null; html_url?: string }>;
+    } | null;
+    // display_title is "TMS AI Code Agent · <issueNumber>"; endsWith avoids
+    // matching issue 571 when looking up issue 57.
+    const marker = `· ${issueNumber}`;
+    const matching = (payload?.workflow_runs ?? []).filter((item) =>
+      (item.display_title ?? "").trimEnd().endsWith(marker) || (item.name ?? "").trimEnd().endsWith(marker));
+    const latest = matching[0];
+    if (latest) {
+      if (latest.status && latest.status !== "completed") {
+        const nextDetails = { ...details, module_task_status: "running", workflow_run_url: latest.html_url ?? null };
+        await service.from("platform_self_heal_runs").update({ status: "running", details: nextDetails }).eq("id", runId);
+        return json(200, { status: "running", run_id: runId, workflow_run_url: latest.html_url ?? null, found: true });
+      }
+      if (latest.conclusion === "success") {
+        const message = "Workflow OpenCode đã hoàn tất nhưng chưa tìm thấy Draft PR; task bị chặn vì thiếu bằng chứng kết quả.";
+        const nextDetails = { ...details, module_task_status: "blocked", error: message, workflow_run_url: latest.html_url ?? null };
+        await service.from("platform_self_heal_runs").update({ status: "failure", details: nextDetails }).eq("id", runId);
+        return json(200, { status: "blocked", run_id: runId, workflow_run_url: latest.html_url ?? null, found: true });
+      }
+      const nextDetails = { ...details, module_task_status: "failed", workflow_run_url: latest.html_url ?? null };
+      await service.from("platform_self_heal_runs").update({ status: "failure", details: nextDetails }).eq("id", runId);
+      return json(200, { status: "failed", run_id: runId, workflow_run_url: latest.html_url ?? null, found: true });
+    }
+  }
+  if (!sawGitHubEvidence) {
+    return json(502, { error: "Không đọc được trạng thái GitHub để cập nhật task OpenCode.", run_id: runId });
+  }
+  return json(200, { status: currentStatus, run_id: runId, found: false });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json(405, { error: "Chỉ cho phép POST." });
@@ -325,8 +551,8 @@ Deno.serve(async (req) => {
     return json(503, { error: "Thiếu cấu hình Supabase hoặc GITHUB_AGENT_TOKEN trong Edge Function Secrets." });
   }
 
-  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : "dispatch";
+  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; task_id?: unknown; module_code?: unknown; prompt?: unknown; branch_strategy?: unknown } | null;
+  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : body?.action === "module_task_dispatch" ? "module_task_dispatch" : body?.action === "module_task_status" ? "module_task_status" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === "main_worker_claim") {
@@ -417,6 +643,16 @@ Deno.serve(async (req) => {
   const { data: account, error: accountError } = await user.rpc("my_account_context").maybeSingle();
   if (accountError || (account as { is_platform_admin?: boolean } | null)?.is_platform_admin !== true) {
     return json(403, { error: "Chỉ Super Admin được chạy bảo trì." });
+  }
+
+  if (action === "module_task_dispatch") {
+    return await dispatchModuleTask(service, userData.user.id, body ?? {});
+  }
+
+  if (action === "module_task_status") {
+    const statusRunId = typeof body?.run_id === "string" ? body.run_id : "";
+    if (!isUuid(statusRunId)) return json(400, { error: "Mã yêu cầu không hợp lệ." });
+    return await refreshModuleTaskStatus(service, statusRunId);
   }
 
   const runId = typeof body?.run_id === "string" ? body.run_id : "";

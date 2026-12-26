@@ -2,6 +2,12 @@ import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { rpc, supabase } from '../lib/supabase';
 import { GoldMinerWorkforce, type GoldMinerWorker } from './GoldMinerWorkforce';
 import { formatPlatformError, platformStatusLabel } from '../lib/platformLocale';
+import {
+  addSavedPrompt, createModuleTaskId, DEFAULT_MODULE_TASK_PROMPT, mapOpenCodeTaskStatus,
+  MODULE_TASK_DEPTH_OPTIONS, MODULE_TASK_OPTIONS, normalizeSavedPrompts, OPENCODE_MODULE_TASK_KIND,
+  openCodeTaskStatusLabel, readModuleRunDetails, SAVED_PROMPTS_STORAGE_KEY, validateOpenCodeTaskForm,
+  type ModuleTaskDepth,
+} from '../lib/opencodeModuleTask';
 
 type Settings = {
   enabled: boolean; schedule_mode: 'manual'|'recurring'|'date_range';
@@ -14,6 +20,15 @@ const DEFAULT: Settings = { enabled:false,schedule_mode:'manual',start_time:'00:
 const DAYS = ['CN','T2','T3','T4','T5','T6','T7'];
 const field: CSSProperties = { padding:'9px 10px', border:'1px solid var(--line)', borderRadius:8, background:'var(--surface)', color:'var(--text)', minWidth:0 };
 const panel: React.CSSProperties = { border:'1px solid var(--line)', borderRadius:12, padding:16, background:'var(--surface)', marginBottom:14 };
+function loadSavedPrompts(): string[] {
+  try {
+    const raw = localStorage.getItem(SAVED_PROMPTS_STORAGE_KEY);
+    return raw ? normalizeSavedPrompts(JSON.parse(raw)) : [];
+  } catch { return []; }
+}
+function persistSavedPrompts(list: string[]) {
+  try { localStorage.setItem(SAVED_PROMPTS_STORAGE_KEY, JSON.stringify(list)); } catch { /* trình duyệt không cho lưu cục bộ: bỏ qua, không chặn giao việc */ }
+}
 export function SuperAdminSelfHealing() {
   const [settings,setSettings] = useState<Settings>(DEFAULT);
   const [runs,setRuns] = useState<Run[]>([]);
@@ -21,6 +36,16 @@ export function SuperAdminSelfHealing() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const [datesText,setDatesText] = useState('');
+  const [openCodeModule,setOpenCodeModule] = useState('');
+  const [openCodePrompt,setOpenCodePrompt] = useState(DEFAULT_MODULE_TASK_PROMPT);
+  const [openCodeDepth,setOpenCodeDepth] = useState<ModuleTaskDepth>('quick');
+  const [openCodeBranchStrategy] = useState<'new_branch'>('new_branch');
+  const [assigning,setAssigning] = useState(false);
+  const [assignMessage,setAssignMessage] = useState('');
+  const [pendingTaskId,setPendingTaskId] = useState('');
+  const [lastAssigned,setLastAssigned] = useState<{task_id:string;run_id:string;issue_url:string|null;issue_number:number|null}|null>(null);
+  const [savedPrompts,setSavedPrompts] = useState<string[]>(loadSavedPrompts);
+  const [savedPromptChoice,setSavedPromptChoice] = useState('');
   const load = useCallback(async () => {
     const [s,r] = await Promise.all([
       rpc<Settings>('platform_self_heal_settings_get'),
@@ -29,10 +54,13 @@ export function SuperAdminSelfHealing() {
     setSettings({...DEFAULT,...s});
     setDatesText((s.selected_dates ?? []).join(', '));
     const currentRuns = r ?? [];
-    await Promise.all(currentRuns.filter(x=>x.status==='running').map(async x=>{
-      await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
+    const needsRefresh = (x:Run) => ['queued','dispatching','running'].includes(x.status)
+      && (x.status==='running' || x.details?.kind===OPENCODE_MODULE_TASK_KIND);
+    await Promise.all(currentRuns.filter(needsRefresh).map(async x=>{
+      const refreshAction = x.details?.kind===OPENCODE_MODULE_TASK_KIND ? 'module_task_status' : 'status';
+      await supabase.functions.invoke('platform-self-heal',{body:{action:refreshAction,run_id:x.id}}).catch(()=>undefined);
     }));
-    const refreshed = currentRuns.some(x=>x.status==='running') ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
+    const refreshed = currentRuns.some(needsRefresh) ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
     setRuns(refreshed ?? []);
   },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
@@ -41,6 +69,53 @@ export function SuperAdminSelfHealing() {
     return workers.map(worker => ({ ...worker, runId: String(worker.id ?? run.id), branch: worker.branch ?? undefined }));
   });
   const update = (patch:Partial<Settings>) => setSettings(v=>({...v,...patch}));
+  const moduleRuns = runs.filter(r=>r.details?.kind===OPENCODE_MODULE_TASK_KIND);
+  const maintenanceRuns = runs.filter(r=>r.details?.kind!==OPENCODE_MODULE_TASK_KIND);
+  const invalidatePendingTask = () => { if(pendingTaskId) setPendingTaskId(''); };
+  function saveCurrentPrompt() {
+    const next = addSavedPrompt(savedPrompts, openCodePrompt);
+    setSavedPrompts(next);
+    persistSavedPrompts(next);
+    setAssignMessage(next[0]===openCodePrompt.trim() ? 'Đã lưu prompt vào danh sách tái sử dụng trên trình duyệt này.' : 'Prompt chưa đủ nội dung để lưu.');
+  }
+  async function assignOpenCodeTask() {
+    if(assigning) return;
+    const validation = validateOpenCodeTaskForm({
+      moduleCode: openCodeModule, prompt: openCodePrompt,
+      depth: openCodeDepth, branchStrategy: openCodeBranchStrategy,
+    });
+    if(!validation.ok) { setAssignMessage(validation.error); return; }
+    const taskId = pendingTaskId || createModuleTaskId();
+    setPendingTaskId(taskId);
+    setAssigning(true); setAssignMessage('');
+    try {
+      const {data,error} = await supabase.functions.invoke('platform-self-heal',{body:{
+        action:'module_task_dispatch', task_id: taskId,
+        module_code: validation.value.moduleCode, prompt: validation.value.prompt,
+        depth: validation.value.depth, branch_strategy: validation.value.branchStrategy,
+      }});
+      if(error) {
+        const context = (error as { context?: { json?: () => Promise<unknown> } }).context;
+        const payload = context?.json ? await context.json().catch(()=>null) : null;
+        const serverMessage = payload && typeof payload==='object' && 'error' in payload && typeof (payload as {error:unknown}).error==='string'
+          ? (payload as {error:string}).error : null;
+        throw new Error(serverMessage ?? error.message);
+      }
+      if(data?.error) throw new Error(String(data.error));
+      const assigned = {
+        task_id: String(data?.task_id ?? taskId),
+        run_id: String(data?.run_id ?? ''),
+        issue_url: typeof data?.issue_url==='string' ? data.issue_url : null,
+        issue_number: typeof data?.issue_number==='number' ? data.issue_number : null,
+      };
+      setLastAssigned(assigned);
+      setAssignMessage(data?.deduplicated
+        ? 'Task này đã được giao trước đó, hệ thống không tạo việc trùng.'
+        : 'Đã giao việc cho OpenCode và được ghi nhận bởi máy chủ.');
+      await load();
+    } catch(e) { setAssignMessage(formatPlatformError(e)); }
+    finally { setAssigning(false); }
+  }
   async function save() {
     setBusy(true);setMessage('');
     try {
@@ -135,6 +210,61 @@ export function SuperAdminSelfHealing() {
       </div>
     </div>
     <div style={panel}>
+      <b>Giao việc cho OpenCode</b>
+      <p className="small muted" style={{marginTop:6}}>Quản trị viên chọn module, dán prompt, chọn độ sâu quét và nhấn nút giao việc. Việc được gửi qua máy chủ đã xác thực Super Admin; OpenCode sửa trên nhánh riêng và trả kết quả bằng Draft PR. Không có tiến độ giả lập: trạng thái chỉ thay đổi khi có bằng chứng từ GitHub.</p>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:12}}>
+        <label>Module<select style={{...field,width:'100%',display:'block',marginTop:5}} value={openCodeModule} disabled={assigning} onChange={e=>{setOpenCodeModule(e.target.value);invalidatePendingTask();}}>
+          <option value="">Chọn module…</option>
+          {MODULE_TASK_OPTIONS.map(o=><option key={o.code} value={o.code}>{o.code} — {o.name}</option>)}
+        </select></label>
+        <label>Độ sâu quét<select style={{...field,width:'100%',display:'block',marginTop:5}} value={openCodeDepth} disabled={assigning} onChange={e=>{setOpenCodeDepth(e.target.value as ModuleTaskDepth);invalidatePendingTask();}}>
+          {MODULE_TASK_DEPTH_OPTIONS.map(o=><option key={o.code} value={o.code}>{o.label}</option>)}
+        </select></label>
+      </div>
+      <fieldset style={{border:'1px solid var(--line)',borderRadius:8,margin:'12px 0 0',padding:'10px 12px'}}>
+        <legend className="small" style={{fontWeight:700}}>Cách tạo nhánh</legend>
+        <label style={{display:'flex',gap:8,alignItems:'flex-start'}}><input type="radio" name="opencode-branch" checked={openCodeBranchStrategy==='new_branch'} readOnly disabled={assigning}/><span>Tạo nhánh riêng cho task này (nhánh theo issue, trả kết quả bằng Draft PR)</span></label>
+        <label className="muted" style={{display:'flex',gap:8,alignItems:'flex-start',marginTop:6}}><input type="radio" name="opencode-branch" disabled/><span>Tiếp tục nhánh công việc hiện tại — chưa khả dụng vì hệ thống chưa chứng minh được nhánh an toàn để tiếp tục, nên không được chọn.</span></label>
+      </fieldset>
+      <label style={{display:'block',marginTop:12}}>Prompt giao việc
+        <textarea style={{...field,width:'100%',display:'block',marginTop:5,minHeight:150}} value={openCodePrompt} disabled={assigning} onChange={e=>{setOpenCodePrompt(e.target.value);invalidatePendingTask();}} placeholder="Dán nội dung yêu cầu dài tại đây…"/>
+      </label>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'end',marginTop:10}}>
+        <label style={{flex:'1 1 260px'}}>Prompt đã lưu trên trình duyệt này
+          <select style={{...field,width:'100%',display:'block',marginTop:5}} value={savedPromptChoice} disabled={assigning || savedPrompts.length===0} onChange={e=>{setSavedPromptChoice(e.target.value); if(e.target.value){setOpenCodePrompt(e.target.value);invalidatePendingTask();}}}>
+            <option value="">{savedPrompts.length===0?'Chưa có prompt đã lưu':'Chọn prompt để tái sử dụng…'}</option>
+            {savedPrompts.map((p,i)=><option key={i} value={p}>{p.slice(0,80)}{p.length>80?'…':''}</option>)}
+          </select>
+        </label>
+        <button className="btn" disabled={assigning} onClick={saveCurrentPrompt}>Lưu prompt hiện tại</button>
+      </div>
+      {settings.stop_requested?<p role="alert" className="small">Đang khóa dừng khẩn cấp; không giao được việc mới cho OpenCode.</p>:null}
+      <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:14,alignItems:'center'}}>
+        <button className="btn primary" disabled={assigning || settings.stop_requested} onClick={()=>void assignOpenCodeTask()}>{assigning?'Đang giao việc…':'Giao việc cho OpenCode'}</button>
+        <span className="small muted">Bấm nhiều lần hoặc gửi lại cùng nội dung không tạo việc trùng.</span>
+      </div>
+      {assignMessage?<p role="status" className="small" style={{marginTop:10}}>{assignMessage}</p>:null}
+      {lastAssigned?.issue_url?<p className="small" style={{marginTop:6}}>Task: {lastAssigned.task_id} · Theo dõi: <a href={lastAssigned.issue_url} target="_blank" rel="noreferrer">{lastAssigned.issue_number?`Issue #${lastAssigned.issue_number}`:'Issue giao việc'}</a></p>:null}
+      <div style={{marginTop:16}}>
+        <b>Lịch sử task OpenCode đã giao</b>
+        {moduleRuns.length===0?<p className="small muted" style={{marginTop:6}}>Chưa có task OpenCode nào được giao từ màn hình này.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{moduleRuns.map(r=>{
+          const d = readModuleRunDetails(r.details);
+          const st = mapOpenCodeTaskStatus(r.status, r.details);
+          return <div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}>
+            <b>{d.moduleCode?`${d.moduleCode} — ${d.moduleName}`:'Module chưa rõ'} · {openCodeTaskStatusLabel(st)}</b>
+            <div className="small muted">{new Date(r.requested_at).toLocaleString('vi-VN')} · {r.id}</div>
+            {d.prompt?<div className="small" style={{marginTop:4}}>{d.prompt.slice(0,180)}{d.prompt.length>180?'…':''}</div>:null}
+            {d.error?<div className="small" style={{marginTop:4}}>{d.error}</div>:null}
+            <div className="small" style={{marginTop:4}}>
+              {d.issueUrl?<a href={d.issueUrl} target="_blank" rel="noreferrer">{d.issueNumber?`Issue #${d.issueNumber}`:'Issue giao việc'}</a>:null}
+              {d.issueUrl && d.draftPrUrl?' · ':null}
+              {d.draftPrUrl?<a href={d.draftPrUrl} target="_blank" rel="noreferrer">Draft PR</a>:null}
+            </div>
+          </div>;
+        })}</div>}
+      </div>
+    </div>
+    <div style={panel}>
       <b>Ranh giới bảo mật dữ liệu nhà xe</b>
       <ul className="small">
         <li><b>Quản trị nền tảng chỉ hỗ trợ phần kỹ thuật:</b> quét mã nguồn, CI, cấu hình và lỗi kỹ thuật; không truy vấn hoặc đọc dữ liệu nghiệp vụ của bất kỳ nhà xe nào.</li>
@@ -147,7 +277,7 @@ export function SuperAdminSelfHealing() {
       <p className="small muted">Phạm vi tự sửa hiện tại là nhánh mã nguồn trên GitHub, quy trình kiểm tra tự động và mã nguồn. Bộ lập lịch kiểm tra mỗi 5 phút theo giờ Việt Nam; chỉ chạy khi bật, đúng ngày và khung giờ. Mỗi lượt xử lý tối đa 3 nhánh đủ điều kiện.</p>
     </div>
     <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu bảo trì</b><button className="btn small" onClick={()=>void load()}>Làm mới</button></div>
-      {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=>{
+      {maintenanceRuns.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{maintenanceRuns.map(r=>{
         const scan=r.details?.scan as {scan_id?:string;commit_sha?:string;depth?:string;complete?:boolean;summary?:{total?:number;critical?:number;high?:number;medium?:number};coverage?:{source_files_scanned?:number;source_files_eligible?:number;dependency_advisories?:string;runtime_health?:string};comparison?:{status?:string;counts?:{new?:number;resolved?:number;persistent?:number};baseline_commit_sha?:string|null};findings?:Array<{id:string;severity:string;path:string;line:number;message:string}>}|undefined;
         return <div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}>
           <b>{r.mode==='manual'?'Chạy thủ công':'Theo lịch'} · {platformStatusLabel(r.status)}</b>

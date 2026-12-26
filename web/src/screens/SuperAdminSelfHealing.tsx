@@ -12,6 +12,20 @@ type Settings = {
 type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };
 const DEFAULT: Settings = { enabled:false,schedule_mode:'manual',start_time:'00:00',end_time:'05:00',weekdays:[0,1,2,3,4,5,6],date_from:null,date_to:null,selected_dates:[],timezone:'Asia/Ho_Chi_Minh',stop_requested:false };
 const DAYS = ['CN','T2','T3','T4','T5','T6','T7'];
+const SA09_TASK_PROMPT = `TRA SOÁT & SỬA LỖI SÂU SA09 – SUPER ADMIN MIGRATION
+
+Kiểm tra toàn bộ module SA09, truy nguyên nguyên nhân gốc và sửa triệt để:
+- Rà soát giao diện, RPC, Edge Function, database và phân quyền.
+- Chặn vượt bước, bỏ qua quy trình, xác nhận hoàn tất giả.
+- Bắt buộc bằng chứng xác thực cho Backup, Migration, Testing, Cutover và Rollback.
+- Ngăn Super Admin tự phê duyệt Cutover.
+- Bổ sung audit log và kiểm thử các tình huống vượt quyền.
+- Chỉ sửa đúng module SA09, tạo nhánh và PR riêng.
+- Sửa lỗi đến khi kiểm thử liên quan PASS; không chạy lại bước đã PASS nếu không bị ảnh hưởng.
+
+An toàn: Không truy cập Supabase SV1/SV2; không di dời dữ liệu thật, Cutover hoặc Production deploy; không tự cấp quyền Platform Owner; không tự merge. Nếu cần thay đổi quyền nhạy cảm, dừng và báo chủ sở hữu phê duyệt.
+
+Báo cáo: lỗi gốc, nội dung đã sửa, kết quả PASS/FAIL và PR.`;
 const field: CSSProperties = { padding:'9px 10px', border:'1px solid var(--line)', borderRadius:8, background:'var(--surface)', color:'var(--text)', minWidth:0 };
 const panel: React.CSSProperties = { border:'1px solid var(--line)', borderRadius:12, padding:16, background:'var(--surface)', marginBottom:14 };
 export function SuperAdminSelfHealing() {
@@ -21,6 +35,7 @@ export function SuperAdminSelfHealing() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const [datesText,setDatesText] = useState('');
+  const [taskPrompt,setTaskPrompt] = useState(SA09_TASK_PROMPT);
   const load = useCallback(async () => {
     const [s,r] = await Promise.all([
       rpc<Settings>('platform_self_heal_settings_get'),
@@ -41,6 +56,14 @@ export function SuperAdminSelfHealing() {
     return workers.map(worker => ({ ...worker, runId: String(worker.id ?? run.id), branch: worker.branch ?? undefined }));
   });
   const update = (patch:Partial<Settings>) => setSettings(v=>({...v,...patch}));
+  async function copyTaskPrompt() {
+    try {
+      await navigator.clipboard.writeText(taskPrompt);
+      setMessage('Đã sao chép prompt SA09. Dán nội dung này vào tác vụ OpenCode phù hợp.');
+    } catch {
+      setMessage('Không thể truy cập clipboard trên thiết bị này. Hãy chọn toàn bộ nội dung trong khung prompt và sao chép thủ công.');
+    }
+  }
   async function save() {
     setBusy(true);setMessage('');
     try {
@@ -100,6 +123,16 @@ export function SuperAdminSelfHealing() {
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
     <GoldMinerWorkforce workers={workforceWorkers} />
+    <div style={panel}>
+      <div style={{display:'flex',gap:10,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
+        <div><b>Khung giao việc OpenCode</b><p className="small muted" style={{margin:'4px 0 0'}}>Prompt SA09 đã được chuẩn bị sẵn. Có thể chỉnh sửa trước khi sao chép.</p></div>
+        <button className="btn primary" type="button" onClick={()=>void copyTaskPrompt()}>Sao chép prompt</button>
+      </div>
+      <label style={{display:'block',marginTop:10}}>Nội dung nhiệm vụ
+        <textarea aria-label="Prompt giao việc OpenCode cho SA09" rows={12} value={taskPrompt} onChange={e=>setTaskPrompt(e.target.value)} style={{...field,width:'100%',display:'block',marginTop:5,fontFamily:'ui-monospace, SFMono-Regular, Menlo, monospace',fontSize:12,lineHeight:1.5,resize:'vertical'}} />
+      </label>
+      <p className="small muted" style={{marginBottom:0}}>Lưu ý: khung này chuẩn bị và sao chép prompt; luồng OpenCode hiện có chỉ tự dispatch khi phát hiện nhánh có CI thất bại, chưa nhận prompt tùy chỉnh trực tiếp.</p>
+    </div>
     <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:14}}>
       <div><h2 style={{margin:'0 0 4px'}}>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p className="muted small" style={{margin:0}}>Quét và xử lý lỗi trên từng nhánh mã nguồn độc lập, chỉ hoạt động trong khung giờ được cho phép.</p></div>
       <span style={{marginLeft:'auto',fontWeight:700,color:settings.stop_requested?'var(--danger)':settings.enabled?'var(--success)':'var(--muted)'}}>{settings.stop_requested?'DỪNG KHẨN CẤP':settings.enabled?'ĐANG BẬT':'ĐANG TẮT'}</span>

@@ -20,10 +20,19 @@ declare
   v_old record;
   v_t record;
   v_res jsonb;
+  v_scope uuid[];
 begin
   if v_tid is null or not app.can_issue_order() then raise exception 'Không có quyền xếp xe' using errcode = '42501'; end if;
   if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 500 then raise exception 'Dữ liệu không hợp lệ' using errcode = '22023'; end if;
   select array_agg((e ->> 'trip_id')::uuid) into v_ids from jsonb_array_elements(p_rows) e;
+  -- Empty/null scope means infer only the routes represented by this import batch.
+  -- This preserves safety: never clear assignments on unrelated routes.
+  if p_scope is null or cardinality(p_scope) = 0 then
+    select coalesce(array_agg(distinct t.route_id), '{}'::uuid[]) into v_scope
+    from public.trips t where t.tenant_id = v_tid and t.id = any(coalesce(v_ids, '{}'::uuid[]));
+  else
+    v_scope := p_scope;
+  end if;
   if exists (select 1 from unnest(v_ids) i where not exists (select 1 from public.trips t where t.tenant_id = v_tid and t.id = i and t.status = 'mo')) then
     raise exception 'Không tìm thấy chuyến' using errcode = 'P0002';
   end if;
@@ -51,12 +60,12 @@ begin
         update public.trip_crew set during = tstzrange(x.depart_at, x.arrive_at) where tenant_id = v_tid and trip_id = x.trip_id;
       end if;
       -- gỡ xe / lái đang chồng giờ ở chuyến khác cùng tuyến đã đọc (chuyến không nằm trong lô này)
-      if p_scope is not null then
+      if v_scope is not null then
         select * into v_t from public.trips where tenant_id = v_tid and id = x.trip_id;
         if x.vehicle_id is not null then
           update public.trips set vehicle_id = null
           where tenant_id = v_tid and status = 'mo' and departed_at is null and vehicle_id = x.vehicle_id and id <> all(v_ids)
-            and route_id = any(p_scope)
+            and route_id = any(v_scope)
             and tstzrange(depart_at, arrive_at) && tstzrange(v_t.depart_at, v_t.arrive_at);
         end if;
         if x.driver1 is not null then
@@ -98,3 +107,19 @@ end;
 $$;
 revoke execute on function public.import_schedule(jsonb, text, uuid[]) from public, anon, authenticated;
 grant execute on function public.import_schedule(jsonb, text, uuid[]) to authenticated;
+
+
+-- Keep the legacy two-argument PostgREST signature, but route it through the
+-- current implementation. Without this wrapper PostgreSQL selects the stale
+-- overload and silently skips scope inference and departure-time reconciliation.
+create or replace function public.import_schedule(p_rows jsonb, p_src text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$
+  select public.import_schedule(p_rows, p_src, null::uuid[]);
+$$;
+
+revoke execute on function public.import_schedule(jsonb, text) from public, anon, authenticated;
+grant execute on function public.import_schedule(jsonb, text) to authenticated;

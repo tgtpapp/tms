@@ -11,8 +11,7 @@ import { dirName, reverseName, type Dir } from '../lib/routes';
 import { parseVxLayoutPayload, parseVxPayload, type VxLayout, type VxPayload } from '../lib/vexereTickets';
 import { VexereSeatSync } from './VexereSeatSync';
 import { VexereTicketSync } from './VexereTicketSync';
-import { isSafeAutoApplyRow } from '../lib/scheduleImportAutoApply';
-import { duplicateKeys, isExplicitVexereUnassignedDriver, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
+import { duplicateKeys, isSafeAutoApplyRow, isExplicitVexereUnassignedDriver, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
 
 interface Route { id: string; code: string; name: string; name_ve: string | null; is_active: boolean }
 interface Trip { id: string; route_id: string; direction: Dir; service_date: string; depart_at: string; arrive_at: string; vehicle_id: string | null; status: string;

@@ -331,6 +331,7 @@
         "web/src/screens/SuperAdminSelfHealing.tsx",
         "supabase/functions/platform-self-heal/**",
         "web/src/screens/GoldMinerWorkforce.tsx",
+        "web/src/screens/SelfHealingModeShowcase.tsx",
         "supabase/tests/unit/platform_self_heal_scanner.test.ts"
       ]
     },

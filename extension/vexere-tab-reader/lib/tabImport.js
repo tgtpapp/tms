@@ -127,7 +127,8 @@ var hhmm = (iso) => new Date(iso).toLocaleTimeString("vi-VN", { timeZone: TZ, ho
 var msg = (e) => e instanceof Error ? e.message : String(e);
 var todayVn = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: TZ });
 async function importNewTrips(text, db, today, tuyChon = {}) {
-  const huyChuyenCon = tuyChon.huyChuyenCon ?? true;
+  const ngayTuongLai = today > todayVn();
+  const huyChuyenCon = ngayTuongLai ? false : (tuyChon.huyChuyenCon ?? true);
   const P = parseVexere(text);
   const canCoLich = P.items.length > 0 || P.kind === "vexere" && P.routeNames.length > 0;
   if (!canCoLich) {
@@ -198,6 +199,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   }
   const matched = /* @__PURE__ */ new Set();
   const explicitUnassigned = /* @__PURE__ */ new Set();
+  const partialUnassignedTrips = /* @__PURE__ */ new Set();
   const hits = [];
   const reopens = [];
   const adds = [];
@@ -217,15 +219,24 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     const e = findEmp(it.lai);
     if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} ch\u01B0a \xE1nh x\u1EA1 duy nh\u1EA5t trong TMS. D\u1EEBng to\xE0n b\u1ED9 ng\xE0y tr\u01B0\u1EDBc khi ghi.`);
     if (it.lai && !e) throw new Error(`${label}: l\xE1i xe ${it.lai} ch\u01B0a \xE1nh x\u1EA1 duy nh\u1EA5t trong TMS. D\u1EEBng to\xE0n b\u1ED9 ng\xE0y tr\u01B0\u1EDBc khi ghi.`);
-    const thieuPhanCong = !v || !e;
+    const khongCoXe = !hasVehicle && it.xacNhanChuaXe === true;
+    const khongCoLai = !hasDriver && it.xacNhanChuaLai === true;
+    const hoanToanChuaPhanCong = khongCoXe && khongCoLai;
+    const chiThieuMotPhanCong = khongCoXe !== khongCoLai;
     const cung = (t) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
     const moMatches = trips.filter((t) => cung(t) && t.status === "mo");
     const huyMatches = trips.filter((t) => cung(t) && t.status === "huy");
     if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS c\xF3 nhi\u1EC1u chuy\u1EBFn tr\xF9ng gi\u1EDD; d\u1EEBng \u0111\u1ED3ng b\u1ED9 \u0111\u1EC3 tr\xE1nh gh\xE9p/h\u1EE7y nh\u1EA7m.`);
     const mo = moMatches[0];
     if (mo) {
-      if (thieuPhanCong) {
+      if (hoanToanChuaPhanCong) {
         explicitUnassigned.add(mo.id);
+        continue;
+      }
+      if (chiThieuMotPhanCong) {
+        matched.add(mo.id);
+        partialUnassignedTrips.add(mo.id);
+        out.can_sua.push(`${label} (chỉ thiếu xe hoặc lái; giữ nguyên phân công hiện tại, cần kiểm tra thủ công)`);
         continue;
       }
       matched.add(mo.id);
@@ -234,15 +245,28 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     }
     const huy = huyMatches[0];
     if (huy) {
-      if (thieuPhanCong) continue;
+      if (hoanToanChuaPhanCong) continue;
+      if (chiThieuMotPhanCong) {
+        partialUnassignedTrips.add(huy.id);
+        out.can_sua.push(`${label} (chỉ thiếu xe hoặc lái; giữ trạng thái hủy, không tự mở lại)`);
+        continue;
+      }
       reopens.push({ trip: huy, veh: v.id, drv: e.id, label });
       continue;
     }
-    adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
+    if (hoanToanChuaPhanCong) {
+      adds.push({ route, time: it.gio, veh: null, drv: null, label });
+      continue;
+    }
+    if (chiThieuMotPhanCong) {
+      out.can_sua.push(`${label} (chỉ có xe hoặc lái; không tự tạo chuyến thiếu phân công)`);
+      continue;
+    }
+    adds.push({ route, time: it.gio, veh: v.id, drv: e.id, label });
   }
   const nhom = /* @__PURE__ */ new Map();
   for (const t of trips) {
-    if (t.status !== "mo" || matched.has(t.id) || explicitUnassigned.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
+    if (t.status !== "mo" || matched.has(t.id) || explicitUnassigned.has(t.id) || partialUnassignedTrips.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
     const k = `${t.route_id}|${t.direction}`;
     const g = nhom.get(k) ?? { trips: [], adds: [] };
     g.trips.push(t);
@@ -257,12 +281,20 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     }
   }
   const protectedAssignmentKeys = /* @__PURE__ */ new Set();
-  const missingCandidates = trips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id) && (huyChuyenCon || explicitUnassigned.has(t.id)));
+  for (const t of trips) {
+    if (partialUnassignedTrips.has(t.id)) protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
+  }
+  const missingCandidates = trips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id) && !partialUnassignedTrips.has(t.id) && (huyChuyenCon || explicitUnassigned.has(t.id)));
   const missing = [];
   for (const t of missingCandidates) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
     if (t.departed_at) {
       out.can_sua.push(`${label} (\u0111\xE3 xu\u1EA5t b\u1EBFn; gi\u1EEF nguy\xEAn l\u1ECBch s\u1EED v\xE0 ph\xE2n c\xF4ng)`);
+      protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
+      continue;
+    }
+    if (await coVe(t.id)) {
+      out.giu_ve.push(`${label} (c\xF2n v\xE9; gi\u1EEF nguy\xEAn chuy\u1EBFn v\xE0 ph\xE2n c\xF4ng)`);
       protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
       continue;
     }
@@ -343,7 +375,12 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       }
     }
   } catch (err) {
-    out.loi.push(`Kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c k\u1EBFt qu\u1EA3 \u0111\u1ED3ng b\u1ED9 ng\xE0y ${ngay}: ${msg(err)}. H\xE3y t\u1EA3i l\u1EA1i d\u1EEF li\u1EC7u v\xE0 ki\u1EC3m tra tr\u01B0\u1EDBc khi th\u1EED l\u1EA1i; giao d\u1ECBch c\xF3 th\u1EC3 \u0111\xE3 \u0111\u01B0\u1EE3c ghi.`);
+    const code = typeof err === "object" && err !== null && "code" in err ? String(err.code ?? "") : "";
+    if (/^[0-9A-Z]{5}$/.test(code)) {
+      out.loi.push(`Đồng bộ ngày ${ngay} bị CSDL từ chối (SQLSTATE ${code}); giao dịch đã rollback toàn bộ ngày: ${msg(err)}. Không có thay đổi nào được xác nhận.`);
+      return out;
+    }
+    out.loi.push(`Không xác nhận được kết quả đồng bộ ngày ${ngay}: ${msg(err)}. Hãy tải lại dữ liệu và kiểm tra trước khi thử lại; giao dịch có thể đã được ghi.`);
   }
   try {
     const readBackTrips = await db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, cancel_reason, departed_at", { service_date: ngay });
@@ -400,7 +437,7 @@ function summarizeImport(r) {
   if (r.bo_sung) parts.push(`\u0111i\u1EC1n xe / l\xE1i cho ${r.bo_sung} chuy\u1EBFn ch\u01B0a x\u1EBFp`);
   if (r.cap_nhat) parts.push(`c\u1EADp nh\u1EADt xe / l\xE1i theo Vexere cho ${r.cap_nhat} chuy\u1EBFn`);
   if (r.huy.length) parts.push(`h\u1EE7y m\u1EC1m v\xE0 \u1EA9n ${r.huy.length} chuy\u1EBFn thi\u1EBFu xe/l\xE1i ho\u1EB7c kh\xF4ng c\xF2n tr\xEAn Vexere; v\xE9 v\xE0 d\u1EEF li\u1EC7u giao d\u1ECBch v\u1EABn \u0111\u01B0\u1EE3c gi\u1EEF: ${r.huy.slice(0, 5).join("; ")}`);
-  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuy\u1EBFn kh\xF4ng c\xF2n tr\xEAn Vexere nh\u01B0ng \u0111\xE3 c\xF3 v\xE9, gi\u1EEF nguy\xEAn: ${r.giu_ve.slice(0, 5).join("; ")}`);
+  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuyến có vé nên không tự hủy/khôi phục, giữ nguyên: ${r.giu_ve.slice(0, 5).join("; ")}`);
   if (r.can_sua.length) parts.push(`${r.can_sua.length} chuy\u1EBFn c\u1EA7n s\u1EEDa tay (ch\u01B0a thay \u0111\u1ED5i): ${r.can_sua.slice(0, 5).join("; ")}`);
   if (r.khong_khop.length) parts.push(`${r.khong_khop.length} d\xF2ng kh\xF4ng kh\u1EDBp trong app: ${r.khong_khop.slice(0, 5).join("; ")}`);
   if (r.loi.length) parts.push(`${r.loi.length} l\u1ED7i: ${r.loi.slice(0, 3).join("; ")}`);

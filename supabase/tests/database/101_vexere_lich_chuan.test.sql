@@ -403,25 +403,60 @@ select is((select status from public.trips where id = (select v from t.ids where
 -- ---------------------------------------------------------------- 9) Full reconciliation: soft-cancel thiếu phân công giữ nguyên vé và giao dịch.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok(format(
+select throws_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3,
   '{}'::uuid[],
   '[]'::jsonb,
   '[]'::jsonb,
   array[(select v from t.ids where k = 'T16')]::uuid[]
-), 'Đồng bộ thiếu xe/lái hủy mềm chuyến có vé trong transaction');
+), '23514', null, 'DB từ chối hủy mềm chuyến còn vé hiệu lực');
 reset role;
 select is((select status from public.trips where id = (select v from t.ids where k = 'T16')),
-  'huy', 'Chuyến thiếu phân công được ẩn bằng trạng thái hủy mềm');
+  'mo', 'Chuyến còn vé được giữ ở trạng thái mở');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
-  null, 'Hủy mềm gỡ xe khỏi chuyến');
-select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'T16') and active),
-  0, 'Hủy mềm gỡ tài xế đang hoạt động');
+  (select v from t.ids where k = 'X1'), 'Chuyến còn vé giữ nguyên xe đã phân công');
 select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
-  1, 'Hủy mềm giữ nguyên vé/ghế hiện hữu');
-select ok((select cancel_reason from public.trips where id = (select v from t.ids where k = 'T16')) like 'Không có trong lịch Vexere%',
-  'Lý do hủy mềm giúp giao diện nhận diện và ẩn chuyến nguồn Vexere');
+  1, 'Vé giữ chỗ được bảo toàn khi từ chối hủy mềm');
+
+-- Xung đột xe phải chỉ rõ T16 (đã đổi sang X1 ở phần kiểm tra vé/sơ đồ ghế) khi tạo chuyến 09:00 trong cùng ngày.
+create temp table vexere_conflict_capture (sqlstate text, message text) on commit drop;
+do $vexere_conflict$
+declare
+  v_state text;
+  v_message text;
+begin
+  begin
+    perform public.sync_vexere_day(
+      app.local_today() + 3,
+      '{}'::uuid[],
+      jsonb_build_array(jsonb_build_object(
+        'route_id', (select v from t.ids where k = 'R'),
+        'direction', 'di', 'depart_time', '09:00',
+        'vehicle_id', (select v from t.ids where k = 'X1'),
+        'driver1', (select v from t.ids where k = 'D1')
+      )),
+      '[]'::jsonb,
+      '{}'::uuid[]
+    );
+    insert into pg_temp.vexere_conflict_capture values ('00000', 'RPC returned without conflict');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
+    insert into pg_temp.vexere_conflict_capture values (v_state, v_message);
+  end;
+end;
+$vexere_conflict$;
+select is((select sqlstate from pg_temp.vexere_conflict_capture limit 1),
+  '23514', 'DB chặn phân công xe có thời gian chồng lấn');
+select ok((select message like format('%%Xe bị trùng giờ với chuyến %s%%', (select v from t.ids where k = 'T16'))
+  from pg_temp.vexere_conflict_capture limit 1),
+  'Lỗi xếp xe nêu đúng trip_id đang giữ xe bị trùng giờ');
+select is((select count(*)::int from public.trips
+  where tenant_id = (select v from t.ids where k = 'A')
+    and route_id = (select v from t.ids where k = 'R')
+    and service_date = app.local_today() + 3
+    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '09:00'),
+  0, 'Xung đột phân công phải rollback chuyến mới trong cùng RPC');
 
 -- Chuyến mới có giờ nhưng thiếu tài xế: tạo và ẩn trong cùng RPC, không để chuyến mở thiếu phân công.
 select lives_ok(format(

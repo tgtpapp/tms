@@ -95,6 +95,115 @@ class RecoveryClassificationTests(unittest.TestCase):
         self.assertEqual(result["category"], "unknown_failure")
         self.assertEqual(result["action"], "blocked")
 
+    def test_schema_drift_relation_already_exists_is_blocked(self):
+        jobs = [{"id": 40, "name": "Deploy", "conclusion": "failure",
+                 "steps": [{"name": "Apply migrations", "conclusion": "failure"}]}]
+        for log_text in (
+            'ERROR: relation "public.seat_inventory" already exists',
+            'ERROR: relation "seat_inventory" already exists (SQLSTATE 42P07)',
+            'ERROR: table "public.tickets" already exists',
+            "ERROR: relation already exists",
+            'FATAL: table "trips" already exists',
+        ):
+            with self.subTest(log_text=log_text):
+                result = classify("failure", 1, jobs, log_text)
+                self.assertEqual(result["category"], "database_schema_drift")
+                self.assertEqual(result["action"], "blocked")
+                self.assertFalse(result["retryable"])
+
+    def test_schema_drift_sqlstate_and_duplicate_table_variants_are_blocked(self):
+        jobs = [{"id": 41, "name": "Deploy", "conclusion": "failure",
+                 "steps": [{"name": "Push database", "conclusion": "failure"}]}]
+        for log_text in (
+            "ERROR: duplicate_table",
+            "ERROR: duplicate table public.tickets",
+            "SQLSTATE 42P07",
+            "ERROR: 42P07 duplicate_table",
+        ):
+            with self.subTest(log_text=log_text):
+                result = classify("failure", 1, jobs, log_text)
+                self.assertEqual(result["category"], "database_schema_drift")
+                self.assertEqual(result["action"], "blocked")
+                self.assertFalse(result["retryable"])
+
+    def test_schema_drift_migration_history_mismatch_variants_are_blocked(self):
+        jobs = [{"id": 42, "name": "Deploy", "conclusion": "failure",
+                 "steps": [{"name": "Push database", "conclusion": "failure"}]}]
+        for log_text in (
+            "Remote migration versions not found in local migrations directory.",
+            "Found local migration files to be inserted before the last migration on remote database.",
+            "migration history mismatch",
+            "migration history is out of sync",
+            'ERROR: duplicate key value violates unique constraint "schema_migrations_pkey"',
+            'ERROR: duplicate key value violates unique constraint "supabase_migrations.schema_migrations_pkey"',
+            'ERROR: schema_migrations already exists',
+        ):
+            with self.subTest(log_text=log_text):
+                result = classify("failure", 1, jobs, log_text)
+                self.assertEqual(result["category"], "database_schema_drift")
+                self.assertEqual(result["action"], "blocked")
+                self.assertFalse(result["retryable"])
+
+    def test_schema_drift_is_not_retried_or_sent_to_code_repair(self):
+        infra_jobs = [{"id": 43, "name": "Runner lost communication", "conclusion": "failure",
+                       "steps": [{"name": "Runner lost communication", "conclusion": "failure"}]}]
+        infra_result = classify(
+            "failure", 1, infra_jobs,
+            'ERROR: relation "public.tickets" already exists (SQLSTATE 42P07)',
+        )
+        self.assertEqual(infra_result["category"], "database_schema_drift")
+        self.assertEqual(infra_result["action"], "blocked")
+        self.assertFalse(infra_result["retryable"])
+
+        code_jobs = [{"id": 44, "name": "Unit tests", "conclusion": "failure",
+                      "steps": [{"name": "pytest assertion", "conclusion": "failure"}]}]
+        code_result = classify(
+            "failure", 1, code_jobs,
+            "migration history mismatch: remote migration versions not found in local migrations directory",
+        )
+        self.assertEqual(code_result["category"], "database_schema_drift")
+        self.assertEqual(code_result["action"], "blocked")
+        self.assertFalse(code_result["retryable"])
+
+    def test_security_config_classification_precedes_schema_drift(self):
+        jobs = [{"id": 45, "name": "Deploy", "conclusion": "failure",
+                 "steps": [{"name": "Push database", "conclusion": "failure"}]}]
+        result = classify(
+            "failure", 1, jobs,
+            'ERROR: relation "public.tickets" already exists\nMissing secret CLOUDFLARE_API_TOKEN',
+        )
+        self.assertEqual(result["category"], "permissions_or_config")
+        self.assertEqual(result["action"], "blocked")
+        self.assertFalse(result["retryable"])
+
+    def test_schema_drift_near_misses_are_not_misclassified(self):
+        jobs = [{"id": 46, "name": "Deploy", "conclusion": "failure",
+                 "steps": [{"name": "Run command", "conclusion": "failure"}]}]
+        for log_text in (
+            "remote: branch 'feature/ci' already exists",
+            "label 'bug' already exists",
+            "artifact already exists",
+            'ERROR: column "legacy" already exists (SQLSTATE 42701)',
+            'ERROR: relation "public.tickets" does not exist (SQLSTATE 42P01)',
+            'ERROR: duplicate key value violates unique constraint "seat_inventory_pkey"',
+            "SQLSTATE 42710 duplicate_object",
+            "migration history is clean",
+            "42P070 is not a SQLSTATE code",
+        ):
+            with self.subTest(log_text=log_text):
+                result = classify("failure", 1, jobs, log_text)
+                self.assertNotEqual(result["category"], "database_schema_drift")
+                self.assertEqual(result["action"], "blocked")
+
+        migration_code_jobs = [{"id": 47, "name": "Deploy", "conclusion": "failure",
+                               "steps": [{"name": "Push database", "conclusion": "failure"}]}]
+        migration_result = classify(
+            "failure", 1, migration_code_jobs,
+            'migration failed: syntax error at or near "CREATE"',
+        )
+        self.assertEqual(migration_result["category"], "code_failure")
+        self.assertEqual(migration_result["action"], "open_repair_draft_pr")
+
 
 if __name__ == "__main__":
     unittest.main()

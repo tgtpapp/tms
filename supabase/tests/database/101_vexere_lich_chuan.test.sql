@@ -111,6 +111,17 @@ insert into t.ids select 'T7', id from public.trips where service_date = app.loc
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+-- (a0) Scope rỗng tường minh từ Tab Vexere KHÔNG được tự suy ra tuyến / gỡ xe ngoài lô.
+select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
+    public.import_schedule(jsonb_build_array(jsonb_build_object(
+      'trip_id', (select v from t.ids where k = 'T16'),
+      'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', null,
+      'depart_at', (app.local_today() + 3 + time '08:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+      'arrive_at', (app.local_today() + 3 + time '11:00')::timestamp at time zone 'Asia/Ho_Chi_Minh')),
+      'Tab Vexere', '{}'::uuid[])) e),
+  false, 'Scope rỗng: không tự gỡ xe đang phân công ngoài batch');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')),
+  (select v from t.ids where k = 'X2'), 'Scope rỗng giữ nguyên xe của chuyến ngoài batch');
 -- (a) KHÔNG gửi p_scope: Vexere dời T16 sang 08:00–11:00 và gán X2 (X2 đang ở T7 chồng giờ) ⇒ dòng báo lỗi
 select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
     public.import_schedule(jsonb_build_array(jsonb_build_object(
@@ -362,7 +373,7 @@ select throws_ok(format(
 ), '22023', null, 'Trigger khóa vé không cho bán muộn vào chuyến đã hủy');
 
 select ok(position('public.import_schedule(v_all_rows, ''Tab Vexere'', ''{}''::uuid[])' in pg_catalog.pg_get_functiondef('public.sync_vexere_day(date, uuid[], jsonb, jsonb, uuid[])'::regprocedure)) > 0,
-  'RPC atomic dùng scope rỗng để không gỡ phân công chuyến ngoài batch');
+  'RPC atomic Tab Vexere truyền scope rỗng để không gỡ phân công chuyến ngoài batch');
 
 
 -- ---------------------------------------------------------------- 8) Reopen/cancel ID arrays use explicit unnest output-column aliases.

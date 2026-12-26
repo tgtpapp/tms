@@ -445,7 +445,7 @@ Deno.serve(async (req) => {
       "- Không dùng Arena, OpenRouter, SambaNova, Cloudflare Workers AI hoặc model trả phí.",
       "- Không merge, deploy Production, chạy migration Production hoặc thay đổi secrets/quyền.",
       "- Nếu phát hiện dependency ngoài SA05, dừng và báo BLOCKED, không tự mở rộng.",
-    ].join("\\n");
+    ].join("\n");
     const issueResponse = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
       method: "POST",
       headers: { ...ghHeaders, "Content-Type": "application/json" },
@@ -477,7 +477,7 @@ Deno.serve(async (req) => {
     const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/opencode-issue-agent.yml/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
     if (!runsResponse.ok) return json(502, { error: `Không đọc được trạng thái OpenCode (HTTP ${runsResponse.status}).` });
     const payload = await runsResponse.json() as { workflow_runs?: Array<{ id: number; display_title?: string; status?: string; conclusion?: string | null; html_url?: string; created_at?: string }> };
-    const matching = (payload.workflow_runs ?? []).filter(run => (run.display_title ?? "").includes(`#${issueNumber}`));
+    const matching = (payload.workflow_runs ?? []).filter(run => (run.display_title ?? "").endsWith(`· ${issueNumber}`));
     const latest = matching.sort((a,b) => Date.parse(b.created_at ?? "") - Date.parse(a.created_at ?? ""))[0];
     if (!latest) return json(200, { found: false, status: "queued", issue_number: issueNumber });
     const status = latest.status === "completed"

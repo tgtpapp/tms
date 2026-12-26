@@ -109,6 +109,7 @@ export function SuperAdminMigration() {
     try {
       await invokeMigration<void>({ action: 'update_step', job_id: job.id, step_number: stepNumber, status, detail, error_message: errorMessage });
       await loadJob();
+      if (stepNumber === 3 && status === 'ok') setJob((current) => current ? { ...current, status: 'planned' } : current);
       toast(status === 'failed' ? 'error' : 'ok', 'Bước ' + stepNumber + ': ' + ({ok:'Đạt',failed:'Thất bại',running:'Đang thực hiện'} as Record<string,string>)[status]);
       return true;
     } catch (e2) {

@@ -142,10 +142,10 @@ begin
     if exists (
       select 1
       from jsonb_array_elements(v_checks) as item(value)
-      where jsonb_typeof(item.value) <> 'object'
-         or jsonb_typeof(item.value->'name') <> 'string'
-         or jsonb_typeof(item.value->'verified') <> 'boolean'
-         or item.value->'verified' <> 'true'::jsonb
+      where jsonb_typeof(item.value) is distinct from 'object'
+         or jsonb_typeof(item.value->'name') is distinct from 'string'
+         or jsonb_typeof(item.value->'verified') is distinct from 'boolean'
+         or item.value->'verified' is distinct from 'true'::jsonb
          or not ((item.value->>'name') = any(v_expected_names))
     ) then
       raise exception 'Bước 2 chứa hạng mục ngoài danh mục hoặc chưa xác nhận đúng kiểu boolean' using errcode = '22023';

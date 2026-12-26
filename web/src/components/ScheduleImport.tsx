@@ -14,7 +14,7 @@ import { VexereTicketSync } from './VexereTicketSync';
 import { duplicateKeys, isExplicitVexereUnassignedDriver, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
 
 interface Route { id: string; code: string; name: string; name_ve: string | null; is_active: boolean }
-interface Trip { id: string; route_id: string; direction: Dir; service_date: string; depart_at: string; vehicle_id: string | null; status: string;
+interface Trip { id: string; route_id: string; direction: Dir; service_date: string; depart_at: string; arrive_at: string; vehicle_id: string | null; status: string;
   departed_at: string | null; edit_unlocked_at: string | null }
 interface Crew { trip_id: string; role: 'lai_xe_1' | 'lai_xe_2' | 'phu_xe'; staff_id: string; active: boolean }
 interface Veh { id: string; plate: string; is_active: boolean }
@@ -89,7 +89,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     setTripLoading(true);
     setTripError(null);
     void (async () => {
-      const t = await supabase.from('trips').select('id, route_id, direction, service_date, depart_at, vehicle_id, status, departed_at, edit_unlocked_at')
+      const t = await supabase.from('trips').select('id, route_id, direction, service_date, depart_at, arrive_at, vehicle_id, status, departed_at, edit_unlocked_at')
         .in('service_date', days).in('status', ['mo', 'huy']);
       if (!active) return;
       if (t.error) { setTripError(`Không tải được lịch chuyến TMS: ${t.error.message}`); setTripLoading(false); return; }
@@ -307,7 +307,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return; }
 
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
-    const plan: { trip_id: string; route_id: string; vehicle_id: string | null; driver1: string | null; label: string }[] = [];
+    const plan: { trip_id: string; route_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; label: string }[] = [];
     const newRoutes: { id: string; code: string; name: string }[] = [];
     const newVehicles: { id: string; plate: string; vehicle_type_id: string }[] = [];
     const newStaff: { id: string; full_name: string; position: 'lai_xe'; joined_on: string; note: string }[] = [];
@@ -365,7 +365,14 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           newTrips.push({ id: tripId, route_id: routeId, direction: r.route.dir, service_date: r.ngay, depart_time: r.gio, note: null });
           nw++;
         } else up++;
-        plan.push({ trip_id: tripId, route_id: routeId, vehicle_id: vehId, driver1: empId, label });
+        const baseTrip = r.trip ?? r.reopen ?? null;
+        const sourceDepartAt = new Date(`${r.ngay}T${r.gio}:00+07:00`);
+        const durationMs = baseTrip ? Date.parse(baseTrip.arrive_at) - Date.parse(baseTrip.depart_at) : NaN;
+        plan.push({ trip_id: tripId, route_id: routeId, vehicle_id: vehId, driver1: empId,
+          ...(baseTrip && Number.isFinite(sourceDepartAt.getTime()) && Number.isFinite(durationMs) && durationMs > 0
+            ? { depart_at: sourceDepartAt.toISOString(), arrive_at: new Date(sourceDepartAt.getTime() + durationMs).toISOString() }
+            : {}),
+          label });
       } catch (e) {
         const m = errMsg(e);
         errs.push(`${label}: ${/no_overlap/.test(m) ? 'xe hoặc lái xe trùng giờ với chuyến khác' : m}`);
@@ -376,9 +383,9 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       setBusy(`Đang ghi nguyên tử ${plan.length} phân công, ${newTrips.length} chuyến mới và danh mục…`);
       try {
         const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule_atomic_full',
-          { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
+          { p_rows: plan.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, vehicle_id, driver1, depart_at, arrive_at })),
             p_src: src,
-            // Chỉ dọn xung đột trong các tuyến thực sự có trong snapshot Vexere/Excel đã dán.
+            // Chỉ cho phép dọn phân công chồng giờ trong các tuyến thực sự có trong snapshot đã dán.
             p_scope: [...new Set(plan.map(({ route_id }) => route_id).filter(Boolean))],
             p_reopen_ids: reopenIds, p_cancel_ids: cancelIds,
             p_cancel_reason: `Không có tài xế trên ${src}`,
@@ -395,7 +402,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           if (x.warnings?.length) warnN++;
         }
         if (!errs.length) {
-          // Đọc lại dữ liệu thực tế, không chỉ tin phản hồi của RPC.
+          // Không chỉ tin phản hồi RPC: đọc lại chuyến và tổ lái để xác nhận dữ liệu thực sự đã lưu.
           const ids = plan.map((p) => p.trip_id);
           if (ids.length) {
             const [savedTrips, savedCrew] = await Promise.all([
@@ -406,7 +413,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
               throw new Error('RPC đã trả kết quả nhưng không đọc xác nhận được lịch sau khi ghi: ' + ((savedTrips.error ?? savedCrew.error)?.message ?? 'lỗi đọc dữ liệu'));
             }
             const tripById = new Map((savedTrips.data ?? []).map((t) => [t.id, t]));
-            const driverByTrip = new Map((savedCrew.data ?? []).map((x) => [x.trip_id, x.staff_id]));
+            const driverByTrip = new Map((savedCrew.data ?? []).map((c) => [c.trip_id, c.staff_id]));
             for (const p of plan) {
               const actual = tripById.get(p.trip_id);
               if (!actual || actual.status !== 'mo' || actual.vehicle_id !== p.vehicle_id
@@ -425,6 +432,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           for (const x of newRoutes) madeR.push(x.name);
           for (const x of newVehicles) madeV.push(x.plate);
           for (const x of newStaff) madeE.push(x.full_name);
+          // Xóa snapshot cũ trong modal để người dùng không nhầm dữ liệu trước khi ghi với dữ liệu hiện tại.
+          setP(null);
+          setSrc('');
+          setMsg({ ok: 'Đã ghi và đọc xác nhận lại dữ liệu từ TMS. Có thể dán lịch mới để đối chiếu tiếp.', warn: [] });
         }
       } catch (e) { assignmentUnconfirmed = true; errs.push(errMsg(e)); }
     }

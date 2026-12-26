@@ -258,11 +258,11 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     setP(null); setVe(null); setSd(null); setSrc(''); setTxt('');
     setTabBusy(true);
     setMsg({ ok: 'Đang đọc dữ liệu từ tab kia…', warn: [] });
-    const task = tabReadQueueRef.current.then(() => readOtherTab('vexere', day));
+    const task = tabReadQueueRef.current.then(() => requestId === tabReadSequenceRef.current ? readOtherTab('vexere', day) : null);
     tabReadQueueRef.current = task.then(() => undefined, () => undefined);
     try {
       const r = await task;
-      if (requestId !== tabReadSequenceRef.current) return;
+      if (requestId !== tabReadSequenceRef.current || !r) return;
       setTxt(r.text);
       setAutoApplyEnabled(true);
     } catch (e) {

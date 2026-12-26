@@ -1,6 +1,7 @@
 // Kiểm thử đọc tab (reader.js): tab bị Chrome tạm ngừng (discarded) được tải lại trước khi đọc; báo lỗi nêu rõ tab.
 // Chạy: node --experimental-default-type=module test/reader.test.mjs
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 const { readTab, candidateTabs } = await import(new URL('../reader.js', import.meta.url));
 
 let reloads = 0;
@@ -55,4 +56,9 @@ const cands = candidateTabs([
 ], 'vexere');
 assert.deepEqual(cands.map((t) => t.id), [3]);
 
-console.log('Đạt 4/4 ca (đọc tab)');
+// 5. Regression: nút "Xem thêm" biến mất nhưng nội dung không đổi không được coi là snapshot đầy đủ.
+const readerSource = await readFile(new URL('../content.js', import.meta.url), 'utf8');
+assert.match(readerSource, /không xác minh được dữ liệu mới đã tải; không đồng bộ snapshot có thể thiếu/);
+assert.doesNotMatch(readerSource, /if \(afterState\.loadMore\) return problem\('incomplete'[\s\S]{0,240}snapshot = after;[\s\S]{0,100}break;/);
+
+console.log('Đạt 5/5 ca (đọc tab)');

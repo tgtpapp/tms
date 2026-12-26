@@ -30,7 +30,7 @@ const statusText = (worker: GoldMinerWorker) => {
   return 'Chưa có trạng thái';
 };
 
-export function GoldMinerWorkforce({ workers, scanActive = false }: { workers: GoldMinerWorker[]; scanActive?: boolean }) {
+export function GoldMinerWorkforce({ workers, activityLabel }: { workers: GoldMinerWorker[]; activityLabel?: string }) {
   const [theme, setTheme] = useState<ThemeName>('cyber');
   const [motion, setMotion] = useState(true);
   useEffect(() => {
@@ -47,8 +47,8 @@ export function GoldMinerWorkforce({ workers, scanActive = false }: { workers: G
   const passed = workers.filter(w => w.verificationStatus === 'passed').length;
   const failed = workers.filter(w => w.conclusion === 'failure' || w.conclusion === 'timed_out').length;
   const current = active.find(w => w.status === 'in_progress') ?? active[0];
-  const isWorking = scanActive || workers.some(w => w.status === 'in_progress');
-  const activityLabel = scanActive ? 'ĐANG QUÉT MÃ NGUỒN' : current ? (current.status === 'in_progress' ? 'ĐANG KHAI THÁC' : 'ĐANG CHỜ') : 'HẦM MỎ ĐANG CHỜ';
+  const isWorking = Boolean(activityLabel) || workers.some(w => w.status === 'in_progress');
+  const sceneLabel = activityLabel ?? (current ? (current.status === 'in_progress' ? 'ĐANG KHAI THÁC' : 'ĐANG CHỜ') : 'HẦM MỎ ĐANG CHỜ');
   const uniqueWorkers = useMemo(() => workers.filter((worker, index, all) =>
     all.findIndex(candidate => candidate.runId === worker.runId && candidate.title === worker.title) === index
   ), [workers]);
@@ -95,7 +95,7 @@ export function GoldMinerWorkforce({ workers, scanActive = false }: { workers: G
       </div>
     </div>
     <div className={`gmw-scene ${!motion ? 'is-paused' : isWorking ? 'is-active' : 'is-idle'}`}>
-      <span className="gmw-scene-label">{activityLabel}</span>
+      <span className="gmw-scene-label" aria-live="polite">{sceneLabel}</span>
       <svg viewBox="0 0 1200 520" role="img" aria-label="Bản đồ hầm mỏ với thợ mỏ, móc kéo, vàng, kim cương và xe goòng" preserveAspectRatio="xMidYMid meet">
         <defs>
           <linearGradient id="gmw-sky" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#173c59"/><stop offset="1" stopColor="#081b2b"/></linearGradient>
@@ -154,6 +154,6 @@ export function GoldMinerWorkforce({ workers, scanActive = false }: { workers: G
       <div className="gmw-worker-main"><b>{worker.title || 'OpenCode Repair Agent'}</b><small>{statusText(worker)}{worker.branch ? ' · '+worker.branch : ''}</small></div>
       {worker.url ? <a href={worker.url} target="_blank" rel="noreferrer">Mở CI ↗</a> : null}
     </div>)}</div> : <div className="gmw-empty">Chưa có dữ liệu worker từ GitHub Actions trong các lượt chạy hiện có. Bản đồ đang ở trạng thái nghỉ; chưa mô phỏng Agent đang khai thác.</div>}
-    <div className="gmw-sub" style={{marginTop:10}}>Vàng chỉ được tính là thành quả sau khi có kết luận PASS. Hoạt ảnh chỉ chạy khi worker có trạng thái đang thực thi. Dữ liệu lấy từ lịch sử Self-Healing hiện có.</div>
+    <div className="gmw-sub" style={{marginTop:10}}>Vàng chỉ được tính là thành quả sau khi có kết luận PASS. Hoạt ảnh chạy khi quét mã nguồn/CI hoặc worker có trạng thái đang thực thi. Dữ liệu lấy từ lịch sử Self-Healing hiện có.</div>
   </section>;
 }

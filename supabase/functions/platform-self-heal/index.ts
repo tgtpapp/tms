@@ -5,7 +5,7 @@ import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summ
 import {
   collectCancellableWorkerIds,
   emergencyStopRequestStatuses,
-  isCancelResponseOk,
+  isCancelResponseAccepted,
   isVerifiedTerminalWorkflowRun,
   isTrustedWorkerClaims,
   SELF_HEAL_AUDIENCE,
@@ -85,7 +85,7 @@ async function cancelWorkflowRun(id: number): Promise<boolean> {
     const cancelResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${id}/cancel`, { method: "POST", headers: ghHeaders });
     // HTTP 202 means the cancellation request was accepted, not that the
     // worker has finished. HTTP 409 is also ambiguous. Verify both via GET.
-    if (!isCancelResponseOk(cancelResponse.status) && cancelResponse.status !== 409) return false;
+    if (!isCancelResponseAccepted(cancelResponse.status) && cancelResponse.status !== 409) return false;
     const statusResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${id}`, { headers: ghHeaders });
     // If GitHub cannot be read or the run is still active, fail closed as BLOCKED.
     if (!statusResponse.ok) return false;

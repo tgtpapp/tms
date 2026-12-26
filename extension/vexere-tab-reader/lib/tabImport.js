@@ -75,10 +75,6 @@ function parseVexere(txt) {
       cur.xacNhanChuaLai = true;
       continue;
     }
-    if (/^(đã\s*)?hủy\b/i.test(s)) {
-      cur.huy = true;
-      continue;
-    }
     if (plateRe.test(s)) {
       cur.bks = s;
       continue;

@@ -59,8 +59,12 @@ async function isTrustedCiAutoRepairWorker(token: string): Promise<boolean> {
   }
 }
 
+const PRODUCTION_ADMIN_ORIGIN = "https://tmsadmin.pages.dev";
+const isAllowedAdminOrigin = (origin: string | null) =>
+  origin === PRODUCTION_ADMIN_ORIGIN ||
+  /^https:\/\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.tmsadmin\.pages\.dev$/i.test(origin ?? "");
 const CORS = {
-  "Access-Control-Allow-Origin": "https://tmsadmin.pages.dev",
+  "Access-Control-Allow-Origin": PRODUCTION_ADMIN_ORIGIN,
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Cache-Control": "no-store",
@@ -334,8 +338,27 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   return json(202, { accepted: true, dispatched: dispatched.length, branches: dispatched });
 }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+async function handleRequest(req: Request) {
+  if (req.method === "OPTIONS") {
+    const origin = req.headers.get("origin");
+    const requestedMethod = req.headers.get("access-control-request-method");
+    const requestedHeaders = req.headers.get("access-control-request-headers");
+    const allowedOrigin = isAllowedAdminOrigin(origin);
+    const allowedMethods = (CORS["Access-Control-Allow-Methods"] ?? "").split(",").map(value => value.trim().toUpperCase());
+    const methodAllowed = !requestedMethod || allowedMethods.includes(requestedMethod.toUpperCase());
+    const allowedHeaders = new Set((CORS["Access-Control-Allow-Headers"] ?? "").split(",").map(value => value.trim().toLowerCase()));
+    const rejectedHeaders = (requestedHeaders ?? "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean).filter(value => !allowedHeaders.has(value));
+    console.info("[platform-self-heal:cors-preflight]", JSON.stringify({
+      origin,
+      requested_method: requestedMethod,
+      requested_headers: requestedHeaders,
+      allowed_origin: allowedOrigin,
+      method_allowed: methodAllowed,
+      rejected_headers: rejectedHeaders,
+      decision: allowedOrigin && methodAllowed && rejectedHeaders.length === 0 ? "expected_allowed" : "mismatch",
+    }));
+    return new Response(null, { status: 204, headers: CORS });
+  }
   if (req.method !== "POST") return json(405, { error: "Chỉ cho phép POST." });
   if (!SUPABASE_URL || !ANON_KEY || !SERVICE_KEY || !GITHUB_TOKEN) {
     return json(503, { error: "Thiếu cấu hình Supabase hoặc GITHUB_AGENT_TOKEN trong Edge Function Secrets." });
@@ -590,4 +613,18 @@ Deno.serve(async (req) => {
     .from("platform_self_heal_runs").select("id,status,mode,details").eq("id", runId).maybeSingle();
   if (runError || !run) return json(404, { error: "Không tìm thấy yêu cầu bảo trì." });
   return await scanAndDispatch(service, runId, run as Record<string, unknown>);
+}
+
+Deno.serve(async (req) => {
+  const response = await handleRequest(req);
+  const origin = req.headers.get("origin");
+  if (!isAllowedAdminOrigin(origin)) return response;
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", origin!);
+  headers.set("Vary", "Origin");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 });

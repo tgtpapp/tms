@@ -505,6 +505,29 @@ async function handleRequest(req: Request) {
     const { data: existing, error: existingError } = await service
       .from("platform_self_heal_runs").select("id,status,details").eq("id", runId).maybeSingle();
     if (existingError || !existing) return json(404, { error: "Không tìm thấy yêu cầu bảo trì." });
+
+    // Source scans run inside this Edge Function, not in the GitHub repair worker.
+    // Do not overwrite their state with an unrelated workflow lookup.
+    const sourceScanDetails = (existing.details ?? {}) as Record<string, unknown>;
+    if (typeof sourceScanDetails.scan_depth === "string") {
+      const scanState = String(sourceScanDetails.scan_state ?? existing.status);
+      if (["success", "failure", "cancelled"].includes(scanState)) {
+        return json(200, { status: existing.status, found: true, source_scan: true, scan_state: scanState });
+      }
+      const startedAt = Date.parse(String(sourceScanDetails.scan_started_at ?? ""));
+      const staleAfterMs = 3 * 60 * 1000;
+      if (scanState === "running" && Number.isFinite(startedAt) && Date.now() - startedAt > staleAfterMs) {
+        const finishedAt = new Date().toISOString();
+        const scanError = "Quét mã nguồn vượt quá thời hạn xử lý; lượt quét được đánh dấu thất bại để tránh trạng thái running vô thời hạn.";
+        const details = { ...sourceScanDetails, scan_state: "failure", scan_finished_at: finishedAt, scan_error: scanError };
+        const { error: updateError } = await service.from("platform_self_heal_runs")
+          .update({ status: "failure", details }).eq("id", runId).eq("status", "running");
+        if (updateError) return json(500, { error: "Không thể cập nhật trạng thái lượt quét quá hạn." });
+        return json(200, { status: "failure", found: true, source_scan: true, scan_state: "failure", error: scanError });
+      }
+      return json(200, { status: existing.status, found: true, source_scan: true, scan_state: scanState });
+    }
+
     const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
     if (!runsResponse.ok) return json(502, { error: `Không đọc được trạng thái worker (HTTP ${runsResponse.status}).` });
     const payload = await runsResponse.json() as { workflow_runs?: Array<{ id: number; display_title?: string; status?: string; conclusion?: string | null; html_url?: string }> };

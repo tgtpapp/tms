@@ -177,8 +177,8 @@ test("PR auto-repair resumes on dispatched CI and resolves the exact open PR by 
 });
 
 test("failed main push CI automatically dispatches the bounded main self-heal workflow", () => {
-  assert.match(autoRepair, /workflow_run:\\s+workflows: \\[\\"CI\\"\\]/);
-  assert.match(autoRepair, /dispatch-main-repair:[\\s\\S]*workflow_run\.event == 'push'[\\s\\S]*head_branch == 'main'/);
+  assert.match(autoRepair, /workflow_run:\s+workflows: \["CI"\]/);
+  assert.match(autoRepair, /dispatch-main-repair:[\s\S]*workflow_run\.event == 'push'[\s\S]*head_branch == 'main'/);
   assert.ok(autoRepair.includes('--name ci-source-baseline'), "main repair must use the immutable CI baseline artifact");
   assert.ok(autoRepair.includes('gh workflow run tms-main-self-heal.yml'), "code failures on main must dispatch the main self-heal worker");
   assert.ok(autoRepair.includes('repair_id="$REPAIR_ID"'), "dispatch must bind the normalized failure fingerprint");

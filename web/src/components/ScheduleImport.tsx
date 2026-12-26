@@ -380,16 +380,52 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             p_src: src, p_scope: [], p_reopen_ids: reopenIds, p_cancel_ids: cancelIds,
             p_cancel_reason: `Không có tài xế trên ${src}`,
             p_new_routes: newRoutes, p_new_vehicles: newVehicles, p_new_staff: newStaff, p_new_trips: newTrips });
-        for (const x of res) {
-          const lb = plan.find((p) => p.trip_id === x.trip_id)?.label ?? '';
-          if (!x.ok) { errs.push(`${lb}: ${x.error ?? 'lỗi'}`); continue; }
+        if (!Array.isArray(res) || res.length !== plan.length) {
+          throw new Error('RPC trả về ' + (Array.isArray(res) ? res.length : 'không hợp lệ') + ' kết quả cho ' + plan.length + ' phân công; chưa xác nhận được việc ghi lịch');
+        }
+        for (const p of plan) {
+          const x = res.find((item) => item.trip_id === p.trip_id);
+          if (!x || x.ok !== true) {
+            errs.push(p.label + ': ' + (x?.error ?? 'RPC không xác nhận lưu phân công'));
+            continue;
+          }
           if (x.warnings?.length) warnN++;
         }
         if (!errs.length) {
+          // Không chỉ tin phản hồi RPC: đọc lại chuyến và tổ lái để xác nhận dữ liệu thực sự đã lưu.
+          const ids = plan.map((p) => p.trip_id);
+          if (ids.length) {
+            const [savedTrips, savedCrew] = await Promise.all([
+              supabase.from('trips').select('id, vehicle_id, status').in('id', ids),
+              supabase.from('trip_crew').select('trip_id, staff_id, role, active').in('trip_id', ids).eq('active', true).eq('role', 'lai_xe_1'),
+            ]);
+            if (savedTrips.error || savedCrew.error) {
+              throw new Error('RPC đã trả kết quả nhưng không đọc xác nhận được lịch sau khi ghi: ' + ((savedTrips.error ?? savedCrew.error)?.message ?? 'lỗi đọc dữ liệu'));
+            }
+            const tripById = new Map((savedTrips.data ?? []).map((t) => [t.id, t]));
+            const driverByTrip = new Map((savedCrew.data ?? []).map((c) => [c.trip_id, c.staff_id]));
+            for (const p of plan) {
+              const actual = tripById.get(p.trip_id);
+              if (!actual || actual.status !== 'mo' || actual.vehicle_id !== p.vehicle_id
+                  || (driverByTrip.get(p.trip_id) ?? null) !== p.driver1) {
+                throw new Error('TMS chưa xác nhận đúng xe/lái xe sau khi ghi: ' + p.label + '; hãy tải lại lịch trước khi thử lại');
+              }
+            }
+          }
+          if (cancelIds.length) {
+            const cancelled = await supabase.from('trips').select('id, status').in('id', cancelIds);
+            if (cancelled.error) throw new Error('Không đọc xác nhận được trạng thái hủy chuyến: ' + cancelled.error.message);
+            const cancelledIds = new Set((cancelled.data ?? []).filter((t) => t.status === 'huy').map((t) => t.id));
+            if (cancelIds.some((id) => !cancelledIds.has(id))) throw new Error('TMS chưa xác nhận đầy đủ các chuyến cần hủy');
+          }
           del = cancelIds.length;
           for (const x of newRoutes) madeR.push(x.name);
           for (const x of newVehicles) madeV.push(x.plate);
           for (const x of newStaff) madeE.push(x.full_name);
+          // Xóa snapshot cũ trong modal để người dùng không nhầm dữ liệu trước khi ghi với dữ liệu hiện tại.
+          setP(null);
+          setSrc('');
+          setMsg({ ok: 'Đã ghi và đọc xác nhận lại dữ liệu từ TMS. Có thể dán lịch mới để đối chiếu tiếp.', warn: [] });
         }
       } catch (e) { assignmentUnconfirmed = true; errs.push(errMsg(e)); }
     }

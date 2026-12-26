@@ -29,10 +29,11 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
   }
   if (msg?.type === 'read') {
     const hint = typeof msg.hint === 'string' ? msg.hint.slice(0, 100) : '';
+    const date = typeof msg.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(msg.date) ? msg.date : undefined;
     (async () => {
       const tabs = await chrome.tabs.query({});
       const tab = pickTab(tabs, hint, sender.tab?.id);
-      sendResponse({ ok: true, version: VERSION, ...(await readTab(tab)) });
+      sendResponse({ ok: true, version: VERSION, ...(await readTab(tab, date)) });
     })().catch((e) => sendResponse({ ok: false, version: VERSION, error: e.code || 'failed', message: e.message || 'Không đọc được tab kia.' }));
     return true;   // trả lời bất đồng bộ
   }

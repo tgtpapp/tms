@@ -55,6 +55,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   const [pick, setPick] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [tabBusy, setTabBusy] = useState(false);
+  const [autoApplyEnabled, setAutoApplyEnabled] = useState(false);
+  const autoApplyKeyRef = useRef<string | null>(null);
   const [drag, setDrag] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -243,12 +245,16 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     setTabBusy(true);
     setMsg({ ok: 'Đang đọc dữ liệu từ tab kia…', warn: [] });
     try {
-      const r = await readOtherTab();
+      const r = await readOtherTab('vexere', day);
+      setAutoApplyEnabled(true);
       setTxt(r.text);
     } catch (e) {
       setMsg({ ok: '', warn: [e instanceof Error ? e.message : errMsg(e)] });
     } finally { setTabBusy(false); }
   }
+
+  // Khi cửa sổ nhập mở, tự yêu cầu extension chọn đúng ngày đang xem, đọc lịch và chuyển thẳng vào parser.
+  useEffect(() => { void readFromTab(); /* chỉ chạy một lần khi mở modal */ }, []);
 
   function readText(raw: string) {
     const lay = parseVxLayoutPayload(raw);
@@ -298,10 +304,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
 
-  async function apply() {
+  async function apply(automaticRows?: Row[]) {
     if (!base || loadError || tripLoading) { toast('error', loadError ?? 'Đang tải dữ liệu đối chiếu TMS; vui lòng chờ trước khi nhập lịch'); return; }
     if (P?.warn.length) { toast('error', `Dữ liệu nguồn có cảnh báo, chưa cho phép ghi: ${P.warn.join(' · ')}`); return; }
-    const sel = rows.filter((r, i) => pick.has(i) && r.ok && !r.same);
+    const sel = automaticRows ?? rows.filter((r, i) => pick.has(i) && r.ok && !r.same);
     const tripIds = sel.map((r) => r.trip?.id ?? r.reopen?.id).filter(Boolean) as string[];
     if (new Set(tripIds).size !== tripIds.length) { toast('error', 'Nhiều dòng đang cùng tác động một chuyến TMS; chưa ghi dữ liệu.'); return; }
     if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return; }
@@ -454,6 +460,18 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     setP((p) => (p ? { ...p } : p));
   }
 
+  // Chỉ tự ghi những chuyến đã khớp duy nhất với chuyến TMS và xe/lái xe đều nhận diện được.
+  // Chuyến mới, dòng hủy, thiếu dữ liệu hoặc xung đột vẫn để người dùng xem xét.
+  useEffect(() => {
+    if (!autoApplyEnabled || !P || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length) return;
+    const matched = rows.filter((r) => r.trip && r.route?.id && r.ok && !r.same && !r.del && r.v && r.e);
+    setAutoApplyEnabled(false);
+    if (!matched.length) return;
+    const key = [day, ...matched.map((r) => String(r.trip!.id) + ':' + String(r.v!.id) + ':' + String(r.e!.id)).sort()].join('|');
+    if (autoApplyKeyRef.current === key) return;
+    autoApplyKeyRef.current = key;
+    void apply(matched);
+  }, [autoApplyEnabled, P, src, tripLoading, loadError, busy, rows, day]);
   const nSame = rows.filter((r) => r.same).length;
   const nDiff = rows.filter((r) => r.ok && r.trip && !r.same && r.st.startsWith('Khác')).length;
   const nNew = rows.filter((r) => r.ok && !r.trip && !r.reopen).length;
@@ -475,8 +493,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       <div className="form">
         <div>
           <b>Dán lịch từ Vexere</b>
-          <p className="small muted">Chỉ áp dụng lịch đúng ngày <b>{fmtDate(day)}</b>. Mở trang Điều hành xe của Vexere, chọn ngày, bôi đen toàn trang (Ctrl+A), Sao chép (Ctrl+C), rồi dán vào ô dưới (Ctrl+V). Cũng dán được bảng chép từ Excel.</p>
-          <textarea rows={8} className="paste-box" value={txt} onChange={(e) => setTxt(e.target.value)} aria-label="Nội dung dán từ Vexere"
+          <p className="small muted">Chỉ áp dụng lịch đúng ngày <b>{fmtDate(day)}</b>. Tiện ích tự chọn ngày Vexere, lấy lịch và chuyển vào đây. Các chuyến khớp duy nhất, đủ xe/lái xe sẽ tự cập nhật; dòng mới hoặc có xung đột sẽ chờ xử lý. Cũng hỗ trợ dán bảng từ Excel.</p>
+          <textarea rows={8} className="paste-box" value={txt} onChange={(e) => { setAutoApplyEnabled(false); setTxt(e.target.value); }} aria-label="Nội dung dán từ Vexere"
                     placeholder="Dán nội dung trang Vexere vào đây: dán xong tự đọc và so sánh với lịch ngày đang xem. Dán lại bao nhiêu lần cũng được." />
           <div className="actions"><button type="button" className="btn small" disabled={tabBusy} onClick={() => void readFromTab()}>{tabBusy ? 'Đang đọc tab kia…' : '⇩ Lấy từ tab Vexere đang mở'}</button></div>
           {msg && <div className="small">{msg.ok && <span className="state-con_han">{msg.ok}</span>}{msg.warn.map((w) => <div key={w} className="state-het_han">{w}</div>)}</div>}

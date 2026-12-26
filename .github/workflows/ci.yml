@@ -251,12 +251,13 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx vite build
-      - name: Build extension riêng khi M10 thay đổi
-        if: contains(fromJSON(needs.changes.outputs.modules), 'M10')
+      - name: Kiểm tra và test extension khi M03/M10 thay đổi
+        if: contains(fromJSON(needs.changes.outputs.modules), 'M03') || contains(fromJSON(needs.changes.outputs.modules), 'M10')
         working-directory: web
         run: |
           npm run build:ext -- --check
           npm run build:zip -- --check
+          npm run test:extension:vexere
 
   admin-build:
     name: Build riêng Super Admin app

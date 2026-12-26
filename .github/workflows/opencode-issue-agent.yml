@@ -221,7 +221,7 @@ jobs:
           git add -u
           while IFS= read -r -d '' path; do
             case "$path" in
-              opencode.json|agent-instructions.md|task-context.md|full-agent-task.md|changed-files.txt|pr-body.md|*.log|test-results/*|playwright-report/*|coverage/*|dist/*|dist-admin/*)
+              opencode.json|agent-instructions.md|task-body.md|task-context.md|full-agent-task.md|changed-files.txt|pr-body.md|*.log|test-results/*|playwright-report/*|coverage/*|dist/*|dist-admin/*)
                 continue
                 ;;
             esac
@@ -292,7 +292,7 @@ jobs:
           git add -u
           while IFS= read -r -d '' path; do
             case "$path" in
-              opencode.json|agent-instructions.md|task-context.md|full-agent-task.md|changed-files.txt|pr-body.md|*.log|test-results/*|playwright-report/*|coverage/*|dist/*|dist-admin/*)
+              opencode.json|agent-instructions.md|task-body.md|task-context.md|full-agent-task.md|changed-files.txt|pr-body.md|*.log|test-results/*|playwright-report/*|coverage/*|dist/*|dist-admin/*)
                 continue
                 ;;
             esac

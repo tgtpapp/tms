@@ -57,6 +57,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   const [tabBusy, setTabBusy] = useState(false);
   const [autoApplyEnabled, setAutoApplyEnabled] = useState(false);
   const autoApplyKeyRef = useRef<string | null>(null);
+  const tabReadSequenceRef = useRef(0);
+  const tabReadQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [drag, setDrag] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -249,21 +251,30 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
 
   /** Đọc bảng lịch / vé từ tab Vexere đang mở (Chrome Extension): chữ đưa vào ô dán rồi đọc như dán tay */
   async function readFromTab() {
-    // Hủy snapshot cũ trước khi bật auto-apply cho lần đọc mới; tránh effect dùng rows cũ
-    // trong khoảng debounce 350ms trước khi parser hoàn tất dữ liệu mới.
+    // Mỗi lần chọn ngày có một mã yêu cầu. Các lần đọc được xếp hàng để không
+    // cùng lúc điều khiển một tab Vexere; kết quả cũ bị bỏ qua, không thể ghi nhầm ngày.
+    const requestId = ++tabReadSequenceRef.current;
     setAutoApplyEnabled(false);
     setP(null); setVe(null); setSd(null); setSrc(''); setTxt('');
     setTabBusy(true);
     setMsg({ ok: 'Đang đọc dữ liệu từ tab kia…', warn: [] });
+    const task = tabReadQueueRef.current.then(() => readOtherTab('vexere', day));
+    tabReadQueueRef.current = task.then(() => undefined, () => undefined);
     try {
-      const r = await readOtherTab('vexere', day);
+      const r = await task;
+      if (requestId !== tabReadSequenceRef.current) return;
       setTxt(r.text);
       setAutoApplyEnabled(true);
     } catch (e) {
+      if (requestId !== tabReadSequenceRef.current) return;
       setAutoApplyEnabled(false);
       setMsg({ ok: '', warn: [e instanceof Error ? e.message : errMsg(e)] });
-    } finally { setTabBusy(false); }
+    } finally {
+      if (requestId === tabReadSequenceRef.current) setTabBusy(false);
+    }
   }
+
+  useEffect(() => () => { tabReadSequenceRef.current++; }, []);
 
   // Khi cửa sổ nhập mở, tự yêu cầu extension chọn đúng ngày đang xem, đọc lịch và chuyển thẳng vào parser.
   useEffect(() => {

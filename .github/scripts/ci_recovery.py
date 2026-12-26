@@ -83,10 +83,10 @@ def classify(conclusion: str, run_attempt: int, jobs: list[dict[str, Any]], log_
             category, action, reason = "infrastructure", "retry_failed_jobs", "Workflow timeout/startup failure không có job cụ thể; sẽ bị chặn ở bước kiểm tra job ID."
         elif not failed:
             category, action, reason = "unknown_failure", "blocked", "Run báo thất bại nhưng GitHub không cung cấp job thất bại; thiếu bằng chứng để retry hoặc giao agent."
-        elif len(infra_job_ids) == len(failed):
-            category, action, reason = "infrastructure", "retry_failed_jobs", "Tất cả job thất bại đều được xác định là lỗi runner/hạ tầng; chỉ retry nhóm job thất bại."
         elif SCHEMA_DRIFT.search(evidence_text):
             category, action, reason = "database_schema_drift", "blocked", "Phát hiện xung đột schema/migration trên môi trường DB; dừng tự động, yêu cầu chủ DB kiểm tra trạng thái trước mọi thay đổi."
+        elif len(infra_job_ids) == len(failed):
+            category, action, reason = "infrastructure", "retry_failed_jobs", "Tất cả job thất bại đều được xác định là lỗi runner/hạ tầng; chỉ retry nhóm job thất bại."
         elif CODE_FAILURE.search(evidence_text):
             category, action, reason = "code_failure", "open_repair_draft_pr", "Có bằng chứng lỗi code/test/build; chuyển phân tích nguyên nhân gốc, không retry hàng loạt."
         else:

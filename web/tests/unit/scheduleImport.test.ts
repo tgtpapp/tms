@@ -63,6 +63,26 @@ test('Vexere canceled status after the ticket summary is not imported as an acti
   assert.deepEqual(parsed.warn, []);
 });
 
+
+test('Vexere cancellation after a non-empty ticket summary is excluded from manual paste import', () => {
+  const parsed = parseVexere([
+    '25/12/2026',
+    'Biên Hòa - Vũng Tàu',
+    'Chọn loại xe',
+    '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)',
+    '06:00',
+    '60H-194.06',
+    'Ngô Huỳnh Anh',
+    'Ghế ngồi 14 chỗ',
+    '21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
+    'Hủy',
+  ].join('\\n'));
+  assert.equal(parsed.kind, 'vexere');
+  assert.equal(parsed.nHuy, 1);
+  assert.equal(parsed.items.length, 0);
+  assert.deepEqual(parsed.warn, []);
+});
+
 test('Vexere departure status is not mistaken for the driver name', () => {
   const parsed = parseVexere([
     'Đặt vé', 'Vé online', 'QL XB', 'QL Bán vé', 'Báo cáo', 'Kh.Hàng', 'Nhân sự',

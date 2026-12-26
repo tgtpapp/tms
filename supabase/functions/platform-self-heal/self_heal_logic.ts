@@ -39,8 +39,17 @@ export function isTrustedWorkerClaims(
 }
 
 export function isCancelResponseOk(status: number): boolean {
-  // 202: cancellation accepted. 409: run is not cancellable anymore (already completed/cancelled).
-  return status === 202 || status === 409;
+  // HTTP 409 is ambiguous: the run may still be active. The caller must GET
+  // the run and verify a terminal status before treating it as stopped.
+  return status === 202;
+}
+
+export function isVerifiedTerminalWorkflowRun(
+  run: { status?: unknown; conclusion?: unknown } | null | undefined,
+): boolean {
+  return run?.status === "completed"
+    && typeof run.conclusion === "string"
+    && run.conclusion.length > 0;
 }
 
 export function activeSelfHealRunStatuses(): readonly string[] {

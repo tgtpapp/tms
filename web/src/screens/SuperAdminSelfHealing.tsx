@@ -83,8 +83,9 @@ export function SuperAdminSelfHealing() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const [datesText,setDatesText] = useState('');
-  const [selectedTaskModule,setSelectedTaskModule] = useState('SA09');
-  const [taskPrompt,setTaskPrompt] = useState(MODULE_PROMPTS.SA09.prompt);
+  const [selectedTaskModule,setSelectedTaskModule] = useState('SA05');
+  const [taskPrompt,setTaskPrompt] = useState(MODULE_PROMPTS.SA05.prompt);
+  const [modulePickerOpen,setModulePickerOpen] = useState(false);
   const load = useCallback(async () => {
     const [s,r] = await Promise.all([
       rpc<Settings>('platform_self_heal_settings_get'),
@@ -177,12 +178,47 @@ export function SuperAdminSelfHealing() {
         <div><b>Khung giao việc OpenCode</b><p className="small muted" style={{margin:'4px 0 0'}}>Chọn module để tự nạp prompt tương ứng; có thể chỉnh sửa trước khi sao chép.</p></div>
         <button className="btn primary" type="button" onClick={()=>void copyTaskPrompt()}>Sao chép prompt</button>
       </div>
-      <label style={{display:'block',marginTop:10}}>Chọn module
-        <select value={selectedTaskModule} onChange={e=>{const module=e.target.value;setSelectedTaskModule(module);setTaskPrompt(MODULE_PROMPTS[module].prompt);}} style={{...field,width:'100%',display:'block',marginTop:5}}>
-          <optgroup label="TMS – 10 module nghiệp vụ">{Object.entries(MODULE_PROMPTS).filter(([key])=>key.startsWith('M')).map(([key,item])=><option key={key} value={key}>{item.label}</option>)}</optgroup>
-          <optgroup label="Super Admin – 10 module nền tảng">{Object.entries(MODULE_PROMPTS).filter(([key])=>key.startsWith('SA')).map(([key,item])=><option key={key} value={key}>{item.label}</option>)}</optgroup>
-        </select>
-      </label>
+      <div style={{display:'block',marginTop:10}}>
+        <label id="opencode-module-label" style={{display:'block',fontWeight:600,marginBottom:5}}>Chọn module</label>
+        <div style={{position:'relative',width:'100%'}}>
+          <button
+            type="button"
+            className="btn"
+            aria-labelledby="opencode-module-label"
+            aria-haspopup="listbox"
+            aria-expanded={modulePickerOpen}
+            onClick={()=>setModulePickerOpen(value=>!value)}
+            onKeyDown={event=>{if(event.key==='Escape')setModulePickerOpen(false);}}
+            style={{...field,width:'100%',display:'flex',alignItems:'center',justifyContent:'space-between',textAlign:'left',fontSize:14,minHeight:42}}
+          >
+            <span>{MODULE_PROMPTS[selectedTaskModule].label}</span><span aria-hidden="true">{modulePickerOpen?'▴':'▾'}</span>
+          </button>
+          {modulePickerOpen?<div
+            role="listbox"
+            aria-labelledby="opencode-module-label"
+            aria-activedescendant={`opencode-module-${selectedTaskModule}`}
+            onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();setModulePickerOpen(false);}}}
+            style={{position:'absolute',zIndex:30,top:'calc(100% + 4px)',left:0,right:0,maxHeight:'min(55vh, 360px)',overflowY:'auto',overscrollBehavior:'contain',border:'1px solid var(--line)',borderRadius:10,background:'var(--surface)',boxShadow:'0 12px 32px rgba(0,0,0,.22)',padding:6}}
+          >
+            <div role="group" aria-label="TMS – 10 module nghiệp vụ">
+              <div style={{padding:'7px 9px',fontSize:11,fontWeight:700,color:'var(--muted)'}}>TMS – 10 MODULE NGHIỆP VỤ</div>
+              {Object.entries(MODULE_PROMPTS).filter(([key])=>key.startsWith('M')).map(([key,item])=><button
+                key={key} id={`opencode-module-${key}`} type="button" role="option" aria-selected={selectedTaskModule===key}
+                onClick={()=>{setSelectedTaskModule(key);setTaskPrompt(item.prompt);setModulePickerOpen(false);}}
+                style={{display:'block',width:'100%',textAlign:'left',padding:'8px 10px',minHeight:38,border:0,borderRadius:7,background:selectedTaskModule===key?'var(--surface-hover, rgba(100,130,180,.18))':'transparent',color:'var(--text)',fontSize:13,lineHeight:1.35,cursor:'pointer',whiteSpace:'normal'}}
+              >{item.label}</button>)}
+            </div>
+            <div role="group" aria-label="Super Admin – 10 module nền tảng">
+              <div style={{padding:'7px 9px',fontSize:11,fontWeight:700,color:'var(--muted)'}}>SUPER ADMIN – 10 MODULE NỀN TẢNG</div>
+              {Object.entries(MODULE_PROMPTS).filter(([key])=>key.startsWith('SA')).map(([key,item])=><button
+                key={key} id={`opencode-module-${key}`} type="button" role="option" aria-selected={selectedTaskModule===key}
+                onClick={()=>{setSelectedTaskModule(key);setTaskPrompt(item.prompt);setModulePickerOpen(false);}}
+                style={{display:'block',width:'100%',textAlign:'left',padding:'8px 10px',minHeight:38,border:0,borderRadius:7,background:selectedTaskModule===key?'var(--surface-hover, rgba(100,130,180,.18))':'transparent',color:'var(--text)',fontSize:13,lineHeight:1.35,cursor:'pointer',whiteSpace:'normal'}}
+              >{item.label}</button>)}
+            </div>
+          </div>:null}
+        </div>
+      </div>
       <label style={{display:'block',marginTop:10}}>Nội dung nhiệm vụ
         <textarea aria-label="Prompt giao việc OpenCode cho SA09" rows={12} value={taskPrompt} onChange={e=>setTaskPrompt(e.target.value)} style={{...field,width:'100%',display:'block',marginTop:5,fontFamily:'ui-monospace, SFMono-Regular, Menlo, monospace',fontSize:12,lineHeight:1.5,resize:'vertical'}} />
       </label>

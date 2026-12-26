@@ -508,18 +508,18 @@ async function handleRequest(req: Request) {
 
     // Source scans run inside this Edge Function, not in the GitHub repair worker.
     // Do not overwrite their state with an unrelated workflow lookup.
-    const existingDetails = (existing.details ?? {}) as Record<string, unknown>;
-    if (typeof existingDetails.scan_depth === "string") {
-      const scanState = String(existingDetails.scan_state ?? existing.status);
+    const sourceScanDetails = (existing.details ?? {}) as Record<string, unknown>;
+    if (typeof sourceScanDetails.scan_depth === "string") {
+      const scanState = String(sourceScanDetails.scan_state ?? existing.status);
       if (["success", "failure", "cancelled"].includes(scanState)) {
         return json(200, { status: existing.status, found: true, source_scan: true, scan_state: scanState });
       }
-      const startedAt = Date.parse(String(existingDetails.scan_started_at ?? ""));
+      const startedAt = Date.parse(String(sourceScanDetails.scan_started_at ?? ""));
       const staleAfterMs = 3 * 60 * 1000;
       if (scanState === "running" && Number.isFinite(startedAt) && Date.now() - startedAt > staleAfterMs) {
         const finishedAt = new Date().toISOString();
         const scanError = "Quét mã nguồn vượt quá thời hạn xử lý; lượt quét được đánh dấu thất bại để tránh trạng thái running vô thời hạn.";
-        const details = { ...existingDetails, scan_state: "failure", scan_finished_at: finishedAt, scan_error: scanError };
+        const details = { ...sourceScanDetails, scan_state: "failure", scan_finished_at: finishedAt, scan_error: scanError };
         const { error: updateError } = await service.from("platform_self_heal_runs")
           .update({ status: "failure", details }).eq("id", runId).eq("status", "running");
         if (updateError) return json(500, { error: "Không thể cập nhật trạng thái lượt quét quá hạn." });

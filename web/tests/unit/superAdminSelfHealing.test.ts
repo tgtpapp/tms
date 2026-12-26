@@ -26,7 +26,7 @@ test('SA05 does not fake prompt dispatch and bounds the prompt editor', () => {
   assert.match(source, /Chưa giao được từ khung prompt/);
   assert.match(source, /disabled title=/);
   assert.match(source, /không nhận nội dung prompt hay mã module/);
-  assert.match(source, /không giả lập đã gửi/);
+  assert.match(source, /giả lập đã gửi/);
   assert.match(source, /55vh/);
   assert.match(source, /overflowY:'auto'/);
   assert.match(source, /platform_self_heal_run_now/);

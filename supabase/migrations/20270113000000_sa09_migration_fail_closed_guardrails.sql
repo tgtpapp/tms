@@ -66,9 +66,9 @@ begin
        or coalesce(jsonb_array_length(v_checks), 0) < 14
        or exists (
          select 1
-         from jsonb_array_elements(v_checks) item
-         where coalesce(item->>'name','') = ''
-            or coalesce(item->>'verified','false') <> 'true'
+         from jsonb_array_elements(v_checks) as checks(value)
+         where coalesce(checks.value->>'name','') = ''
+            or coalesce(checks.value->>'verified','false') <> 'true'
        ) then
       raise exception 'Bước 2 cần đủ 14 hạng mục kiểm tra có xác nhận' using errcode = '22023';
     end if;

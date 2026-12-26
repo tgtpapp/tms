@@ -48,7 +48,7 @@ export function GoldMinerWorkforce({ workers }: { workers: GoldMinerWorker[] }) 
   const failed = workers.filter(w => w.conclusion === 'failure' || w.conclusion === 'timed_out').length;
   const current = active.find(w => w.status === 'in_progress') ?? active[0];
   const isWorking = workers.some(w => w.status === 'in_progress');
-  const activityLabel = current ? (current.status === 'in_progress' ? 'ĐANG KHAI THÁC' : 'ĐANG CHỜ') : 'KHÔNG CÓ WORKER ĐANG CHẠY';
+  const activityLabel = current ? (current.status === 'in_progress' ? 'ĐANG KHAI THÁC' : 'ĐANG CHỜ') : 'HẦM MỎ ĐANG CHỜ';
   const uniqueWorkers = useMemo(() => workers.filter((worker, index, all) =>
     all.findIndex(candidate => candidate.runId === worker.runId && candidate.title === worker.title) === index
   ), [workers]);
@@ -91,7 +91,7 @@ export function GoldMinerWorkforce({ workers }: { workers: GoldMinerWorker[] }) 
         <button type="button" onClick={()=>setMotion(value=>!value)} aria-pressed={motion}>{motion?'Tắt hoạt ảnh':'Bật hoạt ảnh'}</button>
       </div>
     </div>
-    <div className={`gmw-scene ${isWorking && motion ? 'is-active' : 'is-idle'}`}>
+    <div className={`gmw-scene ${!motion ? 'is-paused' : isWorking ? 'is-active' : 'is-idle'}`}>
       <span className="gmw-scene-label">{activityLabel}</span>
       <svg viewBox="0 0 1200 520" role="img" aria-label="Bản đồ hầm mỏ với thợ mỏ, móc kéo, vàng, kim cương và xe goòng" preserveAspectRatio="xMidYMid meet">
         <defs>
@@ -131,7 +131,7 @@ export function GoldMinerWorkforce({ workers }: { workers: GoldMinerWorker[] }) 
           <path d="M5 270 q-18 18 0 31 q18 -13 4 -27" fill="none" stroke="#d7e2e9" strokeWidth="8" strokeLinecap="round"/>
           <circle className="spark" cx="5" cy="270" r="15" fill="#ffe07a" opacity=".4"/>
         </g>
-        <g transform="translate(780 445)">
+        <g className="cart" transform="translate(780 445)">
           <path d="M0 0 H180 L160 55 H20Z" fill="#9c6735" stroke="#e4b16c" strokeWidth="6"/>
           <path d="M15 8 L40 -22 H148 L170 8" fill="none" stroke="#d7a05d" strokeWidth="7"/>
           <circle cx="42" cy="62" r="17" fill="#222b32" stroke="#aebbc4" strokeWidth="7"/><circle cx="145" cy="62" r="17" fill="#222b32" stroke="#aebbc4" strokeWidth="7"/>

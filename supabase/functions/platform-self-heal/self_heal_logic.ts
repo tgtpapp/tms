@@ -38,16 +38,18 @@ export function isTrustedWorkerClaims(
     && payload.workflow_ref === SELF_HEAL_WORKFLOW_REFS[workflow];
 }
 
-export function isCancelResponseAccepted(status: number): boolean {
-  // HTTP 202 only confirms that GitHub accepted the cancellation request.
-  // The caller must GET the run and verify a terminal status before stopping.
-  return status === 202;
+export function isCancellationResponseVerifiable(status: number): boolean {
+  // Both 202 (accepted) and 409 (conflict) require a follow-up GET.
+  return status === 202 || status === 409;
 }
 
-export function isVerifiedTerminalWorkflowRun(
+export function isVerifiedCancellation(
+  responseStatus: number,
   run: { status?: unknown; conclusion?: unknown } | null | undefined,
 ): boolean {
-  return run?.status === "completed"
+  // Never infer a stopped worker from the POST response alone.
+  return isCancellationResponseVerifiable(responseStatus)
+    && run?.status === "completed"
     && typeof run.conclusion === "string"
     && run.conclusion.length > 0;
 }

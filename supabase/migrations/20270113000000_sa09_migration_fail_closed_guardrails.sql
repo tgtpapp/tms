@@ -62,8 +62,10 @@ begin
     end if;
   elsif p_status = 'ok' and p_step_number = 2 then
     v_checks := p_detail->'checks';
-    if coalesce(jsonb_typeof(v_checks), '') <> 'array'
-       or coalesce(jsonb_array_length(v_checks), 0) < 14
+    if coalesce(jsonb_typeof(v_checks), '') <> 'array' then
+      raise exception 'Bước 2 cần danh sách kiểm tra dạng mảng' using errcode = '22023';
+    end if;
+    if jsonb_array_length(v_checks) < 14
        or exists (
          select 1
          from jsonb_array_elements(v_checks) as checks(value)

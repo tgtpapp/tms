@@ -1,0 +1,111 @@
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import {
+  buildModuleTaskIssue,
+  decideModuleTaskDedup,
+  mapOpenCodeTaskStatus,
+  MODULE_TASK_OPTIONS,
+  PROMPT_MAX_LENGTH,
+  validateModuleTaskInput,
+} from "../../functions/platform-self-heal/module-task.ts";
+
+const TASK_ID = "123e4567-e89b-42d3-a456-426614174000";
+const validInput = {
+  task_id: TASK_ID,
+  module_code: "M03",
+  prompt: "Sửa lỗi phân công xe không lưu được chuyến đã chọn trong Điều hành vận tải.",
+  depth: "deep",
+  branch_strategy: "new_branch",
+};
+
+Deno.test("module allowlist matches M01-M10 registry names plus SYSTEM", () => {
+  assertEquals(MODULE_TASK_OPTIONS.map((option) => option.code), [
+    "M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10", "SYSTEM",
+  ]);
+  assertEquals(MODULE_TASK_OPTIONS.map((option) => option.name), [
+    "Nhân sự",
+    "Phương tiện",
+    "Điều hành vận tải",
+    "Kinh doanh",
+    "Bảo dưỡng – nhiên liệu",
+    "Văn bản – hồ sơ",
+    "Quản trị hệ thống",
+    "Giới thiệu nhà xe",
+    "Trung tâm AI",
+    "Tích hợp",
+    "Hệ thống dùng chung (lỗi dùng chung/CI/tích hợp)",
+  ]);
+});
+
+Deno.test("valid module task input passes with trimmed prompt", () => {
+  const result = validateModuleTaskInput({ ...validInput, prompt: `  ${validInput.prompt}  ` });
+  assertEquals(result.ok, true);
+  if (result.ok) {
+    assertEquals(result.value.moduleName, "Điều hành vận tải");
+    assertEquals(result.value.prompt, validInput.prompt);
+    assertEquals(result.value.branchStrategy, "new_branch");
+  }
+});
+
+Deno.test("validation rejects unknown module, bad task id, bad depth and unsafe branch strategy", () => {
+  for (const moduleCode of ["SA05", "M11", "m03", "", "M1"]) {
+    const result = validateModuleTaskInput({ ...validInput, module_code: moduleCode });
+    assertEquals(result.ok, false, moduleCode);
+  }
+  assertEquals(validateModuleTaskInput({ ...validInput, task_id: "not-a-uuid" }).ok, false);
+  assertEquals(validateModuleTaskInput({ ...validInput, depth: "everything" }).ok, false);
+  const continueBranch = validateModuleTaskInput({ ...validInput, branch_strategy: "continue_current" });
+  assertEquals(continueBranch.ok, false);
+  if (!continueBranch.ok) assert(continueBranch.error.includes("nhánh riêng"));
+});
+
+Deno.test("validation rejects short, overlong and secret-shaped prompts", () => {
+  assertEquals(validateModuleTaskInput({ ...validInput, prompt: "quá ngắn" }).ok, false);
+  assertEquals(validateModuleTaskInput({ ...validInput, prompt: "x".repeat(PROMPT_MAX_LENGTH + 1) }).ok, false);
+  const token = ["ghp_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"].join("");
+  const withSecret = validateModuleTaskInput({
+    ...validInput,
+    prompt: `Sửa lỗi đăng nhập sau khi dán token ${token} vào cấu hình`,
+  });
+  assertEquals(withSecret.ok, false);
+});
+
+Deno.test("issue payload carries marker, module scope, depth and prompt without leaking prompt into title", () => {
+  const validation = validateModuleTaskInput(validInput);
+  assertEquals(validation.ok, true);
+  if (!validation.ok) return;
+  const issue = buildModuleTaskIssue(validation.value, "00000000-0000-4000-8000-000000000001", new Date(0).toISOString());
+  assert(issue.body.startsWith("<!-- tms-opencode-free-task -->"));
+  assert(issue.body.includes("M03 — Điều hành vận tải"));
+  assert(issue.body.includes("Quét sâu"));
+  assert(issue.body.includes(validInput.prompt));
+  assert(issue.body.includes("docs/MODULE-OWNERSHIP-MAP.md"));
+  assertEquals(issue.title.includes(validInput.prompt), false);
+
+  const system = validateModuleTaskInput({ ...validInput, module_code: "SYSTEM", depth: "full" });
+  assertEquals(system.ok, true);
+  if (system.ok) {
+    const systemIssue = buildModuleTaskIssue(system.value, "requester", new Date(0).toISOString());
+    assert(systemIssue.body.includes("SYSTEM"));
+    assert(systemIssue.body.includes("Toàn bộ phạm vi module"));
+  }
+});
+
+Deno.test("dedup decision reuses issued tasks, blocks in-flight dupes and allows retry after terminal failure", () => {
+  assertEquals(decideModuleTaskDedup(null), "create");
+  assertEquals(decideModuleTaskDedup({ issue_url: "https://github.com/x/issues/1" }), "reuse");
+  assertEquals(decideModuleTaskDedup({ module_task_status: "queued" }), "in_progress");
+  assertEquals(decideModuleTaskDedup({ module_task_status: "failed" }), "create");
+  assertEquals(decideModuleTaskDedup({ module_task_status: "blocked" }), "create");
+});
+
+Deno.test("status mapping prefers recorded evidence and never invents draft PR readiness", () => {
+  assertEquals(mapOpenCodeTaskStatus("running", { draft_pr_url: "https://github.com/x/pull/2" }), "draft_pr_ready");
+  assertEquals(mapOpenCodeTaskStatus("failure", { module_task_status: "blocked" }), "blocked");
+  assertEquals(mapOpenCodeTaskStatus("queued", {}), "queued");
+  assertEquals(mapOpenCodeTaskStatus("dispatching", {}), "queued");
+  assertEquals(mapOpenCodeTaskStatus("running", {}), "running");
+  assertEquals(mapOpenCodeTaskStatus("failure", {}), "failed");
+  assertEquals(mapOpenCodeTaskStatus("cancelled", {}), "blocked");
+  assertEquals(mapOpenCodeTaskStatus("cancelled", { module_task_status: "queued" }), "blocked");
+  assertEquals(mapOpenCodeTaskStatus("success", {}), "blocked");
+});

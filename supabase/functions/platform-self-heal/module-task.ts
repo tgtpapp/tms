@@ -1,0 +1,210 @@
+// Pure validation/payload logic for manual OpenCode tasks dispatched from SA05.
+// Server-side mirror of web/src/lib/opencodeModuleTask.ts (client gives early
+// feedback only; this module is authoritative). Keep allowlists in sync.
+
+export const MODULE_TASK_KIND = "opencode_module_task";
+export const OPENCODE_ISSUE_MARKER = "<!-- tms-opencode-free-task -->";
+export const PROMPT_MIN_LENGTH = 10;
+export const PROMPT_MAX_LENGTH = 12000;
+export const BRANCH_STRATEGY_NEW = "new_branch" as const;
+
+export type ModuleTaskDepth = "quick" | "deep" | "full";
+export type ModuleTaskBranchStrategy = typeof BRANCH_STRATEGY_NEW;
+export type OpenCodeTaskStatus = "queued" | "running" | "failed" | "blocked" | "draft_pr_ready";
+
+export interface ModuleTaskOption {
+  code: string;
+  name: string;
+}
+
+// Exact Vietnamese names from docs/MODULE-REGISTRY.md, plus SYSTEM.
+export const MODULE_TASK_OPTIONS: readonly ModuleTaskOption[] = [
+  { code: "M01", name: "Nhân sự" },
+  { code: "M02", name: "Phương tiện" },
+  { code: "M03", name: "Điều hành vận tải" },
+  { code: "M04", name: "Kinh doanh" },
+  { code: "M05", name: "Bảo dưỡng – nhiên liệu" },
+  { code: "M06", name: "Văn bản – hồ sơ" },
+  { code: "M07", name: "Quản trị hệ thống" },
+  { code: "M08", name: "Giới thiệu nhà xe" },
+  { code: "M09", name: "Trung tâm AI" },
+  { code: "M10", name: "Tích hợp" },
+  { code: "SYSTEM", name: "Hệ thống dùng chung (lỗi dùng chung/CI/tích hợp)" },
+];
+
+export const MODULE_TASK_DEPTH_LABELS: Record<ModuleTaskDepth, string> = {
+  quick: "Quét nhanh",
+  deep: "Quét sâu",
+  full: "Toàn bộ phạm vi module",
+};
+
+const DEPTH_INSTRUCTIONS: Record<ModuleTaskDepth, string> = {
+  quick:
+    "Quét nhanh: chỉ đọc và sửa các file liên quan trực tiếp tới yêu cầu trong module đã chọn; kiểm thử mục tiêu tối thiểu.",
+  deep:
+    "Quét sâu: lần theo caller/callee và dependency trực tiếp trong module đã chọn; kiểm thử hồi quy liên quan.",
+  full:
+    "Toàn bộ phạm vi module: rà soát toàn bộ module đã chọn theo ownership map trước khi sửa; vẫn không vượt ra ngoài module.",
+};
+
+const isUuid = (value: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
+// Reject obvious credential shapes so a pasted secret is never dispatched to
+// GitHub or stored in task history. This is a safety net, not a secret scanner.
+const SECRET_SHAPES = [
+  /gh[pousr]_[A-Za-z0-9]{20,}/,
+  /sb_secret_[A-Za-z0-9_-]{10,}/,
+  /AIza[0-9A-Za-z_-]{30,}/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /\bsk-[A-Za-z0-9_-]{20,}/,
+];
+
+export interface ValidModuleTask {
+  taskId: string;
+  moduleCode: string;
+  moduleName: string;
+  prompt: string;
+  depth: ModuleTaskDepth;
+  branchStrategy: ModuleTaskBranchStrategy;
+}
+
+export type ModuleTaskValidation =
+  | { ok: true; value: ValidModuleTask }
+  | { ok: false; error: string };
+
+export function validateModuleTaskInput(input: {
+  task_id?: unknown;
+  module_code?: unknown;
+  prompt?: unknown;
+  depth?: unknown;
+  branch_strategy?: unknown;
+}): ModuleTaskValidation {
+  const taskId = typeof input?.task_id === "string" ? input.task_id.trim() : "";
+  if (!isUuid(taskId)) {
+    return { ok: false, error: "Mã task (task_id) không hợp lệ; hãy tải lại trang và gửi lại." };
+  }
+  const moduleCode = typeof input?.module_code === "string" ? input.module_code.trim() : "";
+  const option = MODULE_TASK_OPTIONS.find((item) => item.code === moduleCode);
+  if (!option) {
+    return { ok: false, error: "Module không thuộc danh sách M01–M10/SYSTEM; từ chối giao việc." };
+  }
+  const prompt = typeof input?.prompt === "string" ? input.prompt.trim() : "";
+  if (prompt.length < PROMPT_MIN_LENGTH) {
+    return { ok: false, error: `Prompt quá ngắn; cần ít nhất ${PROMPT_MIN_LENGTH} ký tự.` };
+  }
+  if (prompt.length > PROMPT_MAX_LENGTH) {
+    return { ok: false, error: `Prompt quá dài; giới hạn ${PROMPT_MAX_LENGTH} ký tự mỗi lần giao việc.` };
+  }
+  if (SECRET_SHAPES.some((pattern) => pattern.test(prompt))) {
+    return { ok: false, error: "Prompt có vẻ chứa khóa bí mật; hãy loại bỏ trước khi giao việc." };
+  }
+  const depth = input?.depth;
+  if (depth !== "quick" && depth !== "deep" && depth !== "full") {
+    return { ok: false, error: "Độ sâu quét không hợp lệ (chọn quét nhanh, quét sâu hoặc toàn bộ phạm vi module)." };
+  }
+  if (input?.branch_strategy !== BRANCH_STRATEGY_NEW) {
+    return {
+      ok: false,
+      error:
+        "Chỉ hỗ trợ tạo nhánh riêng an toàn cho task này; tiếp tục nhánh hiện tại chưa có cơ chế chứng minh nhánh an toàn nên không được giao việc theo cách đó.",
+    };
+  }
+  return {
+    ok: true,
+    value: {
+      taskId,
+      moduleCode: option.code,
+      moduleName: option.name,
+      prompt,
+      depth,
+      branchStrategy: BRANCH_STRATEGY_NEW,
+    },
+  };
+}
+
+export function buildModuleTaskIssue(
+  task: ValidModuleTask,
+  requesterId: string,
+  createdAtIso: string,
+): { title: string; body: string } {
+  const title = `[SA05] OpenCode ${task.moduleCode}: ${task.moduleName} — ${task.taskId.slice(0, 8)}`;
+  const scopeInstruction = task.moduleCode === "SYSTEM"
+    ? "Phạm vi SYSTEM (lỗi dùng chung/CI/tích hợp) chỉ được xử lý vì quản trị viên đã chọn rõ ràng SYSTEM; chỉ sửa phần dùng chung liên quan trực tiếp tới prompt."
+    : `Chỉ đọc và sửa source thuộc module ${task.moduleCode} — ${task.moduleName} theo docs/MODULE-OWNERSHIP-MAP.md và .github/module-ownership.json. Không sửa source của module khác.`;
+  const body = [
+    OPENCODE_ISSUE_MARKER,
+    "",
+    "## Giao việc OpenCode từ SA05 (AI Self-Healing)",
+    "",
+    `- Module: ${task.moduleCode} — ${task.moduleName}`,
+    `- Độ sâu quét: ${MODULE_TASK_DEPTH_LABELS[task.depth]}`,
+    `- Cách tạo nhánh: ${task.branchStrategy} (workflow tạo nhánh riêng theo issue và trả kết quả bằng Draft PR; không push vào main)`,
+    `- Task ID: ${task.taskId}`,
+    `- Người giao việc (Super Admin): ${requesterId}`,
+    `- Thời điểm giao: ${createdAtIso}`,
+    "",
+    "## Giới hạn phạm vi bắt buộc",
+    "",
+    `- ${scopeInstruction}`,
+    `- ${DEPTH_INSTRUCTIONS[task.depth]}`,
+    "- Không sửa .github/workflows, CLAUDE.md, AGENTS.md, secrets, khóa riêng hoặc dữ liệu Production.",
+    "- Không đọc/sửa dữ liệu nghiệp vụ tenant; không vượt RLS/RBAC; không tự merge hoặc deploy Production.",
+    "- Chỉ kiểm thử đúng module đã chọn và dependency trực tiếp; ghi rõ test đã chạy trong Draft PR.",
+    "",
+    "## Prompt từ quản trị viên",
+    "",
+    task.prompt,
+    "",
+  ].join("\n");
+  return { title, body };
+}
+
+export type ModuleTaskDedupDecision = "create" | "reuse" | "in_progress";
+
+// Terminal failures without a GitHub issue may be retried with the same
+// task_id (latest run wins); a run already creating its issue blocks dupes.
+export function decideModuleTaskDedup(
+  existing: { issue_url?: unknown; module_task_status?: unknown } | null | undefined,
+): ModuleTaskDedupDecision {
+  if (!existing) return "create";
+  if (typeof existing.issue_url === "string" && existing.issue_url.trim()) return "reuse";
+  if (existing.module_task_status === "failed" || existing.module_task_status === "blocked") return "create";
+  return "in_progress";
+}
+
+const TASK_STATUSES: readonly OpenCodeTaskStatus[] = [
+  "queued", "running", "failed", "blocked", "draft_pr_ready",
+];
+
+export function mapOpenCodeTaskStatus(
+  runStatus: string,
+  details: Record<string, unknown> | null | undefined,
+): OpenCodeTaskStatus {
+  const draftPrUrl = details?.draft_pr_url;
+  if (typeof draftPrUrl === "string" && draftPrUrl.trim()) return "draft_pr_ready";
+  // Emergency stop cancels the run row but may leave a stale recorded
+  // module_task_status in details; the durable cancelled column wins.
+  if (runStatus === "cancelled") return "blocked";
+  const recorded = details?.module_task_status;
+  if (typeof recorded === "string" && (TASK_STATUSES as readonly string[]).includes(recorded)) {
+    return recorded as OpenCodeTaskStatus;
+  }
+  switch (runStatus) {
+    case "queued":
+    case "dispatching":
+      return "queued";
+    case "running":
+      return "running";
+    case "failure":
+      return "failed";
+    case "cancelled":
+      return "blocked";
+    case "success":
+      // A successful standard run without a Draft PR link is not evidence of
+      // draft_pr_ready for module tasks.
+      return "blocked";
+    default:
+      return "queued";
+  }
+}

@@ -329,9 +329,12 @@
       "app": "super-admin",
       "paths": [
         "web/src/screens/SuperAdminSelfHealing.tsx",
+        "web/src/lib/opencodeModuleTask.ts",
         "supabase/functions/platform-self-heal/**",
         "web/src/screens/GoldMinerWorkforce.tsx",
-        "supabase/tests/unit/platform_self_heal_scanner.test.ts"
+        "supabase/tests/unit/platform_self_heal_scanner.test.ts",
+        "supabase/tests/unit/platform_self_heal_module_task.test.ts",
+        "web/tests/unit/opencodeModuleTask.test.ts"
       ]
     },
     {

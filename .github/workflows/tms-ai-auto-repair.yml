@@ -120,14 +120,14 @@ jobs:
           if len(matches) == 1:
               print(matches[0]["number"])
           else:
-              # A failed CI run on an unowned/non-OpenCode branch is not a repair error.
+              # A failed CI run is eligible only when it resolves to one exact open same-repository PR head.
               # Skip cleanly; never turn an ineligible branch into a failed self-heal workflow.
               print("")
           PY
           )"
           if [[ -z "$PR_NUMBER" ]]; then
             echo "repair=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Không có đúng một PR OpenCode được phép cho branch/SHA này; bỏ qua an toàn."
+            echo "::notice::Không có đúng một PR nội bộ được phép cho branch/SHA này; bỏ qua an toàn."
             exit 0
           fi
           [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]

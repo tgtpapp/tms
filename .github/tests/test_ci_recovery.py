@@ -86,6 +86,14 @@ class RecoveryClassificationTests(unittest.TestCase):
         self.assertEqual(result["action"], "blocked")
         self.assertFalse(result["retryable"])
 
+    def test_schema_drift_log_without_failed_job_metadata_is_blocked(self):
+        log = 'ERROR: relation "place_cameras" already exists (SQLSTATE 42P07)'
+        result = classify("startup_failure", 1, [], log)
+        self.assertEqual(result["category"], "database_schema_drift")
+        self.assertEqual(result["action"], "blocked")
+        self.assertFalse(result["retryable"])
+        self.assertEqual(result["failed_job_ids"], [])
+
     def test_unknown_failure_without_code_evidence_is_blocked(self):
         jobs = [{"id": 23, "name": "Deploy", "conclusion": "failure",
                  "steps": [{"name": "Post checkout", "conclusion": "failure"}]}]

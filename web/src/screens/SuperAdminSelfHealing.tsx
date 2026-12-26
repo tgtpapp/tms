@@ -12,20 +12,38 @@ type Settings = {
 type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };
 const DEFAULT: Settings = { enabled:false,schedule_mode:'manual',start_time:'00:00',end_time:'05:00',weekdays:[0,1,2,3,4,5,6],date_from:null,date_to:null,selected_dates:[],timezone:'Asia/Ho_Chi_Minh',stop_requested:false };
 const DAYS = ['CN','T2','T3','T4','T5','T6','T7'];
-const SA09_TASK_PROMPT = `TRA SOÁT & SỬA LỖI SÂU SA09 – SUPER ADMIN MIGRATION
-
-Kiểm tra toàn bộ module SA09, truy nguyên nguyên nhân gốc và sửa triệt để:
-- Rà soát giao diện, RPC, Edge Function, database và phân quyền.
-- Chặn vượt bước, bỏ qua quy trình, xác nhận hoàn tất giả.
-- Bắt buộc bằng chứng xác thực cho Backup, Migration, Testing, Cutover và Rollback.
-- Ngăn Super Admin tự phê duyệt Cutover.
-- Bổ sung audit log và kiểm thử các tình huống vượt quyền.
-- Chỉ sửa đúng module SA09, tạo nhánh và PR riêng.
-- Sửa lỗi đến khi kiểm thử liên quan PASS; không chạy lại bước đã PASS nếu không bị ảnh hưởng.
-
-An toàn: Không truy cập Supabase SV1/SV2; không di dời dữ liệu thật, Cutover hoặc Production deploy; không tự cấp quyền Platform Owner; không tự merge. Nếu cần thay đổi quyền nhạy cảm, dừng và báo chủ sở hữu phê duyệt.
-
-Báo cáo: lỗi gốc, nội dung đã sửa, kết quả PASS/FAIL và PR.`;
+const MODULE_PROMPTS: Record<string, { label:string; prompt:string }> = {
+  SA01: { label:'SA01 – Quản lý nhà xe/tenant', prompt:`TRA SOÁT & SỬA LỖI SÂU SA01 – QUẢN LÝ TENANT
+Rà soát danh sách, tạo, cập nhật, kích hoạt/tạm khóa tenant, phân tách dữ liệu và quản lý domain. Truy nguyên lỗi UI, API, RPC, RLS và quyền truy cập; ngăn tenant này xem/sửa dữ liệu tenant khác. Bổ sung kiểm thử quyền chủ nhà xe và Super Admin. Chỉ sửa SA01, tạo nhánh/PR riêng, kiểm thử đến PASS.
+An toàn: Không truy cập SV1/SV2 hoặc dữ liệu tenant thật; không đổi quyền nhạy cảm, Secrets hay Production khi chưa được duyệt; không tự merge. Báo cáo lỗi gốc, sửa đổi, PASS/FAIL và PR.` },
+  SA02: { label:'SA02 – Gói dịch vụ & thuê bao', prompt:`TRA SOÁT & SỬA LỖI SÂU SA02 – GÓI DỊCH VỤ
+Rà soát Trial/Basic/Premium, thời hạn, gia hạn, trạng thái thuê bao, giới hạn tính năng và cơ chế thực thi quyền lợi. Truy nguyên lỗi tính gói, hết hạn, nâng/hạ gói và đồng bộ giao diện/API. Bổ sung kiểm thử biên và ngăn tenant dùng vượt quyền lợi. Chỉ sửa SA02, tạo nhánh/PR riêng, kiểm thử đến PASS.
+An toàn: Không giao dịch thật, không thay billing/Secrets/Production, không truy cập SV1/SV2, không tự merge. Báo cáo lỗi gốc, PASS/FAIL và PR.` },
+  SA03: { label:'SA03 – Tài khoản quản trị nền tảng', prompt:`TRA SOÁT & SỬA LỖI SÂU SA03 – TÀI KHOẢN QUẢN TRỊ
+Rà soát đăng nhập, tạo/mời tài khoản, phiên, thu hồi quyền, khóa/mở khóa và vòng đời tài khoản quản trị. Kiểm tra xác thực phía máy chủ, chống leo thang đặc quyền, phiên hết hạn và audit. Bổ sung kiểm thử người chưa xác thực, admin thường và quyền bị thu hồi. Chỉ sửa SA03, tạo nhánh/PR riêng, kiểm thử đến PASS.
+An toàn: Không đọc/sửa tài khoản thật, không thay Secrets/MFA/Production hoặc quyền nhạy cảm khi chưa duyệt; không truy cập SV1/SV2, không tự merge. Báo cáo lỗi gốc, PASS/FAIL và PR.` },
+  SA04: { label:'SA04 – AI Platform & mô hình', prompt:`TRA SOÁT & SỬA LỖI SÂU SA04 – AI PLATFORM
+Rà soát danh mục provider/model, cấu hình năng lực, bật/tắt, thứ tự fallback, giới hạn Free Tier và xử lý lỗi/quota. Kiểm tra không lộ API key, không gọi provider bị cấm, không tự chuyển sang mô hình trả phí; kiểm thử fallback và trạng thái hết quota. Chỉ sửa SA04, tạo nhánh/PR riêng, kiểm thử đến PASS.
+An toàn: Không đọc/ghi Secrets thật, không phát sinh chi phí, không gọi dịch vụ trả phí, không truy cập SV1/SV2, không Production/merge. Báo cáo lỗi gốc, PASS/FAIL và PR.` },
+  SA05: { label:'SA05 – AI Self-Healing & Code Agent', prompt:`TRA SOÁT & SỬA LỖI SÂU SA05 – AI SELF-HEALING
+Rà soát quét nhanh/sâu, phân loại phạm vi, lịch chạy, Emergency Stop, dispatch OpenCode, giới hạn vòng sửa, nhánh sửa riêng và PR. Truy nguyên lỗi khiến agent không nhận việc/không sửa tiếp; ngăn vòng lặp, sửa sai module, lộ secrets và tự merge/deploy. Kiểm thử dừng khẩn cấp, quota, lỗi CI và quyền worker. Chỉ sửa SA05, tạo nhánh/PR riêng, kiểm thử đến PASS.
+An toàn: Không truy cập SV1/SV2, không dùng Arena/OpenRouter/SambaNova/Workers AI, không Production deploy, không tự merge. Báo cáo lỗi gốc, PASS/FAIL và PR.` },
+  SA06: { label:'SA06 – Giám sát & cảnh báo nền tảng', prompt:`TRA SOÁT & SỬA LỖI SÂU SA06 – GIÁM SÁT NỀN TẢNG
+Rà soát telemetry, trạng thái dịch vụ, độ mới dữ liệu, cảnh báo, lịch sử sự cố và xử lý nguồn dữ liệu thiếu. Phân biệt rõ healthy/degraded/unknown; không hiển thị xanh khi thiếu dữ liệu. Kiểm thử timeout, stale data, nguồn lỗi và cảnh báo trùng. Chỉ sửa SA06, tạo nhánh/PR riêng, kiểm thử đến PASS.
+An toàn: Chỉ dùng dữ liệu kỹ thuật tối thiểu; không truy cập dữ liệu nghiệp vụ tenant, SV1/SV2 hoặc Production. Không tự merge. Báo cáo lỗi gốc, PASS/FAIL và PR.` },
+  SA07: { label:'SA07 – Hạ tầng & cơ sở dữ liệu', prompt:`TRA SOÁT & SỬA LỖI SÂU SA07 – HẠ TẦNG & DATABASE
+Rà soát cấu hình hiển thị hạ tầng, health check, trạng thái kết nối, cảnh báo và xử lý lỗi nhà cung cấp. Truy nguyên sai lệch trạng thái, timeout và lỗi kiểm tra; bảo đảm fail-closed khi không xác minh được. Chỉ sửa SA07, tạo nhánh/PR riêng, kiểm thử bằng mock/local đến PASS.
+An toàn: Tuyệt đối không truy cập/đụng SV1 (tgtpapp), không dùng SV2; không chạy SQL, migration, backup/restore, thay Secrets, cấu hình hoặc hạ tầng thật; không Production/merge. Nếu cần quyền nhạy cảm, dừng xin duyệt.` },
+  SA08: { label:'SA08 – Bảo mật nền tảng', prompt:`TRA SOÁT & SỬA LỖI SÂU SA08 – BẢO MẬT NỀN TẢNG
+Rà soát RBAC, phân quyền API/RPC, audit, OTP/MFA, lockout, phiên đăng nhập và bảo vệ Secrets. Tìm lỗi bypass giao diện, leo thang quyền, thiếu kiểm tra server-side và lộ thông tin. Bổ sung kiểm thử adversarial cho từng vai trò; mặc định từ chối khi không rõ quyền. Chỉ sửa SA08, tạo nhánh/PR riêng, kiểm thử đến PASS.
+An toàn: Không tự cấp quyền, thay Secrets/MFA thật, không truy cập SV1/SV2, không Production deploy hoặc tự merge. Thay đổi quyền nhạy cảm phải dừng xin chủ sở hữu phê duyệt.` },
+  SA09: { label:'SA09 – Di dời hạ tầng', prompt:`TRA SOÁT & SỬA LỖI SÂU SA09 – SUPER ADMIN MIGRATION
+Kiểm tra toàn bộ giao diện, RPC, Edge Function, database và phân quyền. Chặn vượt bước, bỏ qua quy trình, xác nhận hoàn tất giả. Bắt buộc bằng chứng xác thực cho Backup, Migration, Testing, Cutover và Rollback. Ngăn Super Admin tự phê duyệt Cutover. Bổ sung audit log và kiểm thử các tình huống vượt quyền. Chỉ sửa SA09, tạo nhánh/PR riêng, kiểm thử đến PASS.
+An toàn: Không truy cập SV1/SV2; không di dời dữ liệu thật, Cutover hoặc Production deploy; không tự cấp quyền Platform Owner; không tự merge. Nếu cần thay đổi quyền nhạy cảm, dừng xin chủ sở hữu phê duyệt. Báo cáo lỗi gốc, PASS/FAIL và PR.` },
+  SA10: { label:'SA10 – Dashboard & báo cáo nền tảng', prompt:`TRA SOÁT & SỬA LỖI SÂU SA10 – DASHBOARD & BÁO CÁO
+Rà soát chỉ số tổng quan, số tenant, trạng thái hệ thống, bộ lọc, thời gian cập nhật và tính nhất quán báo cáo. Truy nguyên dữ liệu sai, đếm trùng, thiếu nguồn và trạng thái stale; bảo đảm dashboard không đọc/hiển thị dữ liệu nghiệp vụ riêng tư của tenant. Bổ sung kiểm thử dữ liệu rỗng, lỗi nguồn và quyền truy cập. Chỉ sửa SA10, tạo nhánh/PR riêng, kiểm thử đến PASS.
+An toàn: Chỉ dùng metadata nền tảng và số liệu tổng hợp tối thiểu; không đọc/xuất dữ liệu nghiệp vụ tenant, không truy cập SV1/SV2, không Production/merge. Báo cáo lỗi gốc, PASS/FAIL và PR.` }
+};
 const field: CSSProperties = { padding:'9px 10px', border:'1px solid var(--line)', borderRadius:8, background:'var(--surface)', color:'var(--text)', minWidth:0 };
 const panel: React.CSSProperties = { border:'1px solid var(--line)', borderRadius:12, padding:16, background:'var(--surface)', marginBottom:14 };
 export function SuperAdminSelfHealing() {
@@ -35,7 +53,8 @@ export function SuperAdminSelfHealing() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
   const [datesText,setDatesText] = useState('');
-  const [taskPrompt,setTaskPrompt] = useState(SA09_TASK_PROMPT);
+  const [selectedTaskModule,setSelectedTaskModule] = useState('SA09');
+  const [taskPrompt,setTaskPrompt] = useState(MODULE_PROMPTS.SA09.prompt);
   const load = useCallback(async () => {
     const [s,r] = await Promise.all([
       rpc<Settings>('platform_self_heal_settings_get'),
@@ -59,7 +78,7 @@ export function SuperAdminSelfHealing() {
   async function copyTaskPrompt() {
     try {
       await navigator.clipboard.writeText(taskPrompt);
-      setMessage('Đã sao chép prompt SA09. Dán nội dung này vào tác vụ OpenCode phù hợp.');
+      setMessage('Đã sao chép prompt ' + selectedTaskModule + '. Dán nội dung này vào tác vụ OpenCode phù hợp.');
     } catch {
       setMessage('Không thể truy cập clipboard trên thiết bị này. Hãy chọn toàn bộ nội dung trong khung prompt và sao chép thủ công.');
     }
@@ -125,9 +144,14 @@ export function SuperAdminSelfHealing() {
     <GoldMinerWorkforce workers={workforceWorkers} />
     <div style={panel}>
       <div style={{display:'flex',gap:10,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
-        <div><b>Khung giao việc OpenCode</b><p className="small muted" style={{margin:'4px 0 0'}}>Prompt SA09 đã được chuẩn bị sẵn. Có thể chỉnh sửa trước khi sao chép.</p></div>
+        <div><b>Khung giao việc OpenCode</b><p className="small muted" style={{margin:'4px 0 0'}}>Chọn module để tự nạp prompt tương ứng; có thể chỉnh sửa trước khi sao chép.</p></div>
         <button className="btn primary" type="button" onClick={()=>void copyTaskPrompt()}>Sao chép prompt</button>
       </div>
+      <label style={{display:'block',marginTop:10}}>Chọn module
+        <select value={selectedTaskModule} onChange={e=>{const module=e.target.value;setSelectedTaskModule(module);setTaskPrompt(MODULE_PROMPTS[module].prompt);}} style={{...field,width:'100%',display:'block',marginTop:5}}>
+          {Object.entries(MODULE_PROMPTS).map(([key,item])=><option key={key} value={key}>{item.label}</option>)}
+        </select>
+      </label>
       <label style={{display:'block',marginTop:10}}>Nội dung nhiệm vụ
         <textarea aria-label="Prompt giao việc OpenCode cho SA09" rows={12} value={taskPrompt} onChange={e=>setTaskPrompt(e.target.value)} style={{...field,width:'100%',display:'block',marginTop:5,fontFamily:'ui-monospace, SFMono-Regular, Menlo, monospace',fontSize:12,lineHeight:1.5,resize:'vertical'}} />
       </label>

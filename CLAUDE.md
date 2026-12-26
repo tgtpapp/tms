@@ -330,6 +330,19 @@ Không báo CI PASS khi gate chưa hoàn tất hoặc có job bắt buộc chưa
 
 **Nguyên tắc chốt:** rà tổng thể một lần → lập danh sách blocker → sửa trọn các cụm nguyên nhân đã được duyệt → xác minh một vòng đầy đủ theo rủi ro → báo kết quả có bằng chứng. Không để chủ đầu tư làm người phát hiện lỗi thay cho quy trình rà soát của AI agent.
 
+
+### 18.11. Quy ước lệnh dấu chấm và yêu cầu rà soát/fix một lần
+
+- Khi chủ đầu tư gửi riêng một dấu chấm `.`, đó là lệnh đầy đủ: **“Rà soát sâu, kiểm tra và fix hết lỗi một lần.”** Không hỏi lại ý nghĩa, không trả lời chung chung hoặc chỉ đưa kế hoạch.
+- Chủ động rà soát toàn bộ phạm vi chức năng/PR đang làm và các dependency trực tiếp: diff, code, caller/callee, UI, parser, API/RPC, schema/migration, quyền, CI, build, deploy và test liên quan. Thu thập lỗi từ log/check hiện có; lập một danh sách lỗi/blocker duy nhất, nhóm theo nguyên nhân gốc và mức độ ưu tiên.
+- Trước khi sửa, xác định root cause và phạm vi tác động. Gộp các lỗi cùng nguyên nhân thành một đợt sửa nhất quán; sửa tất cả lỗi đã xác định được trong phạm vi được giao, không chỉ sửa lỗi đầu tiên làm CI đỏ rồi dừng. Không tạo vòng vá nhỏ nối tiếp nếu có thể phát hiện và xử lý các lỗi liên quan trong cùng lượt.
+- “Một lần” nghĩa là **một đợt rà soát → một danh sách lỗi → một kế hoạch sửa theo cụm nguyên nhân → một vòng xác minh tổng hợp**, không có nghĩa bỏ qua cổng FAIL hoặc chạy các bước phụ thuộc khi điều kiện tiên quyết chưa đạt. Có thể sửa/kiểm tra các nhánh độc lập song song; với chuỗi phụ thuộc phải sửa PASS cổng chặn trước rồi mới tiếp tục.
+- Sau sửa, rà lại toàn bộ diff và chạy các kiểm tra đủ chứng minh cho tất cả luồng bị ảnh hưởng; dùng lại kết quả PASS còn hợp lệ trên cùng commit/đầu vào. Không bỏ test, nới assertion, tắt gate hoặc tuyên bố đã fix khi chưa có bằng chứng. Phân biệt rõ PASS, FAIL, NOT RUN và chưa thể nghiệm thu.
+- Nếu gặp lỗi mới trong vòng xác minh, bổ sung vào danh sách của chính đợt này, xác định root cause và xử lý tiếp trong cùng phạm vi; chỉ kết thúc khi các blocker đã được đóng hoặc được nêu rõ là bị chặn bởi thiếu dữ kiện, quyền, môi trường hay quyết định của chủ đầu tư.
+- Không vượt quyền: lệnh này không tự cấp quyền merge, deploy Production, chạy migration Production, thay secrets, phát sinh chi phí, hoặc sửa/xóa dữ liệu nghiệp vụ Production. Với các thao tác đó, tuân thủ phê duyệt và quy tắc an toàn hiện hành.
+- Báo cáo một lần, ngắn gọn: lỗi đã phát hiện/đóng, file và commit đã thay đổi, kiểm tra và kết quả, link CI/PR/Preview, cùng blocker chưa thể xử lý và lý do. Không gửi các cập nhật lặp lại chỉ để báo đang làm.
+
+
 ## 19. PHÂN RÃ MODULE VÀ QUẢN LÝ PR RIÊNG THEO MODULE (BẮT BUỘC)
 
 **Mục tiêu:** mọi thay đổi, lỗi, kiểm thử và nghiệm thu phải được gắn đúng module sở hữu. Không trộn nhiều module vào một PR chỉ để tiện sửa hoặc làm CI xanh.

@@ -29,6 +29,11 @@ export function classifyPaths(paths, manifest) {
   const apps = new Set();
   const modules = new Set();
   const unmatched = [];
+  // Expansion must follow the apps declared by the rules that actually matched,
+  // not every app seen for unrelated scopes (CLAUDE.md 7A: TMS tenant and
+  // Super Admin stay isolated even for shared-core / app-shell changes).
+  const appShellApps = new Set();
+  const sharedCoreApps = new Set();
   const normalized = [...new Set(paths.map((p) => p.replaceAll('\\', '/').replace(/^\.\//, '')))].sort();
 
   for (const file of normalized) {
@@ -39,6 +44,13 @@ export function classifyPaths(paths, manifest) {
       scopes.add(rule.scope);
       if (rule.app) apps.add(rule.app);
       for (const app of rule.apps ?? []) apps.add(app);
+      if (rule.scope === 'app-shell' || rule.scope === 'shared-core') {
+        const target = rule.scope === 'app-shell' ? appShellApps : sharedCoreApps;
+        if (rule.app) target.add(rule.app);
+        for (const app of rule.apps ?? []) target.add(app);
+        // A rule without an app restriction is treated as affecting both apps.
+        if (!rule.app && !(rule.apps ?? []).length) { target.add('tms-tenant'); target.add('super-admin'); }
+      }
       if (/^M\d{2}$/.test(rule.scope) || /^SA\d{2}$/.test(rule.scope)) modules.add(rule.scope);
     }
     if (!matched) unmatched.push(file);
@@ -46,13 +58,13 @@ export function classifyPaths(paths, manifest) {
 
   // An application entrypoint change expands only that application's module family.
   if (scopes.has('app-shell')) {
-    if (apps.has('tms-tenant')) {
+    if (appShellApps.has('tms-tenant')) {
       for (let i = 1; i <= 10; i += 1) {
         const m = 'M' + String(i).padStart(2, '0');
         scopes.add(m); modules.add(m);
       }
     }
-    if (apps.has('super-admin')) {
+    if (appShellApps.has('super-admin')) {
       for (let i = 1; i <= 10; i += 1) {
         const sa = 'SA' + String(i).padStart(2, '0');
         scopes.add(sa); modules.add(sa);
@@ -65,12 +77,21 @@ export function classifyPaths(paths, manifest) {
     for (const scope of ['M07', 'SA03', 'SA08']) scopes.add(scope), modules.add(scope);
   }
 
-  // Shared contracts can affect every dependent module, so expand their matrix.
+  // Shared contracts can affect every dependent module of the apps their
+  // matched rules declare, so expand only that app's matrix. A tenant-only
+  // shared file must not select Super Admin modules (and vice versa).
   if (scopes.has('shared-core')) {
-    for (let i = 1; i <= 10; i += 1) {
-      const m = 'M' + String(i).padStart(2, '0');
-      const sa = 'SA' + String(i).padStart(2, '0');
-      scopes.add(m); scopes.add(sa); modules.add(m); modules.add(sa);
+    if (sharedCoreApps.has('tms-tenant')) {
+      for (let i = 1; i <= 10; i += 1) {
+        const m = 'M' + String(i).padStart(2, '0');
+        scopes.add(m); modules.add(m);
+      }
+    }
+    if (sharedCoreApps.has('super-admin')) {
+      for (let i = 1; i <= 10; i += 1) {
+        const sa = 'SA' + String(i).padStart(2, '0');
+        scopes.add(sa); modules.add(sa);
+      }
     }
   }
 

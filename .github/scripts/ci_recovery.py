@@ -83,7 +83,12 @@ def classify(conclusion: str, run_attempt: int, jobs: list[dict[str, Any]], log_
             category, action, reason = "code_failure", "open_repair_draft_pr", "Có bằng chứng lỗi code/test/build; chuyển phân tích nguyên nhân gốc, không retry hàng loạt."
         else:
             category, action, reason = "unknown_failure", "blocked", "Không có dấu hiệu đủ rõ của lỗi code/test/build; dừng an toàn, không tự giao agent."
-    failed_job_ids = [j.get("id") for j in jobs if j.get("conclusion") in {"failure", "timed_out", "startup_failure"} and j.get("id") is not None]
+    # Dedupe while preserving order: a duplicated job entry must not make the
+    # retry scope (or its report) claim the same job twice.
+    failed_job_ids = list(dict.fromkeys(
+        j.get("id") for j in jobs
+        if j.get("conclusion") in {"failure", "timed_out", "startup_failure"} and j.get("id") is not None
+    ))
     if action == "retry_failed_jobs" and not failed_job_ids:
         action = "blocked"
         reason = "Lỗi khởi động/timeout nhưng GitHub không trả về job thất bại cụ thể; không chạy lại toàn workflow để tránh chạy lại job PASS."

@@ -239,6 +239,33 @@ class SelfHealHeartbeatTests(unittest.TestCase):
         result = MODULE.resolve_heartbeat(run, [], [PR], validations, REPOSITORY, source_run={"status":"completed","conclusion":"failure"})
         self.assertEqual(result["status"], "BLOCKED")
 
+    def test_worker_link_requires_exact_source_run_id_not_suffix(self):
+        run = {
+            "name": "CI",
+            "path": ".github/workflows/ci.yml",
+            "head_branch": BRANCH,
+            "event": "workflow_dispatch",
+            "conclusion": "success",
+            "head_sha": SHA,
+        }
+        # Newer run whose id merely ends with the source id digits must not win.
+        worker_runs = [
+            {
+                "path": ".github/workflows/tms-main-self-heal.yml",
+                "display_title": "TMS tự sửa CI · 912345",
+                "created_at": "2026-12-25T05:00:00Z",
+                "html_url": "https://github.com/tgtpapp/tms/actions/runs/999",
+            },
+            {
+                "path": ".github/workflows/tms-main-self-heal.yml",
+                "display_title": "TMS tự sửa CI · 12345",
+                "created_at": "2026-12-25T04:00:00Z",
+                "html_url": "https://github.com/tgtpapp/tms/actions/runs/200",
+            },
+        ]
+        result = MODULE.resolve_heartbeat(run, [], [PR], [], REPOSITORY, worker_runs=worker_runs)
+        self.assertEqual(result["worker_url"], "https://github.com/tgtpapp/tms/actions/runs/200")
+
     def test_unmatched_sha_never_passes(self):
         run = {
             "name": "CI",

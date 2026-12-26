@@ -144,10 +144,16 @@ def resolve_heartbeat(
 
     worker_url = run_url if workflow == "TMS Main Self-Healing Agent" else ""
     if not worker_url:
+        def _trailing_run_id(item: dict[str, Any]) -> str:
+            match = MAIN_RUN_RE.search(str(item.get("display_title") or ""))
+            return match.group(1) if match else ""
+
+        # Exact run-id identity: a suffix match would link source 123 to the
+        # unrelated worker for source run 9123.
         candidates = [
             item for item in (worker_runs or [])
             if item.get("path") == ".github/workflows/tms-main-self-heal.yml"
-            and str(item.get("display_title") or "").endswith(source_id)
+            and _trailing_run_id(item) == source_id
         ]
         candidates.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
         if candidates:

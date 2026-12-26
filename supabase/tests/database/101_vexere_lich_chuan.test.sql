@@ -419,6 +419,27 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
   1, 'Vé giữ chỗ được bảo toàn khi từ chối hủy mềm');
 
+-- Xung đột xe phải chỉ rõ chuyến đang giữ xe, kể cả khi chuyến đó vừa được xếp trong lô.
+select throws_like(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di', 'depart_time', '17:00',
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', (select v from t.ids where k = 'D1')
+  )),
+  '[]'::jsonb,
+  '{}'::uuid[]
+), '23514', '%Xe bị trùng giờ với chuyến%', 'Lỗi xếp xe nêu chuyến đang giữ xe bị trùng giờ');
+select is((select count(*)::int from public.trips
+  where tenant_id = (select v from t.ids where k = 'A')
+    and route_id = (select v from t.ids where k = 'R')
+    and service_date = app.local_today() + 3
+    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '17:00'),
+  0, 'Xung đột phân công phải rollback chuyến mới trong cùng RPC');
+
 -- Chuyến mới có giờ nhưng thiếu tài xế: tạo và ẩn trong cùng RPC, không để chuyến mở thiếu phân công.
 select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',

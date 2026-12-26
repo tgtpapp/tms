@@ -83,12 +83,11 @@ async function fetchWorkflowRuns(workflow: string): Promise<{ ok: boolean; runs:
 async function cancelWorkflowRun(id: number): Promise<boolean> {
   try {
     const cancelResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${id}/cancel`, { method: "POST", headers: ghHeaders });
-    if (isCancelResponseOk(cancelResponse.status)) return true;
-
-    // A 409 does not prove the worker stopped: verify its current state via GET.
-    // If GitHub cannot be read or the run is still active, fail closed as BLOCKED.
-    if (cancelResponse.status !== 409) return false;
+    // HTTP 202 means the cancellation request was accepted, not that the
+    // worker has finished. HTTP 409 is also ambiguous. Verify both via GET.
+    if (!isCancelResponseOk(cancelResponse.status) && cancelResponse.status !== 409) return false;
     const statusResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${id}`, { headers: ghHeaders });
+    // If GitHub cannot be read or the run is still active, fail closed as BLOCKED.
     if (!statusResponse.ok) return false;
     const run = await statusResponse.json() as { status?: unknown; conclusion?: unknown };
     return isVerifiedTerminalWorkflowRun(run);

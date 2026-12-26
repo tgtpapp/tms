@@ -62,8 +62,8 @@ begin
     end if;
   elsif p_status = 'ok' and p_step_number = 2 then
     v_checks := p_detail->'checks';
-    if jsonb_typeof(v_checks) <> 'array'
-       or jsonb_array_length(v_checks) < 14
+    if coalesce(jsonb_typeof(v_checks), '') <> 'array'
+       or coalesce(jsonb_array_length(v_checks), 0) < 14
        or exists (
          select 1
          from jsonb_array_elements(v_checks) item
@@ -104,7 +104,7 @@ begin
       'step_number', p_step_number,
       'old_status', v_step.status,
       'new_status', p_status,
-      'evidence_keys', coalesce((select jsonb_agg(k) from jsonb_object_keys(coalesce(p_detail,'{}'::jsonb)) k), '[]'::jsonb),
+      'evidence_keys', coalesce((select jsonb_agg(keys.key) from jsonb_object_keys(coalesce(p_detail,'{}'::jsonb)) as keys(key)), '[]'::jsonb),
       'error_present', p_error_message is not null
     )
   );

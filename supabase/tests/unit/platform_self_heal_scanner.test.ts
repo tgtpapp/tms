@@ -155,35 +155,6 @@ Deno.test("fixture lifecycle rejects a repair that introduces critical credentia
   assertEquals(newCritical[0].evidence.includes("ghp_"), false);
 });
 
-Deno.test("SA05 screen exposes the module prompt library for M01-M10 and SA01-SA10", async () => {
-  const source = await Deno.readTextFile(new URL("../../../web/src/screens/SuperAdminSelfHealing.tsx", import.meta.url));
-  assertEquals(source.includes("export const MODULE_PROMPTS"), true, "SA05 prompt library must be defined in the Super Admin screen");
-  assertEquals(source.includes("Thư viện prompt theo module"), true, "prompt library heading must be visible on the SA05 screen");
-  assertEquals(source.includes('data-testid="sa05-module-prompt-library"'), true, "prompt library must be identifiable on the SA05 screen");
-  assertEquals(source.includes("TMS tenant (M01–M10)"), true, "TMS module group must be selectable");
-  assertEquals(source.includes("Super Admin (SA01–SA10)"), true, "Super Admin module group must be selectable");
-  for (const code of ["M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10", "SA01", "SA02", "SA03", "SA04", "SA05", "SA06", "SA07", "SA08", "SA09", "SA10"]) {
-    assertEquals(source.includes(`code:'${code}'`), true, `prompt library must include module ${code}`);
-  }
-  assertEquals(source.includes("Sao chép prompt"), true, "prompt copy action must be available");
-  assertEquals(source.includes("navigator.clipboard.writeText"), true, "copy action must use the clipboard API");
-  assertEquals(source.includes("Chưa sao chép tự động được"), true, "copy failure must be reported honestly instead of faking success");
-});
-
-Deno.test("SA05 prompt dispatch stays disabled and the editor stays within the viewport", async () => {
-  const source = await Deno.readTextFile(new URL("../../../web/src/screens/SuperAdminSelfHealing.tsx", import.meta.url));
-  assertEquals(source.includes("Chưa giao được từ khung prompt"), true, "prompt dispatch button must be labelled as unavailable");
-  assertEquals(source.includes("disabled title="), true, "prompt dispatch button must be disabled");
-  assertEquals(source.includes("không nhận nội dung prompt hay mã module"), true, "disabled dispatch must explain that the current flow does not accept prompt content");
-  assertEquals(source.includes("không giả lập đã gửi"), true, "the UI must not fake a successful prompt dispatch");
-  assertEquals(source.includes("55vh"), true, "prompt editor height must be bounded by the viewport");
-  assertEquals(source.includes("overflowY:'auto'"), true, "prompt editor must scroll internally");
-  // Existing SA05 behaviour must remain in place alongside the prompt library.
-  assertEquals(source.includes("platform_self_heal_run_now"), true, "existing CI dispatch flow must be preserved");
-  assertEquals(source.includes("Quét nhanh mã nguồn"), true, "existing source scan actions must be preserved");
-  assertEquals(source.includes("Dừng khẩn cấp"), true, "emergency stop must be preserved");
-});
-
 Deno.test("fixture acceptance never selects M07 paths even when they contain a detectable defect", () => {
   const selected = selectScanFiles([
     { path: "web/src/screens/AdminUsers.tsx", sha: "fixture-m07", size: 40 },

@@ -420,19 +420,37 @@ select is((select count(*)::int from public.seat_inventory where trip_id = (sele
   1, 'Vé giữ chỗ được bảo toàn khi từ chối hủy mềm');
 
 -- Xung đột xe phải chỉ rõ chuyến đang giữ xe, kể cả khi chuyến đó vừa được xếp trong lô.
-select throws_like(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
-  app.local_today() + 3,
-  '{}'::uuid[],
-  jsonb_build_array(jsonb_build_object(
-    'route_id', (select v from t.ids where k = 'R'),
-    'direction', 'di', 'depart_time', '17:00',
-    'vehicle_id', (select v from t.ids where k = 'X1'),
-    'driver1', (select v from t.ids where k = 'D1')
-  )),
-  '[]'::jsonb,
-  '{}'::uuid[]
-), '23514', format('%%Xe bị trùng giờ với chuyến %s%%', (select v from t.ids where k = 'T16')), 'Lỗi xếp xe nêu đúng trip_id đang giữ xe bị trùng giờ');
+create temp table vexere_conflict_capture (sqlstate text, message text) on commit drop;
+do $
+declare
+  v_state text;
+  v_message text;
+begin
+  begin
+    perform public.sync_vexere_day(
+      app.local_today() + 3,
+      '{}'::uuid[],
+      jsonb_build_array(jsonb_build_object(
+        'route_id', (select v from t.ids where k = 'R'),
+        'direction', 'di', 'depart_time', '17:00',
+        'vehicle_id', (select v from t.ids where k = 'X1'),
+        'driver1', (select v from t.ids where k = 'D1')
+      )),
+      '[]'::jsonb,
+      '{}'::uuid[]
+    );
+    insert into pg_temp.vexere_conflict_capture values ('00000', 'RPC returned without conflict');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
+    insert into pg_temp.vexere_conflict_capture values (v_state, v_message);
+  end;
+end;
+$;
+select is((select sqlstate from pg_temp.vexere_conflict_capture limit 1),
+  '23514', 'DB chặn phân công xe có thời gian chồng lấn');
+select ok((select message like format('%%Xe bị trùng giờ với chuyến %s%%', (select v from t.ids where k = 'T16'))
+  from pg_temp.vexere_conflict_capture limit 1),
+  'Lỗi xếp xe nêu đúng trip_id đang giữ xe bị trùng giờ');
 select is((select count(*)::int from public.trips
   where tenant_id = (select v from t.ids where k = 'A')
     and route_id = (select v from t.ids where k = 'R')

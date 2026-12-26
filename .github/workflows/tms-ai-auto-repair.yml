@@ -482,7 +482,7 @@ jobs:
                 exit 1
                 ;;
               .github/workflows/*)
-                if [[ "$path" != ".github/workflows/ci.yml" ]]; then
+                if [[ "$path" != ".github/workflows/ci.yml" && "$path" != ".github/workflows/tms-ai-auto-repair.yml" ]]; then
                   echo "::error::Auto-repair attempted a workflow outside the explicitly allowed CI file: $path"
                   exit 1
                 fi

@@ -220,7 +220,13 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   for (const t of missingCandidates) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
     if (t.departed_at) { out.can_sua.push(`${label} (đã xuất bến; giữ nguyên lịch sử và phân công)`); protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`); continue; }
-    // Hủy mềm không xóa vé/ghế/thanh toán. Chỉ chuyến đã xuất bến mới giữ nguyên lịch sử.
+    // Chuyến có vé hiệu lực phải giữ nguyên trạng thái và phân công; không tự hủy.
+    if (await coVe(t.id)) {
+      out.giu_ve.push(`${label} (còn vé; giữ nguyên chuyến và phân công)`);
+      protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
+      continue;
+    }
+    // Chỉ hủy mềm chuyến chưa xuất bến và không còn vé hiệu lực.
     missing.push(t);
   }
 
@@ -318,8 +324,15 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       }
     }
   } catch (err) {
-    // Lỗi mạng hoặc phản hồi không hợp lệ có thể xảy ra sau khi DB đã commit.
-    // Không khẳng định rollback; yêu cầu kiểm tra dữ liệu trước khi thử lại.
+    // SQLSTATE là lỗi CSDL đã trả lời rõ; transaction của RPC đã rollback.
+    // Chỉ lỗi mạng/mất phản hồi mới cần đọc lại để xác định liệu DB đã commit hay chưa.
+    const code = typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '')
+      : '';
+    if (/^[0-9A-Z]{5}$/.test(code)) {
+      out.loi.push(`Đồng bộ ngày ${ngay} bị CSDL từ chối (SQLSTATE ${code}); giao dịch đã rollback toàn bộ ngày: ${msg(err)}. Không có thay đổi nào được xác nhận.`);
+      return out;
+    }
     out.loi.push(`Không xác nhận được kết quả đồng bộ ngày ${ngay}: ${msg(err)}. Hãy tải lại dữ liệu và kiểm tra trước khi thử lại; giao dịch có thể đã được ghi.`);
   }
 
@@ -391,7 +404,7 @@ export function summarizeImport(r: TabImportResult): string {
   if (r.bo_sung) parts.push(`điền xe / lái cho ${r.bo_sung} chuyến chưa xếp`);
   if (r.cap_nhat) parts.push(`cập nhật xe / lái theo Vexere cho ${r.cap_nhat} chuyến`);
   if (r.huy.length) parts.push(`hủy mềm và ẩn ${r.huy.length} chuyến thiếu xe/lái hoặc không còn trên Vexere; vé và dữ liệu giao dịch vẫn được giữ: ${r.huy.slice(0, 5).join('; ')}`);
-  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuyến không còn trên Vexere nhưng đã có vé, giữ nguyên: ${r.giu_ve.slice(0, 5).join('; ')}`);
+  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuyến có vé nên không tự hủy/khôi phục, giữ nguyên: ${r.giu_ve.slice(0, 5).join('; ')}`);
   if (r.can_sua.length) parts.push(`${r.can_sua.length} chuyến cần sửa tay (chưa thay đổi): ${r.can_sua.slice(0, 5).join('; ')}`);
   if (r.khong_khop.length) parts.push(`${r.khong_khop.length} dòng không khớp trong app: ${r.khong_khop.slice(0, 5).join('; ')}`);
   if (r.loi.length) parts.push(`${r.loi.length} lỗi: ${r.loi.slice(0, 3).join('; ')}`);

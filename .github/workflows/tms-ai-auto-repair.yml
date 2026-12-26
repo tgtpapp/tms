@@ -563,7 +563,7 @@ jobs:
           : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
           oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
             --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3:self-heal%3Aworker" | jq -er '.value')"
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
           response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
             -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
             -H "Content-Type: application/json" \

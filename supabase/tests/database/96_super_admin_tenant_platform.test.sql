@@ -63,8 +63,8 @@ select throws_ok($$ select public.platform_migration_update_step(
 
 select lives_ok($$ select public.platform_migration_update_step(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok',
-  jsonb_build_object('checks',(select jsonb_agg(jsonb_build_object('name','check-'||n,'verified',true)) from generate_series(1,14) n)),null) $$,
-  'Xác nhận đủ 14 hạng mục kiểm tra có bằng chứng');
+  jsonb_build_object('checks',(select jsonb_agg(jsonb_build_object('name',name,'verified',true)) from unnest(array['Dịch vụ AI','Dịch vụ phụ thuộc bên ngoài','Hàm xử lý phía máy chủ','Kho lưu trữ và tệp','Môi trường chạy (Node.js / Deno / Python)','Tác vụ nền và lịch chạy định kỳ','Thư viện phụ thuộc (tên và phiên bản)','Tiện ích mở rộng cơ sở dữ liệu','Tên miền và TLS','Biến môi trường','Webhook và kết nối tích hợp','Xác thực (Supabase Auth, …)','Cấu trúc dữ liệu và chính sách phân quyền','Phiên bản cơ sở dữ liệu']::text[]) as approved(name))),null) $,
+  'Xác nhận đủ 14 hạng mục kiểm tra cố định có bằng chứng');
 
 select throws_ok($$ select public.platform_migration_add_tenant(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'tenant-trial-test') $$,

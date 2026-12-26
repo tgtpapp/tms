@@ -467,7 +467,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   // Chuyến mới, dòng hủy, thiếu dữ liệu hoặc xung đột vẫn để người dùng xem xét.
   useEffect(() => {
     if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length) return;
-    const matched = rows.filter((r) => r.trip && r.route?.id && r.ok && !r.same && !r.del && r.v && r.e);
+    const matched = rows.filter((r) => r.trip && r.route?.id && r.ok && !r.same && !r.del && r.v && r.e
+      && !(r.trip.departed_at && !r.trip.edit_unlocked_at));
     setAutoApplyEnabled(false);
     if (!matched.length) return;
     const key = [day, ...matched.map((r) => String(r.trip!.id) + ':' + String(r.v!.id) + ':' + String(r.e!.id)).sort()].join('|');

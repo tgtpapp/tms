@@ -108,7 +108,7 @@ test('only an explicit Vexere unassigned-driver marker authorizes cancellation',
 
 
 test('auto-apply only accepts complete matched rows without protected trip state', async () => {
-  const { isSafeAutoApplyRow } = await import('../../src/lib/scheduleImportAutoApply.ts');
+  const { isSafeAutoApplyRow } = await import('../../src/lib/scheduleImport.ts');
   const safe = { trip: { id: 't1', departed_at: null }, route: { id: 'r1' }, ok: true, same: false, del: false, v: { id: 'v1' }, e: { id: 'e1' } };
   assert.equal(isSafeAutoApplyRow(safe, new Set()), true);
   assert.equal(isSafeAutoApplyRow({ ...safe, trip: { id: 't1', departed_at: '2026-12-26T01:00:00Z' } }, new Set()), false);

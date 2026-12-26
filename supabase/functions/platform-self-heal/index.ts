@@ -2,13 +2,25 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
+import {
+  collectCancellableWorkerIds,
+  emergencyStopRequestStatuses,
+  isCancelResponseAccepted,
+  isVerifiedTerminalWorkflowRun,
+  isTrustedWorkerClaims,
+  SELF_HEAL_AUDIENCE,
+  SELF_HEAL_ISSUER,
+  SELF_HEAL_REPO,
+  SELF_HEAL_WORKFLOWS,
+  type OidcClaims,
+} from "./self_heal_logic.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const GITHUB_TOKEN = Deno.env.get("GITHUB_AGENT_TOKEN") ?? Deno.env.get("GITHUB_TOKEN") ?? "";
-const REPO = "tgtpapp/tms";
-const WORKFLOW = "tms-self-heal-worker.yml";
+const REPO = SELF_HEAL_REPO;
+const [WORKFLOW, MAIN_WORKFLOW] = SELF_HEAL_WORKFLOWS;
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
 const GITHUB_OIDC_JWKS = createRemoteJWKSet(
   new URL("https://token.actions.githubusercontent.com/.well-known/jwks"),
@@ -16,14 +28,10 @@ const GITHUB_OIDC_JWKS = createRemoteJWKSet(
 async function isTrustedSelfHealWorker(token: string): Promise<boolean> {
   try {
     const { payload } = await jwtVerify(token, GITHUB_OIDC_JWKS, {
-      issuer: "https://token.actions.githubusercontent.com",
-      audience: "urn:tms:self-heal:worker",
+      issuer: SELF_HEAL_ISSUER,
+      audience: SELF_HEAL_AUDIENCE,
     });
-    return payload.repository === REPO
-      && payload.ref === "refs/heads/main"
-      && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
-      && payload.event_name === "workflow_dispatch"
-      && payload.workflow_ref === "tgtpapp/tms/.github/workflows/tms-self-heal-worker.yml@refs/heads/main";
+    return isTrustedWorkerClaims(payload as OidcClaims, "tms-self-heal-worker.yml");
   } catch {
     return false;
   }
@@ -31,14 +39,10 @@ async function isTrustedSelfHealWorker(token: string): Promise<boolean> {
 async function isTrustedMainSelfHealWorker(token: string): Promise<boolean> {
   try {
     const { payload } = await jwtVerify(token, GITHUB_OIDC_JWKS, {
-      issuer: "https://token.actions.githubusercontent.com",
-      audience: "urn:tms:self-heal:worker",
+      issuer: SELF_HEAL_ISSUER,
+      audience: SELF_HEAL_AUDIENCE,
     });
-    return payload.repository === REPO
-      && payload.ref === "refs/heads/main"
-      && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
-      && payload.event_name === "workflow_dispatch"
-      && payload.workflow_ref === "tgtpapp/tms/.github/workflows/tms-main-self-heal.yml@refs/heads/main";
+    return isTrustedWorkerClaims(payload as OidcClaims, "tms-main-self-heal.yml");
   } catch {
     return false;
   }
@@ -59,6 +63,38 @@ const ghHeaders = {
   "X-GitHub-Api-Version": "2022-11-28",
   "User-Agent": "TMS-AI-Self-Healing",
 };
+type GhWorkflowRun = {
+  id: number;
+  display_title?: string;
+  status?: string;
+  conclusion?: string | null;
+  html_url?: string;
+};
+async function fetchWorkflowRuns(workflow: string): Promise<{ ok: boolean; runs: GhWorkflowRun[] }> {
+  try {
+    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflow}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
+    if (!response.ok) return { ok: false, runs: [] };
+    const payload = await response.json() as { workflow_runs?: GhWorkflowRun[] };
+    return { ok: true, runs: payload.workflow_runs ?? [] };
+  } catch {
+    return { ok: false, runs: [] };
+  }
+}
+async function cancelWorkflowRun(id: number): Promise<boolean> {
+  try {
+    const cancelResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${id}/cancel`, { method: "POST", headers: ghHeaders });
+    // HTTP 202 means the cancellation request was accepted, not that the
+    // worker has finished. HTTP 409 is also ambiguous. Verify both via GET.
+    if (!isCancelResponseAccepted(cancelResponse.status) && cancelResponse.status !== 409) return false;
+    const statusResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${id}`, { headers: ghHeaders });
+    // If GitHub cannot be read or the run is still active, fail closed as BLOCKED.
+    if (!statusResponse.ok) return false;
+    const run = await statusResponse.json() as { status?: unknown; conclusion?: unknown };
+    return isVerifiedTerminalWorkflowRun(run);
+  } catch {
+    return false;
+  }
+}
 async function runRepositoryScan(depth: ScanDepth) {
   const refResponse = await fetch(`https://api.github.com/repos/${REPO}/git/ref/heads/main`, { headers: ghHeaders });
   if (!refResponse.ok) throw new Error(`Không đọc được commit main để quét (HTTP ${refResponse.status}).`);
@@ -423,44 +459,103 @@ Deno.serve(async (req) => {
   if (action !== "stop" && !isUuid(runId)) return json(400, { error: "Mã yêu cầu không hợp lệ." });
 
   if (action === "stop") {
-    const { data: activeRequests, error: activeError } = await service
-      .from("platform_self_heal_runs").select("id,details").in("status", ["running", "cancelled"])
-      .order("requested_at", { ascending: false }).limit(100);
-    if (activeError) return json(500, { error: "Không đọc được danh sách worker đang chạy." });
-    const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
-    if (!runsResponse.ok) return json(502, { error: `Không đọc được worker để dừng (HTTP ${runsResponse.status}).` });
-    const payload = await runsResponse.json() as { workflow_runs?: Array<{ id: number; display_title?: string; status?: string }> };
-    const cancelled: number[] = [];
-    for (const request of activeRequests ?? []) {
-      const matches = (payload.workflow_runs ?? []).filter((item) => item.display_title?.includes(request.id) && item.status !== "completed");
-      for (const worker of matches) {
-        const response = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${worker.id}/cancel`, { method: "POST", headers: ghHeaders });
-        if (response.status === 202 || response.status === 409) cancelled.push(worker.id);
-      }
-      await service.from("platform_self_heal_runs").update({
-        status: "cancelled",
-        details: { ...((request.details ?? {}) as Record<string, unknown>), emergency_stop: true, cancelled_worker_ids: cancelled },
-      }).eq("id", request.id);
+    // Block new dispatch first: set the durable stop flag before any GitHub
+    // cancellation attempt, so scanAndDispatch/stopReason refuse new work
+    // even while existing workers are still being cancelled.
+    const { error: blockError } = await service
+      .from("platform_self_heal_settings").update({ stop_requested: true }).eq("id", true);
+    if (blockError) {
+      return json(502, { stopped: false, blocked: true, error: "Không khóa được dispatch mới khi dừng khẩn cấp; chưa dừng worker nào." });
     }
-    return json(200, { stopped: true, cancelled_workers: cancelled.length });
+    const { data: activeRequests, error: activeError } = await service
+      .from("platform_self_heal_runs").select("id,details")
+      .in("status", [...emergencyStopRequestStatuses()])
+      .order("requested_at", { ascending: false }).limit(100);
+    if (activeError) return json(502, { stopped: false, blocked: true, error: "Không đọc được danh sách worker đang chạy; dispatch mới đã bị khóa nhưng chưa hủy được worker." });
+    const [workerRunsResult, mainRunsResult] = await Promise.all([
+      fetchWorkflowRuns(WORKFLOW),
+      fetchWorkflowRuns(MAIN_WORKFLOW),
+    ]);
+    if (!workerRunsResult.ok || !mainRunsResult.ok) {
+      return json(502, { stopped: false, blocked: true, error: "Không đọc được worker self-healing trên GitHub; dispatch mới đã bị khóa nhưng chưa hủy được worker." });
+    }
+    const cancelled: number[] = [];
+    const failedIds: number[] = [];
+    const cancelledByRequest = new Map<string, number[]>();
+    const cancelIds = async (ids: number[]) => {
+      const succeeded: number[] = [];
+      for (const id of ids) {
+        if (await cancelWorkflowRun(id)) {
+          succeeded.push(id);
+          cancelled.push(id);
+        } else {
+          failedIds.push(id);
+        }
+      }
+      return succeeded;
+    };
+    // Main self-heal workers carry no platform run UUID in their title, so
+    // every still-active main worker run is cancelled by Emergency Stop.
+    await cancelIds(collectCancellableWorkerIds(mainRunsResult.runs));
+    for (const request of activeRequests ?? []) {
+      cancelledByRequest.set(
+        request.id,
+        await cancelIds(collectCancellableWorkerIds(workerRunsResult.runs, request.id)),
+      );
+    }
+    if (failedIds.length) {
+      // Never claim a successful stop when a worker could not be cancelled.
+      return json(502, {
+        stopped: false, blocked: true, cancelled_workers: cancelled.length, failed_worker_ids: failedIds,
+        error: "Không hủy được một số worker self-healing; dừng khẩn cấp ở trạng thái BLOCKED, cần xử lý và thử dừng lại.",
+      });
+    }
+    for (const request of activeRequests ?? []) {
+      const { error: updateError } = await service.from("platform_self_heal_runs").update({
+        status: "cancelled",
+        details: {
+          ...((request.details ?? {}) as Record<string, unknown>),
+          emergency_stop: true,
+          cancelled_worker_ids: cancelledByRequest.get(request.id) ?? [],
+        },
+      }).eq("id", request.id);
+      if (updateError) {
+        return json(502, { stopped: false, blocked: true, cancelled_workers: cancelled.length, error: "Đã hủy worker trên GitHub nhưng không ghi được trạng thái đã dừng; trạng thái BLOCKED." });
+      }
+    }
+    return json(200, { stopped: true, blocked: false, cancelled_workers: cancelled.length });
   }
 
   if (action === "status") {
     const { data: existing, error: existingError } = await service
       .from("platform_self_heal_runs").select("id,status,details").eq("id", runId).maybeSingle();
     if (existingError || !existing) return json(404, { error: "Không tìm thấy yêu cầu bảo trì." });
-    const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
-    if (!runsResponse.ok) return json(502, { error: `Không đọc được trạng thái worker (HTTP ${runsResponse.status}).` });
-    const payload = await runsResponse.json() as { workflow_runs?: Array<{ id: number; display_title?: string; status?: string; conclusion?: string | null; html_url?: string }> };
-    const matching = (payload.workflow_runs ?? []).filter((item) => item.display_title?.includes(runId));
+    const [workerRunsResult, mainRunsResult] = await Promise.all([
+      fetchWorkflowRuns(WORKFLOW),
+      fetchWorkflowRuns(MAIN_WORKFLOW),
+    ]);
+    if (!workerRunsResult.ok || !mainRunsResult.ok) {
+      return json(502, { stopped: false, blocked: true, error: "Không đọc được trạng thái worker trên GitHub." });
+    }
+    const matching = workerRunsResult.runs.filter((item) => item.display_title?.includes(runId));
     if (!matching.length) return json(200, { status: existing.status, found: false });
     const existingDetails = (existing.details ?? {}) as Record<string, unknown>;
     if (existing.status === "cancelled" || existingDetails.emergency_stop === true) {
-      const activeWorkers = matching.filter((item) => item.status !== "completed");
-      for (const worker of activeWorkers) {
-        await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${(worker as { id?: number }).id}/cancel`, { method: "POST", headers: ghHeaders });
+      const workerIds = [
+        ...collectCancellableWorkerIds(workerRunsResult.runs, runId),
+        ...collectCancellableWorkerIds(mainRunsResult.runs),
+      ];
+      const failedIds: number[] = [];
+      for (const workerId of workerIds) {
+        if (!await cancelWorkflowRun(workerId)) failedIds.push(workerId);
       }
-      return json(200, { status: "cancelled", found: true, emergency_stop: true });
+      if (failedIds.length) {
+        return json(502, {
+          status: "cancelled", found: true, emergency_stop: true, stopped: false, blocked: true, failed_worker_ids: failedIds,
+          error: "Không hủy được một số worker self-healing còn sót; trạng thái BLOCKED, không coi như đã dừng hoàn toàn.",
+        });
+      }
+      return json(200, { status: "cancelled", found: true, emergency_stop: true, stopped: true, blocked: false });
     }
     const active = matching.some((item) => item.status !== "completed");
     const finalStatus = active ? "running" : matching.every((item) => item.conclusion === "success") ? "success" : "failure";
@@ -483,7 +578,8 @@ Deno.serve(async (req) => {
         };
       }),
     };
-    await service.from("platform_self_heal_runs").update({ status: finalStatus, details }).eq("id", runId);
+    const { error: statusUpdateError } = await service.from("platform_self_heal_runs").update({ status: finalStatus, details }).eq("id", runId);
+    if (statusUpdateError) return json(502, { stopped: false, blocked: true, error: "Không ghi được trạng thái worker." });
     return json(200, { status: finalStatus, found: true, worker_runs: details.worker_runs });
   }
 

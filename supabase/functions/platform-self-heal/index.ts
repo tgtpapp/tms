@@ -325,8 +325,8 @@ Deno.serve(async (req) => {
     return json(503, { error: "Thiếu cấu hình Supabase hoặc GITHUB_AGENT_TOKEN trong Edge Function Secrets." });
   }
 
-  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : "dispatch";
+  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; task_id?: unknown; task_scope?: unknown; prompt?: unknown; issue_number?: unknown } | null;
+  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === "main_worker_claim") {
@@ -417,6 +417,62 @@ Deno.serve(async (req) => {
   const { data: account, error: accountError } = await user.rpc("my_account_context").maybeSingle();
   if (accountError || (account as { is_platform_admin?: boolean } | null)?.is_platform_admin !== true) {
     return json(403, { error: "Chỉ Super Admin được chạy bảo trì." });
+  }
+
+  if (action === "opencode_dispatch") {
+    const taskId = typeof body?.task_id === "string" ? body.task_id : "";
+    const scope = typeof body?.task_scope === "string" ? body.task_scope : "";
+    const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
+    if (!isUuid(taskId)) return json(400, { error: "Mã nhiệm vụ không hợp lệ." });
+    if (scope !== "SA05") return json(400, { error: "Worker hiện chỉ được phép nhận phạm vi SA05." });
+    if (prompt.length < 40 || prompt.length > 20000) return json(400, { error: "Prompt phải có từ 40 đến 20.000 ký tự." });
+
+    const tokenUserResponse = await fetch("https://api.github.com/user", { headers: ghHeaders });
+    if (!tokenUserResponse.ok) return json(503, { error: "Không xác minh được danh tính GitHub token; từ chối giao việc." });
+    const tokenUser = await tokenUserResponse.json() as { login?: string };
+    if (tokenUser.login !== "tgtpapp") {
+      return json(503, { error: "GITHUB_AGENT_TOKEN không thuộc tài khoản owner tgtpapp; chưa thể kích hoạt workflow an toàn." });
+    }
+
+    const issueBody = [
+      "<!-- tms-opencode-free-task -->",
+      "<!-- tms-task-scope:SA05 -->",
+      `<!-- tms-task-id:${taskId} -->`,
+      "",
+      "## Nhiệm vụ do Super Admin giao",
+      "",
+      "Phạm vi bắt buộc: **SA05 – AI Self-Healing & Code Agent**.",
+      "Chỉ sửa các đường dẫn thuộc ownership rule SA05. Không merge, không deploy Production.",
+      "",
+      "## Prompt",
+      prompt,
+      "",
+      "## Điều kiện nghiệm thu",
+      "- Tạo thay đổi thật trong workspace; không giả lập kết quả.",
+      "- Kiểm tra đúng phạm vi SA05 và báo rõ các bước PASS/FAIL/NOT RUN.",
+      "- Giữ Draft PR; không tự merge hoặc deploy.",
+    ].join("\\n");
+    const createIssueResponse = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
+      method: "POST",
+      headers: { ...ghHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ title: `[TMS OpenCode][SA05] ${taskId.slice(0, 8)}`, body: issueBody, labels: ["ai-agent"] }),
+    });
+    const issue = await createIssueResponse.json().catch(() => ({})) as { number?: number; html_url?: string; message?: string };
+    if (!createIssueResponse.ok || !issue.number) {
+      return json(502, { error: `Không tạo được nhiệm vụ GitHub (HTTP ${createIssueResponse.status}). ${issue.message ?? ""}`.trim() });
+    }
+    return json(202, { status: "queued", task_id: taskId, task_scope: scope, issue_number: issue.number, issue_url: issue.html_url });
+  }
+
+  if (action === "opencode_status") {
+    const issueNumber = typeof body?.issue_number === "number" ? body.issue_number : Number(body?.issue_number);
+    if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) return json(400, { error: "Số nhiệm vụ GitHub không hợp lệ." });
+    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/opencode-issue-agent.yml/runs?event=issues&per_page=100`, { headers: ghHeaders });
+    if (!response.ok) return json(502, { error: `Không đọc được trạng thái OpenCode (HTTP ${response.status}).` });
+    const payload = await response.json() as { workflow_runs?: Array<{ id: number; display_title?: string; status?: string; conclusion?: string | null; html_url?: string }> };
+    const run = (payload.workflow_runs ?? []).find(item => (item.display_title ?? "").includes(String(issueNumber)));
+    if (!run) return json(200, { status: "queued", found: false, issue_number: issueNumber });
+    return json(200, { status: run.status === "completed" ? (run.conclusion === "success" ? "completed" : "failed") : "running", found: true, issue_number: issueNumber, run_id: run.id, conclusion: run.conclusion, run_url: run.html_url });
   }
 
   const runId = typeof body?.run_id === "string" ? body.run_id : "";

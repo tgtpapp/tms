@@ -32,13 +32,19 @@ export function SuperAdminSelfHealing() {
     setSettings({...DEFAULT,...s});
     setDatesText((s.selected_dates ?? []).join(', '));
     const currentRuns = r ?? [];
-    await Promise.all(currentRuns.filter(x=>x.status==='running').map(async x=>{
+    await Promise.all(currentRuns.filter(x=>['queued','dispatching','running'].includes(x.status)).map(async x=>{
       await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
     }));
-    const refreshed = currentRuns.some(x=>x.status==='running') ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
+    const refreshed = currentRuns.some(x=>['queued','dispatching','running'].includes(x.status)) ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
     setRuns(refreshed ?? []);
   },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
+  useEffect(()=>{
+    const active = runs.some(r=>['queued','dispatching','running'].includes(r.status));
+    if(!active) return;
+    const timer = window.setInterval(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))); },5000);
+    return ()=>window.clearInterval(timer);
+  },[runs,load]);
   const workforceWorkers: GoldMinerWorker[] = runs.flatMap(run => {
     const workers = Array.isArray(run.details?.worker_runs) ? run.details.worker_runs as Array<GoldMinerWorker & {id?:number}> : [];
     return workers.map(worker => ({ ...worker, runId: String(worker.id ?? run.id), branch: worker.branch ?? undefined }));
@@ -105,7 +111,8 @@ export function SuperAdminSelfHealing() {
     <SelfHealingModeShowcase workers={workforceWorkers} activityLabel={scanActivity ?? undefined} />
     
     <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:14}}>
-      <div><h2 style={{margin:'0 0 4px'}}>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p className="muted small" style={{margin:0}}>Quét và xử lý lỗi trên từng nhánh mã nguồn độc lập, chỉ hoạt động trong khung giờ được cho phép.</p></div>
+      <div><h2 style={{margin:'0 0 4px'}}>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p className="muted small" style={{margin:0}}>Tự phục hồi CI trên từng nhánh độc lập; worker OpenCode tạo Draft PR để kiểm thử, không tự merge hoặc deploy Production.</p>
+        <p className="small muted" style={{margin:'6px 0 0'}}>Lưu ý: Quét nhanh/sâu mã nguồn chỉ chẩn đoán và lưu báo cáo, không tự sửa code. Muốn giao AI sửa lỗi CI, dùng nút kiểm tra CI bên dưới.</p></div>
       <span style={{marginLeft:'auto',fontWeight:700,color:settings.stop_requested?'var(--danger)':settings.enabled?'var(--success)':'var(--muted)'}}>{settings.stop_requested?'DỪNG KHẨN CẤP':settings.enabled?'ĐANG BẬT':'ĐANG TẮT'}</span>
     </div>
     <div style={panel}>
@@ -132,9 +139,9 @@ export function SuperAdminSelfHealing() {
       </label>
       <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:16}}>
         <button className="btn primary" disabled={busy || stopBusy} onClick={()=>void save()}>{busy?'Đang xử lý…':'Lưu lịch bảo trì'}</button>
-        <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runSourceScan('quick')}>Quét nhanh mã nguồn</button>
-        <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runSourceScan('deep')}>Quét sâu mã nguồn</button>
-        <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runNow()}>Quét CI và giao việc sửa lỗi</button>
+        <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runSourceScan('quick')}>Quét nhanh mã nguồn (chỉ đọc)</button>
+        <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runSourceScan('deep')}>Quét sâu mã nguồn (chỉ đọc)</button>
+        <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runNow()}>Kiểm tra CI và giao OpenCode sửa</button>
         <button className="btn danger" disabled={stopBusy} onClick={()=>void stop()}>{stopBusy?'Đang dừng…':'Dừng khẩn cấp'}</button>
       </div>
     </div>
@@ -153,9 +160,14 @@ export function SuperAdminSelfHealing() {
     <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu bảo trì</b><button className="btn small" disabled={busy || stopBusy} onClick={()=>void load()}>Làm mới</button></div>
       {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=>{
         const scan=r.details?.scan as {scan_id?:string;commit_sha?:string;depth?:string;complete?:boolean;summary?:{total?:number;critical?:number;high?:number;medium?:number};coverage?:{source_files_scanned?:number;source_files_eligible?:number;dependency_advisories?:string;runtime_health?:string};comparison?:{status?:string;counts?:{new?:number;resolved?:number;persistent?:number};baseline_commit_sha?:string|null};findings?:Array<{id:string;severity:string;path:string;line:number;message:string}>}|undefined;
+        const branches=Array.isArray(r.details?.branches)?r.details.branches as Array<{branch:string;ci_run_id:string}>:[];
+        const workers=Array.isArray(r.details?.worker_runs)?r.details.worker_runs as Array<{id?:number;title?:string;branch?:string;status?:string;conclusion?:string|null;url?:string}>:[];
         return <div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}>
           <b>{r.mode==='manual'?'Chạy thủ công':'Theo lịch'} · {platformStatusLabel(r.status)}</b>
           <div className="small muted">{new Date(r.requested_at).toLocaleString('vi-VN')} · {r.id}</div>
+          {r.details?.result==='no_failed_branch_ci'?<div className="small muted" style={{marginTop:8}}>Không có nhánh độc lập nào có CI thất bại ở commit mới nhất; không có worker sửa code nào được khởi chạy.</div>:null}
+          {branches.length>0?<div className="small" style={{marginTop:8}}>Đã giao xử lý {branches.length} nhánh: {branches.map(x=>x.branch).join(', ')}</div>:null}
+          {workers.length>0?<div className="small" style={{marginTop:8}}><b>Worker OpenCode:</b>{workers.map(w=><div key={w.id??w.url??w.title}>{w.branch??w.title??'Nhánh sửa'} · {w.status??'không rõ'}{w.conclusion?` · ${w.conclusion}`:''}{w.url?<> · <a href={w.url} target="_blank" rel="noreferrer">Mở workflow</a></>:null}</div>)}</div>:null}
           {scan?<div className="small" style={{marginTop:8}}>
             <div>Quét {scan.depth==='deep'?'sâu':'nhanh'} · {scan.complete?'Đủ phạm vi':'Chưa đủ phạm vi'} · {scan.coverage?.source_files_scanned??0}/{scan.coverage?.source_files_eligible??0} tệp nguồn</div>
             <div>Phát hiện: {scan.summary?.total??0} · Critical {scan.summary?.critical??0} · High {scan.summary?.high??0} · Medium {scan.summary?.medium??0}</div>

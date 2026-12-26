@@ -431,6 +431,7 @@ Deno.serve(async (req) => {
 
     const taskId = crypto.randomUUID();
     const issueBody = [
+      "<!-- tms-opencode-free-task -->",
       "<!-- tms-opencode-free-task:SA05 -->",
       `TMS_TASK_ID=${taskId}`,
       "TMS_TASK_SCOPE=SA05",

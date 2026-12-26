@@ -451,11 +451,11 @@ Deno.serve(async (req) => {
       "- Tạo thay đổi thật trong workspace; không giả lập kết quả.",
       "- Kiểm tra đúng phạm vi SA05 và báo rõ các bước PASS/FAIL/NOT RUN.",
       "- Giữ Draft PR; không tự merge hoặc deploy.",
-    ].join("\\n");
+    ].join("\n");
     const createIssueResponse = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
       method: "POST",
       headers: { ...ghHeaders, "Content-Type": "application/json" },
-      body: JSON.stringify({ title: `[TMS OpenCode][SA05] ${taskId.slice(0, 8)}`, body: issueBody, labels: ["ai-agent"] }),
+      body: JSON.stringify({ title: `[TMS OpenCode][SA05] ${taskId.slice(0, 8)}`, body: issueBody }),
     });
     const issue = await createIssueResponse.json().catch(() => ({})) as { number?: number; html_url?: string; message?: string };
     if (!createIssueResponse.ok || !issue.number) {

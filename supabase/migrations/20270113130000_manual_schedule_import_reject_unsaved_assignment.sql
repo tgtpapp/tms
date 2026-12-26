@@ -8,7 +8,12 @@
 -- 2) Nhập lịch có đổi giờ và gỡ xe / lái chồng giờ trong tuyến đã đọc
 /** p_rows: [{trip_id, vehicle_id, driver1, depart_at?, arrive_at?}] → [{trip_id, ok, warnings | error}]
     p_scope: id tuyến đã đọc trên Vexere (NULL = tự suy ra từ lô; [] = không dọn phân công ngoài lô) */
-create or replace function public.import_schedule(p_rows jsonb, p_src text, p_scope uuid[])
+-- Keep the scoped implementation's nullable default. Remove the competing legacy
+-- two-argument overload so PostgreSQL resolves two-argument calls through this
+-- function's defaulted third argument without overload ambiguity.
+drop function if exists public.import_schedule(jsonb, text);
+
+create or replace function public.import_schedule(p_rows jsonb, p_src text, p_scope uuid[] default null)
 returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -110,18 +115,3 @@ $$;
 revoke execute on function public.import_schedule(jsonb, text, uuid[]) from public, anon, authenticated;
 grant execute on function public.import_schedule(jsonb, text, uuid[]) to authenticated;
 
-
--- Keep the legacy two-argument PostgREST signature, but route it through the
--- current implementation. Without this wrapper PostgreSQL selects the stale
--- overload and silently skips scope inference and departure-time reconciliation.
-create or replace function public.import_schedule(p_rows jsonb, p_src text)
-returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $$
-  select public.import_schedule(p_rows, p_src, null::uuid[]);
-$$;
-
-revoke execute on function public.import_schedule(jsonb, text) from public, anon, authenticated;
-grant execute on function public.import_schedule(jsonb, text) to authenticated;

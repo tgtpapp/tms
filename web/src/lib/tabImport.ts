@@ -61,10 +61,11 @@ export const todayVn = () => new Date().toLocaleDateString('sv-SE', { timeZone: 
 
 /**
  * today: ngày cần ghi khi dòng Vexere không có ngày (ngày đang đọc).
- * huyChuyenCon: mặc định true (Vexere là chuẩn cho mọi ngày). Chuyến đã xuất bến không bị đổi hay hủy.
+ * huyChuyenCon: chỉ áp dụng cho hôm nay/quá khứ; ngày tương lai luôn không hủy chuyến chỉ vì vắng snapshot. Chuyến hiện rõ nhưng thiếu cả xe/lái vẫn xét riêng và chỉ hủy khi chưa có vé, chưa xuất bến.
  */
 export async function importNewTrips(text: string, db: TabImportDb, today: string, tuyChon: { huyChuyenCon?: boolean; requireDateMatch?: boolean; verifiedDate?: string } = {}): Promise<TabImportResult> {
-  const huyChuyenCon = tuyChon.huyChuyenCon ?? true;
+  const ngayTuongLai = today > todayVn();
+  const huyChuyenCon = ngayTuongLai ? false : (tuyChon.huyChuyenCon ?? true);
   const P = parseVexere(text);
   const canCoLich = P.items.length > 0 || (P.kind === 'vexere' && P.routeNames.length > 0);
   if (!canCoLich) {

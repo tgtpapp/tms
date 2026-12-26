@@ -285,21 +285,27 @@ const rowOf = (db, id) => {
   console.log('ok - H2: ngày tương lai hủy đúng chuyến VeXeRe thiếu cả xe và lái, không báo lỗi giả cho chuyến giữ lại');
 }
 
-// H3. Chuyến thiếu cả xe và lái có vé: hủy mềm/ẩn nhưng giữ nguyên bản ghi vé.
+// H3. Chuyến Vexere thiếu cả xe và lái nhưng có vé: giữ nguyên chuyến và phân công.
 {
   const unassigned = [
     'Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước',
     '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
     '06:00', 'Chưa xếp xe', 'Chưa xếp lái', '0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
   ].join('\n');
-  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)], tickets: { t6: ['dat'] } });
+  const db = makeDb({
+    trips: [T('t6', 'r1', 'di', '06:00', 'v9')],
+    crew: [{ trip_id: 't6', staff_id: 's2' }],
+    tickets: { t6: ['dat'] },
+  });
   const r = await importNewTrips(unassigned, db, '2026-12-06', { huyChuyenCon: false });
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t6']);
-  assert.equal(db.state.trips[0].status, 'huy');
-  assert.deepEqual(db.state.trips[0].vehicle_id, null);
-  assert.deepEqual(r.giu_ve, []);
-  assert.deepEqual(db.selectCalls.filter((x) => x.table === 'seat_inventory').length, 0, 'không xóa/đổi vé trong luồng hủy mềm');
-  console.log('ok - H3: hủy mềm chuyến thiếu phân công, giữ nguyên vé');
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);
+  assert.equal(db.state.trips[0].status, 'mo', 'còn vé thì không hủy mềm');
+  assert.equal(db.state.trips[0].vehicle_id, 'v9', 'giữ xe cũ khi chuyến còn vé');
+  assert.deepEqual(db.state.crew, [{ trip_id: 't6', staff_id: 's2' }], 'giữ lái xe cũ khi chuyến còn vé');
+  assert.equal(r.giu_ve.length, 1);
+  assert.equal(r.huy.length, 0);
+  assert.equal(db.selectCalls.filter((x) => x.table === 'seat_inventory').length, 1, 'phải kiểm tra vé trước khi quyết định hủy');
+  console.log('ok - H3: chuyến thiếu phân công nhưng có vé được giữ nguyên');
 }
 // H4. Ô phân công trống nhưng không có nhãn xác nhận: fail-closed, không ghi.
 {
@@ -552,4 +558,20 @@ AUTO`;
   assert.match(result.loi.join(' '), /có thể đã được ghi/);
   assert.doesNotMatch(result.loi.join(' '), /phải được rollback/);
   console.log('ok - H12: mất phản hồi sau commit báo trạng thái chưa chắc chắn');
+}
+
+// H13. SQLSTATE từ CSDL xác nhận transaction đã rollback: không báo thêm lỗi đối chiếu thứ cấp.
+{
+  const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v9')] });
+  db.rpc = async () => {
+    const error = new Error('Xếp xe/lái thất bại; rollback toàn bộ ngày');
+    error.code = '23514';
+    throw error;
+  };
+  const result = await importNewTrips(TEXT, db, '2026-12-05');
+  assert.equal(result.loi.length, 1, 'chỉ báo lỗi RPC có rollback rõ ràng');
+  assert.match(result.loi[0], /SQLSTATE 23514/);
+  assert.doesNotMatch(result.loi.join(' '), /Đối chiếu lại sau đồng bộ/);
+  assert.equal(db.state.trips[0].vehicle_id, 'v9', 'dữ liệu cũ giữ nguyên sau rollback');
+  console.log('ok - H13: SQLSTATE rollback không tạo danh sách sai lệch thứ cấp');
 }

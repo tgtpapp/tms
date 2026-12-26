@@ -77,6 +77,7 @@ export function SelfHealingModeShowcase({ workers, activityLabel }: { workers: G
   const passed = workers.filter(worker => worker.verificationStatus === 'passed').length;
   const failed = workers.filter(worker => worker.conclusion === 'failure' || worker.conclusion === 'timed_out').length;
   const isActive = Boolean(activityLabel || activeWorker);
+  const hasSession = isActive || queuedWorkers > 0;
   const status = activityLabel ?? (activeWorker ? 'ĐANG THỰC THI WORKER' : queuedWorkers ? 'WORKER ĐANG CHỜ' : 'KHÔNG CÓ PHIÊN ĐANG CHẠY');
   const currentStage = activityLabel?.toLocaleLowerCase().includes('quét') ? 'scan' : activeWorker ? 'repair' : queuedWorkers ? 'task' : '';
   const uniqueWorkers = useMemo(() => workers.filter((worker,index,all)=>all.findIndex(other=>other.runId===worker.runId&&other.title===worker.title)===index),[workers]);
@@ -99,7 +100,7 @@ export function SelfHealingModeShowcase({ workers, activityLabel }: { workers: G
     </div>
     <div className="shm-stage">
       <span className="shm-status" aria-live="polite">{status}</span>
-      {!isActive?<span className="shm-idle">IDLE · KHÔNG GIẢ LẬP TIẾN TRÌNH</span>:null}
+      {!hasSession?<span className="shm-idle">IDLE · KHÔNG GIẢ LẬP TIẾN TRÌNH</span>:null}
       {mode==='command'?<CommandScene active={isActive}/>:mode==='neural'?<NeuralScene active={isActive}/>:mode==='radar'?<RadarScene active={isActive}/>:<div className="shm-lab">
         <div className="shm-step" data-current={currentStage==='task'} data-state="idle"><b>01 · Tiếp nhận</b><small>{queuedWorkers?'Có worker đang chờ':'Chưa có tác vụ chờ'}</small></div>
         <div className="shm-step" data-current={currentStage==='scan'} data-state="idle"><b>02 · Phân tích / quét</b><small>{currentStage==='scan'?activityLabel:'Chỉ hiển thị khi có hoạt động thật'}</small></div>

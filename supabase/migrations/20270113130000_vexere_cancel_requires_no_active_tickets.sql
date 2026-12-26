@@ -323,3 +323,85 @@ $function$;
 
 revoke execute on function public.sync_vexere_day(date, uuid[], jsonb, jsonb, uuid[]) from public, anon, authenticated;
 grant execute on function public.sync_vexere_day(date, uuid[], jsonb, jsonb, uuid[]) to authenticated;
+
+
+-- Report the exact conflicting trip instead of claiming every collision is outside
+-- the Vexere batch. During a batch, an earlier row may already have been assigned.
+CREATE OR REPLACE FUNCTION app.vexere_import_assignment_conflict_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_conflict_trip_id uuid;
+  v_conflict_route_name text;
+  v_conflict_depart_at timestamptz;
+  v_conflict_arrive_at timestamptz;
+begin
+  if current_setting('app.nhap_lich', true) is distinct from 'on' then
+    return new;
+  end if;
+
+  if tg_table_name = 'trips' then
+    if new.vehicle_id is not null then
+      select t.id, coalesce(r.name, '(không rõ tuyến)'), t.depart_at, t.arrive_at
+        into v_conflict_trip_id, v_conflict_route_name, v_conflict_depart_at, v_conflict_arrive_at
+      from public.trips t
+      left join public.routes r on r.tenant_id = t.tenant_id and r.id = t.route_id
+      where t.tenant_id = new.tenant_id
+        and t.id <> new.id
+        and t.status = 'mo'
+        and t.departed_at is null
+        and t.vehicle_id = new.vehicle_id
+        and tstzrange(t.depart_at, t.arrive_at, '[)')
+            && tstzrange(new.depart_at, new.arrive_at, '[)')
+      order by t.depart_at, t.id
+      limit 1;
+
+      if found then
+        raise exception 'Xe bị trùng giờ với chuyến % (%): %–%',
+          v_conflict_trip_id,
+          v_conflict_route_name,
+          to_char(v_conflict_depart_at at time zone 'Asia/Ho_Chi_Minh', 'DD/MM HH24:MI'),
+          to_char(v_conflict_arrive_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI')
+          using errcode = '23514';
+      end if;
+    end if;
+    return new;
+  end if;
+
+  if tg_table_name = 'trip_crew' then
+    if new.active
+       and new.role = 'lai_xe_1'
+       and new.staff_id is not null
+       and new.during is not null then
+      select c.trip_id, coalesce(r.name, '(không rõ tuyến)'), t.depart_at, t.arrive_at
+        into v_conflict_trip_id, v_conflict_route_name, v_conflict_depart_at, v_conflict_arrive_at
+      from public.trip_crew c
+      join public.trips t on t.tenant_id = c.tenant_id and t.id = c.trip_id
+      left join public.routes r on r.tenant_id = t.tenant_id and r.id = t.route_id
+      where c.tenant_id = new.tenant_id
+        and c.trip_id <> new.trip_id
+        and c.staff_id = new.staff_id
+        and c.role = 'lai_xe_1'
+        and c.active
+        and c.during && new.during
+      order by t.depart_at, c.trip_id
+      limit 1;
+
+      if found then
+        raise exception 'Lái xe bị trùng giờ với chuyến % (%): %–%',
+          v_conflict_trip_id,
+          v_conflict_route_name,
+          to_char(v_conflict_depart_at at time zone 'Asia/Ho_Chi_Minh', 'DD/MM HH24:MI'),
+          to_char(v_conflict_arrive_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI')
+          using errcode = '23514';
+      end if;
+    end if;
+    return new;
+  end if;
+
+  return new;
+end;
+$function$;

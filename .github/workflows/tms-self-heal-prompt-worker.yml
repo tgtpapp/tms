@@ -133,7 +133,7 @@ jobs:
           timeout 900s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/module-task.md" --agent build --model-timeout 60
           rm -f opencode.json
           git diff --check
-          git diff --name-only > "$RUNNER_TEMP/changed.txt"
+          { git diff --name-only; git ls-files --others --exclude-standard; } | sort -u > "$RUNNER_TEMP/changed.txt"
           test -s "$RUNNER_TEMP/changed.txt"
           node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/scope.json"
           jq -e --arg module "$MODULE_CODE" '.unknown == false and (.modules | length == 1) and .modules[0] == $module' "$RUNNER_TEMP/scope.json" >/dev/null
@@ -165,7 +165,7 @@ jobs:
           set -euo pipefail
           git add -u
           git add --all -- ':!opencode.json' ':!*.env*' ':!*.pem' ':!*.key' ':!.github/workflows/**' ':!CLAUDE.md' ':!AGENTS.md'
-          git diff --cached --quiet && { echo "::error::Không có patch an toàn để publish."; exit 1; } || true
+          if git diff --cached --quiet; then echo "::error::Không có patch an toàn để publish."; exit 1; fi
           git -c user.name="TMS AI Self-Healing" -c user.email="tms-ai-self-healing@users.noreply.github.com" commit -m "fix(self-heal): execute $MODULE_CODE prompt"
           git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
           git push origin "HEAD:refs/heads/$REPAIR_BRANCH"

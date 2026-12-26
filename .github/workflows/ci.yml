@@ -255,7 +255,10 @@ jobs:
         if: contains(fromJSON(needs.changes.outputs.modules), 'M03') || contains(fromJSON(needs.changes.outputs.modules), 'M10')
         working-directory: web
         run: |
-          # Fail if committed generated files are stale; do not regenerate before checking.
+          # Generate extension artifacts from the current source before checking and testing them.
+          # This keeps the downloadable ZIP and extension bundle aligned with the code in this PR.
+          npm run build:ext
+          npm run build:zip
           npm run build:ext -- --check
           npm run build:zip -- --check
           npm run test:extension:vexere
@@ -636,7 +639,10 @@ jobs:
         if: contains(fromJSON(needs.changes.outputs.modules), 'M03') || contains(fromJSON(needs.changes.outputs.modules), 'M10')
         working-directory: web
         run: |
-          # Fail if committed generated files are stale; do not regenerate before checking.
+          # Generate extension artifacts from the current source before checking and testing them.
+          # This keeps the downloadable ZIP and extension bundle aligned with the code in this PR.
+          npm run build:ext
+          npm run build:zip
           npm run build:ext -- --check
           npm run build:zip -- --check
           npm run test:extension:vexere

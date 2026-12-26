@@ -419,7 +419,7 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
   1, 'Vé giữ chỗ được bảo toàn khi từ chối hủy mềm');
 
--- Xung đột xe phải chỉ rõ T16 (đã chuyển sang 08:00–11:00, đang giữ X2) khi tạo chuyến 09:00 trong cùng ngày.
+-- Xung đột xe phải chỉ rõ T16 (đã đổi sang X1 ở phần kiểm tra vé/sơ đồ ghế) khi tạo chuyến 09:00 trong cùng ngày.
 create temp table vexere_conflict_capture (sqlstate text, message text) on commit drop;
 do $vexere_conflict$
 declare
@@ -433,7 +433,7 @@ begin
       jsonb_build_array(jsonb_build_object(
         'route_id', (select v from t.ids where k = 'R'),
         'direction', 'di', 'depart_time', '09:00',
-        'vehicle_id', (select v from t.ids where k = 'X2'),
+        'vehicle_id', (select v from t.ids where k = 'X1'),
         'driver1', (select v from t.ids where k = 'D1')
       )),
       '[]'::jsonb,

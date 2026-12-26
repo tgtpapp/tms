@@ -432,7 +432,7 @@ select throws_like(format(
   )),
   '[]'::jsonb,
   '{}'::uuid[]
-), '23514', '%Xe bị trùng giờ với chuyến%', 'Lỗi xếp xe nêu chuyến đang giữ xe bị trùng giờ');
+), '23514', format('%%Xe bị trùng giờ với chuyến %s%%', (select v from t.ids where k = 'T16')), 'Lỗi xếp xe nêu đúng trip_id đang giữ xe bị trùng giờ');
 select is((select count(*)::int from public.trips
   where tenant_id = (select v from t.ids where k = 'A')
     and route_id = (select v from t.ids where k = 'R')

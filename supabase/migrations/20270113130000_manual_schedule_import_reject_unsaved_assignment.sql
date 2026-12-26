@@ -7,7 +7,7 @@
 
 -- 2) Nhập lịch có đổi giờ và gỡ xe / lái chồng giờ trong tuyến đã đọc
 /** p_rows: [{trip_id, vehicle_id, driver1, depart_at?, arrive_at?}] → [{trip_id, ok, warnings | error}]
-    p_scope: id tuyến đã đọc trên Vexere (null/[] = tự suy ra từ các chuyến trong lô) */
+    p_scope: id tuyến đã đọc trên Vexere (NULL = tự suy ra từ lô; [] = không dọn phân công ngoài lô) */
 create or replace function public.import_schedule(p_rows jsonb, p_src text, p_scope uuid[] default null)
 returns jsonb
 language plpgsql security definer set search_path = ''

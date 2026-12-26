@@ -65,12 +65,15 @@ export function GoldMinerWorkforce({ workers }: { workers: GoldMinerWorker[] }) 
       .gmw button{cursor:pointer}.gmw button:focus-visible,.gmw select:focus-visible{outline:2px solid var(--gm-accent);outline-offset:2px}
       .gmw-status{font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--gm-accent);border:1px solid var(--gm-line);background:var(--gm-panel);border-radius:999px;padding:7px 10px}
       .gmw-scene{position:relative;border:1px solid var(--gm-line);border-radius:14px;overflow:hidden;background:#102b43;aspect-ratio:16/7;min-height:210px}
-      .gmw-scene svg{display:block;width:100%;height:100%}.gmw-scene .rope{transform-origin:50% 0;animation:gmw-swing 3.2s ease-in-out infinite alternate}
-      .gmw-scene .miner{transform-origin:50% 100%}.gmw-scene.is-active .miner{animation:gmw-work 1.1s ease-in-out infinite alternate}
-      .gmw-scene.is-active .spark{animation:gmw-spark 1.3s ease-in-out infinite}.gmw-scene .gold-pulse{animation:gmw-glow 2s ease-in-out infinite alternate}
-      .gmw-scene.is-idle .rope,.gmw-scene.is-idle .miner,.gmw-scene.is-idle .spark,.gmw-scene.is-idle .gold-pulse{animation:none}
-      @keyframes gmw-swing{from{transform:rotate(-8deg)}to{transform:rotate(12deg)}}@keyframes gmw-work{from{transform:translateY(0)}to{transform:translateY(3px)}}
-      @keyframes gmw-spark{0%,100%{opacity:.25}50%{opacity:1}}@keyframes gmw-glow{from{opacity:.7}to{opacity:1}}
+      .gmw-scene svg{display:block;width:100%;height:100%}.gmw-scene .rope{transform-origin:50% 0}
+      .gmw-scene .miner{transform-origin:50% 100%}.gmw-scene .cart{transform-box:fill-box;transform-origin:center}
+      .gmw-scene.is-idle .rope{animation:gmw-idle-swing 5s ease-in-out infinite alternate}.gmw-scene.is-idle .miner{animation:gmw-idle-breathe 2.8s ease-in-out infinite alternate}
+      .gmw-scene.is-idle .spark{animation:gmw-spark 2.4s ease-in-out infinite}.gmw-scene.is-idle .gold-pulse{animation:gmw-idle-glow 3.2s ease-in-out infinite alternate}
+      .gmw-scene.is-active .rope{animation:gmw-swing 2.1s ease-in-out infinite alternate}.gmw-scene.is-active .miner{animation:gmw-work .8s ease-in-out infinite alternate}
+      .gmw-scene.is-active .spark{animation:gmw-spark .8s ease-in-out infinite}.gmw-scene.is-active .gold-pulse{animation:gmw-glow 1.1s ease-in-out infinite alternate}.gmw-scene.is-active .cart{animation:gmw-cart 3.8s ease-in-out infinite alternate}
+      .gmw-scene.is-paused *{animation:none!important}
+      @keyframes gmw-swing{from{transform:rotate(-12deg)}to{transform:rotate(15deg)}}@keyframes gmw-idle-swing{from{transform:rotate(-3deg)}to{transform:rotate(4deg)}}@keyframes gmw-work{from{transform:translateY(0)}to{transform:translateY(5px)}}@keyframes gmw-idle-breathe{from{transform:translateY(0)}to{transform:translateY(2px)}}
+      @keyframes gmw-spark{0%,100%{opacity:.2}50%{opacity:1}}@keyframes gmw-glow{from{opacity:.65}to{opacity:1}}@keyframes gmw-idle-glow{from{opacity:.75}to{opacity:1}}@keyframes gmw-cart{from{translate:0 0}to{translate:18px 0}}
       .gmw-scene-label{position:absolute;left:12px;top:12px;background:#071b31d9;color:#e8f5ff;border:1px solid #47718b;border-radius:8px;padding:7px 10px;font-size:10px;font-weight:800;letter-spacing:.1em}
       .gmw-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:10px}
       .gmw-stat{background:var(--gm-panel);border:1px solid var(--gm-line);border-radius:11px;padding:10px 12px;min-width:0}

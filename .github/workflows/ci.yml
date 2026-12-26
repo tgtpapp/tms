@@ -621,6 +621,13 @@ jobs:
         # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
         run: npm ci --no-audit --no-fund
+      - name: Kiểm tra bundle, ZIP và test extension khi M03/M10 thay đổi
+        if: contains(fromJSON(needs.changes.outputs.modules), 'M03') || contains(fromJSON(needs.changes.outputs.modules), 'M10')
+        working-directory: web
+        run: |
+          npm run build:ext -- --check
+          npm run build:zip -- --check
+          npm run test:extension:vexere
       - name: Dựng cổng Super Admin (npm run build:admin)
         if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true'
         # Xây dựng độc lập vào thư mục dist-admin, không chạm đến dist của TMS nhà xe.

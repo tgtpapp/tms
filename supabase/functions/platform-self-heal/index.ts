@@ -9,6 +9,7 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const GITHUB_TOKEN = Deno.env.get("GITHUB_AGENT_TOKEN") ?? Deno.env.get("GITHUB_TOKEN") ?? "";
 const REPO = "tgtpapp/tms";
 const WORKFLOW = "tms-self-heal-worker.yml";
+const PROMPT_WORKFLOW = "tms-self-heal-prompt-worker.yml";
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
 const GITHUB_OIDC_JWKS = createRemoteJWKSet(
   new URL("https://token.actions.githubusercontent.com/.well-known/jwks"),
@@ -24,6 +25,21 @@ async function isTrustedSelfHealWorker(token: string): Promise<boolean> {
       && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
       && payload.event_name === "workflow_dispatch"
       && payload.workflow_ref === "tgtpapp/tms/.github/workflows/tms-self-heal-worker.yml@refs/heads/main";
+  } catch {
+    return false;
+  }
+}
+async function isTrustedPromptWorker(token: string): Promise<boolean> {
+  try {
+    const { payload } = await jwtVerify(token, GITHUB_OIDC_JWKS, {
+      issuer: "https://token.actions.githubusercontent.com",
+      audience: "urn:tms:self-heal:worker",
+    });
+    return payload.repository === REPO
+      && payload.ref === "refs/heads/main"
+      && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
+      && payload.event_name === "workflow_dispatch"
+      && payload.workflow_ref === "tgtpapp/tms/.github/workflows/tms-self-heal-prompt-worker.yml@refs/heads/main";
   } catch {
     return false;
   }
@@ -364,8 +380,8 @@ async function handleRequest(req: Request) {
     return json(503, { error: "Thiếu cấu hình Supabase hoặc GITHUB_AGENT_TOKEN trong Edge Function Secrets." });
   }
 
-  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : "dispatch";
+  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; module_code?: unknown; prompt?: unknown } | null;
+  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "prompt_worker_claim" ? "prompt_worker_claim" : body?.action === "prompt_dispatch" ? "prompt_dispatch" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === "main_worker_claim" || action === "main_worker_claim_v2") {
@@ -413,6 +429,20 @@ async function handleRequest(req: Request) {
     const { data: claimed, error: claimError } = await service.rpc("platform_self_heal_worker_claim", { p_run_id: runId });
     if (claimError) return json(500, { error: "Không xác minh được quyền chạy worker; từ chối fail-closed." });
     if (claimed !== true) return json(409, { error: "Yêu cầu đã dừng hoặc không còn quyền chạy worker." });
+    return json(200, { claimed: true, run_id: runId });
+  }
+
+  if (action === "prompt_worker_claim") {
+    const runId = typeof body?.run_id === "string" ? body.run_id : "";
+    if (!isUuid(runId)) return json(400, { error: "Mã yêu cầu không hợp lệ." });
+    const authorization = req.headers.get("Authorization") ?? "";
+    const oidcToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+    if (!oidcToken || !await isTrustedPromptWorker(oidcToken)) {
+      return json(401, { error: "GitHub Actions prompt worker OIDC identity không hợp lệ; từ chối worker." });
+    }
+    const { data: claimed, error: claimError } = await service.rpc("platform_self_heal_worker_claim", { p_run_id: runId });
+    if (claimError) return json(500, { error: "Không xác minh được quyền chạy prompt worker; từ chối fail-closed." });
+    if (claimed !== true) return json(409, { error: "Yêu cầu đã dừng hoặc không còn quyền chạy prompt worker." });
     return json(200, { claimed: true, run_id: runId });
   }
 
@@ -478,17 +508,58 @@ async function handleRequest(req: Request) {
   const runId = typeof body?.run_id === "string" ? body.run_id : "";
   if (action !== "stop" && !isUuid(runId)) return json(400, { error: "Mã yêu cầu không hợp lệ." });
 
+  if (action === "prompt_dispatch") {
+    const moduleCode = typeof body?.module_code === "string" ? body.module_code : "";
+    const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
+    if (!/^(M(0[1-9]|10)|SA(0[1-9]|10))$/.test(moduleCode) || moduleCode === "M07") {
+      return json(400, { error: "Module không hợp lệ hoặc bị giới hạn quyền tự động (M07)." });
+    }
+    if (prompt.length < 40 || prompt.length > 12000) return json(400, { error: "Prompt phải có từ 40 đến 12.000 ký tự." });
+    const { data: settings, error: settingsError } = await service.from("platform_self_heal_settings")
+      .select("enabled,stop_requested").eq("id", true).maybeSingle();
+    if (settingsError || !settings) return json(503, { error: "Không xác minh được cấu hình Self-Healing; từ chối fail-closed." });
+    if (!settings.enabled || settings.stop_requested) return json(409, { error: "Hãy bật Self-Healing và tắt Emergency Stop trước khi giao prompt." });
+    const { data: run, error: runError } = await service.from("platform_self_heal_runs")
+      .select("id,status,details").eq("id", runId).maybeSingle();
+    if (runError || !run) return json(404, { error: "Không tìm thấy yêu cầu prompt." });
+    if (run.status !== "queued") return json(409, { error: "Yêu cầu đã được xử lý hoặc không còn ở trạng thái chờ." });
+    const { data: claimed, error: claimError } = await service.rpc("platform_self_heal_dispatch_claim", { p_run_id: runId });
+    if (claimError || claimed !== true) return json(409, { error: "Không giành được quyền dispatch nguyên tử." });
+    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${PROMPT_WORKFLOW}/dispatches`, {
+      method: "POST",
+      headers: { ...ghHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "main", inputs: { run_id: runId, module_code: moduleCode, prompt } }),
+    });
+    if (response.status !== 204) {
+      const detail = (await response.text()).slice(0, 300);
+      await service.from("platform_self_heal_runs").update({
+        status: "failure",
+        details: { ...((run.details ?? {}) as Record<string, unknown>), module_code: moduleCode, dispatch_error: detail },
+      }).eq("id", runId);
+      return json(502, { error: "GitHub không nhận được lệnh giao prompt.", detail });
+    }
+    await service.from("platform_self_heal_runs").update({
+      status: "running",
+      details: { ...((run.details ?? {}) as Record<string, unknown>), module_code: moduleCode, prompt_length: prompt.length, worker_workflow: PROMPT_WORKFLOW, dispatched_at: new Date().toISOString(), note: "OpenCode xử lý đúng module và tạo Draft PR; không tự merge/deploy." },
+    }).eq("id", runId).eq("status", "dispatching");
+    return json(202, { accepted: true, dispatched: 1, module_code: moduleCode, run_id: runId });
+  }
+
+
+
   if (action === "stop") {
     const { data: activeRequests, error: activeError } = await service
       .from("platform_self_heal_runs").select("id,details").in("status", ["running", "cancelled"])
       .order("requested_at", { ascending: false }).limit(100);
     if (activeError) return json(500, { error: "Không đọc được danh sách worker đang chạy." });
-    const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
-    if (!runsResponse.ok) return json(502, { error: `Không đọc được worker để dừng (HTTP ${runsResponse.status}).` });
-    const payload = await runsResponse.json() as { workflow_runs?: Array<{ id: number; display_title?: string; status?: string }> };
+    const workerResponses = await Promise.all([WORKFLOW, PROMPT_WORKFLOW].map(workflow =>
+      fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflow}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders }))); 
+    if (workerResponses.some(response => !response.ok)) return json(502, { error: "Không đọc được đầy đủ danh sách worker để dừng; không xác nhận đã dừng." });
+    const workerPayloads = await Promise.all(workerResponses.map(response => response.json() as Promise<{ workflow_runs?: Array<{ id: number; display_title?: string; status?: string }> }>));
+    const allWorkers = workerPayloads.flatMap(payload => payload.workflow_runs ?? []);
     const cancelled: number[] = [];
     for (const request of activeRequests ?? []) {
-      const matches = (payload.workflow_runs ?? []).filter((item) => item.display_title?.includes(request.id) && item.status !== "completed");
+      const matches = allWorkers.filter((item) => item.display_title?.includes(request.id) && item.status !== "completed");
       for (const worker of matches) {
         const response = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${worker.id}/cancel`, { method: "POST", headers: ghHeaders });
         if (response.status === 202 || response.status === 409) cancelled.push(worker.id);
@@ -528,10 +599,12 @@ async function handleRequest(req: Request) {
       return json(200, { status: existing.status, found: true, source_scan: true, scan_state: scanState });
     }
 
-    const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
-    if (!runsResponse.ok) return json(502, { error: `Không đọc được trạng thái worker (HTTP ${runsResponse.status}).` });
-    const payload = await runsResponse.json() as { workflow_runs?: Array<{ id: number; display_title?: string; status?: string; conclusion?: string | null; html_url?: string }> };
-    const matching = (payload.workflow_runs ?? []).filter((item) => item.display_title?.includes(runId));
+    const workerResponses = await Promise.all([WORKFLOW, PROMPT_WORKFLOW].map(workflow =>
+      fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflow}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders })));
+    if (workerResponses.some(response => !response.ok)) return json(502, { error: "Không đọc được đầy đủ trạng thái worker." });
+    const workerPayloads = await Promise.all(workerResponses.map(response => response.json() as Promise<{ workflow_runs?: Array<{ id: number; display_title?: string; status?: string; conclusion?: string | null; html_url?: string }> }>));
+    const allWorkers = workerPayloads.flatMap(payload => payload.workflow_runs ?? []);
+    const matching = allWorkers.filter((item) => item.display_title?.includes(runId));
     if (!matching.length) return json(200, { status: existing.status, found: false });
     const existingDetails = (existing.details ?? {}) as Record<string, unknown>;
     if (existing.status === "cancelled" || existingDetails.emergency_stop === true) {

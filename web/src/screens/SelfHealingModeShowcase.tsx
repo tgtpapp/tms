@@ -96,7 +96,7 @@ export function SelfHealingModeShowcase({ workers, activityLabel }: { workers: G
     <style>{styles}</style>
     <div className="shm-head"><div><div className="shm-title">AI Self-Healing · Trung tâm điều phối</div><div className="shm-sub">Chọn một trong bốn kiểu hiển thị. Hoạt cảnh chỉ chuyển động khi có thao tác hoặc worker thực tế đang hoạt động.</div></div></div>
     <div className="shm-tabs" role="group" aria-label="Chọn kiểu hoạt cảnh">
-      {MODES.map(item=><button key={item.id} type="button" aria-pressed={mode===item.id} onClick={()=>setMode(item.id)}>{item.label}</button>)}
+      {MODES.map(item=><button key={item.id} type="button" title={item.description} aria-pressed={mode===item.id} onClick={()=>setMode(item.id)}>{item.label}</button>)}
     </div>
     <div className="shm-stage">
       <span className="shm-status" aria-live="polite">{status}</span>

@@ -365,7 +365,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           newTrips.push({ id: tripId, route_id: routeId, direction: r.route.dir, service_date: r.ngay, depart_time: r.gio, note: null });
           nw++;
         } else up++;
-        plan.push({ trip_id: tripId, vehicle_id: vehId, driver1: empId, label });
+        plan.push({ trip_id: tripId, route_id: routeId, vehicle_id: vehId, driver1: empId, label });
       } catch (e) {
         const m = errMsg(e);
         errs.push(`${label}: ${/no_overlap/.test(m) ? 'xe hoặc lái xe trùng giờ với chuyến khác' : m}`);
@@ -377,7 +377,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       try {
         const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule_atomic_full',
           { p_rows: plan.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
-            p_src: src, p_scope: [], p_reopen_ids: reopenIds, p_cancel_ids: cancelIds,
+            p_src: src,
+            // Chỉ cho phép dọn phân công chồng giờ trong các tuyến thực sự có trong snapshot đã dán.
+            p_scope: [...new Set(plan.map(({ route_id }) => route_id).filter(Boolean))],
+            p_reopen_ids: reopenIds, p_cancel_ids: cancelIds,
             p_cancel_reason: `Không có tài xế trên ${src}`,
             p_new_routes: newRoutes, p_new_vehicles: newVehicles, p_new_staff: newStaff, p_new_trips: newTrips });
         if (!Array.isArray(res) || res.length !== plan.length) {

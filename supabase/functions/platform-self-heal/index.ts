@@ -342,10 +342,10 @@ Deno.serve(async (req) => {
   }
 
   const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : "dispatch";
+  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  if (action === "main_worker_claim") {
+  if (action === "main_worker_claim" || action === "main_worker_claim_v2") {
     const authorization = req.headers.get("Authorization") ?? "";
     const oidcToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
     if (!oidcToken || !await isTrustedMainSelfHealWorker(oidcToken)) {

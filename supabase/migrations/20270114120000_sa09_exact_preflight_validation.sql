@@ -19,14 +19,14 @@ begin
   if p_scope is null
      or p_scope not in ('frontend','frontend_backend','database','storage','authentication','tenants','platform')
      or p_source_ref is null
-     or nullif(btrim(p_source_ref), '') is null
+     or nullif(btrim(p_source_ref, E' \t\n\r\f' || chr(11)), '') is null
      or p_dest_ref is null
-     or nullif(btrim(p_dest_ref), '') is null then
+     or nullif(btrim(p_dest_ref, E' \t\n\r\f' || chr(11)), '') is null then
     raise exception 'Phạm vi, nguồn hoặc đích di dời không hợp lệ' using errcode = '22023';
   end if;
 
   insert into app.migration_jobs(scope, source_ref, dest_ref, created_by, started_at)
-  values (p_scope, btrim(p_source_ref), btrim(p_dest_ref), auth.uid(), now())
+  values (p_scope, btrim(p_source_ref, E' \t\n\r\f' || chr(11)), btrim(p_dest_ref, E' \t\n\r\f' || chr(11)), auth.uid(), now())
   returning id into v_job_id;
 
   insert into app.migration_steps(job_id, step_number, step_name)
@@ -123,12 +123,12 @@ begin
   end if;
 
   if p_status = 'ok' and p_step_number = 1 then
-    if nullif(btrim(coalesce(v_job.source_ref, '')), '') is null
-       or nullif(btrim(coalesce(v_job.dest_ref, '')), '') is null
-       or nullif(btrim(coalesce(p_detail->>'source_ref', '')), '') is null
-       or nullif(btrim(coalesce(p_detail->>'dest_ref', '')), '') is null
-       or btrim(p_detail->>'source_ref') is distinct from btrim(v_job.source_ref)
-       or btrim(p_detail->>'dest_ref') is distinct from btrim(v_job.dest_ref) then
+    if nullif(btrim(coalesce(v_job.source_ref, ''), E' \t\n\r\f' || chr(11)), '') is null
+       or nullif(btrim(coalesce(v_job.dest_ref, ''), E' \t\n\r\f' || chr(11)), '') is null
+       or nullif(btrim(coalesce(p_detail->>'source_ref', ''), E' \t\n\r\f' || chr(11)), '') is null
+       or nullif(btrim(coalesce(p_detail->>'dest_ref', ''), E' \t\n\r\f' || chr(11)), '') is null
+       or btrim(p_detail->>'source_ref', E' \t\n\r\f' || chr(11)) is distinct from btrim(v_job.source_ref, E' \t\n\r\f' || chr(11))
+       or btrim(p_detail->>'dest_ref', E' \t\n\r\f' || chr(11)) is distinct from btrim(v_job.dest_ref, E' \t\n\r\f' || chr(11)) then
       raise exception 'Bước 1 phải xác nhận nguồn và đích không rỗng, đúng với Job' using errcode = '22023';
     end if;
   elsif p_status = 'ok' and p_step_number = 2 then

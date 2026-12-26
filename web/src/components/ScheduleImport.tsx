@@ -203,7 +203,14 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         r.same = !!(trip && v && e && trip.vehicle_id === v.id && d1?.staff_id === e.id);
         // lịch dán sau là mới nhất: cập nhật cả chuyến đã xuất bến (chỉ xe + lái xe)
         const locked = !!(trip?.departed_at && !trip.edit_unlocked_at);
-        if (trip && locked) { r.ok = true; r.st = r.same ? 'Khớp lịch hiện có (chuyến đã xuất bến)' : 'Khác lịch hiện có, chuyến đã xuất bến: sẽ cập nhật'; r.tone = r.same ? 'ok' : 'warn'; }
+        if (trip && (trip.departed_at || busyTrips.has(trip.id))) {
+          r.ok = true;
+          r.st = trip.departed_at
+            ? 'Chuyến có lịch sử xuất bến: không tự động cập nhật, cần kiểm tra thủ công'
+            : 'Chuyến đang có vé / phiếu gửi hàng: không tự động cập nhật, cần kiểm tra thủ công';
+          r.tone = 'warn';
+        }
+        else if (trip && locked) { r.ok = true; r.st = r.same ? 'Khớp lịch hiện có (chuyến đã xuất bến)' : 'Khác lịch hiện có, chuyến đã xuất bến: sẽ cập nhật'; r.tone = r.same ? 'ok' : 'warn'; }
         else if (trip) { r.ok = true; r.st = r.same ? 'Khớp lịch hiện có' : !trip.vehicle_id && !d1 ? 'Điền vào chuyến đang trống' : 'Khác lịch hiện có, sẽ cập nhật'; r.tone = r.same ? 'ok' : 'warn'; }
         else if (route.id && goneMatch.value && (goneMatch.value.departed_at || busyTrips.has(goneMatch.value.id))) {
           r.st = goneMatch.value.departed_at ? 'Chuyến đã hủy nhưng đã xuất bến: không tự khôi phục' : 'Chuyến đã hủy nhưng còn vé / hàng: không tự khôi phục';
@@ -467,8 +474,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   // Chuyến mới, dòng hủy, thiếu dữ liệu hoặc xung đột vẫn để người dùng xem xét.
   useEffect(() => {
     if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length) return;
+    // Auto-apply tuyệt đối không chạm chuyến có vé/hàng hoặc đã có lịch sử xuất bến,
+    // kể cả khi có cờ mở khóa chỉnh sửa; các dòng này vẫn hiện để người dùng kiểm tra tay.
     const matched = rows.filter((r) => r.trip && r.route?.id && r.ok && !r.same && !r.del && r.v && r.e
-      && !(r.trip.departed_at && !r.trip.edit_unlocked_at));
+      && !r.trip.departed_at && !busyTrips.has(r.trip.id));
     setAutoApplyEnabled(false);
     if (!matched.length) return;
     const key = [day, ...matched.map((r) => String(r.trip!.id) + ':' + String(r.v!.id) + ':' + String(r.e!.id)).sort()].join('|');

@@ -16,7 +16,7 @@
 -- không nhận userinfo, ký tự hostname mơ hồ, DNS label lỗi, IPv4 không chuẩn, port sai hoặc IPv6 literal lỗi.
 -- Hostname DNS chỉ nhận ASCII letters/digits/hyphen và dấu chấm. Từ chối A-label punycode ở cả DB/UI
 -- vì PostgreSQL không có IDNA/WHATWG decoder tương thích; dùng hostname DNS ASCII thông thường cho gateway.
-create function app.camera_http_url_valid(p_url text)
+create or replace function app.camera_http_url_valid(p_url text)
 returns boolean
 language plpgsql immutable strict set search_path = ''
 as $$

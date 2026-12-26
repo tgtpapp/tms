@@ -112,6 +112,13 @@ export function SelfHealingModeShowcase({ workers, activityLabel }: { workers: G
       <div className="shm-stat"><strong>{passed}</strong><span>Verification Gate PASS</span></div>
       <div className="shm-stat"><strong>{failed}</strong><span>Worker lỗi / timeout</span></div>
     </div>
+    {uniqueWorkers.length ? <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:8,marginTop:10}}>
+      {uniqueWorkers.map((worker,index)=><div key={worker.runId??worker.title??index} style={{border:'1px solid var(--line)',borderRadius:9,padding:10,minWidth:0}}>
+        <b style={{display:'block',fontSize:12,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{worker.title??'OpenCode Worker'}</b>
+        <span style={{display:'block',fontSize:10,color:'var(--muted)',marginTop:4}}>{worker.conclusion==='success'?'CI thành công':worker.conclusion==='failure'?'CI thất bại':worker.conclusion==='cancelled'?'Đã hủy':worker.status==='in_progress'?'Đang thực thi':worker.status==='queued'?'Đang chờ':'Chưa có kết luận'}{worker.branch?' · '+worker.branch:''}</span>
+        {worker.url?<a href={worker.url} target="_blank" rel="noreferrer" style={{fontSize:11}}>Mở GitHub Actions</a>:null}
+      </div>)}
+    </div>:null}
     <div className="shm-note">{MODES.find(item=>item.id===mode)?.description}. {uniqueWorkers.length?'Thông tin worker lấy từ lịch sử Self-Healing hiện có.':'Chưa có dữ liệu worker; hệ thống đang chờ phiên chạy thực tế.'} Radar không đại diện cho quét Production hoặc dữ liệu tenant.</div>
   </section>;
 }

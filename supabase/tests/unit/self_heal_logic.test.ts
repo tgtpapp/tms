@@ -3,10 +3,10 @@ import {
   activeSelfHealRunStatuses,
   collectCancellableWorkerIds,
   emergencyStopRequestStatuses,
-  isCancelResponseAccepted,
+  isCancellationResponseVerifiable,
   isCancellableWorkflowRunStatus,
   isTrustedWorkerClaims,
-  isVerifiedTerminalWorkflowRun,
+  isVerifiedCancellation,
   SELF_HEAL_ALLOWED_EVENT,
   SELF_HEAL_ALLOWED_REF,
   SELF_HEAL_ALLOWED_SUB,
@@ -105,22 +105,28 @@ Deno.test("Emergency Stop covers queued and dispatching requests, not only runni
   assertEquals([...activeSelfHealRunStatuses()], ["queued", "dispatching", "running"]);
 });
 
-Deno.test("only HTTP 202 is accepted; accepted or conflicting cancellation still requires terminal GET verification", () => {
-  assertEquals(isCancelResponseAccepted(202), true);
-  for (const status of [0, 200, 204, 400, 401, 403, 404, 409, 422, 500, 502]) {
-    assertEquals(isCancelResponseAccepted(status), false, `HTTP ${status} must not count as cancelled`);
+Deno.test("HTTP 202 and 409 require a follow-up GET proving the worker is terminal", () => {
+  assertEquals(isCancellationResponseVerifiable(202), true);
+  assertEquals(isCancellationResponseVerifiable(409), true);
+  for (const status of [0, 200, 204, 400, 401, 403, 404, 422, 500, 502]) {
+    assertEquals(isCancellationResponseVerifiable(status), false, `HTTP ${status} must not be accepted`);
   }
 });
 
-Deno.test("HTTP 409 is terminal only when the follow-up GET proves the run completed", () => {
-  assertEquals(isVerifiedTerminalWorkflowRun({ status: "completed", conclusion: "cancelled" }), true);
-  assertEquals(isVerifiedTerminalWorkflowRun({ status: "completed", conclusion: "success" }), true);
-  assertEquals(isVerifiedTerminalWorkflowRun({ status: "completed", conclusion: "failure" }), true);
-  assertEquals(isVerifiedTerminalWorkflowRun({ status: "in_progress", conclusion: null }), false);
-  assertEquals(isVerifiedTerminalWorkflowRun({ status: "queued", conclusion: null }), false);
-  assertEquals(isVerifiedTerminalWorkflowRun({ status: "completed", conclusion: null }), false);
-  assertEquals(isVerifiedTerminalWorkflowRun(null), false);
-  assertEquals(isVerifiedTerminalWorkflowRun(undefined), false);
+Deno.test("HTTP 409 with an active or unreadable run is not a verified cancellation", () => {
+  assertEquals(isVerifiedCancellation(409, { status: "in_progress", conclusion: null }), false);
+  assertEquals(isVerifiedCancellation(409, { status: "queued", conclusion: null }), false);
+  assertEquals(isVerifiedCancellation(409, null), false);
+  assertEquals(isVerifiedCancellation(409, undefined), false);
+});
+
+Deno.test("HTTP 409 is verified only after GET confirms completed/cancelled", () => {
+  assertEquals(isVerifiedCancellation(409, { status: "completed", conclusion: "cancelled" }), true);
+  assertEquals(isVerifiedCancellation(409, { status: "completed", conclusion: "success" }), true);
+  assertEquals(isVerifiedCancellation(409, { status: "completed", conclusion: "failure" }), true);
+  assertEquals(isVerifiedCancellation(409, { status: "completed", conclusion: null }), false);
+  assertEquals(isVerifiedCancellation(202, { status: "completed", conclusion: "cancelled" }), true);
+  assertEquals(isVerifiedCancellation(500, { status: "completed", conclusion: "cancelled" }), false);
 });
 
 Deno.test("cancellable worker selection requires a non-empty, unfinished status", () => {

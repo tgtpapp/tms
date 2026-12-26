@@ -103,7 +103,7 @@ jobs:
           if rejected:
               raise SystemExit("Rejected source CI run: " + ", ".join(rejected))
           PY
-          gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f base=main -f head="$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" -f per_page=100 > "$RUNNER_TEMP/open-prs.json"
+          gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" -f per_page=100 > "$RUNNER_TEMP/open-prs.json"
           PR_NUMBER="$(python3 - "$RUNNER_TEMP/open-prs.json" "$HEAD_BRANCH" "$HEAD_SHA" "$GITHUB_REPOSITORY" <<'PY'
           import json, pathlib, sys
           prs = json.loads(pathlib.Path(sys.argv[1]).read_text())
@@ -111,7 +111,8 @@ jobs:
           matches = [
               pr for pr in prs
               if pr.get("state") == "open"
-              and pr.get("base", {}).get("ref") == "main"
+              and bool(pr.get("base", {}).get("ref"))
+              and pr.get("base", {}).get("ref") != branch
               and pr.get("head", {}).get("ref") == branch
               and pr.get("head", {}).get("sha") == sha
               and (pr.get("head", {}).get("repo") or {}).get("full_name") == repository
@@ -500,8 +501,8 @@ jobs:
                 exit 1
                 ;;
               .github/workflows/*)
-                if [[ "$path" != ".github/workflows/ci.yml" ]]; then
-                  echo "::error::Auto-repair attempted a workflow outside the explicitly allowed CI file: $path"
+                if [[ "$path" != ".github/workflows/ci.yml" && "$path" != ".github/workflows/tms-ai-auto-repair.yml" ]]; then
+                  echo "::error::Auto-repair attempted a workflow outside the two explicitly allowed CI recovery files: $path"
                   exit 1
                 fi
                 ;;
@@ -572,7 +573,7 @@ jobs:
           unset oidc
           jq -e '.claimed == true and .enabled == true and .emergency_stop == false' <<< "$response" >/dev/null
 
-      - name: Commit and push candidate after checks
+      - name: Create isolated repair branch and stacked Draft PR
         if: steps.validate.outputs.has_patch == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -585,14 +586,22 @@ jobs:
           set -euo pipefail
           remote_sha="$(git ls-remote origin "refs/heads/$HEAD_BRANCH" | cut -f1)"
           if [[ "$remote_sha" != "$HEAD_SHA" ]]; then
-            echo "::error::PR branch moved during repair; refusing to push a stale candidate."
+            echo "::error::PR branch moved during repair; refusing to publish a stale candidate."
+            exit 1
+          fi
+          REPAIR_BRANCH="opencode/ci-repair-pr-$PR_NUMBER-run-$RUN_ID"
+          if [[ -n "$(git ls-remote --heads origin "refs/heads/$REPAIR_BRANCH")" ]]; then
+            echo "::error::Repair branch already exists; refusing duplicate publication."
             exit 1
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git diff --cached --check
-          git commit -m "fix: auto-repair CI failure from run #$RUN_ID"
+          git commit -m "fix: isolated auto-repair for PR #$PR_NUMBER from CI run #$RUN_ID"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$HEAD_BRANCH"
-          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD_BRANCH"
-          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "AI đã tạo commit ứng viên từ CI #$RUN_ID và đẩy lên cùng nhánh PR. Kiểm tra tập trung: ${FOCUSED_CHECK_OUTCOME:-UNKNOWN}. Đã chủ động dispatch CI đầy đủ trên commit mới vì push bằng GITHUB_TOKEN không bảo đảm kích hoạt pull_request; chỉ coi là hoàn tất khi CI mới PASS. Tối đa 8 lượt tự sửa cho PR."
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$REPAIR_BRANCH"
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$REPAIR_BRANCH"
+          gh pr create --repo "$GITHUB_REPOSITORY" --draft --base "$HEAD_BRANCH" --head "$REPAIR_BRANCH" \\
+            --title "fix(ci): isolated repair for PR #$PR_NUMBER (run #$RUN_ID)" \\
+            --body "Automated repair candidate from failed CI run #$RUN_ID for source PR #$PR_NUMBER.\n\n- Isolated repair branch: `$REPAIR_BRANCH`\n- Source PR branch is unchanged.\n- SA05 Emergency Stop was checked before OpenCode and rechecked before publication.\n- Focused checks: ${FOCUSED_CHECK_OUTCOME:-UNKNOWN}; full CI is authoritative.\n- No auto-merge, Production deploy, or production data operations.\n\nReview and merge manually only after required checks pass."
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Đã tạo Draft PR sửa lỗi độc lập từ CI #$RUN_ID; nhánh gốc không bị ghi đè. Kiểm tra tập trung: ${FOCUSED_CHECK_OUTCOME:-UNKNOWN}. CI đầy đủ đã được dispatch trên nhánh sửa; không tự merge/deploy."

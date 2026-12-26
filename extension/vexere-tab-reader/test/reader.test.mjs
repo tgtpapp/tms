@@ -5,6 +5,7 @@ const { readTab, candidateTabs } = await import(new URL('../reader.js', import.m
 
 let reloads = 0;
 let execMode = 'ok';
+let requestedDate = null;
 globalThis.chrome = {
   tabs: {
     reload: async () => { reloads++; },
@@ -29,8 +30,14 @@ assert.match(text.text, /A\t06:00/);
 
 // 2. Tab bình thường: không tải lại
 reloads = 0;
-await readTab({ id: 8, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' });
+const dated = await readTab({ id: 8, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' }, '2026-12-15');
 assert.equal(reloads, 0);
+assert.equal(requestedDate, '2026-12-15', 'ngày TMS phải được chuyển nguyên vẹn tới content script');
+assert.equal(dated.pageDate, '2026-12-15');
+await assert.rejects(
+  () => readTab({ id: 8, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' }, '2026-12-16'),
+  (e) => e.code === 'date_failed',
+);
 
 // 3. Chrome từ chối: báo lỗi denied kèm tên tab
 execMode = 'denied';

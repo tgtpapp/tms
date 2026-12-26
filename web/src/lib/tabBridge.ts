@@ -49,7 +49,8 @@ interface ChromeRuntime {
   lastError?: { message?: string };
 }
 
-const TIMEOUT_MS = 120000;
+// 50 trang × tối đa 12 giây chờ mỗi lần chuyển trang, cộng thời gian tải ban đầu.
+const TIMEOUT_MS = 660000;
 
 /** Gửi lệnh đọc tab sang extension. Không gợi ý thì extension tự chọn tab Vexere, hoặc tab dùng gần nhất. */
 export function readOtherTab(hint = '', date?: string): Promise<{ text: string; title: string; url: string }> {

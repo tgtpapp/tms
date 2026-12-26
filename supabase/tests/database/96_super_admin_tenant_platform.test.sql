@@ -74,7 +74,7 @@ select throws_ok($q$ select public.platform_migration_update_step(
   '22023',null,'Bước 1 từ chối đích rỗng khi gọi trực tiếp RPC');
 select throws_ok($q$ select public.platform_migration_update_step(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',
-  jsonb_build_object('source_ref',E'\\t','dest_ref','server-moi'),null) $q$,
+  jsonb_build_object('source_ref',E'\t','dest_ref','server-moi'),null) $q$,
   '22023',null,'Bước 1 từ chối nguồn chỉ có tab');
 select throws_ok($q$ select public.platform_migration_update_step(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',

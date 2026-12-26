@@ -6,6 +6,7 @@ import {
   collectCancellableWorkerIds,
   emergencyStopRequestStatuses,
   isCancelResponseOk,
+  isVerifiedTerminalWorkflowRun,
   isTrustedWorkerClaims,
   SELF_HEAL_AUDIENCE,
   SELF_HEAL_ISSUER,
@@ -81,8 +82,16 @@ async function fetchWorkflowRuns(workflow: string): Promise<{ ok: boolean; runs:
 }
 async function cancelWorkflowRun(id: number): Promise<boolean> {
   try {
-    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${id}/cancel`, { method: "POST", headers: ghHeaders });
-    return isCancelResponseOk(response.status);
+    const cancelResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${id}/cancel`, { method: "POST", headers: ghHeaders });
+    if (isCancelResponseOk(cancelResponse.status)) return true;
+
+    // A 409 does not prove the worker stopped: verify its current state via GET.
+    // If GitHub cannot be read or the run is still active, fail closed as BLOCKED.
+    if (cancelResponse.status !== 409) return false;
+    const statusResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${id}`, { headers: ghHeaders });
+    if (!statusResponse.ok) return false;
+    const run = await statusResponse.json() as { status?: unknown; conclusion?: unknown };
+    return isVerifiedTerminalWorkflowRun(run);
   } catch {
     return false;
   }

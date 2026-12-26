@@ -43,6 +43,22 @@ async function isTrustedMainSelfHealWorker(token: string): Promise<boolean> {
     return false;
   }
 }
+async function isTrustedCiAutoRepairWorker(token: string): Promise<boolean> {
+  try {
+    const { payload } = await jwtVerify(token, GITHUB_OIDC_JWKS, {
+      issuer: "https://token.actions.githubusercontent.com",
+      audience: "urn:tms:self-heal:worker",
+    });
+    return payload.repository === REPO
+      && payload.ref === "refs/heads/main"
+      && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
+      && payload.event_name === "workflow_run"
+      && payload.workflow_ref === "tgtpapp/tms/.github/workflows/tms-ai-auto-repair.yml@refs/heads/main";
+  } catch {
+    return false;
+  }
+}
+
 const CORS = {
   "Access-Control-Allow-Origin": "https://tmsadmin.pages.dev",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -331,19 +347,36 @@ Deno.serve(async (req) => {
 
   if (action === "main_worker_claim") {
     const authorization = req.headers.get("Authorization") ?? "";
-    const oidcToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
+    const oidcToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
     if (!oidcToken || !await isTrustedMainSelfHealWorker(oidcToken)) {
       return json(401, { error: "GitHub Actions main self-heal OIDC identity không hợp lệ; từ chối worker." });
     }
     const { data: settings, error: settingsError } = await service
-      .from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
+      .from("platform_self_heal_settings").select("enabled,stop_requested").eq("id", true).maybeSingle();
     if (settingsError || !settings) {
-      return json(503, { error: "Không xác minh được Emergency Stop; từ chối fail-closed." });
+      return json(503, { error: "Không xác minh được trạng thái Self-Healing; từ chối fail-closed." });
     }
-    if (settings.stop_requested) {
-      return json(409, { error: "Emergency Stop đang bật; từ chối main self-heal worker." });
+    if (!settings.enabled || settings.stop_requested) {
+      return json(409, { error: "Self-Healing đang tắt hoặc Emergency Stop đang bật; từ chối main worker." });
     }
-    return json(200, { claimed: true, emergency_stop: false });
+    return json(200, { claimed: true, enabled: true, emergency_stop: false });
+  }
+
+  if (action === "ci_worker_claim") {
+    const authorization = req.headers.get("Authorization") ?? "";
+    const oidcToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+    if (!oidcToken || !await isTrustedCiAutoRepairWorker(oidcToken)) {
+      return json(401, { error: "GitHub Actions CI auto-repair OIDC identity không hợp lệ; từ chối worker." });
+    }
+    const { data: settings, error: settingsError } = await service
+      .from("platform_self_heal_settings").select("enabled,stop_requested").eq("id", true).maybeSingle();
+    if (settingsError || !settings) {
+      return json(503, { error: "Không xác minh được trạng thái Self-Healing; từ chối fail-closed." });
+    }
+    if (!settings.enabled || settings.stop_requested) {
+      return json(409, { error: "Self-Healing đang tắt hoặc Emergency Stop đang bật; từ chối CI auto-repair." });
+    }
+    return json(200, { claimed: true, enabled: true, emergency_stop: false });
   }
 
   if (action === "worker_claim") {

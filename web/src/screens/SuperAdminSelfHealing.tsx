@@ -53,6 +53,7 @@ export function SuperAdminSelfHealing() {
   const [selectedPromptCode,setSelectedPromptCode] = useState('SA05');
   const [promptDrafts,setPromptDrafts] = useState<Record<string,string>>(()=>Object.fromEntries(MODULE_PROMPTS.map(p=>[p.code,p.prompt])));
   const [promptNotice,setPromptNotice] = useState('');
+  const [promptBusy,setPromptBusy] = useState(false);
   const load = useCallback(async () => {
     const [s,r] = await Promise.all([
       rpc<Settings>('platform_self_heal_settings_get'),
@@ -99,6 +100,37 @@ export function SuperAdminSelfHealing() {
   function resetPrompt() {
     setPromptDrafts(v=>({...v,[selectedPrompt.code]:selectedPrompt.prompt}));
     setPromptNotice(`Đã khôi phục prompt mẫu ${selectedPrompt.code}.`);
+  }
+  async function dispatchPrompt() {
+    if (selectedPrompt.code === 'M07') {
+      setPromptNotice('M07 đang bị khóa khỏi luồng tự sửa tự động theo quy tắc bảo mật.');
+      return;
+    }
+    if (selectedPromptText.trim().length < 40 || selectedPromptText.length > 12000) {
+      setPromptNotice('Prompt phải có từ 40 đến 12.000 ký tự.');
+      return;
+    }
+    if (!settings.enabled || settings.stop_requested) {
+      setPromptNotice('Hãy bật Self-Healing, lưu cấu hình và tắt Emergency Stop trước khi giao prompt.');
+      return;
+    }
+    setPromptBusy(true);
+    setPromptNotice('');
+    try {
+      const runId = await rpc<string>('platform_self_heal_run_now');
+      const { data, error } = await supabase.functions.invoke('platform-self-heal', {
+        body: { action: 'prompt_dispatch', run_id: runId, module_code: selectedPrompt.code, prompt: selectedPromptText },
+      });
+      if (error) throw new Error(error.message);
+      if (data?.error) throw new Error(String(data.error));
+      if (data?.accepted !== true) throw new Error('Backend chưa xác nhận đã nhận prompt.');
+      setPromptNotice(`Đã giao ${selectedPrompt.code} cho OpenCode. Mã lượt: ${runId}. Theo dõi trạng thái và Draft PR ở Lịch sử bảo trì.`);
+      await load();
+    } catch (error) {
+      setPromptNotice(formatPlatformError(error));
+    } finally {
+      setPromptBusy(false);
+    }
   }
   async function save() {
     setBusy(true);setMessage('');
@@ -187,10 +219,10 @@ export function SuperAdminSelfHealing() {
       <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginTop:10}}>
         <button className="btn primary" type="button" onClick={()=>void copyPrompt()}>Sao chép prompt</button>
         <button className="btn" type="button" onClick={resetPrompt}>Khôi phục prompt mẫu</button>
-        <button className="btn" type="button" disabled title="Luồng giao việc hiện có không nhận nội dung prompt từ khung này">Chưa giao được từ khung prompt</button>
+        <button className="btn primary" type="button" disabled={promptBusy || selectedPrompt.code === 'M07' || !settings.enabled || settings.stop_requested || selectedPromptText.trim().length < 40 || selectedPromptText.length > 12000} onClick={()=>void dispatchPrompt()}>{promptBusy?'Đang giao OpenCode…':'Giao OpenCode thực hiện'}</button>
         <span className="small muted">{selectedPromptText.length} ký tự</span>
       </div>
-      <p className="small muted">Chưa giao được prompt từ khung này — kể cả SA05: luồng giao việc hiện có trong mục cấu hình không nhận nội dung prompt hay mã module, nên nút giao bị khóa thay vì giả lập đã gửi. Muốn dùng luồng SA05 hiện có, hãy dùng nút “Kiểm tra CI và giao OpenCode sửa” trong mục cấu hình bên dưới; các module còn lại chỉ xem, sửa nháp và sao chép prompt.</p>
+      <p className="small muted">Khi giao, hệ thống tạo lượt bảo trì, xác minh quyền Super Admin và trạng thái dừng khẩn cấp, sau đó gọi GitHub Actions/OpenCode. Agent chỉ sửa đúng module đã chọn, chạy kiểm tra và tạo Draft PR; không tự merge hoặc deploy. M07 bị khóa khỏi luồng tự sửa.</p>
       {promptNotice?<p role="status" className="small">{promptNotice}</p>:null}
     </section>
     <div style={panel}>

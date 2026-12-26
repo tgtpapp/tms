@@ -419,7 +419,7 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
   1, 'Vé giữ chỗ được bảo toàn khi từ chối hủy mềm');
 
--- Xung đột xe phải chỉ rõ chuyến đang giữ xe, kể cả khi chuyến đó vừa được xếp trong lô.
+-- Xung đột xe phải chỉ rõ T16 (đã chuyển sang 08:00–11:00, đang giữ X2) khi tạo chuyến 09:00 trong cùng ngày.
 create temp table vexere_conflict_capture (sqlstate text, message text) on commit drop;
 do $vexere_conflict$
 declare
@@ -432,8 +432,8 @@ begin
       '{}'::uuid[],
       jsonb_build_array(jsonb_build_object(
         'route_id', (select v from t.ids where k = 'R'),
-        'direction', 'di', 'depart_time', '17:00',
-        'vehicle_id', (select v from t.ids where k = 'X1'),
+        'direction', 'di', 'depart_time', '09:00',
+        'vehicle_id', (select v from t.ids where k = 'X2'),
         'driver1', (select v from t.ids where k = 'D1')
       )),
       '[]'::jsonb,
@@ -455,7 +455,7 @@ select is((select count(*)::int from public.trips
   where tenant_id = (select v from t.ids where k = 'A')
     and route_id = (select v from t.ids where k = 'R')
     and service_date = app.local_today() + 3
-    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '17:00'),
+    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '09:00'),
   0, 'Xung đột phân công phải rollback chuyến mới trong cùng RPC');
 
 -- Chuyến mới có giờ nhưng thiếu tài xế: tạo và ẩn trong cùng RPC, không để chuyến mở thiếu phân công.

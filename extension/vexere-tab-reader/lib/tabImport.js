@@ -350,10 +350,10 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   } catch (err) {
     const code = typeof err === "object" && err !== null && "code" in err ? String(err.code ?? "") : "";
     if (/^[0-9A-Z]{5}$/.test(code)) {
-      out.loi.push(`\\u0110\\u1ED3ng b\\xF4 ng\\xE0y ${ngay} b\\u1ECB CSDL t\\u1EEB ch\\u1ED1i (SQLSTATE ${code}); giao d\\u1ECBch \\u0111\\xE3 rollback to\\xE0n b\\u1ED9 ng\\xE0y: ${msg(err)}. Kh\\xF4ng c\\xF3 thay \\u0111\\u1ED5i n\\xE0o \\u0111\\u01B0\\u1EE3c x\\xE1c nh\\u1EADn.`);
+      out.loi.push(`Đồng bộ ngày ${ngay} bị CSDL từ chối (SQLSTATE ${code}); giao dịch đã rollback toàn bộ ngày: ${msg(err)}. Không có thay đổi nào được xác nhận.`);
       return out;
     }
-    out.loi.push(`Kh\\xF4ng x\\xE1c nh\\u1EADn \\u0111\\u01B0\\u1EE3c k\\u1EBFt qu\\u1EA3 \\u0111\\u1ED3ng b\\xE1\\u1ED9 ng\\xE0y ${ngay}: ${msg(err)}. H\\xE3y t\\u1EA3i l\\u1EA1i d\\u1EEF li\\u1EC7u v\\xE0 ki\\u1EC3m tra tr\\u01B0\\u1EDBc khi th\\u1EED l\\u1EA1i; giao d\\u1ECBch c\\xF3 th\\u1EC3 \\u0111\\xE3 \\u0111\\u01B0\\u1EE3c ghi.`);
+    out.loi.push(`Không xác nhận được kết quả đồng bộ ngày ${ngay}: ${msg(err)}. Hãy tải lại dữ liệu và kiểm tra trước khi thử lại; giao dịch có thể đã được ghi.`);
   }
   try {
     const readBackTrips = await db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, cancel_reason, departed_at", { service_date: ngay });
@@ -410,7 +410,7 @@ function summarizeImport(r) {
   if (r.bo_sung) parts.push(`\u0111i\u1EC1n xe / l\xE1i cho ${r.bo_sung} chuy\u1EBFn ch\u01B0a x\u1EBFp`);
   if (r.cap_nhat) parts.push(`c\u1EADp nh\u1EADt xe / l\xE1i theo Vexere cho ${r.cap_nhat} chuy\u1EBFn`);
   if (r.huy.length) parts.push(`h\u1EE7y m\u1EC1m v\xE0 \u1EA9n ${r.huy.length} chuy\u1EBFn thi\u1EBFu xe/l\xE1i ho\u1EB7c kh\xF4ng c\xF2n tr\xEAn Vexere; v\xE9 v\xE0 d\u1EEF li\u1EC7u giao d\u1ECBch v\u1EABn \u0111\u01B0\u1EE3c gi\u1EEF: ${r.huy.slice(0, 5).join("; ")}`);
-  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuy\\u1EBFn c\\xF3 v\\xE9 n\\xEAn kh\\xF4ng t\\u1EF1 h\\u1EE7y/kh\\u1EDFi ph\\u1EE5c, gi\\u1EEF nguy\\xEAn: ${r.giu_ve.slice(0, 5).join("; ")}`);
+  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuyến có vé nên không tự hủy/khôi phục, giữ nguyên: ${r.giu_ve.slice(0, 5).join("; ")}`);
   if (r.can_sua.length) parts.push(`${r.can_sua.length} chuy\u1EBFn c\u1EA7n s\u1EEDa tay (ch\u01B0a thay \u0111\u1ED5i): ${r.can_sua.slice(0, 5).join("; ")}`);
   if (r.khong_khop.length) parts.push(`${r.khong_khop.length} d\xF2ng kh\xF4ng kh\u1EDBp trong app: ${r.khong_khop.slice(0, 5).join("; ")}`);
   if (r.loi.length) parts.push(`${r.loi.length} l\u1ED7i: ${r.loi.slice(0, 3).join("; ")}`);

@@ -18,6 +18,7 @@ globalThis.chrome = {
         if (execMode === 'denied') throw new Error('Cannot access contents of url "https://nhaxe.vexere.com/x". Extension manifest must request permission');
         return [];
       }
+      requestedDate = o.args?.[0] ?? null;
       return [{ result: { text: 'Tuyến\tGiờ\nA\t06:00', tables: 1, title: 'Vexere', url: 'u', complete: true, pageDate: '2026-12-15', allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }];
     },
   },

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { rpc, supabase } from '../lib/supabase';
 import { GoldMinerWorkforce, type GoldMinerWorker } from './GoldMinerWorkforce';
+import { SelfHealingModeShowcase } from './SelfHealingModeShowcase';
 import { formatPlatformError, platformStatusLabel } from '../lib/platformLocale';
 
 type Settings = {
@@ -101,6 +102,7 @@ export function SuperAdminSelfHealing() {
   }
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
+    <SelfHealingModeShowcase workers={workforceWorkers} activityLabel={scanActivity ?? undefined} />
     <GoldMinerWorkforce workers={workforceWorkers} activityLabel={scanActivity ?? undefined} />
     <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:14}}>
       <div><h2 style={{margin:'0 0 4px'}}>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p className="muted small" style={{margin:0}}>Quét và xử lý lỗi trên từng nhánh mã nguồn độc lập, chỉ hoạt động trong khung giờ được cho phép.</p></div>

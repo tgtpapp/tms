@@ -116,7 +116,6 @@ jobs:
         env:
           MODULE_CODE: ${{ inputs.module_code }}
           MODULE_PROMPT: ${{ inputs.prompt }}
-          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail

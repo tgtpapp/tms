@@ -145,7 +145,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     if (route) seenRoutes.add(`${route.id}|${route.dir}`);
   }
   const matched = new Set<string>();     // chuyến đang mở đã khớp với một dòng Vexere có phân công
-  const explicitUnassigned = new Set<string>(); // chuyến hiện rõ trong snapshot nhưng cả xe và lái đều trống
+  const explicitUnassigned = new Set<string>(); // chuyến hiện rõ và cả xe/lái đều trống
+  const partialUnassignedTrips = new Set<string>(); // chỉ thiếu một phân công: giữ nguyên, không tự hủy
   const hits: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
   const reopens: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
   const adds: { route: Opt; time: string; veh: string | null; drv: string | null; label: string }[] = [];
@@ -154,8 +155,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const route = findRoute(it.tuyen);
     if (!route) { out.khong_khop.push(label); continue; }
     seenRoutes.add(`${route.id}|${route.dir}`);
-    // Thiếu xe HOẶC thiếu lái đều là chuyến không đủ điều kiện khai thác.
-    // Chỉ coi là xác nhận thiếu khi snapshot VeXeRe hiển thị nhãn "Chưa xếp/Chưa có".
+    // Chỉ coi là chuyến không phân công khi CẢ xe VÀ lái đều trống, có nhãn xác nhận rõ.
+    // Nếu chỉ thiếu một trong hai, không tự hủy và không tự thay đổi phân công còn lại.
     const hasVehicle = !!it.bks.trim();
     const hasDriver = !!it.lai.trim();
     if (!hasVehicle && it.xacNhanChuaXe !== true) throw new Error(`${label}: không có biển số nhưng VeXeRe chưa xác nhận "Chưa xếp xe". Dừng toàn bộ ngày.`);
@@ -164,26 +165,48 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const e = findEmp(it.lai);
     if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
     if (it.lai && !e) throw new Error(`${label}: lái xe ${it.lai} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
-    const thieuPhanCong = !v || !e;
+    const khongCoXe = !hasVehicle && it.xacNhanChuaXe === true;
+    const khongCoLai = !hasDriver && it.xacNhanChuaLai === true;
+    const hoanToanChuaPhanCong = khongCoXe && khongCoLai;
+    const chiThieuMotPhanCong = khongCoXe !== khongCoLai;
     const cung = (t: Trip) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
     const moMatches = trips.filter((t) => cung(t) && t.status === 'mo');
     const huyMatches = trips.filter((t) => cung(t) && t.status === 'huy');
     if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS có nhiều chuyến trùng giờ; dừng đồng bộ để tránh ghép/hủy nhầm.`);
     const mo = moMatches[0];
     if (mo) {
-      if (thieuPhanCong) { explicitUnassigned.add(mo.id); continue; }
+      if (hoanToanChuaPhanCong) { explicitUnassigned.add(mo.id); continue; }
+      if (chiThieuMotPhanCong) {
+        matched.add(mo.id);
+        partialUnassignedTrips.add(mo.id);
+        out.can_sua.push(`${label} (chỉ thiếu xe hoặc lái; giữ nguyên phân công hiện tại, cần kiểm tra thủ công)`);
+        continue;
+      }
       matched.add(mo.id);
       hits.push({ trip: mo, veh: v!.id, drv: e!.id, label });
       continue;
     }
     const huy = huyMatches[0];
     if (huy) {
-      if (thieuPhanCong) continue; // giữ ẩn, không tạo lại khi đồng bộ lặp
+      if (hoanToanChuaPhanCong) continue; // giữ ẩn, không tạo lại khi đồng bộ lặp
+      if (chiThieuMotPhanCong) {
+        partialUnassignedTrips.add(huy.id);
+        out.can_sua.push(`${label} (chỉ thiếu xe hoặc lái; giữ trạng thái hủy, không tự mở lại)`);
+        continue;
+      }
       reopens.push({ trip: huy, veh: v!.id, drv: e!.id, label });
       continue;
     }
-    // Chuyến mới thiếu một trong hai phân công vẫn được tạo rồi hủy mềm trong RPC nguyên tử.
-    adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
+    if (hoanToanChuaPhanCong) {
+      // Chuyến mới hiện rõ cả xe và lái đều trống: tạo rồi hủy mềm trong RPC nguyên tử.
+      adds.push({ route, time: it.gio, veh: null, drv: null, label });
+      continue;
+    }
+    if (chiThieuMotPhanCong) {
+      out.can_sua.push(`${label} (chỉ có xe hoặc lái; không tự tạo chuyến thiếu phân công)`);
+      continue;
+    }
+    adds.push({ route, time: it.gio, veh: v!.id, drv: e!.id, label });
   }
   // Nhóm chuyến còn dư sau khi khớp chính xác tuyến/chiều/giờ.
   const nhom = new Map<string, { trips: Trip[]; adds: typeof adds }>();
@@ -210,12 +233,16 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     }
   }
 
-  // VeXeRe là nguồn chuẩn. Chuyến chưa xuất bến thiếu xe hoặc lái được hủy mềm/ẩn;
-  // vé/ghế/thanh toán/giao dịch vẫn giữ nguyên. Chuyến đã xuất bến không bị reset.
+  // VeXeRe là nguồn chuẩn. Chỉ chuyến hiện rõ cả xe và lái đều trống mới vào nhánh hủy mềm;
+  // chuyến chỉ thiếu một phân công được giữ nguyên để kiểm tra thủ công.
   // Chuyến hủy có vé hoặc đã xuất bến không tự mở lại; chỉ mở lại khi an toàn.
   const protectedAssignmentKeys = new Set<string>();
+  for (const t of trips) {
+    if (partialUnassignedTrips.has(t.id)) protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
+  }
   const missingCandidates = trips.filter((t) =>
     t.status === 'mo' && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id)
+      && !partialUnassignedTrips.has(t.id)
       && (huyChuyenCon || explicitUnassigned.has(t.id)));
   const missing: Trip[] = [];
   for (const t of missingCandidates) {

@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 const selfHeal = readFileSync(".github/workflows/tms-main-self-heal.yml", "utf8");
 const selfHealEdge = readFileSync("supabase/functions/platform-self-heal/index.ts", "utf8");
+const selfHealLogic = readFileSync("supabase/functions/platform-self-heal/self_heal_logic.ts", "utf8");
 const autoRepair = readFileSync(".github/workflows/tms-ai-auto-repair.yml", "utf8");
 
 function jobBlock(name, nextJob) {
@@ -138,7 +139,7 @@ test("main self-heal enforces Emergency Stop before credentials, agent execution
   assert.match(selfHealEdge, /select\("stop_requested"\)/);
   assert.match(selfHealEdge, /settingsError \|\| !settings/);
   assert.match(selfHealEdge, /settings\.stop_requested/);
-  assert.ok(selfHealEdge.includes('workflow_ref === "tgtpapp/tms/.github/workflows/tms-main-self-heal.yml@refs/heads/main"'));
+  assert.match(selfHealLogic, /"tms-main-self-heal\\.yml":[\\s\\S]*?tgtpapp\\/tms\\/\\.github\\/workflows\\/tms-main-self-heal\\.yml@refs\\/heads\\/main/);
 });
 
 test("main self-heal accepts only a completed failed CI run for the exact main SHA and repository", () => {

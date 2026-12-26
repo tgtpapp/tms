@@ -30,7 +30,7 @@ const statusText = (worker: GoldMinerWorker) => {
   return 'Chưa có trạng thái';
 };
 
-export function GoldMinerWorkforce({ workers }: { workers: GoldMinerWorker[] }) {
+export function GoldMinerWorkforce({ workers, scanActive = false }: { workers: GoldMinerWorker[]; scanActive?: boolean }) {
   const [theme, setTheme] = useState<ThemeName>('cyber');
   const [motion, setMotion] = useState(true);
   useEffect(() => {
@@ -47,8 +47,8 @@ export function GoldMinerWorkforce({ workers }: { workers: GoldMinerWorker[] }) 
   const passed = workers.filter(w => w.verificationStatus === 'passed').length;
   const failed = workers.filter(w => w.conclusion === 'failure' || w.conclusion === 'timed_out').length;
   const current = active.find(w => w.status === 'in_progress') ?? active[0];
-  const isWorking = workers.some(w => w.status === 'in_progress');
-  const activityLabel = current ? (current.status === 'in_progress' ? 'ĐANG KHAI THÁC' : 'ĐANG CHỜ') : 'HẦM MỎ ĐANG CHỜ';
+  const isWorking = scanActive || workers.some(w => w.status === 'in_progress');
+  const activityLabel = scanActive ? 'ĐANG QUÉT MÃ NGUỒN' : current ? (current.status === 'in_progress' ? 'ĐANG KHAI THÁC' : 'ĐANG CHỜ') : 'HẦM MỎ ĐANG CHỜ';
   const uniqueWorkers = useMemo(() => workers.filter((worker, index, all) =>
     all.findIndex(candidate => candidate.runId === worker.runId && candidate.title === worker.title) === index
   ), [workers]);

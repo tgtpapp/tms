@@ -415,7 +415,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!errs.length && (plan.length || cancelIds.length || reopenIds.length || newRoutes.length || newVehicles.length || newStaff.length || newTrips.length)) {
       setBusy(`Đang ghi nguyên tử ${plan.length} phân công, ${newTrips.length} chuyến mới và danh mục…`);
       try {
-        const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule_atomic_full',
+        const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>(automaticRows ? 'import_schedule_atomic_auto' : 'import_schedule_atomic_full',
           { p_rows: plan.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, vehicle_id, driver1, depart_at, arrive_at })),
             p_src: src,
             // Chỉ cho phép dọn phân công chồng giờ trong các tuyến thực sự có trong snapshot đã dán.

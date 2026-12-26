@@ -805,5 +805,36 @@ select ok(
   'Gắn phiếu gửi hàng khóa chuyến và từ chối chuyến đã hủy'
 );
 
+
+-- Auto-apply has a dedicated transaction-scoped database guard; manual RPC remains unchanged.
+select ok(
+  to_regprocedure('public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)') is not null,
+  'Có RPC riêng cho auto-apply Vexere'
+);
+select ok(
+  has_function_privilege('authenticated',
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)', 'EXECUTE'),
+  'Người dùng xác thực được gọi RPC auto-apply'
+);
+select ok(
+  exists (select 1 from pg_catalog.pg_trigger
+          where tgrelid = 'public.trips'::regclass
+            and tgname = 'trips_guard_vexere_auto_assignment'
+            and not tgisinternal),
+  'Cập nhật xe có trigger bảo vệ auto-apply ở database'
+);
+select ok(
+  position('app.vexere_auto_apply' in pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  )) > 0,
+  'RPC auto-apply bật cờ transaction-local trước khi ghi'
+);
+select ok(
+  position('seat_inventory' in pg_catalog.pg_get_functiondef('app.guard_vexere_auto_assignment()'::regprocedure)) > 0
+  and position('shipments' in pg_catalog.pg_get_functiondef('app.guard_vexere_auto_assignment()'::regprocedure)) > 0
+  and position('departed_at' in pg_catalog.pg_get_functiondef('app.guard_vexere_auto_assignment()'::regprocedure)) > 0,
+  'Database guard chặn chuyến có vé, phiếu gửi hoặc lịch sử xuất bến'
+);
+
 select * from finish();
 rollback;

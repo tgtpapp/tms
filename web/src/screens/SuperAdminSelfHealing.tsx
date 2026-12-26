@@ -133,7 +133,7 @@ export function SuperAdminSelfHealing() {
         <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runSourceScan('quick')}>Quét nhanh mã nguồn</button>
         <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runSourceScan('deep')}>Quét sâu mã nguồn</button>
         <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runNow()}>Quét CI và giao việc sửa lỗi</button>
-        <button className="btn danger" disabled={stopBusy}>{stopBusy?'Đang dừng…':'Dừng khẩn cấp'}</button>
+        <button className="btn danger" disabled={stopBusy} onClick={()=>void stop()}>{stopBusy?'Đang dừng…':'Dừng khẩn cấp'}</button>
       </div>
     </div>
     <div style={panel}>

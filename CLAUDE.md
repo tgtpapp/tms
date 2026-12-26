@@ -516,3 +516,20 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 **Ví dụ áp dụng:** giao M04 thì chỉ xử lý M04 và chạy test/kiểm tra M04 có liên quan. Không chạy M01–M03, M05–M10, Super Admin hoặc Shared CI chỉ vì chúng nằm trong cùng repository. Nếu thay đổi M04 thực sự chạm một dependency dùng chung, chỉ kiểm tra dependency và các consumer trực tiếp bị ảnh hưởng; phải giải thích căn cứ trước khi mở rộng.
 
+## 20.7. ỔN ĐỊNH HỆ THỐNG VÀ KIỂM SOÁT LỖI PHÁT SINH (BẮT BUỘC)
+
+**Mục tiêu ưu tiên:** khi sửa đổi làm phát sinh lỗi mới hoặc hệ thống có dấu hiệu kém ổn định, ưu tiên khôi phục trạng thái ổn định trước khi phát triển thêm tính năng. Áp dụng cho mọi module, AI worker, coding agent và người điều phối.
+
+1. **Đóng băng mở rộng:** tạm dừng thêm tính năng, nút bấm, luồng dispatch hoặc cơ chế tự động mới trong phạm vi đang lỗi. Không chồng thêm giải pháp để che lỗi chưa rõ nguyên nhân.
+2. **Xác định mốc ổn định:** kiểm tra lịch sử commit, diff, CI và bằng chứng runtime để xác định commit gần nhất còn hoạt động ổn định. Phân biệt rõ PASS của kiểm tra với bằng chứng runtime; không tự suy đoán commit ổn định.
+3. **Truy nguyên thay đổi gây lỗi:** đối chiếu từng commit/thay đổi kể từ mốc ổn định, khoanh vùng file và module trực tiếp liên quan. Ghi rõ root cause, bằng chứng, phạm vi tác động và phương án sửa trước khi ghi code.
+4. **Sửa từng lỗi gốc:** xử lý một lỗi tại một thời điểm trong đúng module/repair branch; sửa xong chạy kiểm tra mục tiêu của lỗi đó. Chỉ chuyển sang lỗi tiếp theo khi bước hiện tại PASS. Không sửa lan hoặc thay đổi kiến trúc nếu chưa có căn cứ kỹ thuật.
+5. **Giới hạn thử nghiệm:** tối đa hai lần thử cho cùng một giả thuyết lỗi. Nếu vẫn FAIL, dừng thay đổi, thu thập log/bằng chứng mới và báo BLOCKED; không tiếp tục đoán hoặc tạo thêm patch.
+6. **Giữ kết quả PASS:** không chạy lại kiểm tra đã PASS trên cùng commit. Chỉ chạy lại khi code, đầu vào, cấu hình hoặc dependency liên quan thay đổi làm mất hiệu lực kết quả; khi có lỗi chỉ chạy lại bước lỗi và các bước phụ thuộc.
+7. **Rollback có kiểm soát:** chỉ đề xuất hoặc thực hiện revert khi đã xác định chính xác commit/thay đổi gây hồi quy, đánh giá tác động và bảo đảm revert không xóa công việc hợp lệ khác. Không reset/force-push hoặc viết lại lịch sử branch khi chưa được chủ đầu tư cho phép.
+8. **Bằng chứng trước khi kết luận:** báo rõ commit/branch, lỗi đã xác minh, kiểm tra PASS/FAIL/NOT RUN, workflow run và trạng thái preview/runtime. Không tuyên bố worker đang chạy, dispatch thành công, đã sửa xong hoặc hệ thống ổn định nếu không có bằng chứng trực tiếp.
+9. **Ranh giới phát hành:** không tự merge, deploy Production, thay secrets/quyền, chạy migration Production hoặc thao tác dữ liệu Production. Mọi hành động cần phê duyệt vẫn phải dừng chờ chủ đầu tư.
+10. **Kết thúc an toàn:** nếu chưa đủ bằng chứng để sửa đúng nguyên nhân, giữ nguyên trạng thái hiện tại, không tạo thêm thay đổi và báo rõ thông tin còn thiếu. Ưu tiên ổn định và khả năng truy vết hơn tốc độ thêm tính năng.
+
+**Thứ tự ưu tiên khi có sự cố:** Đóng băng tính năng mới → xác định mốc ổn định → tìm root cause → sửa một lỗi → kiểm tra mục tiêu đến PASS → deep scan hậu sửa trong đúng phạm vi → báo cáo bằng chứng. Không bỏ qua bước hoặc chuyển sang tính năng mới khi bước trước còn FAIL/BLOCKED.
+

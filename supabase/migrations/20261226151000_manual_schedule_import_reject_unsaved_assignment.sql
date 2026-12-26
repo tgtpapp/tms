@@ -7,7 +7,7 @@
 
 -- 2) Nhập lịch có đổi giờ và gỡ xe / lái chồng giờ trong tuyến đã đọc
 /** p_rows: [{trip_id, vehicle_id, driver1, depart_at?, arrive_at?}] → [{trip_id, ok, warnings | error}]
-    p_scope: id tuyến đã đọc trên Vexere (null = không gỡ xe / lái của chuyến khác) */
+    p_scope: id tuyến đã đọc trên Vexere (null/[] = tự suy ra từ các chuyến trong lô) */
 create or replace function public.import_schedule(p_rows jsonb, p_src text, p_scope uuid[] default null)
 returns jsonb
 language plpgsql security definer set search_path = ''
@@ -27,7 +27,7 @@ begin
   select array_agg((e ->> 'trip_id')::uuid) into v_ids from jsonb_array_elements(p_rows) e;
   -- A NULL scope means infer only the routes represented by this import batch.
   -- An explicit empty array intentionally disables cleanup outside the batch.
-  if p_scope is null then
+  if p_scope is null or cardinality(p_scope) = 0 then
     select coalesce(array_agg(distinct t.route_id), '{}'::uuid[]) into v_scope
     from public.trips t where t.tenant_id = v_tid and t.id = any(coalesce(v_ids, '{}'::uuid[]));
   else
@@ -72,7 +72,7 @@ begin
           delete from public.trip_crew c using public.trips t
           where c.tenant_id = v_tid and c.role = 'lai_xe_1' and c.staff_id = x.driver1
             and t.tenant_id = c.tenant_id and t.id = c.trip_id
-            and t.status = 'mo' and t.departed_at is null and t.id <> all(v_ids) and t.route_id = any(p_scope)
+            and t.status = 'mo' and t.departed_at is null and t.id <> all(v_ids) and t.route_id = any(v_scope)
             and tstzrange(t.depart_at, t.arrive_at) && tstzrange(v_t.depart_at, v_t.arrive_at);
         end if;
       end if;

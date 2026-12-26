@@ -38,9 +38,9 @@ export function isTrustedWorkerClaims(
     && payload.workflow_ref === SELF_HEAL_WORKFLOW_REFS[workflow];
 }
 
-export function isCancelResponseOk(status: number): boolean {
-  // HTTP 409 is ambiguous: the run may still be active. The caller must GET
-  // the run and verify a terminal status before treating it as stopped.
+export function isCancelResponseAccepted(status: number): boolean {
+  // HTTP 202 only confirms that GitHub accepted the cancellation request.
+  // The caller must GET the run and verify a terminal status before stopping.
   return status === 202;
 }
 

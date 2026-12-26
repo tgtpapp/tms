@@ -446,7 +446,8 @@
       "paths": [
         "supabase/migrations/**",
         "supabase/config.toml",
-        "supabase/seed.sql"
+        "supabase/seed.sql",
+        "supabase/diagnostics/20270112_camera_schema_drift_readonly.sql"
       ]
     },
     {

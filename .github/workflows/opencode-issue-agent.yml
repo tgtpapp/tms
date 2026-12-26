@@ -244,19 +244,19 @@ jobs:
           printf '%s\n' "${changed[@]}" > changed-files.txt
           if [[ "${TASK_SCOPE:-}" == "SA05" ]]; then
             node --input-type=module <<'NODE'
-import fs from 'node:fs';
-import { globToRegExp } from './.github/scripts/classify-module-scope.mjs';
-const manifest = JSON.parse(fs.readFileSync('.github/module-ownership.json', 'utf8'));
-const rule = manifest.rules.find((entry) => entry.scope === 'SA05');
-if (!rule) throw new Error('Không tìm thấy ownership rule SA05');
-const files = fs.readFileSync('changed-files.txt', 'utf8').split(/\r?\n/).filter(Boolean);
-const rejected = files.filter((file) => !rule.paths.some((pattern) => globToRegExp(pattern).test(file)));
-if (rejected.length) {
-  console.error('SA05 scope violation:', rejected.join(', '));
-  process.exit(1);
-}
-console.log('SA05 ownership validated:', files.join(', '));
-NODE
+            import fs from 'node:fs';
+            import { globToRegExp } from './.github/scripts/classify-module-scope.mjs';
+            const manifest = JSON.parse(fs.readFileSync('.github/module-ownership.json', 'utf8'));
+            const rule = manifest.rules.find((entry) => entry.scope === 'SA05');
+            if (!rule) throw new Error('Không tìm thấy ownership rule SA05');
+            const files = fs.readFileSync('changed-files.txt', 'utf8').split(/\r?\n/).filter(Boolean);
+            const rejected = files.filter((file) => !rule.paths.some((pattern) => globToRegExp(pattern).test(file)));
+            if (rejected.length) {
+              console.error('SA05 scope violation:', rejected.join(', '));
+              process.exit(1);
+            }
+            console.log('SA05 ownership validated:', files.join(', '));
+            NODE
           fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
           git diff --cached --stat

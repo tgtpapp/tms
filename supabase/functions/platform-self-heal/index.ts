@@ -342,12 +342,12 @@ Deno.serve(async (req) => {
   }
 
   const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : "dispatch";
+  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === "main_worker_claim") {
     const authorization = req.headers.get("Authorization") ?? "";
-    const oidcToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+    const oidcToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
     if (!oidcToken || !await isTrustedMainSelfHealWorker(oidcToken)) {
       return json(401, { error: "GitHub Actions main self-heal OIDC identity không hợp lệ; từ chối worker." });
     }
@@ -364,7 +364,7 @@ Deno.serve(async (req) => {
 
   if (action === "ci_worker_claim") {
     const authorization = req.headers.get("Authorization") ?? "";
-    const oidcToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+    const oidcToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
     if (!oidcToken || !await isTrustedCiAutoRepairWorker(oidcToken)) {
       return json(401, { error: "GitHub Actions CI auto-repair OIDC identity không hợp lệ; từ chối worker." });
     }

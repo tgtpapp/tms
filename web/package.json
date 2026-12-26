@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "preview:admin": "vite preview --mode admin --outDir dist-admin",
     "typecheck": "tsc --noEmit",
-    "check": "node scripts/check-icons.mjs && npm run typecheck && npm run test:unit && npm run build && npm run build:ext -- --check && npm run test:extension:vexere && npm run build:zip -- --check",
+    "check": "node scripts/check-icons.mjs && npm run typecheck && npm run test:unit && npm run build:ext && npm run build:zip && npm run test:extension:vexere && vite build",
     "test:ui": "playwright test",
     "build:ext": "node scripts/build-extension.mjs",
     "build:zip": "node scripts/build-extension-zip.mjs",

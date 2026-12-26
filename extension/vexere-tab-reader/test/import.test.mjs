@@ -209,6 +209,22 @@ const rowOf = (db, id) => {
   console.log('ok - E3: giữ lịch sử chuyến đã xuất bến, không chặn đồng bộ phần còn lại');
 }
 
+// F0. Trạng thái Hủy nằm sau dòng thống kê vé vẫn phải thắng cờ fin=true.
+{
+  const cancelledAfterSummary = [
+    'Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước',
+    '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)',
+    '06:00', '60H-194.06', 'Ghế ngồi 14 chỗ', 'Ngô Huỳnh Anh',
+    '21% (3 vé: 3 ĐC, 0 T.t, 11 T)', 'Hủy',
+  ].join('\n');
+  const db = makeDb({ trips: [T('t_cancel_after_summary', 'r1', 'di', '06:00', 'v1')] });
+  const r = await importNewTrips(cancelledAfterSummary, db, '2026-12-05');
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t_cancel_after_summary']);
+  assert.equal(db.state.trips[0].status, 'huy');
+  assert.equal(r.huy.length, 1);
+  console.log('ok - F0: nhận trạng thái Hủy xuất hiện sau thống kê vé');
+}
+
 // F. Chuyến TMS dư chỉ được hủy khi snapshot tuyến đã đầy đủ và không có chuyến mới chưa định danh.
 {
   const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '2 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)', '08:00', '60H-194.06', 'Ghế ngồi 14 chỗ', 'Ngô Huỳnh Anh', '21% (3 vé: 3 ĐC, 0 T.t, 11 T)', '07:00', 'Hủy'].join('\n');

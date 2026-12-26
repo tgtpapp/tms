@@ -30,8 +30,16 @@ select is((select gemini_model from public.platform_tenants_admin_list() where c
 select ok((select gemini_connected from public.platform_tenants_admin_list() where code='tenant-trial-test'),
   'Trạng thái Gemini được xác nhận từ secret Vault còn tồn tại');
 
-select lives_ok($$ select public.platform_migration_create_job('tenants','server-cu','server-moi') $$,
-  'Tạo job migration bằng RPC có kiểm tra quyền');
+select throws_ok($ select public.platform_migration_create_job('platform',null,'server-moi') $,
+  '22023',null,'RPC từ chối nguồn NULL dù bỏ qua required ở giao diện');
+select throws_ok($ select public.platform_migration_create_job('platform','server-cu',null) $,
+  '22023',null,'RPC từ chối đích NULL dù gọi trực tiếp');
+select throws_ok($ select public.platform_migration_create_job('platform','   ','server-moi') $,
+  '22023',null,'RPC từ chối nguồn chỉ có khoảng trắng');
+select throws_ok($ select public.platform_migration_create_job('platform','server-cu','   ') $,
+  '22023',null,'RPC từ chối đích chỉ có khoảng trắng');
+select lives_ok($ select public.platform_migration_create_job('tenants','server-cu','server-moi') $,
+  'Tạo job migration bằng RPC có kiểm tra quyền và endpoint hợp lệ');
 select is((select count(*)::int from public.platform_migration_get_steps(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1))),8,'Job migration có đủ 8 bước');
 select lives_ok($$ select public.platform_migration_add_tenant(
@@ -52,19 +60,39 @@ select throws_ok($$ select public.platform_migration_update_step(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok','{"verified":true}'::jsonb,null) $$,
   '55000',null,'Không cho nhảy bước kiểm tra khi bước 1 chưa hoàn tất');
 
-select lives_ok($$ select public.platform_migration_update_step(
+select throws_ok($ select public.platform_migration_update_step(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',
-  '{"source_ref":"server-cu","dest_ref":"server-moi"}'::jsonb,null) $$,
+  '{"source_ref":"   ","dest_ref":"server-moi"}'::jsonb,null) $,
+  '22023',null,'Bước 1 từ chối nguồn rỗng khi gọi trực tiếp RPC');
+select throws_ok($ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',
+  '{"source_ref":"server-cu","dest_ref":""}'::jsonb,null) $,
+  '22023',null,'Bước 1 từ chối đích rỗng khi gọi trực tiếp RPC');
+select lives_ok($ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),1,'ok',
+  '{"source_ref":"server-cu","dest_ref":"server-moi"}'::jsonb,null) $,
   'Xác nhận bước 1 đúng nguồn và đích đã khai báo');
 
 select throws_ok($$ select public.platform_migration_update_step(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok','{"verified":true}'::jsonb,null) $$,
   '22023',null,'Không chấp nhận bằng chứng kiểm tra thiếu');
 
-select lives_ok($$ select public.platform_migration_update_step(
+select throws_ok($ select public.platform_migration_update_step(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok',
-  jsonb_build_object('checks',(select jsonb_agg(jsonb_build_object('name','check-'||n,'verified',true)) from generate_series(1,14) n)),null) $$,
-  'Xác nhận đủ 14 hạng mục kiểm tra có bằng chứng');
+  jsonb_build_object('checks',(select jsonb_agg(jsonb_build_object('name','fake-'||n,'verified',true)) from generate_series(1,14) n)),null) $,
+  '22023',null,'Bước 2 từ chối 14 tên tự đặt dù tất cả verified=true');
+select throws_ok($ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok',
+  jsonb_build_object('checks',(select jsonb_agg(jsonb_build_object('name',name,'verified','true')) from unnest(array['Dịch vụ AI','Dịch vụ phụ thuộc bên ngoài','Hàm xử lý phía máy chủ','Kho lưu trữ và tệp','Môi trường chạy (Node.js / Deno / Python)','Tác vụ nền và lịch chạy định kỳ','Thư viện phụ thuộc (tên và phiên bản)','Tiện ích mở rộng cơ sở dữ liệu','Tên miền và TLS','Biến môi trường','Webhook và kết nối tích hợp','Xác thực (Supabase Auth, …)','Cấu trúc dữ liệu và chính sách phân quyền','Phiên bản cơ sở dữ liệu']::text[]) as approved(name))),null) $,
+  '22023',null,'Bước 2 từ chối verified dạng chuỗi thay vì JSON boolean');
+select throws_ok($ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok',
+  jsonb_build_object('checks',(select jsonb_agg(jsonb_build_object('name',name,'verified',true)) from unnest(array['Dịch vụ AI','Dịch vụ phụ thuộc bên ngoài','Hàm xử lý phía máy chủ','Kho lưu trữ và tệp','Môi trường chạy (Node.js / Deno / Python)','Tác vụ nền và lịch chạy định kỳ','Thư viện phụ thuộc (tên và phiên bản)','Tiện ích mở rộng cơ sở dữ liệu','Tên miền và TLS','Biến môi trường','Webhook và kết nối tích hợp','Xác thực (Supabase Auth, …)','Cấu trúc dữ liệu và chính sách phân quyền','Phiên bản cơ sở dữ liệu']::text[][1:13]) as approved(name))),null) $,
+  '22023',null,'Bước 2 từ chối danh sách thiếu một hạng mục cố định');
+select lives_ok($ select public.platform_migration_update_step(
+  (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),2,'ok',
+  jsonb_build_object('checks',(select jsonb_agg(jsonb_build_object('name',name,'verified',true)) from unnest(array['Dịch vụ AI','Dịch vụ phụ thuộc bên ngoài','Hàm xử lý phía máy chủ','Kho lưu trữ và tệp','Môi trường chạy (Node.js / Deno / Python)','Tác vụ nền và lịch chạy định kỳ','Thư viện phụ thuộc (tên và phiên bản)','Tiện ích mở rộng cơ sở dữ liệu','Tên miền và TLS','Biến môi trường','Webhook và kết nối tích hợp','Xác thực (Supabase Auth, …)','Cấu trúc dữ liệu và chính sách phân quyền','Phiên bản cơ sở dữ liệu']::text[]) as approved(name))),null) $,
+  'Bước 2 chỉ chấp nhận đúng 14 hạng mục cố định với JSON boolean true');
 
 select throws_ok($$ select public.platform_migration_add_tenant(
   (select id from public.platform_migration_list_jobs() order by created_at desc limit 1),'tenant-trial-test') $$,

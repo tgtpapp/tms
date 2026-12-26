@@ -47,6 +47,6 @@ test('SA05 sends the selected module prompt through the authenticated backend', 
   assert.match(workerSource, /classify-module-scope/);
   assert.match(workerSource, /--base main --head/);
   assert.match(workerSource, /--draft/);
-  assert.match(workerSource, /echo \"TMS_OPENCODE_TOKEN=\\$token\" >> \"\\$GITHUB_ENV\"/);
-  assert.doesNotMatch(workerSource, /TMS_OPENCODE_TOKEN:\\s*\\$\\{\\{\\s*env\\.TMS_OPENCODE_TOKEN/);
+  assert.match(workerSource, /echo "TMS_OPENCODE_TOKEN=\$token" >> "\$GITHUB_ENV"/);
+  assert.doesNotMatch(workerSource, /TMS_OPENCODE_TOKEN:\s*\$\{\{\s*env\.TMS_OPENCODE_TOKEN/);
 });

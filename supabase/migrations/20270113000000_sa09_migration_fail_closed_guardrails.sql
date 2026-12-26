@@ -127,7 +127,7 @@ begin
   end if;
   select j.* into v_job from app.migration_jobs j where j.id = p_job_id for update;
   if not found then raise exception 'Không tìm thấy job di dời' using errcode = 'P0002'; end if;
-  if v_job.scope <> 'tenants'
+  if v_job.scope <> 'tenants' or v_job.status <> 'draft'
      or exists (select 1 from app.migration_steps s where s.job_id=p_job_id and s.step_number=2 and s.status <> 'pending') then
     raise exception 'Phạm vi tenant đã khóa hoặc Job không thuộc phạm vi tenant' using errcode = '55000';
   end if;
@@ -139,6 +139,8 @@ begin
   if v_tenant_id is null then raise exception 'Không tìm thấy nhà xe' using errcode = 'P0002'; end if;
   insert into app.migration_job_tenants(job_id,tenant_id) values(p_job_id,v_tenant_id)
   returning id into v_link_id;
+  perform public.platform_write_audit('add','migration_job_tenant',v_link_id::text,
+    jsonb_build_object('job_id',p_job_id,'tenant_id',v_tenant_id));
   return v_link_id;
 end;
 $$;
@@ -157,7 +159,8 @@ begin
   end if;
   select j.* into v_job from app.migration_jobs j where j.id = p_job_id for update;
   if not found then raise exception 'Không tìm thấy job di dời' using errcode = 'P0002'; end if;
-  if exists (select 1 from app.migration_steps s where s.job_id=p_job_id and s.step_number=2 and s.status <> 'pending') then
+  if v_job.status <> 'draft'
+     or exists (select 1 from app.migration_steps s where s.job_id=p_job_id and s.step_number=2 and s.status <> 'pending') then
     raise exception 'Danh sách tài sản đã khóa sau khi bắt đầu kiểm tra' using errcode = '55000';
   end if;
   if p_asset_type not in ('database','storage','domain','tls','auth','edge_function','worker','cron','webhook','frontend_build')
@@ -167,6 +170,8 @@ begin
   insert into app.migration_job_assets(job_id,asset_type,asset_name)
   values(p_job_id,p_asset_type,trim(p_asset_name))
   returning id into v_id;
+  perform public.platform_write_audit('add','migration_job_asset',v_id::text,
+    jsonb_build_object('job_id',p_job_id,'asset_type',p_asset_type,'asset_name',trim(p_asset_name)));
   return v_id;
 end;
 $$;

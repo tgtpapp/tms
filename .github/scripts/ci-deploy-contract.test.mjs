@@ -133,7 +133,7 @@ test("main self-heal enforces Emergency Stop before credentials, agent execution
   assert.ok(positions[0] < selfHeal.indexOf("- name: Exchange GitHub OIDC token with OpenCode"));
   assert.ok(positions[1] < selfHeal.indexOf("- name: AI phân tích và tự sửa theo vòng lặp"));
   assert.ok(positions[2] < selfHeal.indexOf("- name: Kiểm tra phạm vi, commit và tạo Draft PR sửa lỗi riêng"));
-  assert.match(selfHealEdge, /action === "main_worker_claim"/);
+  assert.match(selfHealEdge, /action === "main_worker_claim_v2"/);
   assert.match(selfHealEdge, /isTrustedMainSelfHealWorker\(oidcToken\)/);
   assert.match(selfHealEdge, /select\("enabled,stop_requested"\)/);
   assert.match(selfHealEdge, /settingsError \|\| !settings/);

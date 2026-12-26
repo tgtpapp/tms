@@ -2,8 +2,6 @@ name: TMS OpenCode Free Coding Agent
 run-name: TMS AI Code Agent · ${{ github.event.issue.number || inputs.issue_number || github.run_id }}
 
 on:
-  issues:
-    types: [opened]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -32,19 +30,8 @@ jobs:
   opencode-free-agent:
     if: >-
       github.actor == 'tgtpapp' &&
-      (
-        (
-          github.event_name == 'issues' &&
-          github.event.action == 'opened' &&
-          github.event.issue.state == 'open' &&
-          contains(github.event.issue.body, '<!-- tms-opencode-free-task -->') &&
-          github.event.issue.author_association == 'OWNER'
-        ) ||
-        (
-          github.event_name == 'workflow_dispatch' &&
-          inputs.task_scope == 'SA05'
-        )
-      )
+      github.event_name == 'workflow_dispatch' &&
+      inputs.task_scope == 'SA05'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -68,7 +55,8 @@ jobs:
           jq -e '
             .state == "open" and
             .user.login == "tgtpapp" and
-            (.body | contains("<!-- tms-opencode-free-task -->"))
+            (.body | contains("<!-- tms-opencode-free-task:SA05 -->")) and
+            (.body | contains("TMS_TASK_SCOPE=SA05"))
           ' <<<"$issue_json" >/dev/null || {
             echo "::error::Chỉ nhận Issue đang mở do owner tgtpapp tạo và có marker OpenCode."
             exit 1
@@ -176,7 +164,7 @@ jobs:
 
       - name: Prepare owner task
         env:
-          TASK_SCOPE: ${{ github.event_name == 'workflow_dispatch' && inputs.task_scope || 'ISSUE_REQUEST' }}
+          TASK_SCOPE: ${{ inputs.task_scope }}
         run: |
           set -euo pipefail
           {

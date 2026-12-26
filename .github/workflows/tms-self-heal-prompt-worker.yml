@@ -1,0 +1,172 @@
+name: TMS AI Module Prompt Worker
+run-name: Self-heal prompt ${{ inputs.module_code }} · ${{ inputs.run_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID yêu cầu SA05"
+        required: true
+        type: string
+      module_code:
+        description: "Module đã chọn trong thư viện prompt"
+        required: true
+        type: string
+      prompt:
+        description: "Nội dung prompt đã được Super Admin xác nhận"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: tms-self-heal-prompt-${{ inputs.module_code }}-${{ inputs.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    if: github.ref == 'refs/heads/main' && inputs.module_code != 'M07'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Verify SA05 request and emergency stop
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          oidc="$(curl --fail-with-body --silent --show-error --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" -H "Content-Type: application/json" -H "Authorization: Bearer $oidc" --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"prompt_worker_claim",run_id:$run_id}')")"
+          unset oidc
+          jq -e '.claimed == true' <<< "$response" >/dev/null
+
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate request and create isolated repair branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          MODULE_CODE: ${{ inputs.module_code }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9a-f-]{36}$ ]]
+          [[ "$MODULE_CODE" =~ ^(M(0[1-9]|10)|SA(0[1-9]|10))$ ]]
+          [[ "$MODULE_CODE" != "M07" ]]
+          source_sha="$(git rev-parse HEAD)"
+          repair_branch="ai/prompt-${MODULE_CODE,,}-$RUN_ID"
+          git checkout -b "$repair_branch"
+          echo "SOURCE_SHA=$source_sha" >> "$GITHUB_ENV"
+          echo "REPAIR_BRANCH=$repair_branch" >> "$GITHUB_ENV"
+
+      - name: Exchange GitHub OIDC token with OpenCode
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          set -euo pipefail
+          oidc="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er '.value')"
+          token="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors https://opencode.ai/console/auth/oauth/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token_type=urn:ietf:params:oauth:token-type:jwt -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a --data-urlencode "subject_token=$oidc" | jq -er '.access_token')"
+          unset oidc
+          test -n "$token"
+          echo "::add-mask::$token"
+          echo "TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"
+
+      - name: Configure restricted OpenCode
+        run: |
+          set -euo pipefail
+          npm install --global @opencode/cli
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "permissions": [
+              {"action":"read","resource":"*","effect":"allow"},
+              {"action":"read","resource":"*.env*","effect":"deny"},
+              {"action":"read","resource":"*.pem","effect":"deny"},
+              {"action":"read","resource":"*.key","effect":"deny"},
+              {"action":"read","resource":"**/secrets/**","effect":"deny"},
+              {"action":"edit","resource":"*","effect":"allow"},
+              {"action":"edit","resource":".github/workflows/**","effect":"deny"},
+              {"action":"edit","resource":"CLAUDE.md","effect":"deny"},
+              {"action":"edit","resource":"AGENTS.md","effect":"deny"},
+              {"action":"edit","resource":"*.env*","effect":"deny"},
+              {"action":"edit","resource":"*.pem","effect":"deny"},
+              {"action":"edit","resource":"*.key","effect":"deny"},
+              {"action":"shell","resource":"*","effect":"deny"},
+              {"action":"subagent","resource":"*","effect":"deny"},
+              {"action":"external_directory","resource":"*","effect":"deny"},
+              {"action":"webfetch","resource":"*","effect":"deny"},
+              {"action":"websearch","resource":"*","effect":"deny"},
+              {"action":"question","resource":"*","effect":"deny"}
+            ],
+            "providers":{"opencode":{"env":["TMS_OPENCODE_TOKEN"],"settings":{"apiKey":"{env:TMS_OPENCODE_TOKEN}"}}}
+          }
+          JSON
+          cp opencode.json "$RUNNER_TEMP/opencode-permissions.json"
+
+      - name: Execute the selected module prompt (one deep pass)
+        env:
+          MODULE_CODE: ${{ inputs.module_code }}
+          MODULE_PROMPT: ${{ inputs.prompt }}
+          TMS_OPENCODE_TOKEN: ${{ env.TMS_OPENCODE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ ${#MODULE_PROMPT} -ge 40 && ${#MODULE_PROMPT} -le 12000 ]]
+          cat > "$RUNNER_TEMP/module-task.md" <<'PROMPT'
+          Bạn là coding agent TMS. Đọc CLAUDE.md, AGENTS.md và docs/MODULE-REGISTRY.md trên HEAD hiện tại.
+          Thực hiện đúng một lượt kiểm tra sâu, truy nguyên root cause và sửa triệt để trong đúng module được chỉ định.
+          Chỉ được sửa file thuộc module được giao và test trực tiếp của module đó. Không sửa workflow, CLAUDE.md, AGENTS.md, secrets, .env, dữ liệu Production hoặc dữ liệu nghiệp vụ tenant.
+          Không dùng Gemini, Arena, OpenRouter, SambaNova hay Cloudflare Workers AI. Không đọc hoặc sửa M07. Không tự merge hoặc deploy.
+          Thêm/cập nhật test tập trung; không xóa, bỏ qua hoặc nới lỏng test. Nếu phát hiện dependency ngoài module hoặc phạm vi không xác định, dừng an toàn và không publish patch.
+          PROMPT
+          printf '\nModule: %s\n\nPrompt của Super Admin:\n%s\n' "$MODULE_CODE" "$MODULE_PROMPT" >> "$RUNNER_TEMP/module-task.md"
+          cp "$RUNNER_TEMP/opencode-permissions.json" opencode.json
+          timeout 900s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/module-task.md" --agent build --model-timeout 60
+          rm -f opencode.json
+          git diff --check
+          git diff --name-only > "$RUNNER_TEMP/changed.txt"
+          test -s "$RUNNER_TEMP/changed.txt"
+          node .github/scripts/classify-module-scope.mjs < "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/scope.json"
+          jq -e --arg module "$MODULE_CODE" '.unknown == false and (.modules | length == 1) and .modules[0] == $module' "$RUNNER_TEMP/scope.json" >/dev/null
+          if grep -q '^web/' "$RUNNER_TEMP/changed.txt"; then
+            (cd web && npm ci --no-audit --no-fund && npm run check)
+          fi
+          while IFS= read -r file; do
+            [[ -n "$file" ]] || continue
+            deno check "$file"
+          done < <(grep -E '^supabase/functions/[^/]+/index\.ts$' "$RUNNER_TEMP/changed.txt" || true)
+
+      - name: Recheck emergency stop before publishing
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          oidc="$(curl --fail-with-body --silent --show-error --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" -H "Content-Type: application/json" -H "Authorization: Bearer $oidc" --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"prompt_worker_claim",run_id:$run_id}')")"
+          unset oidc
+          jq -e '.claimed == true' <<< "$response" >/dev/null
+
+      - name: Publish isolated Draft PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODULE_CODE: ${{ inputs.module_code }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          git add -u
+          git add --all -- ':!opencode.json' ':!*.env*' ':!*.pem' ':!*.key' ':!.github/workflows/**' ':!CLAUDE.md' ':!AGENTS.md'
+          git diff --cached --quiet && { echo "::error::Không có patch an toàn để publish."; exit 1; } || true
+          git -c user.name="TMS AI Self-Healing" -c user.email="tms-ai-self-healing@users.noreply.github.com" commit -m "fix(self-heal): execute $MODULE_CODE prompt"
+          git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git push origin "HEAD:refs/heads/$REPAIR_BRANCH"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$REPAIR_BRANCH" --draft --title "fix(self-heal): $MODULE_CODE prompt task" --body "## SA05 Module Prompt Dispatch\n- Module: $MODULE_CODE\n- Request: $RUN_ID\n- Base: main\n- Scope verified against module ownership map.\n- One deep pass; targeted checks run.\n- Draft only; no auto-merge or Production deploy."

@@ -76,7 +76,7 @@ test('Vexere cancellation after a non-empty ticket summary is excluded from manu
     'Ghế ngồi 14 chỗ',
     '21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
     'Hủy',
-  ].join('\\n'));
+  ].join('\n'));
   assert.equal(parsed.kind, 'vexere');
   assert.equal(parsed.nHuy, 1);
   assert.equal(parsed.items.length, 0);

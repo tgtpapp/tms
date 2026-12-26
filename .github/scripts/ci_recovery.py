@@ -34,6 +34,12 @@ CONFIG = re.compile(
     re.I,
 )
 APPROVAL = re.compile(r"(approval required|waiting for approval|environment protection)", re.I)
+SCHEMA_DRIFT = re.compile(
+    r"(relation [\"']?[^\n]+[\"']? already exists|"
+    r"already exists \(sqlstate 42p07\)|duplicate_table|"
+    r"remote migration versions? not found|migration history.*does not match)",
+    re.I,
+)
 CODE_FAILURE = re.compile(
     r"(\b(?:unit tests?|integration tests?|smoke tests?|regression tests?|"
     r"e2e|playwright|pytest|vitest|jest|assert(?:ion)?|typecheck|tsc|"
@@ -73,6 +79,8 @@ def classify(conclusion: str, run_attempt: int, jobs: list[dict[str, Any]], log_
             category, action, reason = "approval", "blocked", "Job đang chờ phê duyệt hoặc environment protection."
         elif CONFIG.search(evidence_text):
             category, action, reason = "permissions_or_config", "blocked", "Phát hiện dấu hiệu quyền, xác thực hoặc secret/config; không retry và không gọi agent."
+        elif SCHEMA_DRIFT.search(evidence_text):
+            category, action, reason = "database_schema_drift", "blocked", "Phát hiện xung đột schema/migration trên môi trường DB; dừng tự động, yêu cầu chủ DB kiểm tra trạng thái trước mọi thay đổi."
         elif not failed and conclusion in {"timed_out", "startup_failure"}:
             category, action, reason = "infrastructure", "retry_failed_jobs", "Workflow timeout/startup failure không có job cụ thể; sẽ bị chặn ở bước kiểm tra job ID."
         elif not failed:

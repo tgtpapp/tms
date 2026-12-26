@@ -67,6 +67,33 @@ class RecoveryClassificationTests(unittest.TestCase):
         self.assertEqual(result["category"], "code_failure")
         self.assertEqual(result["action"], "open_repair_draft_pr")
 
+    def test_production_schema_drift_is_blocked_not_repaired_or_retried(self):
+        jobs = [{"id": 26, "name": "Đưa database + Edge Function lên Supabase (bản chạy thật)",
+                 "conclusion": "failure", "steps": [{"name": "supabase db push", "conclusion": "failure"}]}]
+        log = 'ERROR: relation "place_cameras" already exists (SQLSTATE 42P07)'
+        result = classify("failure", 1, jobs, log)
+        self.assertEqual(result["category"], "database_schema_drift")
+        self.assertEqual(result["action"], "blocked")
+        self.assertFalse(result["retryable"])
+        self.assertEqual(result["failed_job_ids"], [26])
+
+    def test_schema_drift_takes_precedence_over_infra_log_retry(self):
+        jobs = [{"id": 27, "name": "Deploy", "conclusion": "failure",
+                 "steps": [{"name": "Deploy step", "conclusion": "failure"}]}]
+        log = 'Lost communication with the runner\\nERROR: relation "place_cameras" already exists (SQLSTATE 42P07)'
+        result = classify("failure", 1, jobs, log)
+        self.assertEqual(result["category"], "database_schema_drift")
+        self.assertEqual(result["action"], "blocked")
+        self.assertFalse(result["retryable"])
+
+    def test_schema_drift_log_without_failed_job_metadata_is_blocked(self):
+        log = 'ERROR: relation "place_cameras" already exists (SQLSTATE 42P07)'
+        result = classify("startup_failure", 1, [], log)
+        self.assertEqual(result["category"], "database_schema_drift")
+        self.assertEqual(result["action"], "blocked")
+        self.assertFalse(result["retryable"])
+        self.assertEqual(result["failed_job_ids"], [])
+
     def test_unknown_failure_without_code_evidence_is_blocked(self):
         jobs = [{"id": 23, "name": "Deploy", "conclusion": "failure",
                  "steps": [{"name": "Post checkout", "conclusion": "failure"}]}]

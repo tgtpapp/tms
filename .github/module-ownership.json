@@ -1415,6 +1415,14 @@
       "paths": [
         "web/tests/unit/edgeFunctionDeploy.test.ts"
       ]
+    },
+    {
+      "scope": "SA09",
+      "app": "super-admin",
+      "paths": [
+        "supabase/migrations/20270114120000_sa09_exact_preflight_validation.sql",
+        "supabase/tests/database/97_sa09_migration_preflight.test.sql"
+      ]
     }
   ]
 }

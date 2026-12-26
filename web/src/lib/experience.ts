@@ -23,7 +23,11 @@ export function setExperienceMode(mode: ExperienceMode): void {
 export function initExperienceMode(): void {
   try {
     if (localStorage.getItem(PREMIUM_DEFAULT_KEY) !== '1') {
-      localStorage.setItem(KEY, 'premium');
+      // Chỉ thiết bị CHƯA từng chủ động chọn mới sang Premium mặc định. Lựa chọn
+      // Classic/Premium đã lưu từ trước (kể cả bản cũ chưa có dấu flag này) phải
+      // được tôn trọng — trước đây nhánh này ghi đè cả lựa chọn Classic đã lưu.
+      const saved = localStorage.getItem(KEY);
+      if (saved !== 'classic' && saved !== 'premium') localStorage.setItem(KEY, 'premium');
       localStorage.setItem(PREMIUM_DEFAULT_KEY, '1');
     }
   } catch { /* storage có thể bị chặn; getExperienceMode vẫn mặc định Premium */ }

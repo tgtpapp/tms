@@ -27,7 +27,7 @@ installErrorLog();   // nhớ các lỗi gần nhất trên máy để gửi kè
 
 setFavicon(splashBrand()?.logo);   // logo nhà xe đăng nhập lần trước trên máy này hiện ngay trên thanh địa chỉ
 initTheme();   // áp giao diện đã chọn trước khi vẽ (không nháy màu)
-initExperienceMode();   // Classic/Premium: lựa chọn riêng của thiết bị, Classic là mặc định
+initExperienceMode();   // Classic/Premium: lựa chọn riêng của thiết bị, Premium là mặc định
 
 // Quét mã QR trên lệnh vận chuyển (Zalo / camera): trang lưu lệnh đã đóng dấu, không cần đăng nhập
 const lenhToken = new URLSearchParams(window.location.search).get('l');

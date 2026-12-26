@@ -228,3 +228,17 @@
 - **Bài học tái sử dụng:** failure không đồng nghĩa code defect; coding agent chỉ được kích hoạt khi log/failed step có bằng chứng đủ cụ thể.
 - **Phòng ngừa:** duy trì nhánh `unknown_failure` fail-closed và test mọi nhánh phân loại trước khi thay đổi workflow intake.
 - **Liên kết bằng chứng:** Issue #515; PR sửa mainline follow-up.
+
+---
+
+## EM-015 — Mặc định mới ghi đè lựa chọn cũ của người dùng khi thiếu flag chuyển đổi
+
+- **ID / Ngày:** EM-015 / 2026-12-25.
+- **Nhiệm vụ / phạm vi:** Issue #562 — parity Classic/Premium; `web/src/lib/experience.ts` (`initExperienceMode`), control phong cách ở topbar Super Admin.
+- **Triệu chứng và bằng chứng:** `initExperienceMode` khi thiếu `tms.premium-default-v1` ghi thẳng `tms.experience-mode='premium'`; thiết bị đã chọn Classic từ bản cũ (chưa có flag) bị lật sang Premium ở lần chạy đầu tiên — trái comment "chưa từng chủ động chọn". Super Admin nạp Premium qua `admin.tsx` nhưng không có UI chuyển về Classic.
+- **Nguyên nhân gốc:** **Đã xác nhận từ code:** nhánh chuyển mặc định không phân biệt "chưa chọn" với "đã chọn Classic"; chỉ kiểm tra flag, không kiểm tra giá trị lựa chọn hiện có.
+- **Giải pháp:** chỉ áp Premium khi giá trị đã lưu không phải `classic`/`premium` hợp lệ, rồi mới đặt flag; thêm select Classic/Premium vào topbar Super Admin (cùng `setExperienceMode` như TMS). Kiểm thử: unit `experience.test.ts` (Classic cũ được giữ, trống→Premium, giá trị lạ→Premium), E2E tenant `giao-dien-premium.spec.ts` và Super Admin `super-admin-smoke.spec.ts` (chuyển + tải lại giữ lựa chọn).
+- **Kết quả:** chưa chạy trong môi trường agent (không có shell); chờ CI của Draft PR xác nhận unit/E2E/typecheck. Chưa kiểm chứng trên Production.
+- **Bài học tái sử dụng:** khi đổi giá trị mặc định cho một lựa chọn đã lưu, migration phía client phải tôn trọng mọi giá trị hợp lệ đã lưu trước đó; flag "đã áp mặc định mới" chỉ được đặt khi biết chắc người dùng chưa chọn. Đối chiếu cả hai chiều (Classic cũ lẫn Premium cũ) bằng test.
+- **Phòng ngừa:** thêm test giữ lựa chọn cũ cho CẢ hai giá trị hợp lệ mỗi khi đổi mặc định; kiểm tra key lựa chọn không thuộc nhóm bị xóa khi đăng xuất (`tms:`) — key hiện tại dùng `tms.` nên sống qua `clearCache`.
+- **Liên kết bằng chứng:** Issue #562 (batch parity), #556 (tracker).

@@ -254,7 +254,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   }
 
   // Khi cửa sổ nhập mở, tự yêu cầu extension chọn đúng ngày đang xem, đọc lịch và chuyển thẳng vào parser.
-  useEffect(() => { void readFromTab(); /* chỉ chạy một lần khi mở modal */ }, []);
+  useEffect(() => {
+    void readFromTab();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day]);
 
   function readText(raw: string) {
     const lay = parseVxLayoutPayload(raw);

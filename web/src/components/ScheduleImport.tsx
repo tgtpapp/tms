@@ -463,7 +463,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   // Chỉ tự ghi những chuyến đã khớp duy nhất với chuyến TMS và xe/lái xe đều nhận diện được.
   // Chuyến mới, dòng hủy, thiếu dữ liệu hoặc xung đột vẫn để người dùng xem xét.
   useEffect(() => {
-    if (!autoApplyEnabled || !P || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length) return;
+    if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length) return;
     const matched = rows.filter((r) => r.trip && r.route?.id && r.ok && !r.same && !r.del && r.v && r.e);
     setAutoApplyEnabled(false);
     if (!matched.length) return;
@@ -471,7 +471,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (autoApplyKeyRef.current === key) return;
     autoApplyKeyRef.current = key;
     void apply(matched);
-  }, [autoApplyEnabled, P, src, tripLoading, loadError, busy, rows, day]);
+  }, [autoApplyEnabled, P, base, src, tripLoading, loadError, busy, rows, day]);
   const nSame = rows.filter((r) => r.same).length;
   const nDiff = rows.filter((r) => r.ok && r.trip && !r.same && r.st.startsWith('Khác')).length;
   const nNew = rows.filter((r) => r.ok && !r.trip && !r.reopen).length;

@@ -485,7 +485,10 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 **Quy tắc ưu tiên:** TMS có 10 module M01–M10; Super Admin có 10 module SA01–SA10. Hai danh mục độc lập, mỗi module có tracking PR, CI và nghiệm thu đúng ứng dụng/phạm vi sở hữu.
 
 
-### 20.6. Tiêu chuẩn giao việc và vòng tự sửa OpenCode (BẮT BUỘC)
+### 20.6. Tiêu chuẩn giao việc và vòng tự sửa cho MỌI AI WORKER (BẮT BUỘC)
+
+**Phạm vi áp dụng toàn cục:** tiêu chuẩn này bắt buộc đối với mọi tác nhân AI tham gia dự án TMS, không phụ thuộc nhà cung cấp, mô hình, giao diện hay cách được gọi. Bao gồm OpenCode, GitHub Actions agents, coding agents, AI worker tự động/định kỳ, trợ lý AI và **ChatGPT khi thực hiện hoặc điều phối công việc TMS**. Không worker nào được miễn trừ hoặc tự đặt quy trình yếu hơn. Người điều phối phải truyền đầy đủ phạm vi, giới hạn và cổng nghiệm thu cho worker được giao; worker phải đọc và tuân thủ CLAUDE.md cùng các chỉ dẫn module liên quan trước khi thao tác.
+
 
 1. **Phạm vi mặc định:** mỗi tác vụ sửa chữa chỉ xử lý một module trên một repair branch. Phải xác định rõ ứng dụng (TMS tenant hoặc Super Admin), mã module, PR sở hữu và danh sách path được phép trước khi agent ghi file.
 2. **Ngoại lệ nhiều module:** chỉ gộp 2–3 module khi có dependency kỹ thuật trực tiếp, được chứng minh bằng caller/callee, contract hoặc shared component thực sự bị ảnh hưởng; phải ghi rõ lý do và tiêu chí nghiệm thu riêng cho từng module. Trên 3 module phải dừng và xin chủ đầu tư phê duyệt phạm vi trước khi thực hiện.

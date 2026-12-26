@@ -267,26 +267,18 @@ jobs:
       - name: Cài dependencies
         working-directory: web
         run: npm ci --no-audit --no-fund
-      - name: Kiểm tra bundle và ZIP đã commit (trước khi build lại)
-        id: committed_check
-        continue-on-error: true
-        working-directory: web
-        run: |
-          npm run build:ext -- --check
-          npm run build:zip -- --check
+      # Bundle và ZIP là artifact sinh từ source. Build/test chúng trước khi preview;
+      # không bắt buộc commit bản nhị phân/JS sinh sẵn vì CI/Pages đều build lại từ source.
       - name: Sinh bundle và ZIP chính thức từ source
-        if: always() && !cancelled()
         working-directory: web
         run: |
           npm run build:ext
           npm run build:zip
-      - name: Chạy regression extension
-        id: extension_tests
-        if: always() && !cancelled()
+          unzip -t public/tms-doc-lich-tab.zip
+      - name: Chạy regression extension trên bundle vừa sinh
         working-directory: web
         run: npm run test:extension:vexere
-      - name: Lưu bundle và ZIP đã sinh để đồng bộ vào PR
-        if: always() && !cancelled()
+      - name: Lưu bundle và ZIP đã sinh để kiểm tra/phát hành
         uses: actions/upload-artifact@v4
         with:
           name: vexere-extension-generated
@@ -295,15 +287,6 @@ jobs:
             web/public/tms-doc-lich-tab.zip
           if-no-files-found: error
           retention-days: 7
-      - name: Đánh đỏ CI nếu artifact đã commit bị cũ
-        if: always() && !cancelled()
-        env:
-          CHECK_OUTCOME: ${{ steps.committed_check.outcome }}
-        run: |
-          if [ "$CHECK_OUTCOME" != "success" ]; then
-            echo "::error::Bundle/ZIP đã commit chưa khớp source. Dùng artifact vexere-extension-generated để cập nhật PR."
-            exit 1
-          fi
 
   admin-build:
     name: Build riêng Super Admin app

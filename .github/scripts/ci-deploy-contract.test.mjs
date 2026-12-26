@@ -139,7 +139,8 @@ test("main self-heal enforces Emergency Stop before credentials, agent execution
   assert.match(selfHealEdge, /select\("stop_requested"\)/);
   assert.match(selfHealEdge, /settingsError \|\| !settings/);
   assert.match(selfHealEdge, /settings\.stop_requested/);
-  assert.match(selfHealLogic, /"tms-main-self-heal\\.yml":[\\s\\S]*?tgtpapp\\/tms\\/\\.github\\/workflows\\/tms-main-self-heal\\.yml@refs\\/heads\\/main/);
+  assert.match(selfHealLogic, /SELF_HEAL_ALLOWED_REF = "refs\\/heads\\/main"/);
+  assert.match(selfHealLogic, /"tms-main-self-heal\\.yml":[\\s\\S]*?\\$\\{SELF_HEAL_REPO\\}\\/\\.github\\/workflows\\/tms-main-self-heal\\.yml@\\$\\{SELF_HEAL_ALLOWED_REF\\}/);
 });
 
 test("main self-heal accepts only a completed failed CI run for the exact main SHA and repository", () => {

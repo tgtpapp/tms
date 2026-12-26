@@ -127,7 +127,8 @@ var hhmm = (iso) => new Date(iso).toLocaleTimeString("vi-VN", { timeZone: TZ, ho
 var msg = (e) => e instanceof Error ? e.message : String(e);
 var todayVn = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: TZ });
 async function importNewTrips(text, db, today, tuyChon = {}) {
-  const huyChuyenCon = tuyChon.huyChuyenCon ?? true;
+  const ngayTuongLai = today > todayVn();
+  const huyChuyenCon = ngayTuongLai ? false : (tuyChon.huyChuyenCon ?? true);
   const P = parseVexere(text);
   const canCoLich = P.items.length > 0 || P.kind === "vexere" && P.routeNames.length > 0;
   if (!canCoLich) {

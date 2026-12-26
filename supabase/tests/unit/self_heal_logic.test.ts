@@ -3,7 +3,7 @@ import {
   activeSelfHealRunStatuses,
   collectCancellableWorkerIds,
   emergencyStopRequestStatuses,
-  isCancelResponseOk,
+  isCancelResponseAccepted,
   isCancellableWorkflowRunStatus,
   isTrustedWorkerClaims,
   isVerifiedTerminalWorkflowRun,
@@ -105,10 +105,10 @@ Deno.test("Emergency Stop covers queued and dispatching requests, not only runni
   assertEquals([...activeSelfHealRunStatuses()], ["queued", "dispatching", "running"]);
 });
 
-Deno.test("only HTTP 202 is accepted directly; HTTP 409 requires a verified follow-up GET", () => {
-  assertEquals(isCancelResponseOk(202), true);
+Deno.test("only HTTP 202 is accepted; accepted or conflicting cancellation still requires terminal GET verification", () => {
+  assertEquals(isCancelResponseAccepted(202), true);
   for (const status of [0, 200, 204, 400, 401, 403, 404, 409, 422, 500, 502]) {
-    assertEquals(isCancelResponseOk(status), false, `HTTP ${status} must not count as cancelled`);
+    assertEquals(isCancelResponseAccepted(status), false, `HTTP ${status} must not count as cancelled`);
   }
 });
 

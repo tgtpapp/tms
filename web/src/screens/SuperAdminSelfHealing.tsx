@@ -19,6 +19,7 @@ export function SuperAdminSelfHealing() {
   const [runs,setRuns] = useState<Run[]>([]);
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState(false);
+  const [stopBusy,setStopBusy] = useState(false);
   const [scanActivity,setScanActivity] = useState<string|null>(null);
   const [message,setMessage] = useState('');
   const [datesText,setDatesText] = useState('');
@@ -87,7 +88,7 @@ export function SuperAdminSelfHealing() {
     finally { setScanActivity(null);setBusy(false); }
   }
   async function stop() {
-    setBusy(true);setMessage('');
+    setStopBusy(true);setMessage('');
     try {
       await rpc('platform_self_heal_stop');
       const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop'}});
@@ -96,7 +97,7 @@ export function SuperAdminSelfHealing() {
       setMessage(data?.cancelled_workers ? 'Đã dừng khẩn cấp và gửi lệnh hủy '+data.cancelled_workers+' tác tử đang chạy.' : 'Đã khóa nhận việc mới và hủy các yêu cầu đang chờ.');
       await load();
     }
-    catch(e){setMessage(formatPlatformError(e));} finally{setBusy(false);}
+    catch(e){setMessage(formatPlatformError(e));} finally{setStopBusy(false);}
   }
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
@@ -128,11 +129,11 @@ export function SuperAdminSelfHealing() {
         <input style={{...field,width:'100%',display:'block',marginTop:5}} placeholder="2026-12-25, 2026-12-26" value={datesText} onChange={e=>setDatesText(e.target.value)}/>
       </label>
       <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:16}}>
-        <button className="btn primary" disabled={busy} onClick={()=>void save()}>{busy?'Đang xử lý…':'Lưu lịch bảo trì'}</button>
-        <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runSourceScan('quick')}>Quét nhanh mã nguồn</button>
-        <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runSourceScan('deep')}>Quét sâu mã nguồn</button>
-        <button className="btn" disabled={busy || settings.stop_requested} onClick={()=>void runNow()}>Quét CI và giao việc sửa lỗi</button>
-        <button className="btn danger" disabled={busy} onClick={()=>void stop()}>Dừng khẩn cấp</button>
+        <button className="btn primary" disabled={busy || stopBusy} onClick={()=>void save()}>{busy?'Đang xử lý…':'Lưu lịch bảo trì'}</button>
+        <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runSourceScan('quick')}>Quét nhanh mã nguồn</button>
+        <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runSourceScan('deep')}>Quét sâu mã nguồn</button>
+        <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runNow()}>Quét CI và giao việc sửa lỗi</button>
+        <button className="btn danger" disabled={stopBusy}>{stopBusy?'Đang dừng…':'Dừng khẩn cấp'}</button>
       </div>
     </div>
     <div style={panel}>
@@ -147,7 +148,7 @@ export function SuperAdminSelfHealing() {
       </ul>
       <p className="small muted">Phạm vi tự sửa hiện tại là nhánh mã nguồn trên GitHub, quy trình kiểm tra tự động và mã nguồn. Bộ lập lịch kiểm tra mỗi 5 phút theo giờ Việt Nam; chỉ chạy khi bật, đúng ngày và khung giờ. Mỗi lượt xử lý tối đa 3 nhánh đủ điều kiện.</p>
     </div>
-    <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu bảo trì</b><button className="btn small" disabled={busy} onClick={()=>void load()}>Làm mới</button></div>
+    <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu bảo trì</b><button className="btn small" disabled={busy || stopBusy} onClick={()=>void load()}>Làm mới</button></div>
       {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=>{
         const scan=r.details?.scan as {scan_id?:string;commit_sha?:string;depth?:string;complete?:boolean;summary?:{total?:number;critical?:number;high?:number;medium?:number};coverage?:{source_files_scanned?:number;source_files_eligible?:number;dependency_advisories?:string;runtime_health?:string};comparison?:{status?:string;counts?:{new?:number;resolved?:number;persistent?:number};baseline_commit_sha?:string|null};findings?:Array<{id:string;severity:string;path:string;line:number;message:string}>}|undefined;
         return <div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}>

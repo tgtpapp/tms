@@ -523,7 +523,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         <div>
           <b>Dán lịch từ Vexere</b>
           <p className="small muted">Chỉ áp dụng lịch đúng ngày <b>{fmtDate(day)}</b>. Tiện ích tự chọn ngày Vexere, lấy lịch và chuyển vào đây. Các chuyến khớp duy nhất, đủ xe/lái xe sẽ tự cập nhật; dòng mới hoặc có xung đột sẽ chờ xử lý. Cũng hỗ trợ dán bảng từ Excel.</p>
-          <textarea rows={8} className="paste-box" value={txt} onChange={(e) => { setAutoApplyEnabled(false); setTxt(e.target.value); }} aria-label="Nội dung dán từ Vexere"
+          <textarea rows={8} className="paste-box" value={txt} onChange={(e) => { tabReadSequenceRef.current++; setTabBusy(false); setAutoApplyEnabled(false); setTxt(e.target.value); }} aria-label="Nội dung dán từ Vexere"
                     placeholder="Dán nội dung trang Vexere vào đây: dán xong tự đọc và so sánh với lịch ngày đang xem. Dán lại bao nhiêu lần cũng được." />
           <div className="actions"><button type="button" className="btn small" disabled={tabBusy} onClick={() => void readFromTab()}>{tabBusy ? 'Đang đọc tab kia…' : '⇩ Lấy từ tab Vexere đang mở'}</button></div>
           {msg && <div className="small">{msg.ok && <span className="state-con_han">{msg.ok}</span>}{msg.warn.map((w) => <div key={w} className="state-het_han">{w}</div>)}</div>}

@@ -632,6 +632,174 @@ select ok(
     'public.import_schedule_atomic_full(uuid[],text,jsonb,jsonb,jsonb,uuid[],jsonb,uuid[],text)', 'EXECUTE'),
   'Người dùng đã xác thực được gọi overload tương thích 9 tham số'
 );
+select ok(
+  not has_function_privilege('anon',
+    'public.import_schedule_atomic_full(uuid[],text,jsonb,jsonb,jsonb,uuid[],jsonb,uuid[],text)', 'EXECUTE'),
+  'Khách (anon) không gọi được overload tương thích 9 tham số'
+);
+select ok(
+  pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_full(uuid[],text,jsonb,jsonb,jsonb,uuid[],jsonb,uuid[],text)'::regprocedure
+  ) ~ $re$select public\.import_schedule_atomic_full\([[:space:]]*coalesce\(p_rows, '\[\]'::jsonb\),[[:space:]]*p_src,[[:space:]]*coalesce\(p_scope, '\{\}'::uuid\[\]\),[[:space:]]*coalesce\(p_reopen_ids, '\{\}'::uuid\[\]\),[[:space:]]*coalesce\(p_cancel_ids, '\{\}'::uuid\[\]\),[[:space:]]*p_cancel_reason,[[:space:]]*coalesce\(p_new_routes, '\[\]'::jsonb\),[[:space:]]*coalesce\(p_new_vehicles, '\[\]'::jsonb\),[[:space:]]*'\[\]'::jsonb,[[:space:]]*coalesce\(p_new_trips, '\[\]'::jsonb\)$re$,
+  'Overload 9 tham số chuyển tiếp sang overload 10 tham số với p_new_staff = []'
+);
+
+create table t.legacy_snapshot (k text primary key, n bigint not null, h text not null);
+insert into t.legacy_snapshot
+select 'routes', count(*), md5(coalesce(string_agg(to_jsonb(r)::text, '|' order by to_jsonb(r)::text), '')) from public.routes r
+union all
+select 'vehicles', count(*), md5(coalesce(string_agg(to_jsonb(v)::text, '|' order by to_jsonb(v)::text), '')) from public.vehicles v
+union all
+select 'trips', count(*), md5(coalesce(string_agg(to_jsonb(t)::text, '|' order by to_jsonb(t)::text), '')) from public.trips t
+union all
+select 'staff_members', count(*), md5(coalesce(string_agg(to_jsonb(s)::text, '|' order by to_jsonb(s)::text), '')) from public.staff_members s
+union all
+select 'trip_crew', count(*), md5(coalesce(string_agg(to_jsonb(c)::text, '|' order by to_jsonb(c)::text), '')) from public.trip_crew c
+union all
+select 'seat_inventory', count(*), md5(coalesce(string_agg(to_jsonb(si)::text, '|' order by to_jsonb(si)::text), '')) from public.seat_inventory si
+union all
+select 'shipments', count(*), md5(coalesce(string_agg(to_jsonb(sh)::text, '|' order by to_jsonb(sh)::text), '')) from public.shipments sh;
+
+-- Real legacy named-argument invocation as an authenticated tenant owner:
+-- resolves the nine-argument overload, returns the same JSON contract and writes nothing.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select is(
+  public.import_schedule_atomic_full(
+    p_cancel_ids => '{}'::uuid[],
+    p_cancel_reason => null::text,
+    p_new_routes => '[]'::jsonb,
+    p_new_trips => '[]'::jsonb,
+    p_new_vehicles => '[]'::jsonb,
+    p_reopen_ids => '{}'::uuid[],
+    p_rows => '[]'::jsonb,
+    p_scope => '{}'::uuid[],
+    p_src => 'legacy named arguments'
+  ),
+  '[]'::jsonb,
+  'Overload 9 tham số chạy thật với đủ 9 named arguments legacy và trả mảng rỗng'
+);
+
+-- Delegated guard must still reject an authenticated user without tenant/permission.
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000ff","role":"authenticated"}';
+select throws_ok($sql$
+  select public.import_schedule_atomic_full(
+    p_cancel_ids => '{}'::uuid[],
+    p_cancel_reason => null::text,
+    p_new_routes => '[]'::jsonb,
+    p_new_trips => '[]'::jsonb,
+    p_new_vehicles => '[]'::jsonb,
+    p_reopen_ids => '{}'::uuid[],
+    p_rows => '[]'::jsonb,
+    p_scope => '{}'::uuid[],
+    p_src => 'legacy named arguments'
+  )
+$sql$, '42501', null, 'Legacy named-argument RPC vẫn từ chối người dùng không có quyền nhập lịch');
+
+-- Cross-tenant attempt using tenant B must still fail on tenant A's open trip.
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated"}';
+select throws_ok(format($sql$
+  select public.import_schedule_atomic_full(
+    p_cancel_ids => '{}'::uuid[],
+    p_cancel_reason => null::text,
+    p_new_routes => '[]'::jsonb,
+    p_new_trips => '[]'::jsonb,
+    p_new_vehicles => '[]'::jsonb,
+    p_reopen_ids => '{}'::uuid[],
+    p_rows => %L::jsonb,
+    p_scope => '{}'::uuid[],
+    p_src => 'legacy named arguments'
+  )
+$sql$,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T20'),
+    'vehicle_id', null,
+    'driver1', null
+  ))
+), 'P0002', null, 'Legacy named-argument RPC vẫn giữ cách ly nhà xe');
+reset role;
+
+with now_snapshot as (
+  select 'routes' k, count(*) n, md5(coalesce(string_agg(to_jsonb(r)::text, '|' order by to_jsonb(r)::text), '')) h from public.routes r
+  union all
+  select 'vehicles', count(*), md5(coalesce(string_agg(to_jsonb(v)::text, '|' order by to_jsonb(v)::text), '')) from public.vehicles v
+  union all
+  select 'trips', count(*), md5(coalesce(string_agg(to_jsonb(t)::text, '|' order by to_jsonb(t)::text), '')) from public.trips t
+  union all
+  select 'staff_members', count(*), md5(coalesce(string_agg(to_jsonb(s)::text, '|' order by to_jsonb(s)::text), '')) from public.staff_members s
+  union all
+  select 'trip_crew', count(*), md5(coalesce(string_agg(to_jsonb(c)::text, '|' order by to_jsonb(c)::text), '')) from public.trip_crew c
+  union all
+  select 'seat_inventory', count(*), md5(coalesce(string_agg(to_jsonb(si)::text, '|' order by to_jsonb(si)::text), '')) from public.seat_inventory si
+  union all
+  select 'shipments', count(*), md5(coalesce(string_agg(to_jsonb(sh)::text, '|' order by to_jsonb(sh)::text), '')) from public.shipments sh
+)
+select is(
+  (select count(*)::int
+     from t.legacy_snapshot before_snap
+     full join now_snapshot after_snap on after_snap.k = before_snap.k
+     where before_snap.k is null or after_snap.k is null
+        or before_snap.n <> after_snap.n or before_snap.h <> after_snap.h),
+  0,
+  'Gọi legacy named-argument rỗng/lỗi không tạo hoặc thay đổi dữ liệu nghiệp vụ'
+);
+
+-- Gọi legacy với payload thật (không rỗng) và thứ tự named arguments đảo ngược:
+-- overload 10 tham số không thể khớp vì thiếu p_new_staff bắt buộc (không có mặc định),
+-- nên gọi thành công chứng minh không mơ hồ và từng named argument đi đúng tham số
+-- (payload rỗng không phân biệt được các tham số cùng kiểu uuid[]/jsonb với nhau).
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format($sql$
+  select public.import_schedule_atomic_full(
+    p_src => 'legacy named arguments real',
+    p_new_trips => %L::jsonb,
+    p_cancel_reason => 'legacy named arguments cancel',
+    p_rows => %L::jsonb,
+    p_new_vehicles => %L::jsonb,
+    p_reopen_ids => %L::uuid[],
+    p_scope => '{}'::uuid[],
+    p_new_routes => %L::jsonb,
+    p_cancel_ids => %L::uuid[]
+  )
+$sql$,
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888894',
+    'route_id', '88888888-8888-8888-8888-888888888891',
+    'direction', 'di', 'service_date', app.local_today() + 6,
+    'depart_time', '07:30', 'note', null
+  )),
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', '88888888-8888-8888-8888-888888888894',
+    'vehicle_id', '88888888-8888-8888-8888-888888888892',
+    'driver1', (select v from t.ids where k = 'D1')
+  )),
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888892',
+    'plate', '51B-889.88', 'vehicle_type_id', (select id from public.vehicle_types where code = 'G29')
+  )),
+  array[(select v from t.ids where k = 'T7')]::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888891',
+    'code', 'LEGACY-NAMED', 'name', 'Tuyến legacy named arguments'
+  )),
+  array[(select v from t.ids where k = 'T21')]::uuid[]
+), 'Legacy named-argument RPC tạo danh mục/chuyến, xếp xe, mở lại và hủy trong cùng transaction');
+reset role;
+select is((select count(*)::int from public.routes where id = '88888888-8888-8888-8888-888888888891'), 1,
+  'Legacy named-argument RPC ghi tuyến mới từ p_new_routes');
+select is((select count(*)::int from public.vehicles where id = '88888888-8888-8888-8888-888888888892'), 1,
+  'Legacy named-argument RPC ghi xe mới từ p_new_vehicles');
+select is((select status from public.trips where id = '88888888-8888-8888-8888-888888888894'), 'mo',
+  'Legacy named-argument RPC ghi chuyến mới từ p_new_trips');
+select is((select vehicle_id from public.trips where id = '88888888-8888-8888-8888-888888888894'),
+  '88888888-8888-8888-8888-888888888892'::uuid, 'Legacy named-argument RPC xếp xe từ p_rows');
+select is((select staff_id from public.trip_crew where trip_id = '88888888-8888-8888-8888-888888888894' and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D1'), 'Legacy named-argument RPC xếp lái xe từ p_rows');
+select is((select status from public.trips where id = (select v from t.ids where k = 'T7')), 'mo',
+  'Legacy named-argument RPC mở lại chuyến từ p_reopen_ids');
+select is((select status from public.trips where id = (select v from t.ids where k = 'T21')), 'huy',
+  'Legacy named-argument RPC hủy chuyến từ p_cancel_ids');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';

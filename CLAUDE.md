@@ -484,6 +484,20 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 **Quy tắc ưu tiên:** TMS có 10 module M01–M10; Super Admin có 10 module SA01–SA10. Hai danh mục độc lập, mỗi module có tracking PR, CI và nghiệm thu đúng ứng dụng/phạm vi sở hữu.
 
+
+### 20.6. Tiêu chuẩn giao việc và vòng tự sửa OpenCode (BẮT BUỘC)
+
+1. **Phạm vi mặc định:** mỗi tác vụ sửa chữa chỉ xử lý một module trên một repair branch. Phải xác định rõ ứng dụng (TMS tenant hoặc Super Admin), mã module, PR sở hữu và danh sách path được phép trước khi agent ghi file.
+2. **Ngoại lệ nhiều module:** chỉ gộp 2–3 module khi có dependency kỹ thuật trực tiếp, được chứng minh bằng caller/callee, contract hoặc shared component thực sự bị ảnh hưởng; phải ghi rõ lý do và tiêu chí nghiệm thu riêng cho từng module. Trên 3 module phải dừng và xin chủ đầu tư phê duyệt phạm vi trước khi thực hiện.
+3. **Chu trình sửa lặp có bằng chứng:** thu thập log lỗi mới nhất → tái hiện/xác minh → tìm root cause → sửa trong branch cô lập → chạy test mục tiêu → đọc log mới nếu FAIL → điều chỉnh giả thuyết và tiếp tục sửa. Không lặp lại giả thuyết đã thất bại nếu không có bằng chứng mới.
+4. **Cổng PASS:** chỉ kết thúc thành công khi lỗi gốc đã được tái kiểm chứng và mọi kiểm tra bắt buộc thuộc phạm vi đều PASS; sau đó chạy deep scan hậu sửa và xác minh không phát sinh lỗi/phạm vi ngoài quyền. FAIL thì chỉ quay lại bước lỗi và các bước phụ thuộc; giữ nguyên kết quả PASS còn hiệu lực.
+5. **Giới hạn vòng lặp:** mỗi job phải có giới hạn số vòng sửa, thời gian, tài nguyên và quota model cấu hình được. Khi hết giới hạn, hết quota model miễn phí, thiếu log hoặc không xác minh được root cause thì dừng với trạng thái BLOCKED tương ứng; không tự chuyển sang model trả phí hoặc dịch vụ AI bị cấm.
+6. **Cô lập và chống lặp:** mỗi repair branch chỉ có một tác vụ sở hữu; kiểm tra claim/lock và Emergency Stop trước mỗi bước có tác động. Không để nhiều agent ghi đồng thời cùng branch/path; không tạo vòng lặp vô hạn hoặc PR trùng cho cùng một lỗi.
+7. **Nghiệm thu tách biệt:** ghi PASS/FAIL/NOT RUN cho từng module và từng ứng dụng bị ảnh hưởng, kèm commit, log, diff, test và lý do bước không chạy. Không lấy PASS của module/app này thay cho module/app khác.
+8. **Quyền phát hành:** OpenCode chỉ được tạo/cập nhật repair branch và Draft PR trong phạm vi được cấp. Không tự merge, deploy Production, chạy migration Production, thay secrets/quyền hoặc truy cập dữ liệu nghiệp vụ tenant. Các hành động đó phải qua quy trình phê duyệt riêng.
+
+**Điều kiện kết thúc:** PASS chỉ có nghĩa tác vụ sửa trong môi trường/commit đã kiểm tra đạt tiêu chí; không đồng nghĩa đã merge, deploy hoặc chứng minh runtime Production khỏe mạnh.
+
 ## 19. SỬA GỌN THEO ĐÚNG MODULE – KHÔNG CHẠY LAN (ƯU TIÊN KHI SỬA LỖI NHỎ)
 
 **Mục tiêu:** sửa một lỗi trong module nào thì chỉ tác động và kiểm tra module đó; không biến lỗi nhỏ thành đợt kiểm thử toàn hệ thống. Quy tắc này cụ thể hóa và ưu tiên khi có vẻ mâu thuẫn với các hướng dẫn kiểm tra tổng quát ở mục 7, 12, 14, 15 và 18. Không làm yếu required checks hoặc kiểm thử bảo mật bắt buộc.

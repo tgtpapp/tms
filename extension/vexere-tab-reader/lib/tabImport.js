@@ -58,7 +58,15 @@ function parseVexere(txt) {
       cnt[route] = (cnt[route] ?? 0) + 1;
       continue;
     }
-    if (!cur || cur.fin) continue;
+    if (!cur) continue;
+    // Trạng thái chuyến có thể nằm sau dòng thống kê vé (dòng này đã đặt fin=true).
+    // Phải đọc Hủy trước khi bỏ qua phần còn lại của một chuyến đã kết thúc.
+    if (/^(đã\s*)?hủy\b/i.test(s)) {
+      cur.huy = true;
+      cur.fin = true;
+      continue;
+    }
+    if (cur.fin) continue;
     if (/^Chưa (?:xếp|có) xe$/i.test(s)) {
       cur.xacNhanChuaXe = true;
       continue;

@@ -106,6 +106,22 @@ export function AdminApp() {
   }
 }
 
+// Service Worker riêng cho Super Admin. Không dùng worker/cache của ứng dụng tenant.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/admin-sw.js', { scope: '/', updateViaCache: 'none' })
+      .then((registration) => {
+        if (navigator.onLine) void registration.update().catch(() => undefined);
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && navigator.onLine) {
+            void registration.update().catch(() => undefined);
+          }
+        });
+      })
+      .catch((error) => console.warn('[super-admin-pwa] Không đăng ký được Service Worker:', error));
+  }, { once: true });
+}
+
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <ToastProvider>

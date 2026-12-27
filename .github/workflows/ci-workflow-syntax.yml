@@ -34,5 +34,7 @@ jobs:
         run: node --test .github/scripts/classify-module-scope.test.mjs
       - name: Check SA05 OpenCode dispatch contract and workflow shell syntax
         run: node --test .github/scripts/opencode-dispatch-contract.test.mjs
+      - name: Check SA05 self-heal worker safety contract
+        run: node --test .github/scripts/self-heal-worker-contract.test.mjs
       - name: Check Edge deploy inventory and app-build gates
         run: node --test web/tests/unit/edgeFunctionDeploy.test.ts

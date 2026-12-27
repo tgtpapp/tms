@@ -10,12 +10,15 @@ type Settings = {
   start_time: string; end_time: string; weekdays: number[];
   date_from: string|null; date_to: string|null; selected_dates: string[];
   timezone: string; stop_requested: boolean;
+  max_repair_rounds: number; max_run_minutes: number;
+  max_concurrent_branches: number; max_concurrent_opencode_runs: number;
+  repair_scope: 'source_ci'|'source_only'|'ci_only';
 };
 type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };
 type OpenCodeTask = { task_id:string; issue_number:number; issue_url:string; workflow_url?:string; status:string };
 const OPENCODE_STATUS_LABELS: Record<string,string> = { queued:'Đang chờ workflow', running:'Đang chạy', completed:'Hoàn tất (Draft PR đã tạo nếu có thay đổi)', failed:'Thất bại', blocked:'Bị dừng/hủy' };
 const OPENCODE_ACTIVE = ['queued','running'];
-const DEFAULT: Settings = { enabled:false,schedule_mode:'manual',start_time:'00:00',end_time:'05:00',weekdays:[0,1,2,3,4,5,6],date_from:null,date_to:null,selected_dates:[],timezone:'Asia/Ho_Chi_Minh',stop_requested:false };
+const DEFAULT: Settings = { enabled:false,schedule_mode:'manual',start_time:'00:00',end_time:'05:00',weekdays:[0,1,2,3,4,5,6],date_from:null,date_to:null,selected_dates:[],timezone:'Asia/Ho_Chi_Minh',stop_requested:false,max_repair_rounds:3,max_run_minutes:30,max_concurrent_branches:3,max_concurrent_opencode_runs:1,repair_scope:'source_ci' };
 const DAYS = ['CN','T2','T3','T4','T5','T6','T7'];
 const field: CSSProperties = { padding:'9px 10px', border:'1px solid var(--line)', borderRadius:8, background:'var(--surface)', color:'var(--text)', minWidth:0 };
 const panel: React.CSSProperties = { border:'1px solid var(--line)', borderRadius:12, padding:16, background:'var(--surface)', marginBottom:14 };
@@ -62,11 +65,26 @@ export function SuperAdminSelfHealing() {
     try {
       const dates=datesText.split(',').map(x=>x.trim()).filter(Boolean);
       if(dates.some(x=>!/^\d{4}-\d{2}-\d{2}$/.test(x))) throw new Error('Ngày riêng phải nhập theo định dạng Năm-Tháng-Ngày (YYYY-MM-DD), các ngày cách nhau bằng dấu phẩy.');
+      const maxRepairRounds=Math.trunc(Number(settings.max_repair_rounds));
+      const maxRunMinutes=Math.trunc(Number(settings.max_run_minutes));
+      const maxConcurrentBranches=Math.trunc(Number(settings.max_concurrent_branches));
+      const maxConcurrentOpenCode=Math.trunc(Number(settings.max_concurrent_opencode_runs));
+      if(![maxRepairRounds,maxRunMinutes,maxConcurrentBranches,maxConcurrentOpenCode].every(Number.isFinite)
+        || maxRepairRounds<1||maxRepairRounds>5
+        || maxRunMinutes<5||maxRunMinutes>35
+        || maxConcurrentBranches<1||maxConcurrentBranches>5
+        || maxConcurrentOpenCode<1||maxConcurrentOpenCode>3) {
+        throw new Error('Giới hạn an toàn không hợp lệ (vòng sửa 1–5, thời gian 5–35 phút, nhánh đồng thời 1–5, OpenCode 1–3).');
+      }
+      if(!['source_ci','source_only','ci_only'].includes(settings.repair_scope)) throw new Error('Phạm vi sửa không hợp lệ.');
       await rpc('platform_self_heal_settings_save',{
         p_enabled:settings.enabled,p_schedule_mode:settings.schedule_mode,
         p_start_time:settings.start_time,p_end_time:settings.end_time,
         p_weekdays:settings.weekdays,p_date_from:settings.date_from||null,
         p_date_to:settings.date_to||null,p_selected_dates:dates,
+        p_max_repair_rounds:maxRepairRounds,p_max_run_minutes:maxRunMinutes,
+        p_max_concurrent_branches:maxConcurrentBranches,p_max_concurrent_opencode_runs:maxConcurrentOpenCode,
+        p_repair_scope:settings.repair_scope,
       });
       setMessage('Đã lưu cấu hình. Bộ lập lịch chỉ được phép xử lý nhánh đủ điều kiện; nhánh main và môi trường vận hành thật luôn bị loại trừ.');
       await load();
@@ -151,6 +169,8 @@ export function SuperAdminSelfHealing() {
     const timer = window.setInterval(()=>{ void refreshOpenCodeTask(activeOpenCodeIssue); },15000);
     return ()=>window.clearInterval(timer);
   },[activeOpenCodeIssue]);
+  const scopeAllowsCi = settings.repair_scope === 'source_ci' || settings.repair_scope === 'ci_only';
+  const scopeAllowsSourceScan = settings.repair_scope === 'source_ci' || settings.repair_scope === 'source_only';
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
     <SelfHealingModeShowcase workers={workforceWorkers} activityLabel={scanActivity ?? undefined} />
@@ -213,10 +233,27 @@ export function SuperAdminSelfHealing() {
       </label>
       <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:16}}>
         <button className="btn primary" disabled={busy || stopBusy} onClick={()=>void save()}>{busy?'Đang xử lý…':'Lưu lịch bảo trì'}</button>
-        <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runSourceScan('quick')}>Quét nhanh mã nguồn (chỉ đọc)</button>
-        <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runSourceScan('deep')}>Quét sâu mã nguồn (chỉ đọc)</button>
-        <button className="btn" disabled={busy || stopBusy || settings.stop_requested} onClick={()=>void runNow()}>Kiểm tra CI và giao OpenCode sửa</button>
+        <button className="btn" disabled={busy || stopBusy || settings.stop_requested || !scopeAllowsSourceScan} onClick={()=>void runSourceScan('quick')}>Quét nhanh mã nguồn (chỉ đọc)</button>
+        <button className="btn" disabled={busy || stopBusy || settings.stop_requested || !scopeAllowsSourceScan} onClick={()=>void runSourceScan('deep')}>Quét sâu mã nguồn (chỉ đọc)</button>
+        <button className="btn" disabled={busy || stopBusy || settings.stop_requested || !scopeAllowsCi} onClick={()=>void runNow()}>Kiểm tra CI và giao OpenCode sửa</button>
         <button className="btn danger" disabled={stopBusy} onClick={()=>void stop()}>{stopBusy?'Đang dừng…':'Dừng khẩn cấp'}</button>
+      </div>
+    </div>
+    <div style={panel}>
+      <b>Giới hạn an toàn &amp; phạm vi tự sửa</b>
+      <p className="small muted" style={{marginTop:4}}>Các giới hạn này cấu hình được và được ép buộc cả ở bộ điều phối lẫn worker (CLAUDE.md §20.5). Mặc định giới hạn thấp; tăng lên chỉ khi có phê duyệt.</p>
+      <label style={{display:'block',fontWeight:600,marginTop:12}}>Phạm vi được phép
+        <select aria-label="Chọn phạm vi tự sửa" value={settings.repair_scope} onChange={e=>update({repair_scope:e.target.value as Settings['repair_scope']})} style={{...field,width:'100%',display:'block',marginTop:5,fontSize:14}}>
+          <option value="source_ci">Quét mã nguồn + Sửa CI (mặc định)</option>
+          <option value="source_only">Chỉ quét mã nguồn (chẩn đoán, không giao sửa)</option>
+          <option value="ci_only">Chỉ giao sửa CI (không quét mã nguồn)</option>
+        </select>
+      </label>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:12,marginTop:12}}>
+        <label>Số vòng sửa tối đa (1–5)<input type="number" min={1} max={5} style={{...field,width:'100%',display:'block',marginTop:5}} value={settings.max_repair_rounds} onChange={e=>update({max_repair_rounds:Number(e.target.value)})}/></label>
+        <label>Thời gian sửa tối đa (phút, 5–35)<input type="number" min={5} max={35} style={{...field,width:'100%',display:'block',marginTop:5}} value={settings.max_run_minutes} onChange={e=>update({max_run_minutes:Number(e.target.value)})}/></label>
+        <label>Nhánh CI đồng thời (1–5)<input type="number" min={1} max={5} style={{...field,width:'100%',display:'block',marginTop:5}} value={settings.max_concurrent_branches} onChange={e=>update({max_concurrent_branches:Number(e.target.value)})}/></label>
+        <label>OpenCode chạy đồng thời (1–3)<input type="number" min={1} max={3} style={{...field,width:'100%',display:'block',marginTop:5}} value={settings.max_concurrent_opencode_runs} onChange={e=>update({max_concurrent_opencode_runs:Number(e.target.value)})}/></label>
       </div>
     </div>
     <div style={panel}>

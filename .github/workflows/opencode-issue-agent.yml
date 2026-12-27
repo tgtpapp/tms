@@ -96,26 +96,10 @@ jobs:
           printf 'TMS_OPENCODE_TOKEN=%s\n' "$OPENCODE_API_KEY" >> "$GITHUB_ENV"
           echo "OpenCode Console API key đã được nạp; giá trị được che khỏi log."
 
-      - name: Configure OpenCode Console API key credential
-        shell: bash
-        run: |
-          set -euo pipefail
-          cat > opencode.json <<'JSON'
-          {
-            "$schema": "https://opencode.ai/config.json",
-            "providers": {
-              "opencode": {
-                "env": ["TMS_OPENCODE_TOKEN"],
-                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
-              }
-            }
-          }
-          JSON
-
       - name: Validate OpenCode free rotation policy
         run: |
           set -euo pipefail
-          test -n "${TMS_OPENCODE_TOKEN:-}" || { echo "::error::Thiếu token OIDC TMS_OPENCODE_TOKEN"; exit 1; }
+          test -n "${OPENCODE_API_KEY:-}" || { echo "::error::Thiếu OpenCode Console API key OPENCODE_API_KEY"; exit 1; }
           python .github/tests/test_opencode_free_model_rotation.py
 
 
@@ -162,13 +146,7 @@ jobs:
               { "action": "tool.use", "resource": "read:*.env.*", "effect": "deny" },
               { "action": "tool.use", "resource": "read:*.pem", "effect": "deny" },
               { "action": "tool.use", "resource": "read:*.key", "effect": "deny" }
-            ],
-            "providers": {
-              "opencode": {
-                "env": ["TMS_OPENCODE_TOKEN"],
-                "settings": { "apiKey": "{env:TMS_OPENCODE_TOKEN}" }
-              }
-            }
+            ]
           }
           JSON
 

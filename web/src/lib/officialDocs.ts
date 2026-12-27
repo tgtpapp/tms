@@ -451,6 +451,32 @@ function keKhaiCongVan(number: string, signed: string, c: Content, x: DocCtx): s
     <div style="margin-top:12px;font-size:12pt">- Họ tên người nộp Biểu mẫu: <b>${esc(nop)}</b><br>- Số điện thoại liên lạc: ${esc(x.phone || '……')}</div>
     <div style="margin-top:12px;text-align:center;font-size:12pt"><b>Ghi nhận của cơ quan tiếp nhận</b><br><i>(Cơ quan tiếp nhận Biểu mẫu kê khai giá ghi ngày, tháng, năm nhận được Biểu mẫu kê khai giá và đóng dấu công văn đến)</i></div>`);
 }
+
+/** Phụ lục giá vé tự lấy từ bảng giá hiện hành của đúng tenant; snapshot được lưu cùng văn bản để tra cứu/in lại nhất quán. */
+function noticeFareAppendix(number: string, c: Content, x: DocCtx): string {
+  type FareRow = { route: string; direction: string; from: string; to: string; price: number };
+  let rows: FareRow[] = [];
+  try { rows = JSON.parse(c.phu_luc_gia_ve || '[]') as FareRow[]; } catch { rows = []; }
+  const B = 'border:1px solid #000;padding:5px 6px;vertical-align:top';
+  const fmt = (v: number) => Number(v).toLocaleString('vi-VN');
+  const body = rows.length ? rows.map((r, i) => `<tr>
+    <td style="${B};text-align:center">${i + 1}</td><td style="${B}">${esc(r.route)}</td>
+    <td style="${B};text-align:center">${esc(r.direction || 'Hai chiều')}</td>
+    <td style="${B}">${esc(r.from)} → ${esc(r.to)}</td>
+    <td style="${B};text-align:right">${fmt(r.price)} đồng</td><td style="${B};text-align:right"><b>${fmt(r.price)} đồng</b></td>
+  </tr>`).join('') : `<tr><td style="${B};text-align:center" colspan="6">Chưa có bảng giá vé còn hiệu lực tại ngày ${esc(dd(c.phu_luc_gia_ve_ngay))}. Vui lòng thiết lập bảng giá trong phân hệ Bảng giá vé trước khi phát hành thông báo.</td></tr>`;
+  return wrap(`${head(x, number, c.phu_luc_gia_ve_ngay || '', c.noi)}
+    <h2 style="text-align:center;margin:12px 0 6px;font-size:14pt">PHỤ LỤC 01</h2>
+    <div style="text-align:center;font-weight:bold;margin-bottom:10px">BẢNG GIÁ VÉ ÁP DỤNG TRONG DỊP TẾT</div>
+    <p style="margin:8px 0;text-align:justify">Kèm theo Thông báo của đơn vị kinh doanh vận tải. Bảng giá được tổng hợp tự động từ bảng giá vé đang có hiệu lực của <b>${esc(x.company.name)}</b> tại ngày ${esc(dd(c.phu_luc_gia_ve_ngay))}.</p>
+    <table style="width:100%;border-collapse:collapse;font-size:11pt"><tr>
+      <th style="${B};width:5%">STT</th><th style="${B}">Tuyến vận tải</th><th style="${B};width:10%">Chiều</th>
+      <th style="${B}">Chặng / điểm đón trả</th><th style="${B};width:16%">Giá ngày thường</th><th style="${B};width:16%">Giá dịp Tết</th>
+    </tr>${body}</table>
+    <p style="margin:10px 0;text-align:justify"><i>Nguyên tắc áp dụng: giá vé trong dịp Tết giữ nguyên bằng giá vé ngày thường tương ứng; không tăng giá, không thu thêm phụ phí. Giá áp dụng theo đúng chặng và bảng giá hiện hành của đơn vị.</i></p>
+    <p style="margin:8px 0;text-align:justify">Phụ lục này là bộ phận không tách rời của Thông báo.</p>`);
+}
+
 function docPagesRaw(t: Template, number: string, signed: string, title: string, c: Content, x: DocCtx, only?: DocPart, img?: string | null): string[] {
   if (t === 'noi_quy_ld') {
     const part = only === 'nq_qd' || only === 'nq_nd' ? only : undefined;
@@ -473,6 +499,7 @@ function docPagesRaw(t: Template, number: string, signed: string, title: string,
   if (t === 'ke_hoach_bd') return paginate(keHoachBlocks(number, signed, title, c, x), false, true);
   // Hồ sơ kê khai giá Tết gồm đủ 3 phần như bản đã nộp: bìa, công văn gửi cơ quan, thông báo điều chỉnh giá
   if (t === 'ke_khai_gia_tet') return [keKhaiBia(x, signed, c), keKhaiCongVan(number, signed, c, x), docHtml(t, number, signed, title, c, x)];
+  if (t === 'thong_bao') return [docHtml(t, number, signed, title, c, x), noticeFareAppendix(number, c, x)];
   if (!isWord(t)) return [docHtml(t, number, signed, title, c, x)];
   const filled = fillFields(c.html || '', number, signed, title, c, x);
   const box = document.createElement('div');

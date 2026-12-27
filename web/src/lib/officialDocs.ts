@@ -453,7 +453,7 @@ function keKhaiCongVan(number: string, signed: string, c: Content, x: DocCtx): s
 }
 
 /** Phụ lục giá vé tự lấy từ bảng giá hiện hành của đúng tenant; snapshot được lưu cùng văn bản để tra cứu/in lại nhất quán. */
-function noticeFareAppendix(c: Content, x: DocCtx): string {
+function noticeFareAppendix(number: string, c: Content, x: DocCtx): string {
   type FareRow = { route: string; direction: string; from: string; to: string; price: number };
   let rows: FareRow[] = [];
   try { rows = JSON.parse(c.phu_luc_gia_ve || '[]') as FareRow[]; } catch { rows = []; }
@@ -465,7 +465,7 @@ function noticeFareAppendix(c: Content, x: DocCtx): string {
     <td style="${B}">${esc(r.from)} → ${esc(r.to)}</td>
     <td style="${B};text-align:right">${fmt(r.price)} đồng</td><td style="${B};text-align:right"><b>${fmt(r.price)} đồng</b></td>
   </tr>`).join('') : `<tr><td style="${B};text-align:center" colspan="6">Chưa có bảng giá vé còn hiệu lực tại ngày ${esc(dd(c.phu_luc_gia_ve_ngay))}. Vui lòng thiết lập bảng giá trong phân hệ Bảng giá vé trước khi phát hành thông báo.</td></tr>`;
-  return wrap(`${head(x, '', c.phu_luc_gia_ve_ngay || '', c.noi)}
+  return wrap(`${head(x, number, c.phu_luc_gia_ve_ngay || '', c.noi)}
     <h2 style="text-align:center;margin:12px 0 6px;font-size:14pt">PHỤ LỤC 01</h2>
     <div style="text-align:center;font-weight:bold;margin-bottom:10px">BẢNG GIÁ VÉ ÁP DỤNG TRONG DỊP TẾT</div>
     <p style="margin:8px 0;text-align:justify">Kèm theo Thông báo của đơn vị kinh doanh vận tải. Bảng giá được tổng hợp tự động từ bảng giá vé đang có hiệu lực của <b>${esc(x.company.name)}</b> tại ngày ${esc(dd(c.phu_luc_gia_ve_ngay))}.</p>
@@ -499,7 +499,7 @@ function docPagesRaw(t: Template, number: string, signed: string, title: string,
   if (t === 'ke_hoach_bd') return paginate(keHoachBlocks(number, signed, title, c, x), false, true);
   // Hồ sơ kê khai giá Tết gồm đủ 3 phần như bản đã nộp: bìa, công văn gửi cơ quan, thông báo điều chỉnh giá
   if (t === 'ke_khai_gia_tet') return [keKhaiBia(x, signed, c), keKhaiCongVan(number, signed, c, x), docHtml(t, number, signed, title, c, x)];
-  if (t === 'thong_bao') return [docHtml(t, number, signed, title, c, x), noticeFareAppendix(c, x)];
+  if (t === 'thong_bao') return [docHtml(t, number, signed, title, c, x), noticeFareAppendix(number, c, x)];
   if (!isWord(t)) return [docHtml(t, number, signed, title, c, x)];
   const filled = fillFields(c.html || '', number, signed, title, c, x);
   const box = document.createElement('div');

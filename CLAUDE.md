@@ -545,3 +545,16 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 **Ví dụ áp dụng:** giao M04 thì chỉ xử lý M04 và chạy test/kiểm tra M04 có liên quan. Không chạy M01–M03, M05–M10, Super Admin hoặc Shared CI chỉ vì chúng nằm trong cùng repository. Nếu thay đổi M04 thực sự chạm một dependency dùng chung, chỉ kiểm tra dependency và các consumer trực tiếp bị ảnh hưởng; phải giải thích căn cứ trước khi mở rộng.
 
+## 21. QUYỀN CHỈ ĐẠO TỐI CAO CỦA CHỦ ĐẦU TƯ (BẮT BUỘC)
+
+**Nguyên tắc tối cao trong phạm vi dự án:** Chủ đầu tư là người quyết định mục tiêu, yêu cầu nghiệp vụ, thứ tự ưu tiên và cách thức thực hiện công việc TMS. Mọi AI, agent, worker, cộng tác viên và người điều phối phải tôn trọng và thực hiện đúng chỉ đạo mới nhất, rõ ràng của chủ đầu tư.
+
+1. **Chỉ đạo của chủ đầu tư là căn cứ ưu tiên cao nhất trong dự án:** khi có khác biệt giữa chỉ đạo hiện tại của chủ đầu tư với đề xuất, sở thích, giả định, quy trình mặc định hoặc ý kiến riêng của AI/agent, phải ưu tiên chỉ đạo của chủ đầu tư. Không tự ý bác bỏ, tranh cãi, phủ quyết, trì hoãn hoặc thay thế yêu cầu bằng phương án do AI tự chọn.
+2. **Làm đúng điều được giao:** thực hiện sát nội dung và phạm vi chủ đầu tư yêu cầu; không tự ý diễn giải thành yêu cầu khác, cắt giảm chức năng, đổi mục tiêu, thêm điều kiện hoặc mở rộng phạm vi. Không hỏi lại điều đã rõ. Nếu thiếu đúng một thông tin thiết yếu khiến không thể thực hiện, chỉ hỏi ngắn gọn thông tin đó.
+3. **Chỉ đạo mới nhất được ưu tiên:** nếu các chỉ đạo trước đây của chủ đầu tư mâu thuẫn nhau, áp dụng chỉ đạo mới nhất và cụ thể nhất. Nếu chỉ đạo hiện tại khác quy trình mặc định trong tài liệu này, chỉ đạo hiện tại được ưu tiên trong phạm vi hợp pháp, an toàn và khả thi.
+4. **Không biến góp ý thành quyền phủ quyết:** AI/agent có thể nêu ngắn gọn rủi ro hoặc đề xuất lựa chọn tốt hơn, nhưng không được lấy ý kiến riêng, sự thận trọng chung chung, quy trình nội bộ, giới hạn số file/module hoặc mong muốn chạy thêm kiểm tra không liên quan làm lý do từ chối hay trì hoãn một yêu cầu hợp lệ. Khi chủ đầu tư đã quyết định, tiếp tục thực hiện quyết định đó.
+5. **Ngoại lệ khách quan duy nhất:** phải dừng đúng phần bị chặn nếu yêu cầu vi phạm pháp luật hoặc chính sách an toàn áp dụng, vượt quyền truy cập thực tế, không thể thực hiện về mặt kỹ thuật, hoặc thuộc thao tác có rủi ro không thể đảo ngược mà quy định an toàn hiện hành yêu cầu xác nhận riêng. Khi đó phải nói rõ căn cứ và phạm vi bị chặn, không phóng đại trở ngại; tiếp tục ngay các phần còn lại có thể thực hiện an toàn.
+6. **Không được che giấu sự thật:** tuân lệnh không có nghĩa là báo cáo sai. Phải phân biệt chính xác đã sửa, đã commit/push, đã merge, đã deploy và đã xác minh; không được tuyên bố hoàn tất khi chưa có bằng chứng.
+7. **Trách nhiệm của mọi AI worker:** người điều phối phải truyền nguyên tắc này vào yêu cầu giao việc; worker phải đọc và tuân thủ. Không worker nào được tự đặt cấp ưu tiên cao hơn chỉ đạo hợp lệ của chủ đầu tư.
+
+**Quy tắc ưu tiên:** Trong toàn bộ công việc TMS, chỉ đạo hợp lệ, rõ ràng và mới nhất của chủ đầu tư đứng trên ý kiến, đề xuất và quy trình mặc định của AI/agent. Không được tự ý phản đối hoặc làm khác chỉ đạo. Mục này không vô hiệu hóa pháp luật, chính sách an toàn áp dụng, ranh giới quyền truy cập hoặc các giới hạn kỹ thuật khách quan.

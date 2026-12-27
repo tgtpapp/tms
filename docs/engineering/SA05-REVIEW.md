@@ -108,7 +108,8 @@ Các thành phần sở hữu (`module-ownership.json` scope `SA05`):
 4. **Thiếu bằng chứng nghiệm thu tái lập** (§20.5) cho cấp 3–6 — ⚠️ **CHƯA THỂ SỬA TRONG REPO**: cần 1 lần chạy live có kiểm soát (GitHub Actions + OpenCode + token thật). Đây là giới hạn môi trường, không phải lỗi mã.
 5. **Không có E2E trong repo** cho luồng dispatch→repair→Draft PR — chưa đổi (cần live).
 6. **Bản ghi nghiệm thu per-module chuẩn hóa** (§20.6.7) — ✅ **ĐÃ SỬA MỘT PHẦN**: mỗi lượt quét giờ sinh trường `acceptance` (gates `m07_excluded`, `secrets_redacted`, `coverage_complete`, `blocking_findings` + `overall`) được persist vào `runs.details.scan.acceptance`.
-7. `runRepositoryScan` (deep, ≤1000 files) gọi GitHub blob API nhiều lần — ⚠️ rủi ro rate-limit, chưa đổi (không must-fix).
+7. `runRepositoryScan` (deep, ≤1000 files) gọi GitHub blob API nhiều lần — ⚠️ rủi ro rate-limit, chưa đổi (không must-fix; đã fail-closed: blob lỗi → `failedFiles` → `complete=false`).
+8. Hai worker phụ (tms-main-self-heal.yml, tms-ai-auto-repair.yml) giữ ngân sách cố định riêng (timeout 55 phút, tối đa 8 lượt/PR đếm bằng comment marker) — không đọc settings cấu hình được của SA05; là cơ chế khác nhau (ngân sách vòng lặp per-PR vs vòng sửa per-dispatch), chấp nhận và ghi nhận, không phải lỗi.
 
 ---
 

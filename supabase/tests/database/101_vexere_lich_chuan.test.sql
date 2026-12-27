@@ -850,5 +850,81 @@ select lives_ok(format(
   (select v from t.ids where k = 'T16')
 ), 'Guard không ảnh hưởng thao tác không bật chế độ auto-apply');
 
+
+-- ---------------------------------------------------------------- 13) Vexere auto-apply: test tenant write/read-back and protected trip types.
+-- These fixtures run only in the disposable Supabase-local pgTAP transaction.
+reset role;
+insert into public.trips (id, tenant_id, route_id, direction, service_date, depart_at, arrive_at, status)
+values
+  ('88888888-8888-8888-8888-888888888890', (select v from t.ids where k = 'A'),
+   (select v from t.ids where k = 'R'), 'di', app.local_today() + 3,
+   (app.local_today() + 3 + time '23:30') at time zone 'Asia/Ho_Chi_Minh',
+   (app.local_today() + 3 + time '23:59') at time zone 'Asia/Ho_Chi_Minh', 'mo'),
+  ('88888888-8888-8888-8888-888888888891', (select v from t.ids where k = 'A'),
+   (select v from t.ids where k = 'R'), 'di', app.local_today() + 3,
+   (app.local_today() + 3 + time '22:00') at time zone 'Asia/Ho_Chi_Minh',
+   (app.local_today() + 3 + time '23:00') at time zone 'Asia/Ho_Chi_Minh', 'mo');
+insert into t.ids values
+  ('TAUTO', '88888888-8888-8888-8888-888888888890'),
+  ('TSHIP', '88888888-8888-8888-8888-888888888891');
+
+-- A shipment attached to TSHIP is enough to protect it, even without a ticket.
+insert into public.shipments (
+  tenant_id, code, trip_id, service_date, from_stop_id, to_stop_id,
+  sender_phone, receiver_phone, description, fee, fee_payer
+)
+values (
+  (select v from t.ids where k = 'A'), 'AUTO-GUARD-SHIP-01',
+  (select v from t.ids where k = 'TSHIP'), app.local_today() + 3,
+  (select id from public.stops where tenant_id = (select v from t.ids where k = 'A') and code = 'HN'),
+  (select id from public.stops where tenant_id = (select v from t.ids where k = 'A') and code = 'VT'),
+  '0912345678', '0987654321', 'Kiểm thử chặn auto-apply có phiếu gửi', 0, 'nguoi_gui'
+);
+
+select is(set_config('app.vexere_auto_apply', 'on', true), 'on', 'Bật guard cho test phiếu gửi và xuất bến');
+select throws_ok(format(
+  'update public.trips set vehicle_id = %L where id = %L',
+  (select v from t.ids where k = 'X3'),
+  (select v from t.ids where k = 'TSHIP')
+), '23514', null, 'Auto-apply bị database chặn chuyến có phiếu gửi dù không có vé');
+select throws_ok(format(
+  'update public.trips set vehicle_id = %L where id = %L',
+  (select v from t.ids where k = 'X3'),
+  (select v from t.ids where k = 'T6')
+), '23514', null, 'Auto-apply bị database chặn chuyến đã xuất bến dù không còn vé');
+select is(set_config('app.vexere_auto_apply', 'off', true), 'off', 'Tắt guard sau test bảo vệ');
+
+-- Execute the real auto RPC against a disposable tenant fixture, then read back
+-- both trip.vehicle_id and trip_crew.staff_id after the RPC has returned.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.import_schedule_atomic_auto(%L::jsonb, %L, %L::uuid[], %L::uuid[], %L::uuid[], null, %L::jsonb, %L::jsonb, %L::jsonb, %L::jsonb)',
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'TAUTO'),
+    'vehicle_id', (select v from t.ids where k = 'X3'),
+    'driver1', (select v from t.ids where k = 'D1')
+  )),
+  'Vexere auto-apply pgTAP read-back',
+  array[(select v from t.ids where k = 'R')]::uuid[],
+  '{}'::uuid[], '{}'::uuid[],
+  '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb
+), 'RPC auto-apply thực thi thành công trên tenant test');
+reset role;
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'TAUTO')),
+  (select v from t.ids where k = 'X3'), 'Đọc lại DB xác nhận xe đã được ghi sau auto-apply');
+select is((select staff_id from public.trip_crew
+  where trip_id = (select v from t.ids where k = 'TAUTO') and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D1'), 'Đọc lại DB xác nhận lái xe đã được ghi sau auto-apply');
+
+-- Concurrency invariant: shipment insertion and trip assignment both lock the
+-- same trips row before inspecting/writing related state. This verifies the
+-- lock contract; the separate two-session race test is still required.
+select ok(
+  position('for update' in lower(pg_catalog.pg_get_functiondef('app.lock_shipment_trip()'::regprocedure))) > 0
+  and position('for update' in lower(pg_catalog.pg_get_functiondef('public.assign_trip(uuid,uuid,uuid,uuid,uuid,text)'::regprocedure))) > 0,
+  'Ghi phiếu gửi và phân công cùng khóa hàng chuyến trước khi xử lý'
+);
+
 select * from finish();
 rollback;

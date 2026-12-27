@@ -459,7 +459,10 @@
       "scope": "shared-edge",
       "app": "shared-integration",
       "paths": [
-        "supabase/functions/_shared/**"
+        "supabase/functions/_shared/**",
+        "supabase/functions/_vendor/**",
+        "deno.json",
+        "deno.lock"
       ]
     },
     {

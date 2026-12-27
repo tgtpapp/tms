@@ -67,7 +67,7 @@ export function tvDonHtml(o: TvOpt): string {
   const { c, p } = o, x = tvFacts(p, c, o.offSat), it = items(c), ly = lyDoOf(c);
   const r = (l: string, v: string) => `<div style="margin:3px 0">${l}: ${v}</div>`;
   const nhan = c.nguoi_bg ? `Ông/Bà <b>${esc(c.nguoi_bg)}</b>` : 'người được Công ty phân công';
-  return `${quocHieuBlock(c.noi || '', dm(c.ngay_don))}
+  return `${quocHieuBlock(c.noi || '', dm(c.ngay_don), o.co || 'Công ty')}
     <h2 style="text-align:center;margin:14px 0 6px;font-size:14pt">ĐƠN XIN NGHỈ VIỆC</h2>
     <table style="border-collapse:collapse"><tr><td style="vertical-align:top;white-space:nowrap;padding-right:8px"><b>Kính gửi:</b></td>
       <td>- Ban Giám đốc ${esc(o.co || 'Công ty')};<br>- Phòng Nhân sự / Bộ phận Tổ chức - Hành chính;<br>- Trưởng bộ phận ${dots(p.dept, 24)}.</td></tr></table>

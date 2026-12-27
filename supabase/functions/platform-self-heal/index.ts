@@ -497,7 +497,7 @@ async function refreshModuleTaskStatus(
   if (prResponse?.ok) {
     sawGitHubEvidence = true;
     const pulls = await prResponse.json().catch(() => []) as Array<{ html_url?: unknown; state?: unknown; draft?: unknown }>;
-    const draftPull = findOpenDraftModuleTaskPullRequest(pulls);
+    const draftPull = findOpenDraftModuleTaskPullRequest(pulls, issueNumber);
     if (draftPull) {
       const nextDetails = { ...details, draft_pr_url: draftPull.html_url, module_task_status: "draft_pr_ready", error: null };
       await service.from("platform_self_heal_runs").update({ status: "success", details: nextDetails }).eq("id", runId);

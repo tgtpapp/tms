@@ -41,7 +41,8 @@ test('validate chấp nhận form hợp lệ và từ chối module/prompt/độ
 });
 
 test('map trạng thái task và nhãn tiếng Việt không suy diễn Draft PR khi thiếu bằng chứng', () => {
-  assert.equal(mapOpenCodeTaskStatus('running', { draft_pr_url: 'https://example.test/pr/1' }), 'draft_pr_ready');
+  assert.equal(mapOpenCodeTaskStatus('running', { draft_pr_url: 'https://github.com/tgtpapp/tms/pull/574', module_task_status: 'draft_pr_ready' }), 'running');
+  assert.equal(mapOpenCodeTaskStatus('success', { draft_pr_url: 'https://github.com/tgtpapp/tms/pull/574', module_task_status: 'draft_pr_ready' }), 'blocked');
   assert.equal(mapOpenCodeTaskStatus('failure', { module_task_status: 'blocked' }), 'blocked');
   assert.equal(mapOpenCodeTaskStatus('queued', {}), 'queued');
   assert.equal(mapOpenCodeTaskStatus('running', {}), 'running');

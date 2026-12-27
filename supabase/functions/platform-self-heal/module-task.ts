@@ -216,15 +216,26 @@ export interface ModuleTaskPullRequestEvidence {
   html_url?: unknown;
   state?: unknown;
   draft?: unknown;
+  head?: { ref?: unknown } | null;
+  base?: { ref?: unknown } | null;
+  body?: unknown;
 }
 
-// A task is ready only while its own repository PR is open and still Draft.
+// A task is ready only when the exact issue branch links back to that issue,
+// targets main, and remains an open Draft PR in this repository.
 export function findOpenDraftModuleTaskPullRequest(
   pulls: readonly ModuleTaskPullRequestEvidence[],
+  issueNumber: number,
 ): { html_url: string } | null {
+  const expectedBranch = `opencode/task-${issueNumber}`;
+  const issueReference = new RegExp(`(?:^|\\D)#${issueNumber}(?:\\D|$)`);
   const pull = pulls.find((item) =>
     item.state === "open"
     && item.draft === true
+    && item.head?.ref === expectedBranch
+    && item.base?.ref === "main"
+    && typeof item.body === "string"
+    && issueReference.test(item.body)
     && typeof item.html_url === "string"
     && /^https:\/\/github\.com\/tgtpapp\/tms\/pull\/\d+\/?$/.test(item.html_url)
   );

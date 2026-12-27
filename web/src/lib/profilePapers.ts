@@ -1,3 +1,4 @@
+import { companyHeader } from './docHeader';
 // Lý lịch hành nghề người lái xe & Lý lịch phương tiện kinh doanh vận tải (mẫu theo app cũ của nhà xe).
 // Tự lấy dữ liệu: hồ sơ nhân viên / xe, giấy tờ (CCCD, GPLX, khám sức khỏe, tập huấn, đăng ký, kiểm định, bảo hiểm, phù hiệu),
 // các dòng lý lịch, chuyến đã chạy, phiếu sửa chữa, km GPS, sự cố. Xem / in, và lưu PDF vào Lưu trữ hồ sơ:
@@ -40,9 +41,7 @@ export async function boss(tenantId: string, me: { id: string | null; name: stri
   return { m, b: { gd: raw('in.chu_ky_giam_doc') === false ? null : m.get('giam_doc') ?? null, gdName: String(raw('cong_ty.giam_doc') ?? ''), seal,
     me: meSign, meName: me.name } };
 }
-export const head = (c: Company) => `<table class="quoc-hieu-tbl" style="width:100%;border-collapse:collapse"><tr>
-  <td style="width:45%;text-align:center;vertical-align:top"><b>${esc(c.name.toUpperCase())}</b><br><span style="font-size:12pt">${esc(c.address)}</span></td>
-  <td style="text-align:center;vertical-align:top"><b class="quoc-hieu">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><div style="width:150px;border-top:1px solid #000;margin:3px auto"></div></td></tr></table>`;
+export const head = (c: Company) => companyHeader({ co: c.name, address: c.address });
 const today = () => { const [y, m, dd] = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-'); return `ngày ${dd} tháng ${m} năm ${y}`; };
 export const signImg = (s: Sign | null | undefined) => (s?.img ? `<img src="${s.img}" alt="" style="max-height:66px;max-width:190px">` : '');
 /** Kiểu riêng cho chữ ký giám đốc: ảnh to hơn, nét đậm hơn, tên to và đậm hơn */

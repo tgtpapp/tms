@@ -97,6 +97,22 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
   await expect(page.locator('.sa-page-heading h1'), 'Workspace result: ' + await page.locator('body').innerText() + ' | Requests: ' + requestTrace.join(' ; ') + ' | API: ' + authTrace.join(' ; ')).toHaveText('Tổng quan nền tảng');
   await expect(page.locator('.sa-nav-item')).toHaveCount(8);
   await expect(page.locator('.sa-theme-select option')).toHaveCount(9);
+
+  // Phong cách Classic/Premium: Super Admin cũng phải chuyển được giữa hai phong cách
+  // trên thiết bị này (như TMS nhà xe), lựa chọn được giữ sau khi tải lại trang.
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
+  const experienceSelect = page.locator('.sa-experience-select');
+  await expect(experienceSelect).toBeVisible();
+  await expect(experienceSelect).toHaveValue('premium');
+  await experienceSelect.selectOption('classic');
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  await expect(experienceSelect).toHaveValue('classic');
+  await page.reload();
+  await expect(page.locator('.sa-page-heading h1')).toHaveText('Tổng quan nền tảng');
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
+  await expect(page.locator('.sa-experience-select')).toHaveValue('classic');
+  await page.locator('.sa-experience-select').selectOption('premium');
+  await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
   await page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).click();
   await expect(page.locator('.sa-page-heading h1')).toHaveText('Quản lý doanh nghiệp');
   await expect(page.getByRole('heading', { name: 'Danh sách doanh nghiệp', exact: true })).toBeVisible();

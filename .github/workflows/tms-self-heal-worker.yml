@@ -746,19 +746,69 @@ jobs:
           JSON
           cp opencode.json "$RUNNER_TEMP/opencode-permissions.json"
 
-      - name: Collect failed CI evidence
+      - name: Collect failed CI evidence (logs with job-metadata fallback)
         env:
           GH_TOKEN: ${{ github.token }}
           CI_RUN_ID: ${{ inputs.ci_run_id }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
-          gh run view "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/failed-ci.log"
+          [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::CI_RUN_ID không hợp lệ."; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" > "$RUNNER_TEMP/source-ci-run.json"
+          python3 - "$RUNNER_TEMP/source-ci-run.json" "$SOURCE_BRANCH" "$SOURCE_SHA" "$GITHUB_REPOSITORY" <<'PY'
+          import json,pathlib,sys
+          run=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          branch,sha,repo=sys.argv[2:]
+          checks={
+            "canonical_ci":run.get("path")==".github/workflows/ci.yml",
+            "completed":run.get("status")=="completed",
+            "failed":run.get("conclusion") in {"failure","timed_out","startup_failure"},
+            "same_branch":run.get("head_branch")==branch,
+            "same_sha":run.get("head_sha")==sha,
+            "same_repository":(run.get("repository") or {}).get("full_name")==repo,
+          }
+          rejected=[key for key,value in checks.items() if not value]
+          if rejected: raise SystemExit("CI evidence does not match immutable source: "+", ".join(rejected))
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/source-ci-jobs.json"
+          if gh run view "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/failed-ci.log" 2> "$RUNNER_TEMP/failed-ci-log-error.txt"; then
+            echo "logs" > "$RUNNER_TEMP/ci-evidence-mode.txt"
+          else
+            echo "::warning::CI log archive unavailable; falling back to immutable failed-job and step metadata."
+            python3 - "$RUNNER_TEMP/source-ci-jobs.json" "$RUNNER_TEMP/failed-ci-log-error.txt" "$RUNNER_TEMP/failed-ci.log" "$CI_RUN_ID" <<'PY'
+          import json,pathlib,sys
+          payload=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          error=pathlib.Path(sys.argv[2]).read_text(errors="replace").strip()
+          target=pathlib.Path(sys.argv[3])
+          run_id=sys.argv[4]
+          jobs=payload.get("jobs") or []
+          failed=[job for job in jobs if job.get("conclusion") in {"failure","timed_out","startup_failure","action_required"}]
+          if not failed:
+              raise SystemExit("CI log archive unavailable and no failed-job metadata exists; cannot safely continue.")
+          lines=[
+            f"CI run: https://github.com/{__import__('os').environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}",
+            "EVIDENCE MODE: JOB METADATA FALLBACK (raw logs unavailable; do not claim full log evidence).",
+            f"Original log retrieval error: {error[:1000]}",
+            "",
+          ]
+          for job in failed:
+              lines += [f"FAILED JOB: {job.get('name')} | conclusion={job.get('conclusion')} | url={job.get('html_url','')}", "FAILED STEPS:"]
+              steps=[step for step in (job.get("steps") or []) if step.get("conclusion") in {"failure","timed_out","action_required"}]
+              if not steps: lines.append("- No failed step details were retained in job metadata.")
+              for step in steps:
+                  lines.append(f"- {step.get('name')} | conclusion={step.get('conclusion')} | number={step.get('number')}")
+              lines.append("")
+          target.write_text("\n".join(lines),encoding="utf-8")
+          pathlib.Path(str(target.parent / "ci-evidence-mode.txt")).write_text("job_metadata_fallback")
+          PY
+          fi
           python3 - "$RUNNER_TEMP/failed-ci.log" "$RUNNER_TEMP/sanitized-ci.log" <<'PY'
           import pathlib,re,sys
           raw=pathlib.Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace")
           rules=[
-            (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+',r'\1[REDACTED]'),
-            (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+',r'\1[REDACTED]'),
+            (r'(?i)(authorization:\\s*(?:bearer|basic)\\s+)\\S+',r'\\1[REDACTED]'),
+            (r'(?i)((?:api[_-]?key|token|password|secret)\\s*[=:]\\s*)[^\\s,;]+',r'\\1[REDACTED]'),
             (r'gh[pousr]_[A-Za-z0-9_]{20,}','[REDACTED_GITHUB_TOKEN]'),
             (r'sb_secret_[A-Za-z0-9_-]{10,}','[REDACTED_SUPABASE_SECRET]'),
             (r'AIza[0-9A-Za-z_-]{30,}','[REDACTED_GEMINI_KEY]'),
@@ -766,6 +816,7 @@ jobs:
           for pattern,replacement in rules: raw=re.sub(pattern,replacement,raw)
           pathlib.Path(sys.argv[2]).write_text(raw[-120000:],encoding="utf-8")
           PY
+          echo "CI_EVIDENCE_MODE=$(cat "$RUNNER_TEMP/ci-evidence-mode.txt")" >> "$GITHUB_ENV"
 
       - name: Setup Deno for affected Edge Function checks
         uses: denoland/setup-deno@v2

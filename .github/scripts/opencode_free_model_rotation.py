@@ -87,13 +87,14 @@ def _safe_cli_output(output: str) -> str:
     output = re.sub(r"AIza[0-9A-Za-z_-]{30,}", "[REDACTED_GEMINI_KEY]", output)
     return output[-12000:]
 
-def _write_summary(attempts: list[dict[str, object]], winner: str | None) -> None:
+def _write_summary(attempts: list[dict[str, object]], winner: str | None,
+                   success_label: str = "Model tạo thay đổi mới") -> None:
     target = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
     if not target:
         return
     lines = [
         "## OpenCode Free Model Rotation", "",
-        f"**Model tạo thay đổi mới:** {winner or 'Không có model được xác minh tạo patch mới'}", "",
+        f"**{success_label}:** {winner or 'Không có model được xác minh thành công'}", "",
         "| Ưu tiên | Model | Kết quả | Thời gian (giây) |",
         "|---:|---|---|---:|",
     ]
@@ -217,12 +218,20 @@ def run_rotation(task_file: Path, agent: str = "build",
                     or (after != before and workspace_has_changes())
                 )
                 if created_new_patch:
-                    attempt["result"] = "Tạo thay đổi mới"
-                    print(
-                        f"[OpenCode rotation] {model} tạo thay đổi mới sau {elapsed:.1f}s.",
-                        flush=True,
-                    )
-                    _write_summary(attempts, model)
+                    if require_changes:
+                        attempt["result"] = "Tạo thay đổi mới"
+                        print(
+                            f"[OpenCode rotation] {model} tạo thay đổi mới sau {elapsed:.1f}s.",
+                            flush=True,
+                        )
+                        _write_summary(attempts, model)
+                    else:
+                        attempt["result"] = "Phản hồi smoke test hợp lệ"
+                        print(
+                            f"[OpenCode smoke] {model} trả phản hồi hợp lệ sau {elapsed:.1f}s.",
+                            flush=True,
+                        )
+                        _write_summary(attempts, model, "Model phản hồi smoke test")
                     return 0
                 attempt["result"] = "Không tạo thay đổi mới"
             else:

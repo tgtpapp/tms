@@ -14,6 +14,26 @@ const TIME_ZONE = "Asia/Ho_Chi_Minh";
 const GITHUB_OIDC_JWKS = createRemoteJWKSet(
   new URL("https://token.actions.githubusercontent.com/.well-known/jwks"),
 );
+// GitHub migrates OIDC `sub` claims to the immutable subject format that embeds
+// owner/repo IDs (`repo:OWNER@ID/REPO@ID:ref:...`). This is automatic for
+// repositories created, renamed or transferred after 2026-07-15, and was
+// observed for tgtpapp/tms on 2026-12-27. Repositories that have not been
+// migrated keep the legacy name-based format (`repo:OWNER/REPO:ref:...`).
+// Accept both: each candidate pairs the exact repository names with values only
+// GitHub can sign, and every caller still checks `repository`, `ref`, the
+// workflow ref and the event name exactly, so trust stays fail-closed.
+function acceptableSelfHealSubs(payload: Record<string, unknown>): string[] {
+  const repository = String(payload.repository ?? "");
+  const ref = String(payload.ref ?? "");
+  const owner = String(payload.repository_owner ?? "");
+  const ownerId = String(payload.repository_owner_id ?? "");
+  const repoId = String(payload.repository_id ?? "");
+  const legacy = `repo:${repository}:ref:${ref}`;
+  const immutable = owner && ownerId && repoId
+    ? `repo:${owner}@${ownerId}/${repository.slice(owner.length + 1)}@${repoId}:ref:${ref}`
+    : "";
+  return immutable && immutable !== legacy ? [legacy, immutable] : [legacy];
+}
 async function isTrustedSelfHealWorker(token: string): Promise<boolean> {
   try {
     const { payload } = await jwtVerify(token, GITHUB_OIDC_JWKS, {
@@ -26,7 +46,7 @@ async function isTrustedSelfHealWorker(token: string): Promise<boolean> {
     const workflowRef = String(payload.workflow_ref ?? payload.job_workflow_ref ?? "");
     return payload.repository === REPO
       && payload.ref === "refs/heads/main"
-      && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
+      && acceptableSelfHealSubs(payload).includes(String(payload.sub))
       && payload.event_name === "workflow_dispatch"
       && workflowRef === "tgtpapp/tms/.github/workflows/tms-self-heal-worker.yml@refs/heads/main";
   } catch {
@@ -42,7 +62,7 @@ async function isTrustedMainSelfHealWorker(token: string): Promise<boolean> {
     const workflowRef = String(payload.workflow_ref ?? payload.job_workflow_ref ?? "");
     return payload.repository === REPO
       && payload.ref === "refs/heads/main"
-      && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
+      && acceptableSelfHealSubs(payload).includes(String(payload.sub))
       && payload.event_name === "workflow_dispatch"
       && workflowRef === "tgtpapp/tms/.github/workflows/tms-main-self-heal.yml@refs/heads/main";
   } catch {
@@ -58,7 +78,7 @@ async function isTrustedCiAutoRepairWorker(token: string): Promise<boolean> {
     const workflowRef = String(payload.workflow_ref ?? payload.job_workflow_ref ?? "");
     return payload.repository === REPO
       && payload.ref === "refs/heads/main"
-      && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
+      && acceptableSelfHealSubs(payload).includes(String(payload.sub))
       && payload.event_name === "workflow_run"
       && workflowRef === "tgtpapp/tms/.github/workflows/tms-ai-auto-repair.yml@refs/heads/main";
   } catch {

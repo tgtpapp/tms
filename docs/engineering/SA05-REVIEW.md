@@ -249,7 +249,8 @@ Không tự merge, không deploy Production, không đụng tenant data/RLS (2 b
 - Contract tests: self-heal-worker 10/10, opencode-dispatch 8/8, ci-deploy 21/21, **sa05-concurrency 10/10 (mới)**, classify 1/1.
 - pgTAP `101_sa05_slot_reservations.test.sql`: chạy trong CI gate Shared Database (`supabase test db`).
 - `npm run check` (web): PASS sau vá vehicleLease.
-- CI của Draft PR: xem trạng thái trực tiếp trên PR (không merge khi chưa có chủ dự án duyệt).
+- **CI của Draft PR #627: XANH TOÀN BỘ** (run `52081782560`, commit `0e9fd04`): Cổng nghiệm thu CI tổng hợp ✓, Super Admin ✓, TMS tenant ✓, Gate Shared CI ✓, **Gate Shared Database ✓ (pgTAP 101 slot atomicity PASS)**, Gate Shared Integration/Edge ✓ (deno check), Shared dependency regression ✓ (deno test toàn unit), Validate workflow syntax + manifest ✓, Kiểm thử Super Admin SA05 ✓.
+- Bằng chứng live phụ: khi PR tạm đỏ do thiếu ownership manifest, worker SA05 đã **tự sửa và đẩy commit `6359e5e`** vào nhánh PR trong ~2 phút (auto-repair loop hoạt động đúng thiết kế đã nghiệm thu ở §10).
 
 ### 11.5. Còn tồn tại / lưu ý
 

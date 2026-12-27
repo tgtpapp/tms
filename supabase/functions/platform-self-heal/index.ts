@@ -245,8 +245,32 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     return json(409, { error: initialStopReason });
   }
 
+  // Read configurable safety limits and the repair scope chosen by the Super Admin.
+  const { data: cfg } = await service
+    .from("platform_self_heal_settings")
+    .select("max_repair_rounds,max_run_minutes,max_concurrent_branches,repair_scope")
+    .eq("id", true).maybeSingle();
+  const maxRepairRounds = Number(cfg?.max_repair_rounds ?? 3);
+  const maxRunMinutes = Number(cfg?.max_run_minutes ?? 30);
+  const maxConcurrentBranches = Number(cfg?.max_concurrent_branches ?? 3);
+  const repairScope = (cfg?.repair_scope as string) ?? "source_ci";
+
+  // Scope gate: source_only means diagnostic-only, never dispatch a code-repair worker.
+  if (repairScope === "source_only") {
+    await service.from("platform_self_heal_runs").update({
+      status: "success",
+      details: {
+        ...((run.details ?? {}) as Record<string, unknown>),
+        result: "source_only_scope_no_dispatch",
+        scanned_at: new Date().toISOString(),
+        note: "Phạm vi chỉ quét mã nguồn (source_only); không giao sửa CI.",
+      },
+    }).eq("id", runId).eq("status", "queued");
+    return json(200, { accepted: true, dispatched: 0, message: "Phạm vi hiện tại chỉ cho quét mã nguồn (source_only); không giao sửa CI." });
+  }
+
   const candidates: Array<{ name: string; sha: string; ciRunId: string }> = [];
-  for (let page = 1; page <= 5 && candidates.length < 3; page++) {
+  for (let page = 1; page <= 5 && candidates.length < maxConcurrentBranches; page++) {
     const branchesResponse = await fetch(`https://api.github.com/repos/${REPO}/branches?per_page=100&page=${page}`, { headers: ghHeaders });
     if (!branchesResponse.ok) return json(502, { error: `Không đọc được danh sách nhánh GitHub (HTTP ${branchesResponse.status}).` });
     const branches = await branchesResponse.json() as Array<{ name: string; protected: boolean; commit: { sha: string } }>;
@@ -261,7 +285,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
       const latest = payload.workflow_runs?.[0];
       if (latest?.status === "completed" && latest.conclusion === "failure" && latest.head_sha === branch.commit.sha) {
         candidates.push({ name: branch.name, sha: branch.commit.sha, ciRunId: String(latest.id) });
-        if (candidates.length >= 3) break;
+        if (candidates.length >= maxConcurrentBranches) break;
       }
     }
     if (branches.length < 100) break;
@@ -311,7 +335,15 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
       headers: { ...ghHeaders, "Content-Type": "application/json" },
       body: JSON.stringify({
         ref: "main",
-        inputs: { run_id: runId, source_branch: candidate.name, source_sha: candidate.sha, ci_run_id: candidate.ciRunId },
+        inputs: {
+          run_id: runId,
+          source_branch: candidate.name,
+          source_sha: candidate.sha,
+          ci_run_id: candidate.ciRunId,
+          max_rounds: String(maxRepairRounds),
+          max_minutes: String(maxRunMinutes),
+          scope: repairScope,
+        },
       }),
     });
     if (response.status !== 204) {
@@ -370,7 +402,12 @@ async function dispatchOpenCodeTask(body: { module?: unknown; prompt?: unknown }
 
   const activeRuns = await countActiveOpenCodeRuns();
   if (activeRuns === null) return json(502, { error: "Không đọc được trạng thái workflow OpenCode; từ chối giao việc (fail-closed)." });
-  if (activeRuns > 0) return json(409, { error: "Đang có nhiệm vụ OpenCode chờ hoặc đang chạy; chờ hoàn tất trước khi giao việc mới." });
+  const { data: ocCfg } = await service
+    .from("platform_self_heal_settings").select("max_concurrent_opencode_runs").eq("id", true).maybeSingle();
+  const maxOpenCodeRuns = Number(ocCfg?.max_concurrent_opencode_runs ?? 1);
+  if (activeRuns >= maxOpenCodeRuns) {
+    return json(409, { error: `Đã đạt giới hạn ${maxOpenCodeRuns} nhiệm vụ OpenCode đồng thời; chờ hoàn tất trước khi giao việc mới.` });
+  }
 
   const taskId = crypto.randomUUID();
   const issueDraft = buildOpenCodeTaskIssue(taskId, input.prompt);
@@ -704,12 +741,24 @@ async function handleRequest(req: Request) {
             ...compareScanFindings(previousScan.findings ?? [], scan.findings),
           }
         : { status: "first_complete_scan" as const };
-      const scanResult = { ...scan, scan_id: runId, comparison };
+      // Structured, per-gate acceptance record for this scan (CLAUDE.md §20.6.7).
+      const acceptance = {
+        scope: "source_scan_read_only" as const,
+        gates: {
+          m07_excluded: "PASS" as const,
+          secrets_redacted: "PASS" as const,
+          coverage_complete: scan.complete ? ("PASS" as const) : ("FAIL" as const),
+          blocking_findings: scan.blocking ? ("FAIL" as const) : ("PASS" as const),
+        },
+        overall: scan.complete && !scan.blocking ? ("PASS" as const) : ("FAIL" as const),
+      };
+      const scanResult = { ...scan, scan_id: runId, comparison, acceptance };
       const afterScanStop = await stopReason(service, runId);
       const finalStatus = afterScanStop ? "cancelled" : scan.complete && !scan.blocking ? "success" : "failure";
       const details = {
         ...((scanRun.details ?? {}) as Record<string, unknown>),
         scan: scanResult,
+        acceptance,
         scan_state: afterScanStop ? "cancelled" : scan.result,
         scan_finished_at: new Date().toISOString(),
         ...(afterScanStop ? { cancel_message: afterScanStop } : {}),

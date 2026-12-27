@@ -247,10 +247,14 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
     toast('ok', `Đã xóa phiếu ${o.code}`);
     await load();
   }
-  const setLine = (i: number, p: Partial<Line>) => f && setF({ ...f, lines: f.lines.map((l, k) => (k === i ? { ...l, ...Object.fromEntries(Object.entries(p).map(([key, value]) => [key, typeof value === 'string' && key !== 'done_on' ? upperText(value) : value])) } : l)) });
+  const setLine = (i: number, p: Partial<Line>) => f && setF({ ...f, lines: f.lines.map((l, k) => {
+    if (k !== i) return l;
+    const next = { ...l, ...p };
+    return { ...next, content: upperText(next.content), unit: upperText(next.unit), assignee: upperText(next.assignee), old_part: upperText(next.old_part), result: upperText(next.result) };
+  }) });
   const papersOf = (o: Order): PapersOrder => ({ id: o.id, code: o.code, vehicle_id: o.vehicle_id, plate: plate(o.vehicle_id), repaired_on: o.repaired_on, odo_km: o.odo_km, workshop: o.workshop,
     handover_on: o.handover_on, warranty_months: o.warranty_months, warranty_km: o.warranty_km, pre_check: o.pre_check, request: o.request, acceptance: o.acceptance,
-    items: itemsOf(o.id).map((x) => ({ content: x.content, unit: x.unit ?? '', qty: Number(x.qty), assignee: x.assignee ?? '', done_on: x.done_on ?? '', old_part: x.old_part ?? '', result: x.result ?? '', unit_price: Number(x.unit_price) })) });
+    items: itemsOf(o.id).map((x) => ({ content: upperText(x.content), unit: upperText(x.unit ?? ''), qty: Number(x.qty), assignee: upperText(x.assignee ?? ''), done_on: x.done_on ?? '', old_part: upperText(x.old_part ?? ''), result: upperText(x.result ?? ''), unit_price: Number(x.unit_price) })) });
 
   return (
     <>
@@ -290,9 +294,9 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
                     <td className="c-date" data-l="Ngày">{fmtDate(o.repaired_on)}{(() => { const w = warrantyOf(o, curOdo[o.vehicle_id], today()); return w && <div className={`small ${w.warn ? 'warn-text' : 'muted'}`}>{w.warn && '⚠ '}{w.text}</div>; })()}</td>
                     <td className="c-xe" data-l="Xe">{plate(o.vehicle_id)}{o.driver_id && <div className="small muted">{drivers.find((d) => d.id === o.driver_id)?.full_name}</div>}</td>
                     <td className="c-km" data-l="Km">{o.odo_km ? o.odo_km.toLocaleString('vi-VN') : ''}</td>
-                    <td className="small c-nd">{its.map((x) => `${x.content}${Number(x.qty) > 1 ? ` (x${x.qty})` : ''}`).join('; ')}{o.note && <div className="muted">{o.note}</div>}
+                    <td className="small c-nd">{its.map((x) => `${upperText(x.content)}${Number(x.qty) > 1 ? ` (x${x.qty})` : ''}`).join('; ')}{o.note && <div className="muted">{upperText(o.note)}</div>}
                       <FilesViewButton files={o.files} label={`Xem ${o.files.length} hóa đơn`} /></td>
-                    <td className="small c-gara" data-l="Gara">{o.workshop}</td>
+                    <td className="small c-gara" data-l="Gara">{o.workshop ? upperText(o.workshop) : ''}</td>
                     <td className="c-tien"><b>{money(total(its))}</b></td>
                     <td className="hs-act c-act rep-row-actions"><button className="btn small" onClick={() => setPrn(o)}>In</button>
                       <button className="btn small" onClick={() => setPapers(o)}>Biên bản</button>{canEdit && <><button className="btn small" onClick={() => open(o)}>Sửa</button>
@@ -312,7 +316,7 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
       )}
       {prn && ctx.tenant_id && (
         <RepairPrint tenantId={ctx.tenant_id} me={{ id: ctx.user_id, name: ctx.full_name ?? '' }} onClose={() => setPrn(null)}
-          order={{ ...prn, plate: plate(prn.vehicle_id), items: itemsOf(prn.id).map((x) => ({ content: x.content, unit: x.unit, qty: Number(x.qty), unit_price: Number(x.unit_price) })) }} />
+          order={{ ...prn, plate: plate(prn.vehicle_id), items: itemsOf(prn.id).map((x) => ({ content: upperText(x.content), unit: upperText(x.unit ?? ''), qty: Number(x.qty), unit_price: Number(x.unit_price) })) }} />
       )}
       {f && (
         <Modal wide title={f.id ? 'Sửa phiếu sửa chữa' : 'Phiếu sửa chữa mới'} onClose={() => setF(null)}>

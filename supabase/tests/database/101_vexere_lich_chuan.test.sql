@@ -921,6 +921,33 @@ select is((select staff_id from public.trip_crew
 -- same trips row before inspecting/writing related state. This verifies the
 -- lock contract; the separate two-session race test is still required.
 select ok(
+  position('for update' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  ))) > 0,
+  'RPC auto-apply khóa tất cả chuyến mục tiêu trước khi kiểm tra vé/hàng'
+);
+select ok(
+  position('seat_inventory' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  ))) > 0
+  and position('shipments' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  ))) > 0
+  and position('departed_at' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  ))) > 0,
+  'RPC preflight kiểm tra lại vé, phiếu gửi và lịch sử xuất bến sau khi khóa'
+);
+select ok(
+  position('public.import_schedule_atomic_full' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  ))) > position('from public.shipments' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  ))),
+  'RPC chỉ gọi hàm ghi sau khi hoàn tất preflight vé/hàng'
+);
+
+select ok(
   position('for update' in lower(pg_catalog.pg_get_functiondef('app.lock_shipment_trip()'::regprocedure))) > 0
   and position('for update' in lower(pg_catalog.pg_get_functiondef('public.assign_trip(uuid,uuid,uuid,uuid,uuid,text)'::regprocedure))) > 0,
   'Ghi phiếu gửi và phân công cùng khóa hàng chuyến trước khi xử lý'

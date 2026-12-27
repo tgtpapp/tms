@@ -66,10 +66,22 @@ assert.deepEqual(adminRuntime.apps, ['super-admin'], 'Super Admin runtime change
 assert.equal(adminRuntime.unknown, false);
 
 const adminUiStyles = classifyPaths(['web/src/screens/SuperAdminControlCenter.css'], manifest);
-has(adminUiStyles, 'app-shell');
-assert.deepEqual(adminUiStyles.modules, expectedModules.filter((scope) => scope.startsWith('SA')));
-assert.deepEqual(adminUiStyles.apps, ['super-admin']);
+has(adminUiStyles, 'style-only');
+assert.deepEqual(adminUiStyles.modules, [], 'CSS-only changes must skip business-module test matrices');
+assert.deepEqual(adminUiStyles.apps, ['super-admin'], 'CSS-only changes must still build the owning app');
+assert.equal(adminUiStyles.style_only, true);
 assert.equal(adminUiStyles.unknown, false);
+
+const tenantStyles = classifyPaths(['web/src/screens/Dashboard.css'], manifest);
+has(tenantStyles, 'style-only');
+assert.deepEqual(tenantStyles.modules, [], 'tenant CSS-only changes must skip business-module tests');
+assert.deepEqual(tenantStyles.apps, ['tms-tenant']);
+assert.equal(tenantStyles.style_only, true);
+assert.equal(tenantStyles.unknown, false);
+
+const mixedStylesAndLogic = classifyPaths(['web/src/screens/Docs.css', 'web/src/screens/Docs.tsx'], manifest);
+assert.equal(mixedStylesAndLogic.style_only, false, 'mixed CSS and logic changes must retain strict module checks');
+assert.ok(mixedStylesAndLogic.modules.includes('M06'));
 
 const saTenantUi = classifyPaths(['web/src/screens/SuperAdminTenants.tsx'], manifest);
 assert.deepEqual(saTenantUi.modules, ['SA01', 'SA02']);

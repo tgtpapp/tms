@@ -20,7 +20,6 @@ on:
 
 permissions:
   contents: write
-  id-token: write
   pull-requests: write
   issues: write
 
@@ -82,21 +81,20 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "Đã xác thực Issue #$ISSUE_NUMBER của owner."
 
-      - name: Exchange GitHub OIDC token with OpenCode
+      - name: Validate OpenCode Console API key
         shell: bash
         env:
-          AUDIENCE: https://opencode.ai/console
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
           set -euo pipefail
-          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token; check id-token: write}"
-          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
-          oidc="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er '.value')"
-          test -n "$oidc"
-          token="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --connect-timeout 15 --max-time 60 https://opencode.ai/console/auth/oauth/token -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange -d subject_token_type=urn:ietf:params:oauth:token-type:jwt -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a --data-urlencode "subject_token=$oidc" | jq -er '.access_token')"
-          test -n "$token"
-          echo "::add-mask::$token"
-          echo "TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"
-          echo "PROOF: OpenCode OIDC token exchange succeeded; access token is masked."
+          : "${OPENCODE_API_KEY:?Thiếu GitHub Actions secret OPENCODE_API_KEY; tạo API key trong OpenCode Console rồi thêm vào Repository Secrets.}"
+          case "$OPENCODE_API_KEY" in
+            oc_sk_*) ;;
+            *) echo "::error::OPENCODE_API_KEY không đúng định dạng Console API key (oc_sk_...)."; exit 1 ;;
+          esac
+          echo "::add-mask::$OPENCODE_API_KEY"
+          printf 'TMS_OPENCODE_TOKEN=%s\n' "$OPENCODE_API_KEY" >> "$GITHUB_ENV"
+          echo "OpenCode Console API key đã được nạp; giá trị được che khỏi log."
 
       - name: Configure OpenCode OIDC provider credential
         shell: bash

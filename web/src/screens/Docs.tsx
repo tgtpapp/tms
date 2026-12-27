@@ -26,7 +26,8 @@ const MENU: [string, [Template, string][]][] = [
   ['Quyết định', [['qd_bo_nhiem', 'Bổ nhiệm người điều hành vận tải'], ['qd_atgt', 'Thành lập Ban An toàn giao thông'],
     ['qd_giam_sat', 'Giao nhiệm vụ giám sát ATGT (kèm hồ sơ theo dõi)'], ['qd_thoi_viec', 'Thôi việc (kèm đơn xin nghỉ việc)'], ['quyet_dinh', 'Quyết định khác']]],
   ['Kế hoạch bảo dưỡng', [['qd_bd_nam', 'Quyết định ban hành kế hoạch năm (HS-01)'], ['ke_hoach_bd', 'Kế hoạch tổng thể năm (HS-02)']]],
-  ['Công văn, thông báo', [['cong_van', 'Công văn'], ['thong_bao', 'Thông báo']]],
+  ['Văn bản hành chính', [['cong_van', 'Công văn'], ['thong_bao', 'Thông báo'], ['quyet_dinh', 'Quyết định khác']]],
+  ['Văn bản kinh doanh', [['thong_bao_gia_ve_tet', 'Thông báo giá vé Tết']]],
   ['Kê khai giá cước', [['ke_khai_gia_tet', 'Hồ sơ kê khai giá vé Tết']]],
   ['Hợp đồng', [['hd_bai_xe', 'Thuê bãi đậu xe']]],
   ['Giấy xác nhận, giới thiệu', [['giay_xac_nhan', 'Người điều khiển xe vi phạm (xác nhận + giới thiệu)']]],
@@ -207,6 +208,9 @@ const FIELDS: Record<Template, Field[]> = {
   thong_bao: [
     { key: 'noi_dung', label: 'Nội dung (mỗi dòng một đoạn)', area: 8 }, { key: 'noi_nhan', label: 'Nơi nhận (mỗi dòng một nơi)', area: 3 },
   ],
+  thong_bao_gia_ve_tet: [
+    { key: 'noi_dung', label: 'Nội dung thông báo (mỗi dòng một đoạn)', area: 8 }, { key: 'noi_nhan', label: 'Nơi nhận (mỗi dòng một nơi)', area: 3 },
+  ],
 };
 
 export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permissions }) {
@@ -317,7 +321,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     try {
       const x = await loadDocCtx(tenantId, me, staffId, (content.gd_staff_id as string | undefined) || null);
       const hasFareSnapshot = content.phu_luc_gia_ve_ngay === signed && typeof content.phu_luc_gia_ve === 'string';
-      const renderContent = t === 'thong_bao' && !hasFareSnapshot
+      const renderContent = t === 'thong_bao_gia_ve_tet' && !hasFareSnapshot
         ? { ...content, phu_luc_gia_ve: JSON.stringify(await loadNoticeFareAppendix(signed)), phu_luc_gia_ve_ngay: signed }
         : content;
       // img: ảnh biên bản (undefined = lấy theo biên bản đã đính kèm trong văn bản)
@@ -350,7 +354,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     setBusy(f.id ? 'Đang lưu…' : 'Đang cấp số…');
     try {
       let content = f.content;
-      if (f.template === 'thong_bao' && !(content.phu_luc_gia_ve_ngay === f.signed_on && typeof content.phu_luc_gia_ve === 'string')) {
+      if (f.template === 'thong_bao_gia_ve_tet' && !(content.phu_luc_gia_ve_ngay === f.signed_on && typeof content.phu_luc_gia_ve === 'string')) {
         const fares = await loadNoticeFareAppendix(f.signed_on);
         content = { ...content, phu_luc_gia_ve: JSON.stringify(fares), phu_luc_gia_ve_ngay: f.signed_on };
       }
@@ -420,7 +424,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   const setPvBox = useCallback((el: HTMLElement | null) => { pvBox.current = el; fitPv(); }, [fitPv]);
   // Nạp bảng giá theo tenant và ngày ký để bản xem trước bên cạnh cũng có phụ lục; dữ liệu được snapshot vào nội dung văn bản.
   useEffect(() => {
-    if (!f || f.template !== 'thong_bao') return;
+    if (!f || f.template !== 'thong_bao_gia_ve_tet') return;
     // Văn bản đã có snapshot cùng ngày ký thì không được tự thay bằng bảng giá mới.
     if (f.content.phu_luc_gia_ve_ngay === f.signed_on && typeof f.content.phu_luc_gia_ve === 'string') return;
     let active = true;
@@ -609,7 +613,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                 <small className="muted">Thể thức theo NĐ 30/2020/NĐ-CP (A4; lề trên/dưới 20 mm, trái 30 mm, phải 15 mm; Times New Roman 13 pt; đánh số từ trang 2). Cần xác minh trước khi ký đăng ký: tên cơ quan lao động địa phương và giới hạn làm thêm giờ ở Điều 11 (Điều 107 BLLĐ 2019: tối đa 40 giờ/tháng, 200 giờ/năm; trường hợp đặc biệt 300 giờ/năm).</small>
               </div>
             )}
-            {f.template === 'thong_bao' && <div className="tv-info"><b>Phụ lục bảng giá vé tự động</b><br />Khi xem trước hoặc lưu, hệ thống lấy tuyến, chặng và giá vé đang hiệu lực của chính nhà xe đang đăng nhập. Giá vé Tết được thể hiện bằng đúng giá ngày thường; không lấy dữ liệu mẫu hoặc dữ liệu nhà xe khác.</div>}
+            {f.template === 'thong_bao_gia_ve_tet' && <div className="tv-info"><b>Phụ lục bảng giá vé tự động</b><br />Khi xem trước hoặc lưu, hệ thống lấy tuyến, chặng và giá vé đang hiệu lực của chính nhà xe đang đăng nhập. Giá vé Tết được thể hiện bằng đúng giá ngày thường; không lấy dữ liệu mẫu hoặc dữ liệu nhà xe khác.</div>}
             {fields.map((x) => (
               <Fragment key={x.key}>
               <label>{x.label}

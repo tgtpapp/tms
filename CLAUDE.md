@@ -545,3 +545,6 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 **Ví dụ áp dụng:** giao M04 thì chỉ xử lý M04 và chạy test/kiểm tra M04 có liên quan. Không chạy M01–M03, M05–M10, Super Admin hoặc Shared CI chỉ vì chúng nằm trong cùng repository. Nếu thay đổi M04 thực sự chạm một dependency dùng chung, chỉ kiểm tra dependency và các consumer trực tiếp bị ảnh hưởng; phải giải thích căn cứ trước khi mở rộng.
 
+## Quy tắc phát hành tiện ích VeXeRe
+
+Mọi lần vá Chrome Extension `extension/vexere-tab-reader` phải tuân thủ `docs/VEXERE-EXTENSION-PATCHING.md`: tăng PATCH version đúng +1, tạo patch riêng tại `docs/patches/vexere/<version>.patch`, build ZIP trực tiếp từ source, kiểm tra manifest/test/SHA-256 và chỉ phát hành khi tất cả kiểm tra đạt. Không gộp sửa đổi sang module khác.

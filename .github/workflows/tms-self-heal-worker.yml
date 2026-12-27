@@ -60,14 +60,15 @@ jobs:
           set -euo pipefail
           : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
           : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
-          if ! oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value' 2>/tmp/oidc-err.txt)"; then
-            { echo "### SA05 claim diagnostics"; echo "- OIDC_FETCH_FAILED"; echo '```'; cat /tmp/oidc-err.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if ! oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value' 2>&1)"; then
+            echo "::notice::OIDC_FETCH_FAILED :: ${oidc:0:700}"
             exit 0
           fi
-          payload="$(printf '%s' "$oidc" | jq -R 'split(".") | .[1] | @base64d' 2>/dev/null | jq . 2>/dev/null || echo '(decode failed)')"
-          { echo "### SA05 claim diagnostics"; echo "**OIDC JWT payload:**"; echo '```json'; echo "$payload"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          payload="$(printf '%s' "$oidc" | jq -R 'split(".") | .[1] | @base64d' 2>/dev/null || echo '(decode failed)')"
+          echo "::notice title=OIDC_PAYLOAD::${payload:0:900}"
           code="$(curl --silent --show-error --connect-timeout 10 --max-time 30 -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" -H "Content-Type: application/json" -H "Authorization: Bearer $oidc" --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')" -o /tmp/claim-body.txt -w '%{http_code}')" || code="curl_exit_$?"
-          { echo "**worker_claim response:** HTTP \`$code\`"; echo '```'; cat /tmp/claim-body.txt 2>/dev/null || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=CLAIM_HTTP_STATUS::$code"
+          echo "::notice title=CLAIM_BODY::$(head -c 900 /tmp/claim-body.txt 2>/dev/null)"
 
       - name: Verify emergency stop before worker activity
         env:

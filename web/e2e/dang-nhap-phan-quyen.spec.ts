@@ -78,8 +78,10 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
   // Chờ bootstrap_platform_admin hoàn tất và ứng dụng xác nhận quyền nền tảng.
-  // Chỉ sau khi nút quản trị xuất hiện mới chuyển sang cổng độc lập; tránh hủy RPC bootstrap đang chạy.
-  await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
+  // App tenant không còn view nền tảng (Super Admin chỉ vào qua cổng /admin.html):
+  // màn "chưa thuộc nhà xe" trên '/' chỉ hiện khi đã có phiên + đã khởi tạo nền tảng,
+  // đủ chứng minh bootstrap xong trước khi chuyển cổng (tránh hủy RPC bootstrap đang chạy).
+  await expect(page.getByText('Tài khoản chưa thuộc nhà xe nào hoặc đã bị khóa.')).toBeVisible({ timeout: 30_000 });
   await page.goto('/admin.html');
   await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
 

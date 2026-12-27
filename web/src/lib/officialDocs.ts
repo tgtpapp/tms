@@ -17,7 +17,7 @@ import { moneyWords } from './vnWords';
 import { docHeader, quocHieuBlock } from './docHeader';
 import { WORD_LINE, WORD_P_MARGIN } from './docSheet';
 
-export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd' | 'giay_xac_nhan' | 'noi_quy_ld' | 'ke_khai_gia_tet';
+export type Template = 'qd_bo_nhiem' | 'qd_atgt' | 'qd_giam_sat' | 'cong_van' | 'quyet_dinh' | 'thong_bao' | 'thong_bao_gia_ve_tet' | 'word_qd' | 'word_cv' | 'word_tb' | 'qd_thoi_viec' | 'hd_bai_xe' | 'qd_bd_nam' | 'ke_hoach_bd' | 'giay_xac_nhan' | 'noi_quy_ld' | 'ke_khai_gia_tet';
 export type DocPart = 'don' | 'qd' | 'xn' | 'gt' | 'bb' | 'nq_qd' | 'nq_nd';
 export const isWord = (t: Template) => t.startsWith('word_');
 export type Content = Record<string, string>;
@@ -38,6 +38,7 @@ export const TEMPLATES: { key: Template; name: string; folder: string; code: Doc
   { key: 'ke_hoach_bd', name: 'Kế hoạch tổng thể bảo dưỡng, sửa chữa năm (HS-02)', folder: 'Kế hoạch bảo dưỡng', code: 'KH' },
   { key: 'cong_van', name: 'Công văn', folder: 'Công văn', code: 'CV' },
   { key: 'thong_bao', name: 'Thông báo', folder: 'Thông báo', code: 'TB' },
+  { key: 'thong_bao_gia_ve_tet', name: 'Thông báo giá vé Tết', folder: 'Thông báo giá vé Tết', code: 'TB' },
   { key: 'giay_xac_nhan', name: 'Giấy xác nhận + giấy giới thiệu người điều khiển xe vi phạm', folder: 'Giấy xác nhận, giới thiệu', code: 'GX' },
   { key: 'noi_quy_ld', name: 'Nội quy lao động (QĐ ban hành + Nội quy)', folder: 'Nội quy lao động', code: 'NQ' },
   { key: 'word_qd', name: 'Quyết định tự soạn (từ file Word / AI)', folder: 'Quyết định', code: 'QD' },
@@ -139,6 +140,7 @@ export const autoTitle = (t: Template, c: Content) =>
     : t === 'noi_quy_ld' ? 'Về việc ban hành Nội quy lao động'
     : t === 'hd_bai_xe' ? `Thuê bãi đậu xe${c.bai_dia_chi ? ` tại ${c.bai_dia_chi}` : ''}`
     : t === 'qd_bd_nam' ? `Về việc ban hành Kế hoạch bảo dưỡng, sửa chữa phương tiện năm ${c.nam || new Date().getFullYear()}`
+    : t === 'thong_bao_gia_ve_tet' ? 'Về việc thông báo giá vé áp dụng trong dịp Tết'
     : t === 'ke_khai_gia_tet' ? `Về việc điều chỉnh tăng giá cước dịp ${c.ten_tet || '……'}`
     : t === 'ke_hoach_bd' ? `Kế hoạch bảo dưỡng, sửa chữa phương tiện năm ${c.nam || new Date().getFullYear()}` : '';
 
@@ -499,7 +501,7 @@ function docPagesRaw(t: Template, number: string, signed: string, title: string,
   if (t === 'ke_hoach_bd') return paginate(keHoachBlocks(number, signed, title, c, x), false, true);
   // Hồ sơ kê khai giá Tết gồm đủ 3 phần như bản đã nộp: bìa, công văn gửi cơ quan, thông báo điều chỉnh giá
   if (t === 'ke_khai_gia_tet') return [keKhaiBia(x, signed, c), keKhaiCongVan(number, signed, c, x), docHtml(t, number, signed, title, c, x)];
-  if (t === 'thong_bao') return [docHtml(t, number, signed, title, c, x), noticeFareAppendix(number, c, x)];
+  if (t === 'thong_bao_gia_ve_tet') return [docHtml('thong_bao', number, signed, title, c, x), noticeFareAppendix(number, c, x)];
   if (!isWord(t)) return [docHtml(t, number, signed, title, c, x)];
   const filled = fillFields(c.html || '', number, signed, title, c, x);
   const box = document.createElement('div');

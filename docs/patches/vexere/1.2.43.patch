@@ -1,0 +1,131 @@
+diff --git a/extension/vexere-tab-reader/background.js b/extension/vexere-tab-reader/background.js
+--- a/extension/vexere-tab-reader/background.js
++++ b/extension/vexere-tab-reader/background.js
+@@ -29,10 +29,11 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
+   }
+   if (msg?.type === 'read') {
+     const hint = typeof msg.hint === 'string' ? msg.hint.slice(0, 100) : '';
++    const date = typeof msg.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(msg.date) ? msg.date : undefined;
+     (async () => {
+       const tabs = await chrome.tabs.query({});
+       const tab = pickTab(tabs, hint, sender.tab?.id);
+-      sendResponse({ ok: true, version: VERSION, ...(await readTab(tab)) });
++      sendResponse({ ok: true, version: VERSION, ...(await readTab(tab, date)) });
+     })().catch((e) => sendResponse({ ok: false, version: VERSION, error: e.code || 'failed', message: e.message || 'Không đọc được tab kia.' }));
+     return true;   // trả lời bất đồng bộ
+   }
+
+diff --git a/extension/vexere-tab-reader/content.js b/extension/vexere-tab-reader/content.js
+--- a/extension/vexere-tab-reader/content.js
++++ b/extension/vexere-tab-reader/content.js
+@@ -670,13 +670,9 @@
+         const beforeContent = pageContentSignature();
+         state.loadMore.click();
+         if (!(await waitForPageChange(beforeText, state.current, true, beforeContent))) {
+-          const after = readPage();
+-          const afterState = paginationState();
+-          if (afterState.loadMore) return problem('incomplete', 'Đã bấm Xem thêm nhưng danh sách VeXeRe không tải thêm dữ liệu; không đồng bộ.');
+-          snapshot = after;
+-          chunks[0] = snapshot.text;
+-          tables = snapshot.tables;
+-          break;
++          // Nút biến mất không chứng minh dữ liệu đã tải đủ. Nếu không thấy nội dung
++          // lịch thay đổi và DOM ổn định, phải fail-closed thay vì chấp nhận snapshot cũ.
++          return problem('incomplete', 'Đã bấm Xem thêm nhưng không xác minh được dữ liệu mới đã tải; không đồng bộ snapshot có thể thiếu.');
+         }
+         snapshot = readPage();
+         if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
+
+diff --git a/extension/vexere-tab-reader/manifest.json b/extension/vexere-tab-reader/manifest.json
+--- a/extension/vexere-tab-reader/manifest.json
++++ b/extension/vexere-tab-reader/manifest.json
+@@ -1,7 +1,7 @@
+ {
+   "manifest_version": 3,
+   "name": "TMS - Đọc lịch từ tab khác",
+-  "version": "1.2.42",
++  "version": "1.2.43",
+   "description": "Đọc bảng lịch / vé trên tab Vexere đang mở, nhập vào TMS. Nghe lệnh từ Hỏi AI trên điện thoại khi máy đang bật Chrome.",
+   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsCvgXvDKj7GRxCSJblftoIngvnF6iAa2aTWXjNnjX6zFmbOCCt2jgoMKHlPT2PPsFzRRxdthGdA5lV71HfQcc9/xwOLZvj7tKF2HL2uLjJrL1DNka6sB8lEEt0i7lF1OXYhz+r+AJkn7Jt3PP5jRQWVBKb+2dU9o1lsOBulG3tnlZLqKftGQXtso6DcrVyYMaJe30nVB2L/8OyEfmOG/GCtLdyHt9TOgeV3HNGDJLbZfZZKo0HgEmUC5RAVprRijW8aTxr7Pqi7bk8l80H91JYF4C6fpkRptsVGe8bUQv1eGTmxTwk4qEyQ7WOzcBK9XLsBH6Flt4HTlNX76fRoxcwIDAQAB",
+   "minimum_chrome_version": "121",
+
+diff --git a/extension/vexere-tab-reader/test/background.test.mjs b/extension/vexere-tab-reader/test/background.test.mjs
+--- a/extension/vexere-tab-reader/test/background.test.mjs
++++ b/extension/vexere-tab-reader/test/background.test.mjs
+@@ -15,6 +15,7 @@ function install(tabs, execImpl) {
+   };
+ }
+ let n = 0;
++let requestedDate = null;
+ const TODAY_ISO = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+ async function send(tabs, msg, sender, exec) {
+   install(tabs, exec);
+@@ -43,6 +44,7 @@ const cases = [
+   ['hint no match', [{ id: 3, url: 'https://news.example/', title: 'Tin', lastAccessed: 50 }], { type: 'read', hint: 'vexere' }, { ...APP, tab: { id: 1 } }],
+   ['hint chrome', [{ id: 2, url: 'chrome://extensions', title: 'Tiện ích vexere', lastAccessed: 5 }], { type: 'read', hint: 'vexere' }, { ...APP, tab: { id: 1 } }],
+   ['read ok', [{ id: 3, url: 'https://vexere.com/x', title: 'Vexere', lastAccessed: 5 }], { type: 'read' }, { ...APP, tab: { id: 1 } }],
++  ['date forwarded', [{ id: 3, url: 'https://vexere.com/x', title: 'Vexere', lastAccessed: 5 }], { type: 'read', date: '2026-12-15' }, { ...APP, tab: { id: 1 } }, async (o) => { if (o.args) requestedDate = o.args[0]; return o.files ? [] : [{ result: { text: 'Tuyến\\tGiờ\\nA\\t06:00', tables: 1, title: 'Vexere', url: 'u', complete: true, pageDate: '2026-12-15', allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }]; }],
+   ['no table', [{ id: 3, url: 'https://vexere.com/x', title: 'Vexere', lastAccessed: 5 }], { type: 'read' }, { ...APP, tab: { id: 1 } }, async (o) => (o.files ? [] : [{ result: { text: 'Trang trống', tables: 0, title: '', url: '' } }])],
+   ['no vexere tab: không đọc tab khác', [{ id: 3, url: 'https://news.example/', title: 'Tin', lastAccessed: 50 }], { type: 'read' }, { ...APP, tab: { id: 1 } }],
+   ['vexere trống', [{ id: 3, url: 'https://vexere.com/x', title: 'Vexere', lastAccessed: 5 }], { type: 'read' }, { ...APP, tab: { id: 1 } }, async (o) => (o.files ? [] : [{ result: { text: '', tables: 0, title: '', url: '' } }])],
+@@ -59,6 +61,8 @@ for (const [name, tabs, msg, sender, exec] of cases) {
+ }
+ // Kiểm tra hành vi mới: không đọc nhầm tab khác; tab Vexere trống báo rõ cách xử lý
+ assert.equal(seen['read ok'].error, undefined, 'đọc VeXeRe có snapshot đã xác minh phải thành công');
++assert.equal(requestedDate, '2026-12-15', 'background phải chuyển ngày TMS tới content script');
++assert.equal(seen['date forwarded'].error, undefined);
+ assert.equal(seen['no vexere tab: không đọc tab khác'].error, 'no_tab');
+ assert.match(seen['no vexere tab: không đọc tab khác'].message, /Không thấy tab Vexere/);
+ assert.equal(seen['vexere trống'].error, 'no_table');
+
+diff --git a/extension/vexere-tab-reader/test/reader.test.mjs b/extension/vexere-tab-reader/test/reader.test.mjs
+--- a/extension/vexere-tab-reader/test/reader.test.mjs
++++ b/extension/vexere-tab-reader/test/reader.test.mjs
+@@ -1,10 +1,12 @@
+ // Kiểm thử đọc tab (reader.js): tab bị Chrome tạm ngừng (discarded) được tải lại trước khi đọc; báo lỗi nêu rõ tab.
+ // Chạy: node --experimental-default-type=module test/reader.test.mjs
+ import assert from 'node:assert/strict';
++import { readFile } from 'node:fs/promises';
+ const { readTab, candidateTabs } = await import(new URL('../reader.js', import.meta.url));
+ 
+ let reloads = 0;
+ let execMode = 'ok';
++let requestedDate = null;
+ globalThis.chrome = {
+   tabs: {
+     reload: async () => { reloads++; },
+@@ -17,6 +19,7 @@ globalThis.chrome = {
+         if (execMode === 'denied') throw new Error('Cannot access contents of url "https://nhaxe.vexere.com/x". Extension manifest must request permission');
+         return [];
+       }
++      requestedDate = o.args?.[0] ?? null;
+       return [{ result: { text: 'Tuyến\tGiờ\nA\t06:00', tables: 1, title: 'Vexere', url: 'u', complete: true, pageDate: '2026-12-15', allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }];
+     },
+   },
+@@ -29,8 +32,14 @@ assert.match(text.text, /A\t06:00/);
+ 
+ // 2. Tab bình thường: không tải lại
+ reloads = 0;
+-await readTab({ id: 8, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' });
++const dated = await readTab({ id: 8, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' }, '2026-12-15');
+ assert.equal(reloads, 0);
++assert.equal(requestedDate, '2026-12-15', 'ngày TMS phải được chuyển nguyên vẹn tới content script');
++assert.equal(dated.pageDate, '2026-12-15');
++await assert.rejects(
++  () => readTab({ id: 8, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' }, '2026-12-16'),
++  (e) => e.code === 'date_failed',
++);
+ 
+ // 3. Chrome từ chối: báo lỗi denied kèm tên tab
+ execMode = 'denied';
+@@ -47,4 +56,9 @@ const cands = candidateTabs([
+ ], 'vexere');
+ assert.deepEqual(cands.map((t) => t.id), [3]);
+ 
+-console.log('Đạt 4/4 ca (đọc tab)');
++// 5. Regression: nút "Xem thêm" biến mất nhưng nội dung không đổi không được coi là snapshot đầy đủ.
++const readerSource = await readFile(new URL('../content.js', import.meta.url), 'utf8');
++assert.match(readerSource, /không xác minh được dữ liệu mới đã tải; không đồng bộ snapshot có thể thiếu/);
++assert.doesNotMatch(readerSource, /if \(afterState\.loadMore\) return problem\('incomplete'[\s\S]{0,240}snapshot = after;[\s\S]{0,100}break;/);
++
++console.log('Đạt 5/5 ca (đọc tab)');

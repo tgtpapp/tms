@@ -96,7 +96,7 @@ jobs:
           printf 'TMS_OPENCODE_TOKEN=%s\n' "$OPENCODE_API_KEY" >> "$GITHUB_ENV"
           echo "OpenCode Console API key đã được nạp; giá trị được che khỏi log."
 
-      - name: Configure OpenCode OIDC provider credential
+      - name: Configure OpenCode Console API key credential
         shell: bash
         run: |
           set -euo pipefail

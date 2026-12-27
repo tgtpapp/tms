@@ -3,6 +3,7 @@ import { rpc, supabase } from '../lib/supabase';
 import type { GoldMinerWorker } from './GoldMinerWorkforce';
 import { SelfHealingModeShowcase } from './SelfHealingModeShowcase';
 import { formatPlatformError, platformStatusLabel } from '../lib/platformLocale';
+import { canDispatchOpenCodeModule, defaultOpenCodePrompt, OPENCODE_MODULE_PROMPTS, SUPER_ADMIN_MODULE_IDS, TMS_MODULE_IDS, type OpenCodeModuleId } from '../lib/opencodeTaskPrompts';
 
 type Settings = {
   enabled: boolean; schedule_mode: 'manual'|'recurring'|'date_range';
@@ -11,6 +12,9 @@ type Settings = {
   timezone: string; stop_requested: boolean;
 };
 type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };
+type OpenCodeTask = { task_id:string; issue_number:number; issue_url:string; workflow_url?:string; status:string };
+const OPENCODE_STATUS_LABELS: Record<string,string> = { queued:'Đang chờ workflow', running:'Đang chạy', completed:'Hoàn tất (Draft PR đã tạo nếu có thay đổi)', failed:'Thất bại', blocked:'Bị dừng/hủy' };
+const OPENCODE_ACTIVE = ['queued','running'];
 const DEFAULT: Settings = { enabled:false,schedule_mode:'manual',start_time:'00:00',end_time:'05:00',weekdays:[0,1,2,3,4,5,6],date_from:null,date_to:null,selected_dates:[],timezone:'Asia/Ho_Chi_Minh',stop_requested:false };
 const DAYS = ['CN','T2','T3','T4','T5','T6','T7'];
 const field: CSSProperties = { padding:'9px 10px', border:'1px solid var(--line)', borderRadius:8, background:'var(--surface)', color:'var(--text)', minWidth:0 };
@@ -24,6 +28,9 @@ export function SuperAdminSelfHealing() {
   const [scanActivity,setScanActivity] = useState<string|null>(null);
   const [message,setMessage] = useState('');
   const [datesText,setDatesText] = useState('');
+  const [selectedTaskModule,setSelectedTaskModule] = useState<OpenCodeModuleId>('SA05');
+  const [taskPrompt,setTaskPrompt] = useState<string>(() => defaultOpenCodePrompt('SA05'));
+  const [opencodeTask,setOpencodeTask] = useState<OpenCodeTask|null>(null);
   const load = useCallback(async () => {
     const [s,r] = await Promise.all([
       rpc<Settings>('platform_self_heal_settings_get'),
@@ -106,10 +113,77 @@ export function SuperAdminSelfHealing() {
     }
     catch(e){setMessage(formatPlatformError(e));} finally{setStopBusy(false);}
   }
+  function selectTaskModule(moduleId:OpenCodeModuleId) {
+    setSelectedTaskModule(moduleId);
+    setTaskPrompt(defaultOpenCodePrompt(moduleId));
+  }
+  async function copyTaskPrompt() {
+    try {
+      await navigator.clipboard.writeText(taskPrompt);
+      setMessage('Đã sao chép prompt ' + selectedTaskModule + '.');
+    } catch {
+      setMessage('Không thể truy cập clipboard trên thiết bị này. Hãy chọn toàn bộ nội dung trong khung prompt và sao chép thủ công.');
+    }
+  }
+  async function dispatchOpenCodeTask() {
+    if(!canDispatchOpenCodeModule(selectedTaskModule)) { setMessage('Hiện workflow chỉ cho phép giao trực tiếp SA05; các module khác chỉ sao chép prompt.'); return; }
+    setBusy(true);setMessage('');
+    try {
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'opencode_dispatch',module:selectedTaskModule,prompt:taskPrompt}});
+      if(error) throw new Error(error.message);
+      if(data?.error) throw new Error(String(data.error));
+      setOpencodeTask({task_id:String(data.task_id),issue_number:Number(data.issue_number),issue_url:String(data.issue_url ?? ''),status:String(data.status ?? 'queued')});
+      setMessage('GitHub đã nhận nhiệm vụ SA05. Trạng thái chỉ chuyển sang đang chạy khi workflow OpenCode thật sự khởi động.');
+    } catch(e) { setMessage(formatPlatformError(e)); }
+    finally { setBusy(false); }
+  }
+  async function refreshOpenCodeTask(issueNumber:number) {
+    try {
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'opencode_status',issue_number:issueNumber}});
+      if(error) throw new Error(error.message);
+      if(data?.error) throw new Error(String(data.error));
+      setOpencodeTask(v=>v&&v.issue_number===issueNumber?{...v,status:String(data.status ?? v.status),workflow_url:data.workflow_url?String(data.workflow_url):v.workflow_url}:v);
+    } catch(e) { setMessage(formatPlatformError(e)); }
+  }
+  const activeOpenCodeIssue = opencodeTask && OPENCODE_ACTIVE.includes(opencodeTask.status) ? opencodeTask.issue_number : null;
+  useEffect(()=>{
+    if(activeOpenCodeIssue===null) return;
+    const timer = window.setInterval(()=>{ void refreshOpenCodeTask(activeOpenCodeIssue); },15000);
+    return ()=>window.clearInterval(timer);
+  },[activeOpenCodeIssue]);
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
     <SelfHealingModeShowcase workers={workforceWorkers} activityLabel={scanActivity ?? undefined} />
     
+    <div style={panel}>
+      <div style={{display:'flex',gap:10,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
+        <div><b>Khung giao việc OpenCode</b><p className="small muted" style={{margin:'4px 0 0'}}>Chọn module để nạp prompt. Chỉ SA05 được giao trực tiếp; các module khác chỉ sao chép prompt.</p></div>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+          <button className="btn" type="button" onClick={()=>void copyTaskPrompt()}>Sao chép prompt</button>
+          <button className="btn primary" type="button" disabled={busy||stopBusy||settings.stop_requested||!canDispatchOpenCodeModule(selectedTaskModule)} onClick={()=>void dispatchOpenCodeTask()}>Giao OpenCode</button>
+        </div>
+      </div>
+      <label style={{display:'block',fontWeight:600,marginTop:10}}>Chọn module
+        <select aria-label="Chọn module giao việc OpenCode" value={selectedTaskModule} onChange={e=>selectTaskModule(e.target.value as OpenCodeModuleId)} style={{...field,width:'100%',display:'block',marginTop:5,fontSize:14}}>
+          <optgroup label="TMS – 10 module nghiệp vụ">{TMS_MODULE_IDS.map(id=><option key={id} value={id}>{OPENCODE_MODULE_PROMPTS[id].label}</option>)}</optgroup>
+          <optgroup label="Super Admin – 10 module nền tảng">{SUPER_ADMIN_MODULE_IDS.map(id=><option key={id} value={id}>{OPENCODE_MODULE_PROMPTS[id].label}</option>)}</optgroup>
+        </select>
+      </label>
+      <label style={{display:'block',marginTop:10}}>Nội dung nhiệm vụ
+        <textarea aria-label="Prompt giao việc OpenCode" rows={12} value={taskPrompt} onChange={e=>setTaskPrompt(e.target.value)} style={{...field,width:'100%',display:'block',marginTop:5,fontFamily:'ui-monospace, SFMono-Regular, Menlo, monospace',fontSize:12,lineHeight:1.5,resize:'vertical'}} />
+      </label>
+      {!canDispatchOpenCodeModule(selectedTaskModule)?<p className="small muted" style={{marginBottom:0}}>Module này chưa được cấp workflow dispatch riêng. Bạn vẫn có thể sao chép prompt; nút giao thật chỉ mở cho SA05.</p>:null}
+      {opencodeTask?<div style={{marginTop:10,padding:10,border:'1px solid var(--line)',borderRadius:8}}>
+        <b>Nhiệm vụ OpenCode #{opencodeTask.issue_number}</b>
+        <p className="small" style={{margin:'5px 0'}}>Task ID: <code>{opencodeTask.task_id}</code> · Trạng thái: <b>{OPENCODE_STATUS_LABELS[opencodeTask.status] ?? opencodeTask.status}</b></p>
+        <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
+          {opencodeTask.issue_url?<a href={opencodeTask.issue_url} target="_blank" rel="noreferrer">Issue nhiệm vụ</a>:null}
+          {opencodeTask.workflow_url?<a href={opencodeTask.workflow_url} target="_blank" rel="noreferrer">Workflow log</a>:null}
+          <button className="btn" type="button" disabled={busy} onClick={()=>void refreshOpenCodeTask(opencodeTask.issue_number)}>Cập nhật trạng thái</button>
+        </div>
+      </div>:null}
+      <p className="small muted" style={{marginBottom:0}}>Trạng thái được đọc từ GitHub Actions thật; không giả lập. Nhiệm vụ không tự merge hoặc deploy Production.</p>
+    </div>
     <div style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',marginBottom:14}}>
       <div><h2 style={{margin:'0 0 4px'}}>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p className="muted small" style={{margin:0}}>Tự phục hồi CI trên từng nhánh độc lập; worker OpenCode tạo Draft PR để kiểm thử, không tự merge hoặc deploy Production.</p>
         <p className="small muted" style={{margin:'6px 0 0'}}>Lưu ý: Quét nhanh/sâu mã nguồn chỉ chẩn đoán và lưu báo cáo, không tự sửa code. Muốn giao AI sửa lỗi CI, dùng nút kiểm tra CI bên dưới.</p></div>

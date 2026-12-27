@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
+import { buildOpenCodeTaskIssue, isValidIssueNumber, mapOpenCodeRunStatus, selectOpenCodeRunForIssue, validateOpenCodeDispatchInput, type WorkflowRunLite } from "./opencode-task.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -338,6 +339,91 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   return json(202, { accepted: true, dispatched: dispatched.length, branches: dispatched });
 }
 
+const OPENCODE_WORKFLOW_FILE = "opencode-issue-agent.yml";
+const OPENCODE_OWNER_LOGIN = "tgtpapp";
+
+// Đếm run OpenCode đang xếp hàng hoặc đang chạy; null nếu không đọc được (fail-closed).
+async function countActiveOpenCodeRuns(): Promise<number | null> {
+  let total = 0;
+  for (const status of ["queued", "in_progress"]) {
+    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?status=${status}&per_page=1`, { headers: ghHeaders });
+    if (!response.ok) return null;
+    const payload = await response.json() as { total_count?: number };
+    total += payload.total_count ?? 0;
+  }
+  return total;
+}
+
+async function dispatchOpenCodeTask(body: { module?: unknown; prompt?: unknown } | null, service: ReturnType<typeof createClient<any>>) {
+  const input = validateOpenCodeDispatchInput(body);
+  if (!input.ok) return json(input.status, { error: input.error });
+
+  const { data: settings, error: settingsError } = await service
+    .from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
+  if (settingsError || !settings) return json(503, { error: "Không xác minh được Emergency Stop; từ chối giao việc (fail-closed)." });
+  if (settings.stop_requested) return json(409, { error: "Emergency Stop đang bật; không giao việc OpenCode mới." });
+
+  const identityResponse = await fetch("https://api.github.com/user", { headers: ghHeaders });
+  if (!identityResponse.ok) return json(502, { error: "Không xác minh được danh tính GitHub của token giao việc." });
+  const identity = await identityResponse.json() as { login?: string };
+  if (identity.login !== OPENCODE_OWNER_LOGIN) return json(403, { error: "Token GitHub không thuộc owner tgtpapp; từ chối giao việc." });
+
+  const activeRuns = await countActiveOpenCodeRuns();
+  if (activeRuns === null) return json(502, { error: "Không đọc được trạng thái workflow OpenCode; từ chối giao việc (fail-closed)." });
+  if (activeRuns > 0) return json(409, { error: "Đang có nhiệm vụ OpenCode chờ hoặc đang chạy; chờ hoàn tất trước khi giao việc mới." });
+
+  const taskId = crypto.randomUUID();
+  const issueDraft = buildOpenCodeTaskIssue(taskId, input.prompt);
+  const issueResponse = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
+    method: "POST",
+    headers: { ...ghHeaders, "Content-Type": "application/json" },
+    body: JSON.stringify({ title: issueDraft.title, body: issueDraft.body }),
+  });
+  if (!issueResponse.ok) {
+    const detail = await issueResponse.text();
+    return json(502, { error: `Không tạo được task Issue cho OpenCode (HTTP ${issueResponse.status}).`, detail: detail.slice(0, 500) });
+  }
+  const issue = await issueResponse.json() as { number?: number; html_url?: string; user?: { login?: string } };
+  if (!isValidIssueNumber(issue.number) || issue.user?.login !== OPENCODE_OWNER_LOGIN) {
+    return json(502, { error: "Task Issue không được xác nhận là do owner tgtpapp tạo; đã từ chối dispatch.", issue_number: issue.number ?? null });
+  }
+
+  const dispatchResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/dispatches`, {
+    method: "POST",
+    headers: { ...ghHeaders, "Content-Type": "application/json" },
+    body: JSON.stringify({ ref: "main", inputs: { issue_number: String(issue.number), task_scope: "SA05" } }),
+  });
+  if (dispatchResponse.status !== 204) {
+    // Đóng Issue mồ côi để không còn nhiệm vụ mở chờ người khác kích hoạt thủ công.
+    await fetch(`https://api.github.com/repos/${REPO}/issues/${issue.number}`, {
+      method: "PATCH",
+      headers: { ...ghHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ state: "closed", state_reason: "not_planned" }),
+    }).catch(() => undefined);
+    const detail = await dispatchResponse.text();
+    return json(502, { error: `Chưa kích hoạt được workflow OpenCode (HTTP ${dispatchResponse.status}); Issue #${issue.number} đã được đóng.`, detail: detail.slice(0, 500) });
+  }
+  return json(202, { accepted: true, status: "queued", task_id: taskId, issue_number: issue.number, issue_url: issue.html_url });
+}
+
+async function readOpenCodeTaskStatus(body: { issue_number?: unknown } | null) {
+  const issueNumber = typeof body?.issue_number === "number" ? body.issue_number : Number(body?.issue_number);
+  if (!isValidIssueNumber(issueNumber)) return json(400, { error: "Issue number không hợp lệ." });
+  const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
+  if (!response.ok) return json(502, { error: `Không đọc được trạng thái OpenCode (HTTP ${response.status}).` });
+  const payload = await response.json() as { workflow_runs?: WorkflowRunLite[] };
+  const latest = selectOpenCodeRunForIssue(payload.workflow_runs ?? [], issueNumber);
+  if (!latest) return json(200, { found: false, status: "queued", issue_number: issueNumber });
+  return json(200, {
+    found: true,
+    status: mapOpenCodeRunStatus(latest),
+    issue_number: issueNumber,
+    workflow_run_id: latest.id,
+    workflow_url: latest.html_url,
+    conclusion: latest.conclusion ?? null,
+  });
+}
+
 async function handleRequest(req: Request) {
   if (req.method === "OPTIONS") {
     const origin = req.headers.get("origin");
@@ -364,8 +450,8 @@ async function handleRequest(req: Request) {
     return json(503, { error: "Thiếu cấu hình Supabase hoặc GITHUB_AGENT_TOKEN trong Edge Function Secrets." });
   }
 
-  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : "dispatch";
+  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; module?: unknown; prompt?: unknown; issue_number?: unknown } | null;
+  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === "main_worker_claim" || action === "main_worker_claim_v2") {
@@ -474,6 +560,9 @@ async function handleRequest(req: Request) {
   if (accountError || (account as { is_platform_admin?: boolean } | null)?.is_platform_admin !== true) {
     return json(403, { error: "Chỉ Super Admin được chạy bảo trì." });
   }
+
+  if (action === "opencode_dispatch") return await dispatchOpenCodeTask(body, service);
+  if (action === "opencode_status") return await readOpenCodeTaskStatus(body);
 
   const runId = typeof body?.run_id === "string" ? body.run_id : "";
   if (action !== "stop" && !isUuid(runId)) return json(400, { error: "Mã yêu cầu không hợp lệ." });

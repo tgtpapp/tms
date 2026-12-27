@@ -497,6 +497,39 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 **Quy tắc ưu tiên:** TMS có 10 module M01–M10; Super Admin có 10 module SA01–SA10. Hai danh mục độc lập, mỗi module có tracking PR, CI và nghiệm thu đúng ứng dụng/phạm vi sở hữu.
 
+### 20.6. Tiêu chuẩn giao việc và vòng tự sửa cho MỌI AI WORKER (BẮT BUỘC)
+
+**Phạm vi áp dụng toàn cục:** tiêu chuẩn này bắt buộc đối với mọi tác nhân AI tham gia dự án TMS, không phụ thuộc nhà cung cấp, mô hình, giao diện hay cách được gọi. Bao gồm OpenCode, GitHub Actions agents, coding agents, AI worker tự động/định kỳ, trợ lý AI và **ChatGPT khi thực hiện hoặc điều phối công việc TMS**. Không worker nào được miễn trừ hoặc tự đặt quy trình yếu hơn. Người điều phối phải truyền đầy đủ phạm vi, giới hạn và cổng nghiệm thu cho worker được giao; worker phải đọc và tuân thủ CLAUDE.md cùng các chỉ dẫn module liên quan trước khi thao tác.
+
+
+1. **Phạm vi mặc định:** mỗi tác vụ sửa chữa chỉ xử lý một module trên một repair branch. Phải xác định rõ ứng dụng (TMS tenant hoặc Super Admin), mã module, PR sở hữu và danh sách path được phép trước khi agent ghi file.
+2. **Ngoại lệ nhiều module:** chỉ gộp 2–3 module khi có dependency kỹ thuật trực tiếp, được chứng minh bằng caller/callee, contract hoặc shared component thực sự bị ảnh hưởng; phải ghi rõ lý do và tiêu chí nghiệm thu riêng cho từng module. Trên 3 module phải dừng và xin chủ đầu tư phê duyệt phạm vi trước khi thực hiện.
+3. **Chu trình sửa lặp có bằng chứng:** thu thập log lỗi mới nhất → tái hiện/xác minh → tìm root cause → sửa trong branch cô lập → chạy test mục tiêu → đọc log mới nếu FAIL → điều chỉnh giả thuyết và tiếp tục sửa. Không lặp lại giả thuyết đã thất bại nếu không có bằng chứng mới.
+4. **Cổng PASS:** chỉ kết thúc thành công khi lỗi gốc đã được tái kiểm chứng và mọi kiểm tra bắt buộc thuộc phạm vi đều PASS; sau đó chạy deep scan hậu sửa và xác minh không phát sinh lỗi/phạm vi ngoài quyền. FAIL thì chỉ quay lại bước lỗi và các bước phụ thuộc; giữ nguyên kết quả PASS còn hiệu lực.
+5. **Giới hạn vòng lặp:** mỗi job phải có giới hạn số vòng sửa, thời gian, tài nguyên và quota model cấu hình được. Khi hết giới hạn, hết quota model miễn phí, thiếu log hoặc không xác minh được root cause thì dừng với trạng thái BLOCKED tương ứng; không tự chuyển sang model trả phí hoặc dịch vụ AI bị cấm.
+6. **Cô lập và chống lặp:** mỗi repair branch chỉ có một tác vụ sở hữu; kiểm tra claim/lock và Emergency Stop trước mỗi bước có tác động. Không để nhiều agent ghi đồng thời cùng branch/path; không tạo vòng lặp vô hạn hoặc PR trùng cho cùng một lỗi.
+7. **Nghiệm thu tách biệt:** ghi PASS/FAIL/NOT RUN cho từng module và từng ứng dụng bị ảnh hưởng, kèm commit, log, diff, test và lý do bước không chạy. Không lấy PASS của module/app này thay cho module/app khác.
+8. **Quyền phát hành:** OpenCode chỉ được tạo/cập nhật repair branch và Draft PR trong phạm vi được cấp. Không tự merge, deploy Production, chạy migration Production, thay secrets/quyền hoặc truy cập dữ liệu nghiệp vụ tenant. Các hành động đó phải qua quy trình phê duyệt riêng.
+
+**Điều kiện kết thúc:** PASS chỉ có nghĩa tác vụ sửa trong môi trường/commit đã kiểm tra đạt tiêu chí; không đồng nghĩa đã merge, deploy hoặc chứng minh runtime Production khỏe mạnh.
+
+### 20.7. ỔN ĐỊNH HỆ THỐNG VÀ KIỂM SOÁT LỖI PHÁT SINH (BẮT BUỘC)
+
+**Mục tiêu ưu tiên:** khi sửa đổi làm phát sinh lỗi mới hoặc hệ thống có dấu hiệu kém ổn định, ưu tiên khôi phục trạng thái ổn định trước khi phát triển thêm tính năng. Áp dụng cho mọi module, AI worker, coding agent và người điều phối.
+
+1. **Đóng băng mở rộng:** tạm dừng thêm tính năng, nút bấm, luồng dispatch hoặc cơ chế tự động mới trong phạm vi đang lỗi. Không chồng thêm giải pháp để che lỗi chưa rõ nguyên nhân.
+2. **Xác định mốc ổn định:** kiểm tra lịch sử commit, diff, CI và bằng chứng runtime để xác định commit gần nhất còn hoạt động ổn định. Phân biệt rõ PASS của kiểm tra với bằng chứng runtime; không tự suy đoán commit ổn định.
+3. **Truy nguyên thay đổi gây lỗi:** đối chiếu từng commit/thay đổi kể từ mốc ổn định, khoanh vùng file và module trực tiếp liên quan. Ghi rõ root cause, bằng chứng, phạm vi tác động và phương án sửa trước khi ghi code.
+4. **Sửa từng lỗi gốc:** xử lý một lỗi tại một thời điểm trong đúng module/repair branch; sửa xong chạy kiểm tra mục tiêu của lỗi đó. Chỉ chuyển sang lỗi tiếp theo khi bước hiện tại PASS. Không sửa lan hoặc thay đổi kiến trúc nếu chưa có căn cứ kỹ thuật.
+5. **Giới hạn thử nghiệm:** tối đa hai lần thử cho cùng một giả thuyết lỗi. Nếu vẫn FAIL, dừng thay đổi, thu thập log/bằng chứng mới và báo BLOCKED; không tiếp tục đoán hoặc tạo thêm patch.
+6. **Giữ kết quả PASS:** không chạy lại kiểm tra đã PASS trên cùng commit. Chỉ chạy lại khi code, đầu vào, cấu hình hoặc dependency liên quan thay đổi làm mất hiệu lực kết quả; khi có lỗi chỉ chạy lại bước lỗi và các bước phụ thuộc.
+7. **Rollback có kiểm soát:** chỉ đề xuất hoặc thực hiện revert khi đã xác định chính xác commit/thay đổi gây hồi quy, đánh giá tác động và bảo đảm revert không xóa công việc hợp lệ khác. Không reset/force-push hoặc viết lại lịch sử branch khi chưa được chủ đầu tư cho phép.
+8. **Bằng chứng trước khi kết luận:** báo rõ commit/branch, lỗi đã xác minh, kiểm tra PASS/FAIL/NOT RUN, workflow run và trạng thái preview/runtime. Không tuyên bố worker đang chạy, dispatch thành công, đã sửa xong hoặc hệ thống ổn định nếu không có bằng chứng trực tiếp.
+9. **Ranh giới phát hành:** không tự merge, deploy Production, thay secrets/quyền, chạy migration Production hoặc thao tác dữ liệu Production. Mọi hành động cần phê duyệt vẫn phải dừng chờ chủ đầu tư.
+10. **Kết thúc an toàn:** nếu chưa đủ bằng chứng để sửa đúng nguyên nhân, giữ nguyên trạng thái hiện tại, không tạo thêm thay đổi và báo rõ thông tin còn thiếu. Ưu tiên ổn định và khả năng truy vết hơn tốc độ thêm tính năng.
+
+**Thứ tự ưu tiên khi có sự cố:** Đóng băng tính năng mới → xác định mốc ổn định → tìm root cause → sửa một lỗi → kiểm tra mục tiêu đến PASS → deep scan hậu sửa trong đúng phạm vi → báo cáo bằng chứng. Không bỏ qua bước hoặc chuyển sang tính năng mới khi bước trước còn FAIL/BLOCKED.
+
 ## 19. SỬA GỌN THEO ĐÚNG MODULE – KHÔNG CHẠY LAN (ƯU TIÊN KHI SỬA LỖI NHỎ)
 
 **Mục tiêu:** sửa một lỗi trong module nào thì chỉ tác động và kiểm tra module đó; không biến lỗi nhỏ thành đợt kiểm thử toàn hệ thống. Quy tắc này cụ thể hóa và ưu tiên khi có vẻ mâu thuẫn với các hướng dẫn kiểm tra tổng quát ở mục 7, 12, 14, 15 và 18. Không làm yếu required checks hoặc kiểm thử bảo mật bắt buộc.

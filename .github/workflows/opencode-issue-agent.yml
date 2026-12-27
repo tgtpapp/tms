@@ -38,8 +38,13 @@ jobs:
           github.event_name == 'issues' &&
           github.event.action == 'opened' &&
           github.event.issue.state == 'open' &&
-          contains(github.event.issue.body, '<!-- tms-opencode-free-task -->') &&
-          !contains(github.event.issue.body, '<!-- tms-opencode-sa05-dispatch -->') &&
+          (
+            contains(github.event.issue.body, '<!-- tms-opencode-free-task -->') ||
+            (
+              contains(github.event.issue.body, '<!-- tms-opencode-sa05-dispatch -->') &&
+              contains(github.event.issue.body, 'TMS_TASK_SCOPE=SA05')
+            )
+          ) &&
           github.event.issue.author_association == 'OWNER'
         ) ||
         (
@@ -70,7 +75,7 @@ jobs:
           issue_json="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUMBER}")"
           # Giao việc SA05 chỉ nhận Issue do Super Admin tạo qua Edge Function (marker riêng + scope SA05).
           # Luồng Issue tự do giữ nguyên marker cũ và không được nhận Issue có marker SA05.
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]] || jq -e '.body | contains("<!-- tms-opencode-sa05-dispatch -->") and contains("TMS_TASK_SCOPE=SA05")' <<<"$issue_json" >/dev/null; then
             REQUIRED_MARKER='<!-- tms-opencode-sa05-dispatch -->'
             REQUIRED_SCOPE='SA05'
           else
@@ -93,7 +98,12 @@ jobs:
             echo "ISSUE_NUMBER=$ISSUE_NUMBER"
             echo "ISSUE_TITLE=$title"
           } >> "$GITHUB_ENV"
-          echo "Đã xác thực Issue #$ISSUE_NUMBER của owner."
+          if [[ "$REQUIRED_SCOPE" == "SA05" ]]; then
+            echo "task_scope=SA05" >> "$GITHUB_OUTPUT"
+          else
+            echo "task_scope=ISSUE_REQUEST" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Đã xác thực Issue #$ISSUE_NUMBER của owner; scope=$([[ "$REQUIRED_SCOPE" == "SA05" ]] && echo SA05 || echo ISSUE_REQUEST)."
 
       - name: Exchange GitHub OIDC token with OpenCode
         shell: bash
@@ -189,7 +199,7 @@ jobs:
 
       - name: Prepare owner task
         env:
-          TASK_SCOPE: ${{ github.event_name == 'workflow_dispatch' && inputs.task_scope || 'ISSUE_REQUEST' }}
+          TASK_SCOPE: ${{ steps.task.outputs.task_scope }}
         run: |
           set -euo pipefail
           {

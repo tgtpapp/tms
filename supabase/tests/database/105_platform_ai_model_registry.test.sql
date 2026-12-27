@@ -15,7 +15,11 @@ select lives_ok($$ select public.platform_ai_model_registry_upsert('gemini','gem
   'platform admin can attest and enable free text model with source');
 select lives_ok($$ select public.platform_ai_model_registry_upsert('gemini','gemini-3-pro-image','image',true,true,1,'https://ai.google.dev/gemini-api/docs/pricing') $$,
   'image provider fallback can be enabled only after explicit free-tier verification');
-select is((select count(*)::int from public.platform_ai_model_registry_list()), 2, 'platform admin lists registry models');
+-- Danh mục nền tảng còn có model ảnh/live do migration cấp phát AI ghi nhận (chưa xác minh giá),
+-- nên chỉ khẳng định đúng hai model kiểm thử này có mặt thay vì đếm toàn bộ.
+select is((select count(*)::int from public.platform_ai_model_registry_list()
+            where model_id in ('gemini-3.5-flash-lite', 'gemini-3-pro-image')), 2,
+  'platform admin lists registry models');
 select throws_ok($$ select public.platform_ai_model_registry_upsert('gemini','gemini-3.1-flash-lite','text',true,true,20,null) $$,
   '22023', null, 'free model cannot be approved without a source URL');
 select throws_ok($$ select * from public.platform_ai_models $$, '42501', null, 'authenticated cannot read registry table directly');

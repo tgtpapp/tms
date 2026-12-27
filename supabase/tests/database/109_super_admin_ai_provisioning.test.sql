@@ -107,8 +107,20 @@ select lives_ok($$ select public.platform_ai_model_registry_upsert('gemini', 'ge
   false, true, 900, null, 'https://ai.google.dev/gemini-api/docs/pricing') $$, 'Thêm model nháp để kiểm tra xoá');
 select lives_ok($$ select public.platform_ai_model_registry_remove('gemini', 'gemini-3.1-flash-lite-xoa', 'text') $$,
   'Xoá được model chưa cấp cho nhà xe nào');
-select throws_ok($$ select public.platform_ai_model_registry_upsert('gemini', 'gemini-3-pro-image', 'audio',
-  false, true, 100) $$, '22023', null, 'Từ chối model dùng năng lực provider không hỗ trợ');
+select throws_ok($$ select public.platform_ai_model_registry_upsert('gemini', 'gemini-3-pro-image', 'video',
+  false, true, 100) $$, '22023', null, 'Từ chối mã năng lực không hợp lệ');
+reset role;
+-- Provider chỉ hỗ trợ năng lực hẹp: model khai sai năng lực phải bị từ chối ở tầng cấu hình,
+-- để giao diện không bao giờ hiển thị model mà runtime không gọi được.
+insert into public.platform_ai_providers
+  (code, display_name, adapter, runtime_supported, capabilities, credential_scope, status)
+values ('vision-test', 'Provider kiểm thử chỉ có ảnh', 'gemini', true,
+        array['image']::text[], 'tenant', 'active')
+on conflict (code) do nothing;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+select throws_ok($$ select public.platform_ai_model_registry_upsert('vision-test', 'vision-test-model', 'text',
+  false, true, 500) $$, '22023', null, 'Từ chối model dùng năng lực provider không hỗ trợ');
 
 -- ---------------------------------------------------------------------
 -- CA 3: Kiểm tra kết nối + lịch sử
@@ -122,8 +134,12 @@ select is((select tenant_code from public.platform_ai_check_list(null, 50) limit
   'Lịch sử kiểm tra gắn đúng nhà xe');
 select is((select last_check_status from public.platform_ai_provider_list() where code = 'gemini'), 'ok',
   'Trạng thái kiểm tra được cập nhật ngược lại danh mục provider');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0004","role":"authenticated"}';
 select throws_ok($$ select public.platform_ai_check_list(null, 10) $$, '42501', null,
   'Không phải Super Admin không đọc được lịch sử kiểm tra');
+select throws_ok($$ select public.platform_ai_check_record('provider', 'gemini', null, null, 'ok', 1, 200, null) $$,
+  '42501', null, 'Không phải Super Admin không ghi được kết quả kiểm tra');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
 
 -- ---------------------------------------------------------------------
 -- CA 4: Cấp model + hạn mức cho nhà xe; thu hồi

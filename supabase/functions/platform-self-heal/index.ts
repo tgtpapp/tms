@@ -318,33 +318,50 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     return json(409, { error: "Không giành được quyền dispatch nguyên tử; yêu cầu đã dừng hoặc không còn ở trạng thái chờ." });
   }
 
-  // Global concurrency cap: max_concurrent_branches limits ALL active branch-repair
-  // workers repo-wide, not just the candidates of this single request — otherwise
-  // two concurrent dispatches could exceed the configured cap. Fail closed if the
-  // worker state cannot be read.
-  const activeWorkers = await countActiveWorkflowRuns(WORKFLOW);
-  if (activeWorkers === null) {
+  // Global concurrency cap + per-branch dedupe, from ONE read of active worker runs:
+  // - max_concurrent_branches limits ALL active branch-repair workers repo-wide, not
+  //   just this request's candidates (two concurrent dispatches could exceed the cap);
+  // - branches already owned by an active worker are skipped so a double dispatch does
+  //   not queue duplicate repair workers (and duplicate Draft PRs) for the same branch;
+  // - fail closed when worker state cannot be read.
+  const activeWorkerRuns = await readActiveWorkflowRuns(WORKFLOW);
+  if (activeWorkerRuns === null) {
     await service.from("platform_self_heal_runs").update({
       status: "failure",
       details: { ...((run.details ?? {}) as Record<string, unknown>), error: "Không đọc được trạng thái worker tự sửa; từ chối dispatch (fail-closed)." },
     }).eq("id", runId).eq("status", "dispatching");
     return json(502, { error: "Không đọc được trạng thái worker tự sửa; từ chối dispatch (fail-closed)." });
   }
-  const availableSlots = Math.max(0, maxConcurrentBranches - activeWorkers);
+  const activeBranches = new Set(activeWorkerRuns
+    .map(workerRun => /^Self-heal (.+) · \d+$/.exec(workerRun.display_title ?? "")?.[1])
+    .filter((branch): branch is string => Boolean(branch)));
+  const availableSlots = Math.max(0, maxConcurrentBranches - activeWorkerRuns.length);
   if (availableSlots === 0) {
     await service.from("platform_self_heal_runs").update({
       status: "success",
       details: {
         ...((run.details ?? {}) as Record<string, unknown>),
         result: "branch_worker_concurrency_cap",
-        active_branch_workers: activeWorkers,
+        active_branch_workers: activeWorkerRuns.length,
         max_concurrent_branches: maxConcurrentBranches,
         note: "Đã đạt giới hạn số nhánh sửa đồng thời; thử lại sau khi worker hiện tại hoàn tất.",
       },
     }).eq("id", runId).eq("status", "dispatching");
-    return json(200, { accepted: true, dispatched: 0, message: `Đã đạt giới hạn ${maxConcurrentBranches} nhánh sửa đồng thời (${activeWorkers} worker đang chạy).` });
+    return json(200, { accepted: true, dispatched: 0, message: `Đã đạt giới hạn ${maxConcurrentBranches} nhánh sửa đồng thời (${activeWorkerRuns.length} worker đang chạy).` });
   }
-  const candidatesToDispatch = candidates.slice(0, availableSlots);
+  const candidatesToDispatch = candidates.filter(candidate => !activeBranches.has(candidate.name)).slice(0, availableSlots);
+  if (!candidatesToDispatch.length) {
+    await service.from("platform_self_heal_runs").update({
+      status: "success",
+      details: {
+        ...((run.details ?? {}) as Record<string, unknown>),
+        result: "branches_already_being_repaired",
+        active_branch_workers: activeWorkerRuns.length,
+        note: "Các nhánh lỗi đã có worker tự sửa đang chạy; không dispatch trùng.",
+      },
+    }).eq("id", runId).eq("status", "dispatching");
+    return json(200, { accepted: true, dispatched: 0, message: "Các nhánh lỗi đã có worker tự sửa đang chạy; không dispatch trùng." });
+  }
 
   const dispatched: Array<{ branch: string; ci_run_id: string }> = [];
   for (const candidate of candidatesToDispatch) {
@@ -407,23 +424,24 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
 const OPENCODE_WORKFLOW_FILE = "opencode-issue-agent.yml";
 const OPENCODE_OWNER_LOGIN = "tgtpapp";
 
-// Đếm run đang xếp hàng hoặc đang chạy của một workflow; null nếu không đọc được (fail-closed).
-async function countActiveWorkflowRuns(workflowFile: string): Promise<number | null> {
-  let total = 0;
+// Đọc các run đang hoạt động (pre-queue → in_progress) của một workflow; null nếu không đọc được (fail-closed).
+async function readActiveWorkflowRuns(workflowFile: string): Promise<Array<{ id: number; display_title?: string }> | null> {
+  const runs: Array<{ id: number; display_title?: string }> = [];
   // "requested"/"waiting" are pre-queue states GitHub reports while a run holds a
   // concurrency slot or awaits approval — counting only queued/in_progress would
   // under-count active runs and let the cap be exceeded.
   for (const status of ["requested", "waiting", "queued", "in_progress"]) {
-    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflowFile}/runs?status=${status}&per_page=1`, { headers: ghHeaders });
+    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflowFile}/runs?status=${status}&per_page=100`, { headers: ghHeaders });
     if (!response.ok) return null;
-    const payload = await response.json() as { total_count?: number };
-    total += payload.total_count ?? 0;
+    const payload = await response.json() as { workflow_runs?: Array<{ id: number; display_title?: string }> };
+    runs.push(...(payload.workflow_runs ?? []));
   }
-  return total;
+  return runs;
 }
 
-function countActiveOpenCodeRuns(): Promise<number | null> {
-  return countActiveWorkflowRuns(OPENCODE_WORKFLOW_FILE);
+async function countActiveOpenCodeRuns(): Promise<number | null> {
+  const runs = await readActiveWorkflowRuns(OPENCODE_WORKFLOW_FILE);
+  return runs === null ? null : runs.length;
 }
 
 async function dispatchOpenCodeTask(body: { module?: unknown; prompt?: unknown } | null, service: ReturnType<typeof createClient<any>>) {
@@ -681,6 +699,10 @@ async function handleRequest(req: Request) {
     // Keep their state independent and fail stale invocations closed after the gateway timeout.
     const sourceScanDetails = (existing.details ?? {}) as Record<string, unknown>;
     if (typeof sourceScanDetails.scan_depth === "string") {
+      // Emergency Stop thắng mọi trạng thái quét, kể cả khi scan_state còn "running".
+      if (existing.status === "cancelled" || sourceScanDetails.emergency_stop === true) {
+        return json(200, { status: "cancelled", found: true, source_scan: true, scan_state: "cancelled" });
+      }
       const scanState = String(sourceScanDetails.scan_state ?? existing.status);
       if (["success", "failure", "cancelled", "partial", "issues_found", "no_blocking_findings"].includes(scanState)) {
         return json(200, { status: existing.status, found: true, source_scan: true, scan_state: scanState });
@@ -817,11 +839,20 @@ async function handleRequest(req: Request) {
       return json(afterScanStop ? 409 : 200, { status: finalStatus, scan: scanResult });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Không thể hoàn tất lượt quét.";
+      // Emergency Stop luôn thắng: nếu dừng khẩn cấp xảy ra trong lúc quét lỗi,
+      // giữ trạng thái cancelled thay vì ghi đè bằng failure.
+      const catchStopReason = await stopReason(service, runId);
+      const cancelled = Boolean(catchStopReason);
       await service.from("platform_self_heal_runs").update({
-        status: "failure",
-        details: { ...((scanRun.details ?? {}) as Record<string, unknown>), scan_state: "failure", scan_error: message, scan_finished_at: new Date().toISOString() },
+        status: cancelled ? "cancelled" : "failure",
+        details: {
+          ...((scanRun.details ?? {}) as Record<string, unknown>),
+          scan_state: cancelled ? "cancelled" : "failure",
+          ...(cancelled ? { cancel_reason: "emergency_stop", cancel_message: catchStopReason } : { scan_error: message }),
+          scan_finished_at: new Date().toISOString(),
+        },
       }).eq("id", runId);
-      return json(502, { error: message });
+      return json(cancelled ? 409 : 502, cancelled ? { error: catchStopReason } : { error: message });
     }
   }
 

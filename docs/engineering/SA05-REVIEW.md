@@ -140,6 +140,19 @@ Kiểm thử đã chạy: `python3 -m unittest test_self_heal_taxonomy` → **6/
 
 Kiểm chứng vòng #2: YAML parse OK (PyYAML, 14 steps, REPAIR_SCOPE có ở cả 2 bước); `node --experimental-strip-types --check` PASS cho cả 4 file TS của SA05 (`index.ts`, `scanner.ts`, `opencode-task.ts`, `scan-local.ts`); taxonomy test **6/6 PASS**.
 
+### 8.2. Vòng rà soát sâu #3 (cùng ngày) — audit scanner/opencode-task/scan-local + edge-case
+
+Audit sâu 3 file còn lại (`scanner.ts`, `opencode-task.ts`, `scan-local.ts`) kết luận **chặt, không sửa** (fail-closed đúng: M07 exclude fail-closed, baseline compare chặn M07/độ phủ thiếu, title run khớp chính xác số Issue). Tìm thấy và sửa thêm 2 lỗi edge-case:
+
+| STT | Lỗi tìm thấy | Sửa | File |
+|---|---|---|---|
+| 1 | **Race dispatch trùng nhánh**: 2 lần dispatch song song đều quét thấy cùng nhánh CI-fail → 2 worker xếp hàng cho cùng 1 nhánh → trùng Draft PR sửa | Gộp đọc trạng thái worker thành `readActiveWorkflowRuns()` (1 lần đọc 4 trạng thái, per_page=100); trích nhánh đang chạy từ `display_title` (`Self-heal <branch> · <run_id>`); loại candidate đã có worker; nếu hết candidate → `result: branches_already_being_repaired` | `index.ts` |
+| 2 | **Catch-path của scan ghi đè Emergency Stop**: quét lỗi đúng lúc Stop được bấm → catch set `failure` đè lên `cancelled`; state action sau đó loop 500 ở nhánh stale | Catch re-check `stopReason()`: nếu đang stop → giữ `cancelled` + `cancel_message`; thêm early-return `cancelled`/`emergency_stop` ở state action cho scan chạy quá hạn | `index.ts` |
+
+Ngoài ra, **thêm contract test mới** `.github/scripts/self-heal-worker-contract.test.mjs` (10 test) chốt hợp đồng an toàn worker↔coordinator, đã dây vào `ci-workflow-syntax.yml`: input scope mặc định source_ci; validate `^(source_ci\|ci_only)$` fail-closed ở cả 2 bước; prompt agent nhận dòng phạm vi; không `gh pr merge`/`--auto`/API `/merge`; PR luôn `--draft`; concurrency `cancel-in-progress: false`; cap toàn cục + dedupe nhánh + fail-closed coordinator; đếm đủ 4 trạng thái pre-queue; gate `source_only`; gate `complete` chỉ độ phủ (regression-guard cho tách semantics vòng #2); catch-path giữ Emergency Stop; `bash -n` mọi khối run của worker.
+
+Kiểm chứng vòng #3: worker contract **10/10 PASS**, opencode contract **8/8 PASS**, ci-deploy contract **21/21 PASS**, taxonomy **6/6 PASS**, TS syntax OK, YAML OK (2 workflow vừa sửa).
+
 ---
 
 ## 9. Phán quyết: SA05 hoàn thiện chưa?

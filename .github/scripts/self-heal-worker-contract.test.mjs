@@ -1,0 +1,109 @@
+// Hợp đồng an toàn giữa Edge Function platform-self-heal (dispatch/scan) và workflow tms-self-heal-worker.yml.
+// Chạy: node --test .github/scripts/self-heal-worker-contract.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const workerPath = process.env.SELF_HEAL_WORKFLOW_PATH ?? path.join(root, '.github/workflows/tms-self-heal-worker.yml');
+const worker = fs.readFileSync(workerPath, 'utf8');
+const edge = fs.readFileSync(path.join(root, 'supabase/functions/platform-self-heal/index.ts'), 'utf8');
+
+function stepBlock(stepName) {
+  const marker = `- name: ${stepName}`;
+  const start = worker.indexOf(marker);
+  assert.notEqual(start, -1, `missing step: ${stepName}`);
+  // Khối step kết thúc ở step tiếp theo (cùng mức `- name:`) hoặc cuối file.
+  const next = worker.indexOf('\n      - name:', start + marker.length);
+  return worker.slice(start, next === -1 ? worker.length : next);
+}
+
+test('worker khai báo input scope với mặc định source_ci và không cho chọn source_only ở mặc định', () => {
+  assert.match(worker, /^\s{6}scope:\s*$/m, 'scope input missing');
+  assert.match(worker, /Phạm vi sửa được phép \(source_ci\/source_only\/ci_only\)/);
+  const scopeBlock = worker.slice(worker.indexOf('scope:'), worker.indexOf('permissions:'));
+  assert.match(scopeBlock, /default:\s*"source_ci"/, 'scope default must be source_ci');
+});
+
+test('cả hai bước sửa đều validate scope fail-closed: source_only và giá trị lạ bị từ chối', () => {
+  const loop = stepBlock('Analyze, repair and retest until passing (bounded loop)');
+  const followUp = stepBlock('Theo dõi CI và đọc log để tự sửa tiếp');
+  for (const [name, block] of [['repair loop', loop], ['follow-up loop', followUp]]) {
+    assert.ok(block.includes('REPAIR_SCOPE: ${{ inputs.scope }}'), `${name}: missing REPAIR_SCOPE env`);
+    assert.ok(/\[\[ "\$scope" =~ \^\(source_ci\|ci_only\)\$\ \]\]/.test(block) || block.includes('[[ "$scope" =~ ^(source_ci|ci_only)$ ]]'),
+      `${name}: missing scope validation regex`);
+    assert.ok(block.includes('source_only không được giao sửa'), `${name}: must reject source_only explicitly`);
+  }
+});
+
+test('prompt của agent nhận dòng phạm vi sửa (ci_only giới hạn theo lỗi CI trong log)', () => {
+  const loop = stepBlock('Analyze, repair and retest until passing (bounded loop)');
+  assert.ok(loop.includes('if [[ "$scope" == "ci_only" ]]; then'), 'ci_only scope line missing');
+  assert.ok(loop.includes('Phạm vi sửa được giao: ci_only'), 'ci_only prompt line missing');
+  assert.ok(loop.includes('Phạm vi sửa được giao: source_ci'), 'source_ci prompt line missing');
+});
+
+test('worker không tự merge, không deploy Production, không nới lỏng kiểm soát', () => {
+  assert.ok(!/gh pr merge/.test(worker), 'worker must never run gh pr merge');
+  assert.ok(!/--auto\b/.test(worker), 'worker must never enable auto-merge');
+  assert.ok(!/\/merge\b/.test(worker), 'worker must never call the PR merge API');
+  assert.ok(/--draft/.test(worker), 'repair PR must be draft');
+  assert.match(worker, /cancel-in-progress:\s*false/, 'concurrency must not cancel in progress');
+});
+
+test('coordinator chốt cap toàn cục cho worker nhánh và fail-closed khi không đọc được trạng thái', () => {
+  assert.match(edge, /readActiveWorkflowRuns\(WORKFLOW\)/, 'must read active worker runs for global cap');
+  assert.match(edge, /branch_worker_concurrency_cap/, 'cap-hit result marker missing');
+  assert.match(edge, /Không đọc được trạng thái worker tự sửa; từ chối dispatch \(fail-closed\)/, 'fail-closed message missing');
+  assert.match(edge, /branches_already_being_repaired/, 'per-branch dedupe result marker missing');
+  assert.match(edge, /candidates\.filter\(candidate => !activeBranches\.has\(candidate\.name\)\)/, 'must dedupe branches already owned by an active worker');
+});
+
+test('coordinator đếm đủ trạng thái pre-queue (requested/waiting) khi chốt cap', () => {
+  const block = edge.slice(edge.indexOf('async function readActiveWorkflowRuns'), edge.indexOf('async function countActiveOpenCodeRuns'));
+  for (const status of ['requested', 'waiting', 'queued', 'in_progress']) {
+    assert.ok(block.includes(`"${status}"`), `missing status ${status}`);
+  }
+});
+
+test('coordinator không bao giờ dispatch khi repair_scope = source_only', () => {
+  assert.match(edge, /if \(repairScope === "source_only"\)/, 'source_only gate missing');
+  assert.match(edge, /source_only_scope_no_dispatch/, 'source_only result marker missing');
+  // Input scope gửi cho worker phải đúng giá trị cấu hình (worker sẽ validate lại).
+  assert.match(edge, /scope: repairScope/, 'scope input must be forwarded to worker');
+});
+
+test('gate complete của quét chỉ phản ánh độ phủ; tín hiệu CI/Dependabot tách riêng', () => {
+  assert.match(edge, /coverage_complete: scan\.complete/, 'coverage gate must come from scan.complete');
+  assert.match(edge, /main_ci_healthy/, 'main_ci_healthy gate missing');
+  assert.match(edge, /dependency_advisories_clean/, 'dependency_advisories_clean gate missing');
+  assert.match(edge, /ci_result_verified/, 'coverage.ci_result_verified must be reported');
+  assert.doesNotMatch(edge, /const complete =.*ciResultVerified/, 'complete gate must not depend on main CI state');
+  assert.doesNotMatch(edge, /const complete =.*dependencyAdvisories/, 'complete gate must not depend on Dependabot readability');
+});
+
+test('catch-path của scan giữ nguyên Emergency Stop (không ghi đè cancelled bằng failure)', () => {
+  assert.match(edge, /const catchStopReason = await stopReason\(service, runId\)/, 'catch path must re-check stop');
+  assert.match(edge, /scan_state: cancelled \? "cancelled" : "failure"/, 'catch path must branch scan_state');
+});
+
+test('mọi khối run của worker có cú pháp bash hợp lệ (bash -n, heredoc đóng đúng)', () => {
+  const yaml = fs.readFileSync(workerPath, 'utf8');
+  const blocks = [...yaml.matchAll(/run: \|\n((?: {10}.*\n| {10}\n)+)/g)].map(match => match[1]);
+  assert.ok(blocks.length >= 10, `expected run blocks, found ${blocks.length}`);
+  for (const raw of blocks) {
+    const script = raw.replace(/^ {10}/gm, '');
+    const file = path.join(os.tmpdir(), `worker-step-${Math.random().toString(36).slice(2)}.sh`);
+    fs.writeFileSync(file, script);
+    try {
+      const result = spawnSync('bash', ['-n', file], { encoding: 'utf8' });
+      assert.equal(result.status, 0, `bash -n failed:\n${result.stderr}`);
+    } finally {
+      fs.rmSync(file, { force: true });
+    }
+  }
+});

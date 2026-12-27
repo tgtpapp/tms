@@ -77,6 +77,14 @@ begin
     where kind = p_kind and scope = p_scope and released_at is null
       and claimed_at < now() - make_interval(mins => greatest(p_ttl_minutes, 1));
 
+  -- Trùng nhiệm vụ/branch: kiểm tra TRƯỚC hạn mức để thông báo chính xác
+  -- (cùng scope còn hoạt động là 'duplicate', dù hạn mức còn trống hay đã đầy).
+  if exists (select 1 from public.platform_self_heal_slots
+             where kind = p_kind and scope = p_scope and released_at is null
+               and claimed_at >= now() - make_interval(mins => greatest(p_ttl_minutes, 1))) then
+    return 'duplicate';
+  end if;
+
   -- Hạn mức đồng thời: đếm slot hoạt động (trong TTL) của cùng kind.
   select count(*) into v_active
     from public.platform_self_heal_slots
@@ -89,7 +97,9 @@ begin
     values (p_kind, p_scope, p_run_id, p_issue_number);
     return 'claimed';
   exception when unique_violation then
-    -- Hai claim cùng scope chen nhau ở mức index: một giữ, một bị từ chối là 'duplicate'.
+    -- Lưới an toàn race: hai claim cùng scope chen nhau giữa hai lần kiểm tra
+    -- (chưa thể xảy ra khi toàn bộ claim chạy trong một lock settings row, nhưng
+    -- vẫn giữ để index là ràng buộc cuối cùng) → 'duplicate'.
     return 'duplicate';
   end;
 end; $$;

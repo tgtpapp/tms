@@ -8,6 +8,7 @@ import { savePdf } from './dispatchPapers';
 import { numberToWords } from './vnWords';
 import { BANKS } from './vietqr';
 import { loadBrand, withLogoPages } from './brand';
+import { companyHeader } from './docHeader';
 import { HD_CANCU, HD_CV, HD_D1b, HD_DIEU, HD_YC } from './laborText';
 
 export type Kind = 'xac_dinh' | 'thoi_vu' | 'khong_xac_dinh';
@@ -101,11 +102,9 @@ function contractPagesRaw(k: Contract, x: LaborCtx): string[] {
     ${signCol('NGƯỜI LAO ĐỘNG', '(Ký tên)', signImg(e.sign), e.name.toUpperCase(), e.sign, 50)}
     ${bossSig(x, 50)}</tr></table>`;
   const wrap = (s: string) => `<div style="font-family:'Times New Roman',serif;font-size:13pt;line-height:1.3;text-align:justify;color:#000">${s}</div>`;
-  const coName = esc(co.name.toUpperCase()).replace(/^CÔNG TY TNHH MTV /, 'CÔNG TY TNHH MTV<br>');
 
   const main = [
-    `<table class="quoc-hieu-tbl" style="width:100%;border-collapse:collapse"><tr><td style="width:40%;text-align:center;vertical-align:top;padding:8px"><b>${coName}</b><br><b><i>Số: ${esc(k.number)}</i></b></td>
-      <td style="text-align:center;vertical-align:top;padding:8px"><b class="quoc-hieu">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b>Độc lập - Tự do - Hạnh phúc</b><br>-----***-----</td></tr></table>`,
+    companyHeader({ co: co.name, number: k.number }),
     `<p style="text-align:center;margin:10px 0 4px;font-size:14pt"><b>HỢP ĐỒNG LAO ĐỘNG</b></p>`,
     `<div style="margin-top:4px">${HD_CANCU.map((t) => `<p style="margin:3px 0;font-style:italic">${t}</p>`).join('')}</div>`,
     `<p style="margin:3px 0">Chúng tôi, một bên là:</p><p style="margin:3px 0"><b>NGƯỜI SỬ DỤNG LAO ĐỘNG (BÊN A):</b></p><p style="margin:3px 0"><b>${esc(co.name)}</b></p>

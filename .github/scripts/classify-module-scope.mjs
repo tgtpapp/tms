@@ -90,10 +90,10 @@ export function classifyPaths(paths, manifest) {
   // but do not fan out into business-module unit/E2E matrices.
   const styleOnly = normalized.length > 0
     && unmatched.length === 0
-    && normalized.every((file) => /\\.(?:css|scss|sass|less)$/i.test(file));
+    && normalized.every((file) => /\.(?:css|scss|sass|less)$/i.test(file));
   if (styleOnly) {
     for (const scope of [...scopes]) {
-      if (/^(?:M|SA)\\d{2}$/.test(scope) || scope === 'app-shell' || scope === 'shared-core') scopes.delete(scope);
+      if (/^(?:M|SA)\d{2}$/.test(scope) || scope === 'app-shell' || scope === 'shared-core') scopes.delete(scope);
     }
     modules.clear();
     scopes.add('style-only');

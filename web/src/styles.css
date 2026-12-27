@@ -5705,3 +5705,44 @@ html[data-experience='premium'] .badge { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   .pick-pop.docs-pick-pop { animation: none; }
 }
+
+
+/* M05 — tìm nhanh vật tư từ lịch sử phiếu sửa chữa của tenant */
+.rep-material-hint { flex: 0 0 100%; width: 100%; margin: 0 0 2px; }
+.rep-line .rep-material-field { min-width: 0; align-self: stretch; }
+.rep-material-suggestions {
+  display: grid;
+  gap: 5px;
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: var(--shadow);
+}
+.rep-material-suggestions button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  white-space: normal;
+}
+.rep-material-suggestions button:hover,
+.rep-material-suggestions button:focus-visible {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  outline: none;
+}
+.rep-material-suggestions button b { overflow-wrap: anywhere; }
+.rep-material-suggestions button small { color: var(--muted); font-size: .78rem; }
+.rep-material-suggestions p { margin: 4px 6px; }

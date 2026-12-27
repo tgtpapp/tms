@@ -811,7 +811,8 @@ jobs:
           code=${PIPESTATUS[0]}
           if [ "$code" != "0" ]; then
             echo "::error::E2E đăng nhập/tạo tài khoản thất bại (exit $code)"
-            tail -n 8 /tmp/auth-e2e.log | sed -E 's/\x1b\[[0-9;]*m//g' | sed 's/^/::error::/' || true
+            grep -n '^not ok' /tmp/auth-e2e.log | head -n 4 | sed 's/^/::error::/' || true
+            tail -n 3 /tmp/auth-e2e.log | sed -E 's/\x1b\[[0-9;]*m//g' | sed 's/^/::error::/' || true
           fi
           exit "$code"
       - name: Làm sạch database cho kiểm thử giao diện (kịch bản đầu-cuối đã tạo tài khoản)

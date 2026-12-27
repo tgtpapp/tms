@@ -228,7 +228,7 @@ def run_rotation(task_file: Path, agent: str = "build",
                     else:
                         attempt["result"] = "Phản hồi smoke test hợp lệ"
                         print(
-                            f"[OpenCode smoke] {model} trả phản hồi hợp lệ sau {elapsed:.1f}s.",
+                            f"[OpenCode smoke] {model}: Phản hồi smoke test hợp lệ sau {elapsed:.1f}s.",
                             flush=True,
                         )
                         _write_summary(attempts, model, "Model phản hồi smoke test")

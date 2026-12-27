@@ -335,7 +335,9 @@
         "supabase/tests/unit/platform_self_heal_scanner.test.ts",
         "supabase/tests/unit/platform_self_heal_opencode.test.ts",
         "supabase/tests/unit/platform_self_heal_slots.test.ts",
+        "supabase/tests/unit/platform_self_heal_reconcile.test.ts",
         "supabase/tests/database/101_sa05_slot_reservations.test.sql",
+        "supabase/tests/database/102_sa05_stale_reconciliation.test.sql",
         "web/src/lib/opencodeTaskPrompts.ts",
         "web/tests/unit/opencodeTaskPrompts.test.ts"
       ]

@@ -143,11 +143,15 @@ export function SuperAdminSelfHealing() {
       if(error) throw new Error(error.message);
       const remaining = (data?.remaining_active_runs ?? []) as Array<{workflow:string;run_id:number}>;
       const slots = data?.active_slots as {branch?:number;opencode?:number}|undefined;
+      const cron = data?.cron_health as {healthy?:boolean;last_tick_at?:string|null;age_minutes?:number|null}|undefined;
+      const cronNote = !cron ? '' : cron.healthy
+        ? ' Cron đang khỏe (tick cuối cách '+ (cron.age_minutes ?? '?') +' phút).'
+        : ' CẢNH BÁO: cron không khỏe (tick cuối '+(cron.last_tick_at ?? 'chưa từng')+', cách '+(cron.age_minutes ?? '?')+' phút) — kiểm tra cron platform-self-heal-tick.';
       setMessage(!data?.stop_requested
-        ? 'Stop chưa được ghi nhận trong cấu hình.'
+        ? 'Stop chưa được ghi nhận trong cấu hình.'+cronNote
         : remaining.length===0 && (slots?.branch??0)===0 && (slots?.opencode??0)===0
-          ? 'Đã xác minh dừng: 0 workflow SA05 đang chạy, 0 slot hoạt động.'
-          : 'Chưa dừng hẳn: còn '+remaining.length+' run đang chạy, slot (nhánh: '+(slots?.branch??0)+', OpenCode: '+(slots?.opencode??0)+').');
+          ? 'Đã xác minh dừng: 0 workflow SA05 đang chạy, 0 slot hoạt động.'+cronNote
+          : 'Chưa dừng hẳn: còn '+remaining.length+' run đang chạy, slot (nhánh: '+(slots?.branch??0)+', OpenCode: '+(slots?.opencode??0)+').'+cronNote);
     }
     catch(e){setMessage(formatPlatformError(e));} finally{setStopBusy(false);}
   }

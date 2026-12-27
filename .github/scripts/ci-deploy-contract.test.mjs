@@ -117,6 +117,7 @@ test("auto-repair skips OIDC exchange and provider setup when retry budget disab
 
 test("main self-heal enforces Emergency Stop before credentials, agent execution and Draft PR publication", () => {
   const gates = [
+    "Emergency Stop gate before checkout",
     "Emergency Stop gate before OpenCode credential exchange",
     "Emergency Stop recheck immediately before AI repair",
     "Emergency Stop recheck immediately before publishing Draft PR",
@@ -130,9 +131,10 @@ test("main self-heal enforces Emergency Stop before credentials, agent execution
     assert.match(step, /claimed == true/);
     return at;
   });
-  assert.ok(positions[0] < selfHeal.indexOf("- name: Exchange GitHub OIDC token with OpenCode"));
-  assert.ok(positions[1] < selfHeal.indexOf("- name: AI phân tích và tự sửa theo vòng lặp"));
-  assert.ok(positions[2] < selfHeal.indexOf("- name: Kiểm tra phạm vi, commit và tạo Draft PR sửa lỗi riêng"));
+  assert.ok(positions[0] < selfHeal.indexOf("- name: Checkout đúng commit main bị lỗi"), "stop phải được kiểm tra trước checkout");
+  assert.ok(positions[1] < selfHeal.indexOf("- name: Exchange GitHub OIDC token with OpenCode"));
+  assert.ok(positions[2] < selfHeal.indexOf("- name: AI phân tích và tự sửa theo vòng lặp"));
+  assert.ok(positions[3] < selfHeal.indexOf("- name: Kiểm tra phạm vi, commit và tạo Draft PR sửa lỗi riêng"));
   assert.match(selfHealEdge, /action === "main_worker_claim_v2"/);
   assert.match(selfHealEdge, /isTrustedMainSelfHealWorker\(oidcToken\)/);
   assert.match(selfHealEdge, /select\("enabled,stop_requested"\)/);

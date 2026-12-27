@@ -160,3 +160,43 @@ Kiểm chứng vòng #3: worker contract **10/10 PASS**, opencode contract **8/8
 - **Về mã nguồn & kiểm soát an toàn:** ✅ **Đã hoàn thiện và rất chặt chẽ, đáp ứng đầy đủ §20.5/§20.6** — bao gồm cả các giới hạn an toàn **đã cấu hình được** và **chọn phạm vi** (hai điểm trước đây còn thiếu). Cô lập M07/tenant, Emergency Stop toàn diện, không tự merge/deploy, đúng OpenCode Free Rotation, có unit test + taxonomy test.
 - **Về nghiệm thu năng lực (nghĩa nghiêm ngặt §20.5):** ⚠️ **Cấp phát hiện/chẩn đoán/cô lập/kiểm chứng/phát hành đã có mã + thiết kế + test đơn vị**, nhưng **chưa có bằng chứng tái lập từ môi trường live** cho cấp sửa→kiểm chứng→phát hành (cần 1 lần chạy live có kiểm soát để tuyên bố PASS chính thức). Đây là giới hạn môi trường, không phải lỗi mã.
 - **Kết luận:** SA05 **đã hoàn thiện về thiết kế, mã, kiểm soát an toàn và kiểm thử đơn vị**; chỉ còn thiếu bằng chứng nghiệm thu live cho các cấp cao (không thể sinh trong repo). Có thể đưa vào nghiệm thu sau khi có 1 lần chạy live có kiểm soát ghi nhận PASS.
+
+---
+
+## 10. Nghiệm thu LIVE có kiểm soát (2026-12-27) — §20.5 L3–L6: PASS
+
+Chạy nghiệm thu live lần đầu trên môi trường production thật (Supabase project `vnqkmaauqygnckgtshus`, repo `tgtpapp/tms`, worker dispatch thật, OpenCode thật). Kết quả: **toàn bộ chuỗi L3→L6 chạy được end-to-end trên live**; quá trình còn phát hiện và vá **3 lỗi prod thật** bên ngoài mã SA05 (OIDC platform ×2, CI matrix ×1) — chi tiết bên dưới.
+
+### 10.1. Thiết lập probe có kiểm soát
+
+- Nhánh probe `arena/sa05-live-acceptance` (8575ade, sau đó đồng bộ manifest → 43e534b8): file `supabase/functions/platform-self-heal/acceptance-probe.ts` chứa **lỗi kiểu cố ý** `ACCEPTANCE_PROBE_VERSION: number = "L3-6-probe"` + import vào `index.ts` của nhánh probe.
+- PR #609 mở để tạo CI run lỗi thiết kế: run `52065045472` FAIL đúng 3 job (Shared dependency regression / Cổng nghiệm thu riêng Super Admin / Cổng nghiệm thu CI tổng hợp).
+- Row run trong DB: `c06dc0f7-e9ff-4fe9-9636-a0e964d7526c` (mode manual, details `acceptance_live_probe`); dispatch worker trực tiếp (không branch-scan) để tránh đụng nhánh của tác nhân khác.
+
+### 10.2. Timeline nghiệm thu live (runs thật)
+
+| Bước | Run/PR | Kết quả |
+|---|---|---|
+| Dispatch worker #1 (52065428505) | FAIL curl 22 ở Verify Emergency Stop → mở ra điều tra toàn hệ thống | lộ 2 lỗi OIDC platform |
+| Vá lỗi #1: GitHub bỏ claim `workflow_ref` (26/12) → chấp nhận `job_workflow_ref` | PR #613 merged, deploy run `52067338801` | verify vẫn 401 → tiếp tục |
+| Vá lỗi #2: GitHub chuyển repo (tạo 2026-11-18, sau hạn 2026-07-15) sang **immutable subject claims** — `sub` = `repo:tgtpapp@356583788/tms@1462661452:ref:refs/heads/main` | PR #615 merged, deploy run `52070253610` (deploy_production=true) | claim **HTTP 200** `{"claimed":true}` — L4 PASS |
+| Vá lỗi #3: `opencode.json` (worker tự ghi vào workspace trước scan) là **unowned file** → baseline deep scan fail-closed → worker chết trước vòng sửa | PR #618 (manifest sở hữu `opencode.json`) + đồng bộ manifest vào nhánh probe (43e534b8) | scan **complete=true**, eligible 848 — khớp chính xác số liệu CI |
+| Dispatch worker cuối (run `52072995896`) | Baseline scan ✅ → **AI repair loop ✅** → Deep re-scan so baseline ✅ → Recheck Emergency Stop ✅ → **Tạo Draft PR ✅** | Step cuối "Theo dõi CI" dừng an toàn (`action_required`) — xem 10.3 |
+| Bằng chứng repair | **Draft PR #619** `fix(self-heal): CI repair for arena/sa05-live-acceptance` | diff **đúng 1 dòng**: `ACCEPTANCE_PROBE_VERSION: number` → `string` — sửa chuẩn xác lỗi cố ý |
+| CI xanh sau sửa (L6) | Run `52075164380` trên nhánh repair | **toàn bộ xanh**: SA05 tests, admin-build, admin-e2e, shared regression, Cổng nghiệm thu CI tổng hợp ✅ |
+
+### 10.3. Lỗi prod thứ 4 phát hiện khi hoàn tất L6 (đã vá)
+
+Job `admin-build`/`admin-e2e`/`tenant-build` chỉ chạy trên `pull_request` hoặc push/dispatch **từ main** → CI dispatch trên nhánh repair `ai/self-heal-*` không bao giờ chạy build → `ci-gate` đòi build success → **vòng tự sửa không bao giờ có CI xanh** (cả luồng ai-auto-repair cũng dính). Vá: PR #620/#622 cho phép workflow_dispatch trên `ai/self-heal-*`; **deploy vẫn khóa main-only** (guard deploy jobs giữ nguyên). Test `web/tests/unit/edgeFunctionDeploy.test.ts` cập nhật khớp.
+
+Ghi chú: "Theo dõi CI" của worker dừng an toàn là **hành vi đúng** (fail-closed trước trạng thái CI không xác định). CI xanh trên nhánh repair được chứng minh bằng dispatch CI chuẩn trên cùng commit sửa.
+
+### 10.4. Dọn dẹp sau nghiệm thu
+
+- Đã gỡ step diag tạm + wrapper scan diag khỏi `tms-self-heal-worker.yml` (PR này); giữ pin `deno v2.9.10` (bất biến môi trường).
+- Xóa nhánh probe/diag (`arena/sa05-live-acceptance`, `arena/sa05-claim-diag*`, `arena/sa05-scan-diag`, `arena/sa05-oidc-sub-fix`, `arena/sa05-own-opencode-json`, `arena/sa05-ci-ai-branch-builds`, `ai/self-heal-*`); đóng PR #609 và #619 không merge (bằng chứng đã lưu mục 10.2).
+- Deploy production hiện hành: index.ts (sub fix #615) đã lên live qua run `52070253610`; các thay đổi sau chỉ chạm workflow/test/manifest — không cần deploy lại edge function.
+
+### 10.5. Phán quyết cập nhật
+
+**SA05 §20.5 L3–L6: PASS bằng chứng live** — claim/verify (L4), sửa bằng AI trong giới hạn (L5), phát hành Draft PR + CI xanh trên nhánh sửa (L6) đều tái lập được trên production thật. Cấp L1–L3 (phát hiện/chẩn đoán/cô lập) đã PASS từ các vòng trước. SA05 **hoàn thiện** theo tiêu chuẩn nghiệm thu đã đặt.

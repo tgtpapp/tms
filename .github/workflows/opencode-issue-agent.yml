@@ -361,9 +361,9 @@ jobs:
           JSON
           printf '%s\n' 'Return exactly this token and nothing else: TMS_OPENCODE_SMOKE_OK' > smoke-task.txt
           python "$GITHUB_WORKSPACE/.github/scripts/opencode_free_model_rotation.py" \
-            --task-file "$smoke_dir/smoke-task.txt" \\
-            --agent plan \\
-            --model-timeout 90 \\
+            --task-file "$smoke_dir/smoke-task.txt" \
+            --agent plan \
+            --model-timeout 90 \
             --allow-no-changes 2>&1 | tee "$smoke_dir/smoke.log"
           grep -Fq 'TMS_OPENCODE_SMOKE_OK' "$smoke_dir/smoke.log" || {
             echo "::error::OpenCode CLI returned success but the expected smoke response was not found."

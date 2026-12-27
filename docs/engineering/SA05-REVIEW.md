@@ -249,11 +249,12 @@ Không tự merge, không deploy Production, không đụng tenant data/RLS (2 b
 - Contract tests: self-heal-worker 10/10, opencode-dispatch 8/8, ci-deploy 21/21, **sa05-concurrency 10/10 (mới)**, classify 1/1.
 - pgTAP `101_sa05_slot_reservations.test.sql`: chạy trong CI gate Shared Database (`supabase test db`).
 - `npm run check` (web): PASS sau vá vehicleLease.
-- **CI của Draft PR #627: XANH TOÀN BỘ** (run `52081782560`, commit `0e9fd04`): Cổng nghiệm thu CI tổng hợp ✓, Super Admin ✓, TMS tenant ✓, Gate Shared CI ✓, **Gate Shared Database ✓ (pgTAP 101 slot atomicity PASS)**, Gate Shared Integration/Edge ✓ (deno check), Shared dependency regression ✓ (deno test toàn unit), Validate workflow syntax + manifest ✓, Kiểm thử Super Admin SA05 ✓.
+- **CI của PR #627: XANH TOÀN BỘ** (run `52081782560`, commit `0e9fd04` + rerun `52082394339` thành công cho commit docs `1230231` sau khi dùng lại do lỗi mạng tạm thời ở step deno check): Cổng nghiệm thu CI tổng hợp ✓, Super Admin ✓, TMS tenant ✓, Gate Shared CI ✓, **Gate Shared Database ✓ (pgTAP 101 slot atomicity PASS)**, Gate Shared Integration/Edge ✓ (deno check), Shared dependency regression ✓, Validate workflow syntax + manifest ✓.
 - Bằng chứng live phụ: khi PR tạm đỏ do thiếu ownership manifest, worker SA05 đã **tự sửa và đẩy commit `6359e5e`** vào nhánh PR trong ~2 phút (auto-repair loop hoạt động đúng thiết kế đã nghiệm thu ở §10).
+- **Đã merge + deploy Production (được chủ dự án phê duyệt "làm tiếp"):** PR #627 merged vào main (`1db1f52`); deploy run `52086368901` SUCCESS (database + Edge Function + Cloudflare tmsadmin). Xác minh Production: 2 bảng mới tồn tại, 7 RPC slot/checkpoint có mặt, unique index `platform_self_heal_slots_active_scope_uidx` áp dụng, migration mới nhất `20270115000000`; **test chức năng live trên DB Production: claim → `claimed`, claim lại cùng scope → `duplicate`, scope khác khi max=1 → `at_capacity`, release sạch (0 slot còn hoạt động)**; settings giữ nguyên (`enabled=true, stop_requested=false, source_ci, opencode=1, branches=3`).
 
 ### 11.5. Còn tồn tại / lưu ý
 
-- Migration `20270115000000` cần được chủ dự án phê duyệt deploy mới phát huy tác dụng trên Production (đang chỉ áp trong CI clean-db); Edge Function fail-closed an toàn khi RPC chưa tồn tại — tuy nhiên khi đó OpenCode dispatch sẽ từ chối giao việc (503) cho đến khi migration được áp: đây là hành vi fail-closed có chủ đích.
+- ~~Migration `20270115000000` chờ duyệt deploy~~ **ĐÃ DEPLOY Production 2026-12-27** (run `52086368901`): cơ chế slot reservation + checkpoint đã hiệu lực đầy đủ trên live, xác minh bằng test chức năng thật (claimed/duplicate/at_capacity).
 - Slot sweep dựa vào cron tick 5 phút — độ trễ giải phóng tối đa ~5 phút sau khi workflow kết thúc (TTL 75 phút vẫn là lưới an toàn cuối).
 - `npm run check` trên main đã gãy bởi commit của module khác trước PR này; đã vá trong PR (dòng cuối bảng 11.1) — chủ dự án nên nhắc tác nhân M04/M05 rà lại quy trình.

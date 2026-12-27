@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
-import { buildModuleTaskIssue, decideModuleTaskDedup, mapOpenCodeTaskStatus, validateModuleTaskInput, MODULE_TASK_KIND } from "./module-task.ts";
+import { buildModuleTaskIssue, decideModuleTaskDedup, findOpenDraftModuleTaskPullRequest, mapOpenCodeTaskStatus, validateModuleTaskInput, MODULE_TASK_KIND } from "./module-task.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -483,7 +483,7 @@ async function refreshModuleTaskStatus(
   const details = ((run.details ?? {}) as Record<string, unknown>);
   if (details.kind !== MODULE_TASK_KIND) return json(404, { error: "Không tìm thấy task OpenCode theo module." });
   const currentStatus = mapOpenCodeTaskStatus(run.status, details);
-  if (currentStatus === "draft_pr_ready" || currentStatus === "failed" || currentStatus === "blocked") {
+  if (currentStatus === "failed") {
     return json(200, { status: currentStatus, run_id: runId, found: true });
   }
   const issueNumber = typeof details.issue_number === "number" ? details.issue_number : null;
@@ -496,13 +496,18 @@ async function refreshModuleTaskStatus(
   ).catch(() => null);
   if (prResponse?.ok) {
     sawGitHubEvidence = true;
-    const pulls = await prResponse.json().catch(() => []) as Array<{ html_url?: string; state?: string; draft?: boolean }>;
-    const pull = pulls.find((item) => item.state === "open" && item.draft && item.html_url)
-      ?? pulls.find((item) => item.html_url);
-    if (pull?.html_url) {
-      const nextDetails = { ...details, draft_pr_url: pull.html_url, module_task_status: "draft_pr_ready" };
+    const pulls = await prResponse.json().catch(() => []) as Array<{ html_url?: unknown; state?: unknown; draft?: unknown }>;
+    const draftPull = findOpenDraftModuleTaskPullRequest(pulls);
+    if (draftPull) {
+      const nextDetails = { ...details, draft_pr_url: draftPull.html_url, module_task_status: "draft_pr_ready", error: null };
       await service.from("platform_self_heal_runs").update({ status: "success", details: nextDetails }).eq("id", runId);
-      return json(200, { status: "draft_pr_ready", run_id: runId, draft_pr_url: pull.html_url, found: true });
+      return json(200, { status: "draft_pr_ready", run_id: runId, draft_pr_url: draftPull.html_url, found: true });
+    }
+    if (pulls.some((item) => typeof item.html_url === "string")) {
+      const message = "PR task đã tồn tại nhưng không còn ở trạng thái Open + Draft; cần kiểm tra thủ công trước khi tiếp tục.";
+      const nextDetails = { ...details, draft_pr_url: null, module_task_status: "blocked", error: message };
+      await service.from("platform_self_heal_runs").update({ status: "failure", details: nextDetails }).eq("id", runId);
+      return json(200, { status: "blocked", run_id: runId, found: true, error: message });
     }
   }
 
@@ -523,7 +528,7 @@ async function refreshModuleTaskStatus(
     const latest = matching[0];
     if (latest) {
       if (latest.status && latest.status !== "completed") {
-        const nextDetails = { ...details, module_task_status: "running", workflow_run_url: latest.html_url ?? null };
+        const nextDetails = { ...details, draft_pr_url: null, module_task_status: "running", workflow_run_url: latest.html_url ?? null };
         await service.from("platform_self_heal_runs").update({ status: "running", details: nextDetails }).eq("id", runId);
         return json(200, { status: "running", run_id: runId, workflow_run_url: latest.html_url ?? null, found: true });
       }

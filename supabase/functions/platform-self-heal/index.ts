@@ -20,11 +20,15 @@ async function isTrustedSelfHealWorker(token: string): Promise<boolean> {
       issuer: "https://token.actions.githubusercontent.com",
       audience: "urn:tms:self-heal:worker",
     });
+    // GitHub OIDC tokens stopped carrying `workflow_ref` (observed 2026-12-26);
+    // `job_workflow_ref` now carries the same value. Accept either, fail closed
+    // when both are missing.
+    const workflowRef = String(payload.workflow_ref ?? payload.job_workflow_ref ?? "");
     return payload.repository === REPO
       && payload.ref === "refs/heads/main"
       && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
       && payload.event_name === "workflow_dispatch"
-      && payload.workflow_ref === "tgtpapp/tms/.github/workflows/tms-self-heal-worker.yml@refs/heads/main";
+      && workflowRef === "tgtpapp/tms/.github/workflows/tms-self-heal-worker.yml@refs/heads/main";
   } catch {
     return false;
   }
@@ -35,11 +39,12 @@ async function isTrustedMainSelfHealWorker(token: string): Promise<boolean> {
       issuer: "https://token.actions.githubusercontent.com",
       audience: "urn:tms:self-heal:worker",
     });
+    const workflowRef = String(payload.workflow_ref ?? payload.job_workflow_ref ?? "");
     return payload.repository === REPO
       && payload.ref === "refs/heads/main"
       && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
       && payload.event_name === "workflow_dispatch"
-      && payload.workflow_ref === "tgtpapp/tms/.github/workflows/tms-main-self-heal.yml@refs/heads/main";
+      && workflowRef === "tgtpapp/tms/.github/workflows/tms-main-self-heal.yml@refs/heads/main";
   } catch {
     return false;
   }
@@ -50,11 +55,12 @@ async function isTrustedCiAutoRepairWorker(token: string): Promise<boolean> {
       issuer: "https://token.actions.githubusercontent.com",
       audience: "urn:tms:self-heal:worker",
     });
+    const workflowRef = String(payload.workflow_ref ?? payload.job_workflow_ref ?? "");
     return payload.repository === REPO
       && payload.ref === "refs/heads/main"
       && payload.sub === "repo:tgtpapp/tms:ref:refs/heads/main"
       && payload.event_name === "workflow_run"
-      && payload.workflow_ref === "tgtpapp/tms/.github/workflows/tms-ai-auto-repair.yml@refs/heads/main";
+      && workflowRef === "tgtpapp/tms/.github/workflows/tms-ai-auto-repair.yml@refs/heads/main";
   } catch {
     return false;
   }

@@ -59,9 +59,10 @@ declare
   v_result jsonb;
   v_trip_ids uuid[];
 begin
-  -- Lock every existing target trip in stable order before checking child rows.
-  -- The next SQL statement gets a fresh READ COMMITTED snapshot after any
-  -- concurrent ticket/shipment transaction that held one of these locks commits.
+  -- Collect target IDs without taking row locks here. SELECT ... FOR UPDATE
+  -- requires callers to hold UPDATE privilege on trips, which this RPC must not
+  -- broaden. The BEFORE UPDATE trigger below runs after PostgreSQL obtains the
+  -- row lock and rechecks tickets/shipments in its own statement snapshot.
   select coalesce(array_agg(x.trip_id order by x.trip_id), '{}'::uuid[])
     into v_trip_ids
   from (
@@ -70,14 +71,8 @@ begin
     where nullif(entry ->> 'trip_id', '') is not null
   ) x;
 
-  perform t.id
-  from public.trips t
-  where t.id = any(v_trip_ids)
-  order by t.id
-  for update;
-
-  -- This is deliberately a separate SQL command after acquiring the locks:
-  -- it must see a ticket/shipment committed while the lock acquisition waited.
+  -- Early rejection is an optimization; the trigger is the authoritative
+  -- race-safe guard after the UPDATE row lock has been acquired.
   if exists (
        select 1 from public.trips t
        where t.id = any(v_trip_ids) and t.departed_at is not null

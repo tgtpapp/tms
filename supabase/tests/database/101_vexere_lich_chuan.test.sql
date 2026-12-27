@@ -917,14 +917,18 @@ select is((select staff_id from public.trip_crew
   where trip_id = (select v from t.ids where k = 'TAUTO') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D1'), 'Đọc lại DB xác nhận lái xe đã được ghi sau auto-apply');
 
--- Concurrency invariant: shipment insertion and trip assignment both lock the
--- same trips row before inspecting/writing related state. This verifies the
--- lock contract; the separate two-session race test is still required.
+-- Concurrency invariant: PostgreSQL locks the trip row for UPDATE before
+-- invoking the BEFORE UPDATE trigger; the trigger is the authoritative guard.
+-- The child-write triggers lock the same trip row, serializing ticket/shipment
+-- creation against auto-assignment. This avoids requiring UPDATE privilege
+-- merely to perform SELECT ... FOR UPDATE in the RPC wrapper.
 select ok(
-  position('for update' in lower(pg_catalog.pg_get_functiondef(
-    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  position('trips_guard_vexere_auto_assignment' in lower(pg_catalog.pg_get_triggerdef(
+    (select oid from pg_catalog.pg_trigger
+     where tgrelid = 'public.trips'::regclass
+       and tgname = 'trips_guard_vexere_auto_assignment')
   ))) > 0,
-  'RPC auto-apply khóa tất cả chuyến mục tiêu trước khi kiểm tra vé/hàng'
+  'UPDATE chuyến chạy trigger guard sau khi đã có row lock'
 );
 select ok(
   position('seat_inventory' in lower(pg_catalog.pg_get_functiondef(

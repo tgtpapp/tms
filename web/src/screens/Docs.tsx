@@ -316,7 +316,8 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     setBusy('Đang dựng văn bản…');
     try {
       const x = await loadDocCtx(tenantId, me, staffId, (content.gd_staff_id as string | undefined) || null);
-      const renderContent = t === 'thong_bao'
+      const hasFareSnapshot = content.phu_luc_gia_ve_ngay === signed && typeof content.phu_luc_gia_ve === 'string';
+      const renderContent = t === 'thong_bao' && !hasFareSnapshot
         ? { ...content, phu_luc_gia_ve: JSON.stringify(await loadNoticeFareAppendix(signed)), phu_luc_gia_ve_ngay: signed }
         : content;
       // img: ảnh biên bản (undefined = lấy theo biên bản đã đính kèm trong văn bản)
@@ -349,7 +350,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     setBusy(f.id ? 'Đang lưu…' : 'Đang cấp số…');
     try {
       let content = f.content;
-      if (f.template === 'thong_bao') {
+      if (f.template === 'thong_bao' && !(content.phu_luc_gia_ve_ngay === f.signed_on && typeof content.phu_luc_gia_ve === 'string')) {
         const fares = await loadNoticeFareAppendix(f.signed_on);
         content = { ...content, phu_luc_gia_ve: JSON.stringify(fares), phu_luc_gia_ve_ngay: f.signed_on };
       }
@@ -420,6 +421,8 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   // Nạp bảng giá theo tenant và ngày ký để bản xem trước bên cạnh cũng có phụ lục; dữ liệu được snapshot vào nội dung văn bản.
   useEffect(() => {
     if (!f || f.template !== 'thong_bao') return;
+    // Văn bản đã có snapshot cùng ngày ký thì không được tự thay bằng bảng giá mới.
+    if (f.content.phu_luc_gia_ve_ngay === f.signed_on && typeof f.content.phu_luc_gia_ve === 'string') return;
     let active = true;
     const requestId = f.req, date = f.signed_on;
     void loadNoticeFareAppendix(date).then((rows) => {

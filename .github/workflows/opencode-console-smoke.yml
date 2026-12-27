@@ -1,0 +1,78 @@
+name: TMS OpenCode Console Runtime Smoke Test
+run-name: OpenCode Console smoke · ${{ github.run_id }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opencode-console-smoke
+  cancel-in-progress: false
+
+jobs:
+  console-smoke:
+    if: github.actor == 'tgtpapp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout selected branch without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Validate and mask OpenCode Console API key
+        shell: bash
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          set -euo pipefail
+          : "${OPENCODE_API_KEY:?Thiếu Repository Secret OPENCODE_API_KEY}"
+          case "$OPENCODE_API_KEY" in
+            oc_sk_*) ;;
+            *) echo "::error::OPENCODE_API_KEY không đúng định dạng Console key."; exit 1 ;;
+          esac
+          echo "::add-mask::$OPENCODE_API_KEY"
+          echo "OpenCode Console key đã được nạp và che khỏi log."
+
+      - name: Install OpenCode CLI
+        run: npm install --global @opencode/cli
+
+      - name: Run isolated read-only Console smoke test
+        shell: bash
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          set -euo pipefail
+          smoke_dir="$RUNNER_TEMP/opencode-console-smoke"
+          mkdir -p "$smoke_dir"
+          cd "$smoke_dir"
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "default_agent": "plan",
+            "permissions": [
+              { "action": "read", "resource": "*", "effect": "deny" },
+              { "action": "edit", "resource": "*", "effect": "deny" },
+              { "action": "shell", "resource": "*", "effect": "deny" },
+              { "action": "subagent", "resource": "*", "effect": "deny" },
+              { "action": "external_directory", "resource": "*", "effect": "deny" },
+              { "action": "webfetch", "resource": "*", "effect": "deny" },
+              { "action": "websearch", "resource": "*", "effect": "deny" },
+              { "action": "question", "resource": "*", "effect": "deny" }
+            ]
+          }
+          JSON
+          printf '%s\n' 'Return exactly this token and nothing else: TMS_OPENCODE_SMOKE_OK' > smoke-task.txt
+          python "$GITHUB_WORKSPACE/.github/scripts/opencode_free_model_rotation.py" \
+            --task-file "$smoke_dir/smoke-task.txt" \
+            --agent plan \
+            --model-timeout 90 \
+            --allow-no-changes 2>&1 | tee "$smoke_dir/smoke.log"
+          grep -Fq 'TMS_OPENCODE_SMOKE_OK' "$smoke_dir/smoke.log" || {
+            echo "::error::OpenCode CLI returned success but the expected smoke response was not found."
+            exit 1
+          }
+          echo "OpenCode Console runtime smoke test PASS."

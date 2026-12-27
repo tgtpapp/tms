@@ -837,14 +837,14 @@ select ok(
 );
 
 -- Exercise the actual trigger, not only its catalog definition: T16 has an active held ticket.
-select set_config('app.vexere_auto_apply', 'on', true);
+select is(set_config('app.vexere_auto_apply', 'on', true), 'on', 'Bật cờ auto-apply trong transaction test');
 select throws_ok(format(
   'update public.trips set vehicle_id = %L where id = %L',
   (select v from t.ids where k = 'X2'),
   (select v from t.ids where k = 'T16')
 ), '23514', null, 'Auto-apply bị database chặn khi chuyến có vé giữ chỗ');
 
-select set_config('app.vexere_auto_apply', 'off', true);
+select is(set_config('app.vexere_auto_apply', 'off', true), 'off', 'Tắt cờ auto-apply trong transaction test');
 select lives_ok(format(
   'update public.trips set vehicle_id = vehicle_id where id = %L',
   (select v from t.ids where k = 'T16')

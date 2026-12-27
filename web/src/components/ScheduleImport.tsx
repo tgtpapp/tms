@@ -494,7 +494,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   // Chỉ tự ghi những chuyến đã khớp duy nhất với chuyến TMS và xe/lái xe đều nhận diện được.
   // Chuyến mới, dòng hủy, thiếu dữ liệu hoặc xung đột vẫn để người dùng xem xét.
   useEffect(() => {
-    if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length) return;
+    if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length || !P.ngay || P.ngay !== day) return;
     // Auto-apply tuyệt đối không chạm chuyến có vé/hàng hoặc đã có lịch sử xuất bến,
     // kể cả khi có cờ mở khóa chỉnh sửa; các dòng này vẫn hiện để người dùng kiểm tra tay.
     const matched = rows.filter((r) => isSafeAutoApplyRow(r, busyTrips));

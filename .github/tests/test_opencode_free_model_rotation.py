@@ -19,9 +19,11 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
 
     def test_exactly_eleven_unique_free_opencode_models(self):
         models = MODULE.FREE_MODEL_PRIORITY
-        self.assertEqual(len(models), 11)
-        self.assertEqual(len(set(models)), 11)
+        self.assertEqual(len(models), 10)
+        self.assertEqual(len(set(models)), 10)
         self.assertEqual(models[0], "opencode/deepseek-v4.1-flash-free")
+        self.assertNotIn("opencode/subq-savant-1.4-free", models)
+        self.assertNotIn("opencode/jev-1.13-free", models)
         self.assertTrue(all(model.startswith("opencode/") for model in models))
         self.assertFalse(any(
             token in model.lower()
@@ -32,8 +34,8 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
     def test_requires_key(self):
         with tempfile.TemporaryDirectory() as directory:
             task = self.task_file(directory)
-            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": ""}):
-                with self.assertRaisesRegex(RuntimeError, "TMS_OPENCODE_TOKEN"):
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": ""}):
+                with self.assertRaisesRegex(RuntimeError, "OPENCODE_API_KEY"):
                     MODULE.run_rotation(task)
 
     def test_falls_through_failure_and_stops_when_next_model_creates_patch(self):
@@ -49,7 +51,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 calls.append(command)
                 return processes[len(calls) - 1]
 
-            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
                 with unittest.mock.patch.object(
                     MODULE, "_workspace_fingerprint", side_effect=["base", "base", "new"]
                 ):
@@ -77,7 +79,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 process.communicate.return_value = ("429 quota exceeded", None)
                 return process
 
-            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
                 with unittest.mock.patch.object(MODULE, "_workspace_fingerprint", return_value="base"):
                     with self.assertRaisesRegex(MODULE.QuotaExhaustedError, "BLOCKED_QUOTA"):
                         MODULE.run_rotation(task, popen=fake_popen)
@@ -94,7 +96,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 calls.append(command)
                 return process
 
-            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
                 with unittest.mock.patch.object(MODULE, "_workspace_fingerprint", return_value="base"):
                     with self.assertRaisesRegex(RuntimeError, "xác thực"):
                         MODULE.run_rotation(task, popen=fake_popen)
@@ -113,7 +115,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 calls.append(command)
                 return processes[len(calls) - 1]
 
-            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
                 with unittest.mock.patch.object(
                     MODULE, "_workspace_fingerprint", side_effect=["base", "base", "new"]
                 ):
@@ -134,7 +136,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 calls.append(command)
                 return processes[len(calls) - 1]
 
-            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
                 with unittest.mock.patch.object(
                     MODULE, "_workspace_fingerprint",
                     side_effect=["base", "base", "base", "new"],
@@ -155,7 +157,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 calls.append(command)
                 return processes[len(calls) - 1]
 
-            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
                 with unittest.mock.patch.object(
                     MODULE, "_workspace_fingerprint",
                     side_effect=["partial", "clean", "clean", "new"],
@@ -184,7 +186,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             # Model 1 leaves a partial patch. Model 2 exits 0 but changes nothing.
             # Only model 3 changes the workspace and may be reported as winner.
             fingerprints = ["base", "partial", "partial", "partial", "completed"]
-            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
                 with unittest.mock.patch.object(
                     MODULE, "_workspace_fingerprint", side_effect=fingerprints
                 ):
@@ -215,7 +217,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             task = Path(directory) / "task.md"
             task.write_text(" ", encoding="utf-8")
-            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
                 with self.assertRaisesRegex(ValueError, "rỗng"):
                     MODULE.run_rotation(task)
                 task.write_text("Fix", encoding="utf-8")

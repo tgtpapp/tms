@@ -103,6 +103,15 @@ const BD_KE_HOACH = [
   'Lưu hồ sơ theo từng xe và theo năm; tối thiểu gồm lý lịch phương tiện, lịch bảo dưỡng, phiếu kiểm tra, yêu cầu sửa chữa, phiếu công việc, nghiệm thu, bàn giao, chứng từ và tài liệu của nhà sản xuất. Thời hạn lưu theo quy định pháp luật chuyên ngành và quy chế lưu trữ của đơn vị.',
 ].join('\n');
 
+/** Nội dung mặc định của Thông báo giá vé Tết; không gắn cứng tên nhà xe, tuyến hay mức giá. */
+const NOTICE_TET_BODY = [
+  'Nhằm phục vụ nhu cầu đi lại của hành khách trong dịp Tết và bảo đảm việc công khai giá vé, Công ty thông báo mức giá vé áp dụng theo từng tuyến vận tải, chặng và điểm đón trả như tại Phụ lục 01 kèm theo Thông báo này.',
+  'Mức giá áp dụng được xác định theo bảng giá của đơn vị và phạm vi thời gian phục vụ dịp Tết. Bộ phận bán vé có trách nhiệm thông tin đầy đủ, chính xác giá vé cho hành khách trước khi xác nhận đặt vé và thu tiền.',
+  'Các bộ phận điều hành, bán vé, chăm sóc khách hàng và lái xe có trách nhiệm thực hiện đúng mức giá đã công bố; niêm yết, thông tin công khai và không tự ý thu cao hơn mức giá áp dụng hoặc khoản thu chưa được Công ty phê duyệt.',
+  'Trong quá trình thực hiện, nếu phát sinh vướng mắc hoặc thay đổi về lịch chạy, tuyến, chặng và giá vé, các bộ phận liên quan phải báo cáo người có thẩm quyền để xem xét, cập nhật và thông tin kịp thời đến hành khách.',
+  'Thông báo này có hiệu lực theo thời gian áp dụng giá vé dịp Tết của đơn vị. Các bộ phận và cá nhân có liên quan chịu trách nhiệm thi hành.'
+].join('\n');
+
 /** Nội dung mặc định khi soạn mới (theo app cũ). */
 export function defaults(t: Template, noi: string, director: string): Content {
   const base = { noi };
@@ -119,6 +128,7 @@ export function defaults(t: Template, noi: string, director: string): Content {
       'Thống kê, báo cáo và phối hợp điều tra, giải quyết khi xảy ra tai nạn giao thông.', 'Phối hợp với cơ quan chức năng trong công tác bảo đảm an toàn giao thông.'].join('\n'), noi_nhan: '- Như Điều 4;\n- Lưu: VT.' };
   if (t === 'qd_giam_sat') return { ...base, hieu_luc: '', thoi_han_tu: '', noi_nhan: '- Như Điều 6;\n- Bộ phận điều hành, kỹ thuật, nhân sự;\n- Lưu: VT, HS.' };
   if (t === 'cong_van') return { ...base, kinh_gui: '', noi_dung: '', noi_nhan: '- Như trên;\n- Lưu: VT.' };
+  if (t === 'thong_bao_gia_ve_tet') return { ...base, noi_dung: NOTICE_TET_BODY, noi_nhan: '- Các bộ phận điều hành, bán vé;\n- Lưu: VT.' };
   if (t === 'hd_bai_xe') return { ...base, vai_tro: 'thue', ben_ten: '', ben_dai_dien: '', ben_chuc_vu: '', ben_dia_chi: '', ben_mst: '', ben_dt: '', ben_tk: '',
     bai_dia_chi: '', bai_quy_mo: '', so_xe: '', gia: '', thanh_toan: 'Thanh toán hằng tháng, chậm nhất ngày 05 của tháng, bằng tiền mặt hoặc chuyển khoản.',
     tu_ngay: '', den_ngay: '', khac: '' };
@@ -505,7 +515,14 @@ function docPagesRaw(t: Template, number: string, signed: string, title: string,
   if (t === 'ke_hoach_bd') return paginate(keHoachBlocks(number, signed, title, c, x), false, true);
   // Hồ sơ kê khai giá Tết gồm đủ 3 phần như bản đã nộp: bìa, công văn gửi cơ quan, thông báo điều chỉnh giá
   if (t === 'ke_khai_gia_tet') return [keKhaiBia(x, signed, c), keKhaiCongVan(number, signed, c, x), docHtml(t, number, signed, title, c, x)];
-  if (t === 'thong_bao_gia_ve_tet') return [docHtml('thong_bao', number, signed, title, c, x), noticeFareAppendix(number, c, x)];
+  if (t === 'thong_bao_gia_ve_tet') {
+    // Luôn tạo đúng 2 trang độc lập: trang 1 là Thông báo, trang 2 là Phụ lục 01.
+    // Văn bản cũ có noi_dung rỗng/space cũng phải được bổ sung nội dung mặc định.
+    const noticeContent = String(c.noi_dung ?? '').trim() ? c : { ...c, noi_dung: NOTICE_TET_BODY };
+    const noticePage = docHtml('thong_bao', number, signed, title, noticeContent, x);
+    const appendixPage = noticeFareAppendix(number, c, x);
+    return [noticePage, appendixPage];
+  }
   if (!isWord(t)) return [docHtml(t, number, signed, title, c, x)];
   const filled = fillFields(c.html || '', number, signed, title, c, x);
   const box = document.createElement('div');

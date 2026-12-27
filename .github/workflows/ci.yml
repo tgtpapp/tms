@@ -799,6 +799,15 @@ jobs:
             sleep 2
           done
           cat functions.log; exit 1
+      - name: Đưa database về trạng thái "chưa khởi tạo" trước E2E đăng nhập
+        if: needs.changes.outputs.auth_e2e == 'true'
+        # Gốc rễ: bước "race auto-apply" ở trên tạo fixture CÓ COMMIT, trong đó có
+        # bootstrap_platform_admin(). E2E đăng nhập khẳng định hệ thống CHƯA khởi tạo và dựa
+        # vào trigger CI allowlist Auth user đầu tiên, nên fixture commit sẵn làm E2E luôn đỏ
+        # với mọi PR có thay đổi database. Xóa đúng hai bảng bootstrap trước khi chạy E2E.
+        run: |
+          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
+          psql "$DB" -v ON_ERROR_STOP=1 -c "delete from public.platform_bootstrap_allowlist; delete from public.platform_admins;"
       - name: Chạy kịch bản đầu-cuối (đăng nhập, tạo tài khoản)
         if: needs.changes.outputs.auth_e2e == 'true'
         run: |

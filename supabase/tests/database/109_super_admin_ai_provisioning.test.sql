@@ -370,9 +370,15 @@ select throws_ok($$ select * from public.platform_ai_models $$, '42501', null,
   'Trình duyệt không đọc trực tiếp bảng danh mục model');
 select throws_ok($$ select * from public.tenant_ai_usage_daily $$, '42501', null,
   'Trình duyệt không đọc trực tiếp bảng theo dõi hạn mức');
+-- Người dùng của nhà xe A (không phải Super Admin) không được cấp phát cho nhà xe B:
+-- chặn cả việc tự nâng quyền AI lẫn việc giả mạo tenant_id.
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0004","role":"authenticated"}';
 select throws_ok($$ select * from public.platform_tenant_ai_policy_set(
   (select v from t.ids where k = 'B'), array['gemini-3.5-flash-lite'], false, 100, true, false, null) $$,
   '42501', null, 'Không cấp phát được cho nhà xe khác khi không phải Super Admin (chặn giả mạo tenant_id)');
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+select lives_ok($$ select public.platform_tenant_ai_policy_list() $$,
+  'Super Admin vẫn đọc được danh sách cấp phát sau khi bị từ chối ở trên');
 
 select * from finish();
 rollback;

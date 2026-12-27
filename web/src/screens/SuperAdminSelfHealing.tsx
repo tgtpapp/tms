@@ -4,6 +4,7 @@ import type { GoldMinerWorker } from './GoldMinerWorkforce';
 import { SelfHealingModeShowcase } from './SelfHealingModeShowcase';
 import { formatPlatformError, platformStatusLabel } from '../lib/platformLocale';
 import { canDispatchOpenCodeModule, defaultOpenCodePrompt, OPENCODE_MODULE_PROMPTS, SUPER_ADMIN_MODULE_IDS, TMS_MODULE_IDS, type OpenCodeModuleId } from '../lib/opencodeTaskPrompts';
+import { addSavedPrompt, createModuleTaskId, DEFAULT_MODULE_TASK_PROMPT, MODULE_TASK_DEPTH_OPTIONS, normalizeSavedPrompts, openCodeTaskStatusLabel, SAVED_PROMPTS_STORAGE_KEY, validateOpenCodeTaskForm, type ModuleTaskDepth, type OpenCodeTaskStatus as ModuleTaskUiStatus } from '../lib/opencodeModuleTask';
 
 type Settings = {
   enabled: boolean; schedule_mode: 'manual'|'recurring'|'date_range';
@@ -31,9 +32,12 @@ export function SuperAdminSelfHealing() {
   const [scanActivity,setScanActivity] = useState<string|null>(null);
   const [message,setMessage] = useState('');
   const [datesText,setDatesText] = useState('');
-  const [selectedTaskModule,setSelectedTaskModule] = useState<OpenCodeModuleId>('SA05');
+  const [selectedTaskModule,setSelectedTaskModule] = useState<OpenCodeModuleId|'SYSTEM'>('SA05');
   const [taskPrompt,setTaskPrompt] = useState<string>(() => defaultOpenCodePrompt('SA05'));
+  const [taskDepth,setTaskDepth] = useState<ModuleTaskDepth>('deep');
   const [opencodeTask,setOpencodeTask] = useState<OpenCodeTask|null>(null);
+  const [moduleTask,setModuleTask] = useState<{task_id:string;run_id?:string;status:string;error?:string;issue_url?:string;draft_pr_url?:string}|null>(null);
+  const [savedPrompts,setSavedPrompts] = useState<string[]>(() => { try { return normalizeSavedPrompts(JSON.parse(window.localStorage.getItem(SAVED_PROMPTS_STORAGE_KEY) ?? '[]')); } catch { return []; } });
   const load = useCallback(async () => {
     const [s,r] = await Promise.all([
       rpc<Settings>('platform_self_heal_settings_get'),
@@ -155,9 +159,42 @@ export function SuperAdminSelfHealing() {
     }
     catch(e){setMessage(formatPlatformError(e));} finally{setStopBusy(false);}
   }
-  function selectTaskModule(moduleId:OpenCodeModuleId) {
+  function selectTaskModule(moduleId:OpenCodeModuleId|'SYSTEM') {
     setSelectedTaskModule(moduleId);
-    setTaskPrompt(defaultOpenCodePrompt(moduleId));
+    setTaskPrompt(moduleId==='SYSTEM' ? DEFAULT_MODULE_TASK_PROMPT : defaultOpenCodePrompt(moduleId));
+  }
+  const moduleDispatchEnabled = canDispatchOpenCodeModule(selectedTaskModule) || selectedTaskModule==='SYSTEM' || (TMS_MODULE_IDS as readonly string[]).includes(selectedTaskModule);
+  function saveTaskPrompt() {
+    const next = addSavedPrompt(savedPrompts, taskPrompt);
+    setSavedPrompts(next);
+    try { window.localStorage.setItem(SAVED_PROMPTS_STORAGE_KEY, JSON.stringify(next)); } catch { /* trình duyệt chặn lưu cục bộ: vẫn giữ trong phiên */ }
+    setMessage('Đã lưu prompt vào trình duyệt này để tái sử dụng khi giao việc sau.');
+  }
+  async function dispatchModuleTask() {
+    const validation = validateOpenCodeTaskForm({ moduleCode:selectedTaskModule, prompt:taskPrompt, depth:taskDepth, branchStrategy:'new_branch' });
+    if(!validation.ok) { setMessage(validation.error); return; }
+    const taskId = createModuleTaskId();
+    setBusy(true); setMessage('');
+    try {
+      const {data,error} = await supabase.functions.invoke('platform-self-heal',{body:{action:'module_task_dispatch',task_id:taskId,module_code:validation.value.moduleCode,prompt:validation.value.prompt,depth:validation.value.depth,branch_strategy:'new_branch'}});
+      let payload = (data ?? {}) as {error?:string;run_id?:string;status?:string;issue_url?:string};
+      if(error) {
+        try { const parsed = await (error as {context?:{json?:()=>Promise<unknown>}}).context?.json?.(); if(parsed && typeof parsed==='object') payload = {...payload, ...(parsed as typeof payload)}; } catch { /* giữ payload hiện có */ }
+        if(!payload?.run_id) throw new Error(String(payload?.error ?? error.message));
+      }
+      setModuleTask({task_id:taskId,run_id:payload.run_id,status:String(payload.status ?? 'blocked'),error:payload.error,issue_url:payload.issue_url});
+      setMessage(payload.error ?? 'Đã ghi nhận task OpenCode theo module.');
+    } catch(e) { setMessage(formatPlatformError(e)); }
+    finally { setBusy(false); }
+  }
+  async function refreshModuleTask() {
+    if(!moduleTask?.run_id) return;
+    try {
+      const {data,error} = await supabase.functions.invoke('platform-self-heal',{body:{action:'module_task_status',run_id:moduleTask.run_id}});
+      if(error) throw new Error(error.message);
+      if(data?.error) throw new Error(String(data.error));
+      setModuleTask(v=>v?{...v,status:String(data.status ?? v.status),error:data.error?String(data.error):v.error,draft_pr_url:data.draft_pr_url?String(data.draft_pr_url):v.draft_pr_url}:v);
+    } catch(e) { setMessage(formatPlatformError(e)); }
   }
   async function copyTaskPrompt() {
     try {
@@ -168,10 +205,12 @@ export function SuperAdminSelfHealing() {
     }
   }
   async function dispatchOpenCodeTask() {
-    if(!canDispatchOpenCodeModule(selectedTaskModule)) { setMessage('Hiện workflow chỉ cho phép giao trực tiếp SA05; các module khác chỉ sao chép prompt.'); return; }
+    if(!canDispatchOpenCodeModule(selectedTaskModule)) { await dispatchModuleTask(); return; }
     setBusy(true);setMessage('');
     try {
-      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'opencode_dispatch',module:selectedTaskModule,prompt:taskPrompt}});
+      const depthLabel = MODULE_TASK_DEPTH_OPTIONS.find(o=>o.code===taskDepth)?.label ?? taskDepth;
+      const promptWithDepth = taskPrompt.trim() + '\n\nĐộ sâu quét đã chọn: ' + depthLabel + ' (' + taskDepth + ').';
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'opencode_dispatch',module:selectedTaskModule,prompt:promptWithDepth}});
       if(error) throw new Error(error.message);
       if(data?.error) throw new Error(String(data.error));
       setOpencodeTask({task_id:String(data.task_id),issue_number:Number(data.issue_number),issue_url:String(data.issue_url ?? ''),status:String(data.status ?? 'queued')});
@@ -201,22 +240,33 @@ export function SuperAdminSelfHealing() {
     
     <div style={panel}>
       <div style={{display:'flex',gap:10,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
-        <div><b>Khung giao việc OpenCode</b><p className="small muted" style={{margin:'4px 0 0'}}>Chọn module để nạp prompt. Chỉ SA05 được giao trực tiếp; các module khác chỉ sao chép prompt.</p></div>
+        <div><b>Khung giao việc OpenCode</b><p className="small muted" style={{margin:'4px 0 0'}}>Chọn module để nạp prompt. SA05 giao trực tiếp qua workflow đã enforce; M01–M10/SYSTEM được ghi nhận và fail-closed BLOCKED đến khi shared-ci #634 hoàn tất.</p></div>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
           <button className="btn" type="button" onClick={()=>void copyTaskPrompt()}>Sao chép prompt</button>
-          <button className="btn primary" type="button" disabled={busy||stopBusy||settings.stop_requested||!canDispatchOpenCodeModule(selectedTaskModule)} onClick={()=>void dispatchOpenCodeTask()}>Giao OpenCode</button>
+          <button className="btn" type="button" disabled={busy||stopBusy} onClick={saveTaskPrompt}>Lưu prompt</button>
+          <button className="btn primary" type="button" disabled={busy||stopBusy||settings.stop_requested||!moduleDispatchEnabled} onClick={()=>void dispatchOpenCodeTask()}>Giao OpenCode</button>
         </div>
       </div>
       <label style={{display:'block',fontWeight:600,marginTop:10}}>Chọn module
-        <select aria-label="Chọn module giao việc OpenCode" value={selectedTaskModule} onChange={e=>selectTaskModule(e.target.value as OpenCodeModuleId)} style={{...field,width:'100%',display:'block',marginTop:5,fontSize:14}}>
-          <optgroup label="TMS – 10 module nghiệp vụ">{TMS_MODULE_IDS.map(id=><option key={id} value={id}>{OPENCODE_MODULE_PROMPTS[id].label}</option>)}</optgroup>
+        <select aria-label="Chọn module giao việc OpenCode" value={selectedTaskModule} onChange={e=>selectTaskModule(e.target.value as OpenCodeModuleId|'SYSTEM')} style={{...field,width:'100%',display:'block',marginTop:5,fontSize:14}}>
+          <optgroup label="TMS – 10 module nghiệp vụ">{TMS_MODULE_IDS.map(id=><option key={id} value={id}>{OPENCODE_MODULE_PROMPTS[id].label}</option>)}<option value="SYSTEM">SYSTEM – Hệ thống dùng chung (lỗi dùng chung/CI/tích hợp)</option></optgroup>
           <optgroup label="Super Admin – 10 module nền tảng">{SUPER_ADMIN_MODULE_IDS.map(id=><option key={id} value={id}>{OPENCODE_MODULE_PROMPTS[id].label}</option>)}</optgroup>
         </select>
       </label>
+      <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:10}}>
+        <label style={{flex:'1 1 220px'}}>Độ sâu quét
+          <select aria-label="Độ sâu quét OpenCode" value={taskDepth} onChange={e=>setTaskDepth(e.target.value as ModuleTaskDepth)} style={{...field,width:'100%',display:'block',marginTop:5,fontSize:14}}>{MODULE_TASK_DEPTH_OPTIONS.map(o=><option key={o.code} value={o.code}>{o.label}</option>)}</select>
+        </label>
+        <label style={{flex:'2 1 260px'}}>Prompt đã lưu trong trình duyệt
+          <select aria-label="Prompt đã lưu" value="" onChange={e=>{if(e.target.value) setTaskPrompt(e.target.value);}} style={{...field,width:'100%',display:'block',marginTop:5,fontSize:14}}><option value="">Chọn prompt đã lưu để dùng lại…</option>{savedPrompts.map(p=><option key={p} value={p}>{p.slice(0,80)}</option>)}</select>
+        </label>
+      </div>
+      <p className="small muted" style={{margin:'6px 0 0'}}>Cách tạo nhánh: nhánh riêng mới cho từng task; không tiếp tục nhánh hiện tại và không push vào main.</p>
       <label style={{display:'block',marginTop:10}}>Nội dung nhiệm vụ
         <textarea aria-label="Prompt giao việc OpenCode" rows={12} value={taskPrompt} onChange={e=>setTaskPrompt(e.target.value)} style={{...field,width:'100%',display:'block',marginTop:5,fontFamily:'ui-monospace, SFMono-Regular, Menlo, monospace',fontSize:12,lineHeight:1.5,resize:'vertical'}} />
       </label>
-      {!canDispatchOpenCodeModule(selectedTaskModule)?<p className="small muted" style={{marginBottom:0}}>Module này chưa được cấp workflow dispatch riêng. Bạn vẫn có thể sao chép prompt; nút giao thật chỉ mở cho SA05.</p>:null}
+      {!canDispatchOpenCodeModule(selectedTaskModule) && moduleDispatchEnabled?<p className="small muted" style={{marginBottom:0}}>Workflow chưa enforce scope này (cần shared-ci #634): nút giao sẽ ghi nhận task, báo BLOCKED rõ ràng và không tạo Issue giao việc.</p>:null}
+      {!moduleDispatchEnabled?<p className="small muted" style={{marginBottom:0}}>Module này chỉ sao chép prompt; nút giao thật chỉ mở cho SA05 và M01–M10/SYSTEM.</p>:null}
       {opencodeTask?<div style={{marginTop:10,padding:10,border:'1px solid var(--line)',borderRadius:8}}>
         <b>Nhiệm vụ OpenCode #{opencodeTask.issue_number}</b>
         <p className="small" style={{margin:'5px 0'}}>Task ID: <code>{opencodeTask.task_id}</code> · Trạng thái: <b>{OPENCODE_STATUS_LABELS[opencodeTask.status] ?? opencodeTask.status}</b></p>
@@ -224,6 +274,16 @@ export function SuperAdminSelfHealing() {
           {opencodeTask.issue_url?<a href={opencodeTask.issue_url} target="_blank" rel="noreferrer">Issue nhiệm vụ</a>:null}
           {opencodeTask.workflow_url?<a href={opencodeTask.workflow_url} target="_blank" rel="noreferrer">Workflow log</a>:null}
           <button className="btn" type="button" disabled={busy} onClick={()=>void refreshOpenCodeTask(opencodeTask.issue_number)}>Cập nhật trạng thái</button>
+        </div>
+      </div>:null}
+      {moduleTask?<div style={{marginTop:10,padding:10,border:'1px solid var(--line)',borderRadius:8}}>
+        <b>Task OpenCode theo module</b>
+        <p className="small" style={{margin:'5px 0'}}>Task ID: <code>{moduleTask.task_id}</code>{moduleTask.run_id?<> · Run: <code>{moduleTask.run_id}</code></>:null} · Trạng thái: <b>{(['queued','running','failed','blocked','draft_pr_ready'] as string[]).includes(moduleTask.status)?openCodeTaskStatusLabel(moduleTask.status as ModuleTaskUiStatus):moduleTask.status}</b></p>
+        {moduleTask.error?<p className="small" style={{margin:'5px 0'}}>{moduleTask.error}</p>:null}
+        <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
+          {moduleTask.issue_url?<a href={moduleTask.issue_url} target="_blank" rel="noreferrer">Issue nhiệm vụ</a>:null}
+          {moduleTask.draft_pr_url?<a href={moduleTask.draft_pr_url} target="_blank" rel="noreferrer">Draft PR</a>:null}
+          <button className="btn" type="button" disabled={busy||!moduleTask.run_id} onClick={()=>void refreshModuleTask()}>Cập nhật trạng thái</button>
         </div>
       </div>:null}
       <p className="small muted" style={{marginBottom:0}}>Trạng thái được đọc từ GitHub Actions thật; không giả lập. Nhiệm vụ không tự merge hoặc deploy Production.</p>

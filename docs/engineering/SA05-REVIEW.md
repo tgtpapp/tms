@@ -305,3 +305,33 @@ Slot reservation nguyên tử đã deploy (§11): hai dispatch đồng thời kh
 - **Cấu hình Production giữ nguyên (manual):** settings `enabled=true`, `stop_requested=false`, `schedule_mode=manual`, `repair_scope=source_ci`, `max_concurrent_branches=3`, `max_concurrent_opencode_runs=1`, timezone `Asia/Ho_Chi_Minh` — không tự chuyển recurring.
 
 **Phán quyết §12:** Stale runs PASS · Scheduler PASS · Emergency Stop PASS · Concurrency PASS · Deep Scan PASS · Security PASS · Regression/E2E PASS · CI PASS. Không còn blocker trong phạm vi lệnh nghiệm thu dứt điểm.
+
+## 13. Hoàn thiện SA05 theo Issue #571 — đánh giá PR #574 + port an toàn (2026-12-27, vòng không merge/deploy)
+
+### 13.1. Đánh giá PR #574 (branch `opencode/task-571`, head `505c15e`, Draft, CONFLICTING)
+
+- PR mở 26/12, head `505c15ed2` ("test(SA05): reject mismatched Draft PR evidence"); compare với main hiện tại: diverged, **ahead 10 / behind 183** commit → xung đột, không merge nguyên trạng được (và vòng này không tự merge).
+- Cơ chế #574 tạo GitHub Issue bằng marker cũ `tms-opencode-free-task` → workflow chạy với `TASK_SCOPE=ISSUE_REQUEST` **không giới hạn module** (chỉ chặn protected paths). Không đạt yêu cầu "mọi task M01–M10 bị giới hạn đúng module được chọn" nên khôngport nguyên cơ chế đó.
+- Phần giá trị giữ lại: pure validation (allowlist M01–M10/SYSTEM theo MODULE-REGISTRY, chặn secret shapes, độ sâu, branch_strategy=new_branch), quyết định dedup, map trạng thái, và xác minh live Draft PR (branch đúng `opencode/task-<issue>`, PR Open+Draft, base main, body liên kết issue) trước khi báo `draft_pr_ready`.
+
+### 13.2. Blocker workflow → đầu việc shared-ci riêng #634
+
+Workflow `opencode-issue-agent.yml` hiện chỉ enforce ownership cho scope **SA05** (`workflow_dispatch task_scope=SA05` + validator theo rule SA05). Mở rộng M01–M10/SYSTEM và thu hẹp đường `ISSUE_REQUEST` là thay đổi workflow dùng chung → đã tạo **Issue #634 [shared-ci]** với đặc tả + tiêu chí nghiệm thu, đúng quy trình phê duyệt; vòng này không sửa workflow.
+
+### 13.3. Phần SA05 đã port (không dùng ISSUE_REQUEST)
+
+- `supabase/functions/platform-self-heal/module-task.ts` (mới): validation phía server (authoritative), thêm chặn HTML-comment/marker injection; issue builder dùng marker SA05 dispatch riêng + `TMS_TASK_SCOPE=<module>`; `WORKFLOW_ENFORCED_SCOPES=["SA05"]` — chỉ các scope workflow đã enforce mới được giao thật, còn lại fail-closed.
+- Edge Function: action `module_task_dispatch` ghi run vào lịch sử rồi trả **409 BLOCKED_SCOPE_UNSUPPORTED** (kèm lý do + #634) cho M01–M10/SYSTEM — không tạo Issue, không báo đã giao; `module_task_status` đối soát live GitHub (Draft PR/workflow run) trước khi báo trạng thái.
+- UI SA05 (`web/src/lib/opencodeModuleTask.ts` + panel giao việc): thêm SYSTEM, chọn độ sâu (nhanh/sâu/toàn bộ), lưu prompt cục bộ để dùng lại, task_id chống trùng gửi, thẻ kết quả + nút cập nhật trạng thái; SA05 giữ đường giao trực tiếp đã enforce.
+- Ownership: bổ sung 3 path SA05 còn thiếu vào `.github/module-ownership.json` (`opencodeModuleTask.ts`, 2 file test mới); `module-task.ts` đã được glob `platform-self-heal/**` bao phủ.
+- Contract: `opencode-dispatch-contract.test.mjs` khóa bất biến "module dispatch không phát marker cũ, không tự gọi issues/dispatches, fail-closed chờ #634".
+
+### 13.4. Phán quyết vòng này
+
+| Hạng mục | Kết quả |
+|---|---|
+| Đánh giá PR #574 + head `505c15e` | PASS (bằng chứng compare/conflict ở §13.1) |
+| Ownership file SA05 còn thiếu | PASS (3 path mới trong §13.3) |
+| Giao việc M01–M10 đúng module đã chọn | **BLOCKED có chủ đích** — chờ shared-ci #634; backend fail-closed, không dùng ISSUE_REQUEST |
+| Quy trình Scan→…→Draft PR (SA05) | PASS như §12 (không đổi vòng này) |
+| Merge/deploy Production | Không thực hiện theo lệnh vòng này (Draft PR chờ duyệt) |

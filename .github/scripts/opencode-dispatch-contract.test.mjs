@@ -118,3 +118,31 @@ test('CLAUDE.md có §20.6 và §20.7 (governance AI worker) và vẫn giữ §1
   assert.ok(claude.includes('### 18.11. Quy ước lệnh dấu chấm'), '§18.11 must remain');
   assert.ok(claude.indexOf('### 20.6.') < claude.indexOf('## 19. SỬA GỌN'), '§20.6 must precede section 19 block');
 });
+
+const edgeIndex = fs.readFileSync(path.join(root, 'supabase/functions/platform-self-heal/index.ts'), 'utf8');
+const moduleTaskEdge = fs.readFileSync(path.join(root, 'supabase/functions/platform-self-heal/module-task.ts'), 'utf8');
+
+test('module-task (M01–M10/SYSTEM) fail-closed: không phát Issue marker cũ, không tự giao việc khi workflow chưa enforce scope', () => {
+  // Không dùng đường ISSUE_REQUEST không giới hạn module (shared-ci #634 sẽ mở workflow theo scope).
+  assert.ok(!moduleTaskEdge.includes(FREE_MARKER), 'module-task must not emit the free-task marker');
+  assert.ok(!edgeIndex.includes(FREE_MARKER), 'platform-self-heal index must not emit the free-task marker');
+  assert.ok(moduleTaskEdge.includes('WORKFLOW_ENFORCED_SCOPES'), 'enforced-scope list missing in module-task');
+  assert.ok(moduleTaskEdge.includes('isWorkflowScopeEnforced'), 'scope-enforcement gate missing in module-task');
+  assert.ok(edgeIndex.includes('BLOCKED_SCOPE_UNSUPPORTED'), 'dispatch must fail closed with BLOCKED_SCOPE_UNSUPPORTED');
+  assert.ok(edgeIndex.includes('"module_task_dispatch"'), 'module_task_dispatch action missing');
+  assert.ok(edgeIndex.includes('"module_task_status"'), 'module_task_status action missing');
+  const dispatchBlock = edgeIndex.slice(
+    edgeIndex.indexOf('async function dispatchModuleTask('),
+    edgeIndex.indexOf('async function refreshModuleTaskStatus('),
+  );
+  assert.ok(dispatchBlock.length > 0, 'dispatchModuleTask block missing');
+  assert.ok(!dispatchBlock.includes('repos/${REPO}/issues'), 'module dispatch must not create GitHub issues directly');
+  assert.ok(!dispatchBlock.includes('opencode-issue-agent.yml/dispatches'), 'module dispatch must not call workflow_dispatch directly');
+});
+
+test('module-task status chỉ báo draft_pr_ready sau khi xác minh live Draft PR', () => {
+  assert.ok(moduleTaskEdge.includes('findOpenDraftModuleTaskPullRequest'), 'live Draft PR verifier missing');
+  const refreshBlock = edgeIndex.slice(edgeIndex.indexOf('async function refreshModuleTaskStatus('));
+  assert.ok(refreshBlock.includes('findOpenDraftModuleTaskPullRequest(pulls, issueNumber)'), 'refresh must verify live PR before ready');
+  assert.ok(refreshBlock.includes('draft_pr_ready'), 'refresh must report draft_pr_ready only from verified evidence');
+});

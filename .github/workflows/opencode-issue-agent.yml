@@ -63,6 +63,22 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
+      - name: Load matching OpenCode runner code without changing the main workspace
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          runner_source="$RUNNER_TEMP/opencode-runner-source"
+          mkdir -p "$runner_source/.github/scripts" "$runner_source/.github/tests"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git show "$WORKFLOW_SHA:.github/scripts/opencode_free_model_rotation.py" > "$runner_source/.github/scripts/opencode_free_model_rotation.py"
+          git show "$WORKFLOW_SHA:.github/tests/test_opencode_free_model_rotation.py" > "$runner_source/.github/tests/test_opencode_free_model_rotation.py"
+          echo "OPENCODE_RUNNER_SOURCE=$runner_source" >> "$GITHUB_ENV"
+          echo "Đã ghép script và test đúng revision của workflow; workspace vẫn dựa trên main."
+
       - name: Resolve and validate owner task
         id: task
         env:
@@ -109,7 +125,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${OPENCODE_API_KEY:-}" || { echo "::error::Thiếu OpenCode Console API key OPENCODE_API_KEY"; exit 1; }
-          python .github/tests/test_opencode_free_model_rotation.py
+          python "$OPENCODE_RUNNER_SOURCE/.github/tests/test_opencode_free_model_rotation.py"
 
 
       - name: Install OpenCode CLI
@@ -191,7 +207,7 @@ jobs:
             echo "===== OWNER TASK ====="
             cat task-context.md
           } > full-agent-task.md
-          python .github/scripts/opencode_free_model_rotation.py --task-file full-agent-task.md --agent build --model-timeout 150
+          python "$OPENCODE_RUNNER_SOURCE/.github/scripts/opencode_free_model_rotation.py" --task-file full-agent-task.md --agent build --model-timeout 150
 
       - name: Validate patch and block protected paths
         id: patch

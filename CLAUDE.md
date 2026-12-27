@@ -1,6 +1,8 @@
 # CLAUDE.md – Quy tắc bắt buộc của dự án TMS
 
-## 0. QUYỀN CHỈ ĐẠO TỐI CAO CỦA CHỦ ĐẦU TƯ (ĐỌC ĐẦU TIÊN – BẮT BUỘC)
+## 0. QUYỀN CHỈ ĐẠO TỐI CAO CỦA CHỦ ĐẦU TƯ (CHATGPT VÀ MỌI AI PHẢI ĐỌC ĐẦU TIÊN – BẮT BUỘC)
+
+**Lệnh đọc bắt buộc đối với ChatGPT:** Trước khi đọc/sửa code, gọi công cụ, kiểm tra repository hoặc giao việc cho bất kỳ worker nào trong dự án TMS, ChatGPT phải đọc mục 0 này trước, sau đó đọc toàn bộ `CLAUDE.md` và tài liệu module liên quan. Không được bắt đầu thao tác code trước khi hoàn thành thứ tự đọc này. Quy tắc áp dụng ở đầu mỗi phiên làm việc và khi tiếp tục một công việc TMS mới.
 
 **Nguyên tắc tối cao trong phạm vi dự án:** Chủ đầu tư là người quyết định mục tiêu, yêu cầu nghiệp vụ, thứ tự ưu tiên và cách thức thực hiện công việc TMS. Mọi AI, agent, worker, cộng tác viên và người điều phối phải tôn trọng và thực hiện đúng chỉ đạo mới nhất, rõ ràng của chủ đầu tư.
 

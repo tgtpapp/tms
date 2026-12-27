@@ -226,7 +226,9 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   const toast = useToast();
   const tenantId = ctx.tenant_id ?? '';
   const me = useMemo(() => ({ id: ctx.user_id, name: ctx.full_name ?? '' }), [ctx.user_id, ctx.full_name]);
-  const canArchive = perms.has('archive.manage');
+  const canArchive = perms.has('archive.add');
+  const canAdd = perms.has('doc.add');
+  const canEdit = perms.has('doc.edit');
   const [docs, setDocs] = useState<OfficialDoc[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [year, setYear] = useState(today().slice(0, 4));
@@ -544,7 +546,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     <section className="card">
       <div className="item-head">
         <h2>Văn bản ({shown.length})</h2>
-        <NewDocMenu onPick={startNew} />
+        {canAdd && <NewDocMenu onPick={startNew} />}
       </div>
       <div className="grid3 form">
         <label>Năm<select value={year} onChange={(e) => setYear(e.target.value)}>{years.map((y) => <option key={y}>{y}</option>)}</select></label>
@@ -566,7 +568,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                 <td className="doc-act"><div className="doc-acts">
                   <button className="btn small" aria-label={`Xem văn bản ${d.number}`} onClick={() => void preview(d.template, d.number, d.signed_on, d.title, d.content, d.staff_id)}>Xem / in</button>
                   {d.status === 'hieu_luc' && <>
-                    <button className="btn small" aria-label={`Sửa văn bản ${d.number}`} onClick={() => startEdit(d)}>Sửa</button>
+                    {canEdit && <button className="btn small" aria-label={`Sửa văn bản ${d.number}`} onClick={() => startEdit(d)}>Sửa</button>}
                     {canArchive && <button className="btn small" disabled={!!busy} onClick={() => void saveOne(d)}>Lưu hồ sơ</button>}
                   </>}
                   {perms.has('doc.delete') && <button className="btn small link danger-text" aria-label={`Xóa văn bản ${d.number}`} disabled={!!busy} onClick={() => void remove(d)}>Xóa luôn</button>}

@@ -103,7 +103,9 @@ type Dlg =
 
 export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; tenantId: string; me: { id: string | null; name: string } }) {
   const toast = useToast();
-  const canEdit = perms.has('archive.manage');
+  const canAdd = perms.has('archive.add');
+  const canEdit = perms.has('archive.edit');
+  const canDelete = perms.has('archive.delete');
   const [folders, setFolders] = useState<Folder[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [people, setPeople] = useState<Record<string, string>>({});
@@ -311,8 +313,8 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
               ? { k: 'link', id: it.id, name: it.name, url: it.url ?? '', expires: it.expires_on ?? '', note: it.note ?? '' }
               : { k: 'editI', id: it.id, name: it.name, expires: it.expires_on ?? '', note: it.note ?? '' })}>Sửa</button>
             <button type="button" className="btn small" onClick={() => setDlg({ k: 'moveI', id: it.id, to: it.folder_id ?? '' })}>Chuyển</button>
-            {it.is_old && <button type="button" className="btn small" onClick={() => void run('a', async () => chk(await supabase.from('archive_items').update({ is_old: false }).eq('id', it.id)), 'Đã hiện lại')}>Dùng lại</button>}
-            <button type="button" className="btn small link danger-text" onClick={() => setDlg({ k: 'delI', id: it.id })}>Xóa</button>
+            {canEdit && it.is_old && <button type="button" className="btn small" onClick={() => void run('a', async () => chk(await supabase.from('archive_items').update({ is_old: false }).eq('id', it.id)), 'Đã hiện lại')}>Dùng lại</button>}
+            {canDelete && <button type="button" className="btn small link danger-text" onClick={() => setDlg({ k: 'delI', id: it.id })}>Xóa</button>}
           </>
         )}
       </div></td>
@@ -350,7 +352,7 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
             </button>
           ))}
           {others.length > 0 && <button type="button" className={yr === OTHERS ? 'hs-y on' : 'hs-y'} onClick={() => { setYr(OTHERS); setSel(''); setQ(''); }}>Chưa phân năm</button>}
-          {canEdit && <button type="button" className="btn small" onClick={() => setDlg({ k: 'year', name: String(years.length ? Math.max(...years.map((y) => Number(y.name))) + 1 : new Date().getFullYear()) })}>+ Năm</button>}
+          {canAdd && <button type="button" className="btn small" onClick={() => setDlg({ k: 'year', name: String(years.length ? Math.max(...years.map((y) => Number(y.name))) + 1 : new Date().getFullYear()) })}>+ Năm</button>}
         </div>
         <div className="hs-tools">
           <input className="hs-q" placeholder="Tìm thư mục, hồ sơ…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Tìm hồ sơ" />
@@ -374,7 +376,7 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
                 <>
                   <button type="button" className="btn small" onClick={() => setDlg({ k: 'folder', id: cur.id, parent: cur.parent_id, name: cur.name, note: cur.note ?? '' })}>Đổi tên</button>
                   <button type="button" className="btn small" onClick={() => setDlg({ k: 'moveF', id: cur.id, to: cur.parent_id ?? '' })}>Chuyển</button>
-                  <button type="button" className="btn small link danger-text" onClick={() => setDlg({ k: 'delF', id: cur.id })}>Xóa thư mục</button>
+                  {canDelete && <button type="button" className="btn small link danger-text" onClick={() => setDlg({ k: 'delF', id: cur.id })}>Xóa thư mục</button>}
                 </>
               )}
               {cur && /phương tiện|phuong tien|\bxe\b/i.test(cur.name) && <button type="button" className="btn small" onClick={() => void run('v', vehFolders)}>Thư mục theo từng xe</button>}
@@ -401,7 +403,7 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
           {ready === 'err' && <p className="muted small hs-empty">Chưa tải được hồ sơ. Tải lại trang để thử lại.</p>}
           {ready === 'ok' && (!yr || (yr !== OTHERS && kids(yr).length === 0)) && (
             <div className="muted small hs-empty">Chưa có thư mục trong năm này.
-              {canEdit && <><br /><button type="button" className="btn small primary" onClick={() => void run('s', seed, 'Đã tạo cây thư mục mẫu, đổi tên, thêm, bớt tùy ý')}>Tạo cây thư mục mẫu cho nhà xe</button></>}
+              {canAdd && <><br /><button type="button" className="btn small primary" onClick={() => void run('s', seed, 'Đã tạo cây thư mục mẫu, đổi tên, thêm, bớt tùy ý')}>Tạo cây thư mục mẫu cho nhà xe</button></>}
             </div>
           )}
         </section>

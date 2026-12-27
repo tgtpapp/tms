@@ -1416,6 +1416,13 @@
       "paths": [
         "web/tests/unit/edgeFunctionDeploy.test.ts"
       ]
+    },
+    {
+      "scope": "M03",
+      "app": "tms-tenant",
+      "paths": [
+        "supabase/tests/integration/vexere-auto-apply-concurrency.sh"
+      ]
     }
   ]
 }

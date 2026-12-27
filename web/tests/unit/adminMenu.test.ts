@@ -13,12 +13,12 @@ test('groupMenu: mục theo đúng nhóm, giữ thứ tự trong nhóm', () => {
 });
 
 test('groupMenu: đúng bảng phân nhóm cố định; mục ngoài bảng vào \"Khác\" cuối', () => {
-  const all = ['trips', 'vitri', 'driver', 'sell', 'charters', 'support', 'fuel', 'km', 'repairs', 'reports',
+  const all = ['dash', 'trips', 'vitri', 'driver', 'sell', 'charters', 'support', 'fuel', 'km', 'repairs', 'reports',
     'branches', 'routes', 'vehicles', 'safety', 'gioithieu', 'staff', 'users', 'roles',
     'docs', 'archive', 'scan', 'settings', 'audit', 'ai-center', 'account', 'giaitri', 'labor', 'timesheet', 'parcels'].map(item);
   const g = groupMenu(all);
   assert.deepEqual(g.map((x) => x.items.map((i) => i.key)), [
-    ['trips', 'vitri', 'driver', 'sell', 'charters', 'safety'],
+    ['dash', 'trips', 'vitri', 'driver', 'sell', 'charters', 'safety'],
     ['fuel', 'km', 'repairs', 'reports', 'vehicles', 'routes'],
     ['staff', 'labor', 'timesheet', 'branches', 'gioithieu'],
     ['docs', 'archive', 'scan'],

@@ -22,7 +22,12 @@ if (config.uiPremium) {
 }
 initPwa();
 initSafeActivity();
-try { sessionStorage.removeItem('tms.tai_lai_ban_moi'); } catch { /* trình duyệt chặn lưu */ }   // đã tải được tệp chính: lần sau gặp lỗi tải lại được tiếp
+try {
+  const build = document.querySelector('meta[name="tms-build"]')?.getAttribute('content');
+  const reloaded = sessionStorage.getItem('tms.tai_lai_ban_moi');
+  // Chỉ xóa cờ khi đã thực sự nạp được bản build mới; tránh xóa ngay trên cùng bản lỗi gây vòng lặp tải lại về màn mặc định.
+  if (build && reloaded && reloaded !== build) sessionStorage.removeItem('tms.tai_lai_ban_moi');
+} catch { /* trình duyệt chặn lưu */ }
 installErrorLog();   // nhớ các lỗi gần nhất trên máy để gửi kèm khi báo sự cố
 
 setFavicon(splashBrand()?.logo);   // logo nhà xe đăng nhập lần trước trên máy này hiện ngay trên thanh địa chỉ

@@ -13,7 +13,9 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'dien-thoai', use: { ...devices['Pixel 7'] }, grepInvert: /@classic-desktop|@ai-desktop/ },
+    // Spec trong e2e/admin/ chỉ chạy dưới playwright.admin.config.ts (phục vụ dist-admin ở '/');
+    // loại khỏi suite tenant vì project phụ thuộc khiến Playwright chạy toàn bộ suite này khi desktop-classic được chọn.
+    { name: 'dien-thoai', use: { ...devices['Pixel 7'] }, grepInvert: /@classic-desktop|@ai-desktop/, testIgnore: /\/admin\// },
     { name: 'chromium-desktop-classic', use: { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 900 } }, testMatch: /dang-nhap-phan-quyen\.spec\.ts/, grep: /@classic-desktop|@ai-desktop/, dependencies: ['dien-thoai'] },
   ],
   webServer: {

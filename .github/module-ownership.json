@@ -489,7 +489,8 @@
       "paths": [
         ".gitignore",
         ".github/module-ownership.json",
-        "web/.env.example"
+        "web/.env.example",
+        "opencode.json"
       ]
     },
     {
@@ -1098,7 +1099,8 @@
       "paths": [
         ".github/module-ownership.json",
         ".gitignore",
-        "web/.env.example"
+        "web/.env.example",
+        "opencode.json"
       ]
     },
     {

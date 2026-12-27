@@ -359,8 +359,8 @@ jobs:
             ]
           }
           JSON
-          printf '%s\\n' 'Return exactly this token and nothing else: TMS_OPENCODE_SMOKE_OK' > smoke-task.txt
-          python "$GITHUB_WORKSPACE/.github/scripts/opencode_free_model_rotation.py" \\
+          printf '%s\n' 'Return exactly this token and nothing else: TMS_OPENCODE_SMOKE_OK' > smoke-task.txt
+          python "$GITHUB_WORKSPACE/.github/scripts/opencode_free_model_rotation.py" \
             --task-file "$smoke_dir/smoke-task.txt" \\
             --agent plan \\
             --model-timeout 90 \\

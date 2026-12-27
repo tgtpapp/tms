@@ -77,9 +77,21 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
-  // Chờ bootstrap_platform_admin hoàn tất và ứng dụng xác nhận quyền nền tảng.
-  // Chỉ sau khi nút quản trị xuất hiện mới chuyển sang cổng độc lập; tránh hủy RPC bootstrap đang chạy.
-  await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
+  // Chờ bootstrap_platform_admin hoàn tất TRƯỚC khi chuyển trang: điều hướng sớm sẽ hủy RPC đang chạy.
+  // Cổng Super Admin là ứng dụng riêng (/admin.html) nên app nhà xe không còn nút quản trị nền tảng;
+  // dấu hiệu khởi tạo xong là app nhà xe đọc được platform_initialized() = true nên rời màn "Khởi tạo hệ thống".
+  // Trạng thái cuối được ghi lại để lỗi bootstrap hiện nguyên văn thay vì chỉ báo "không thấy nút".
+  let bootstrapState = 'đang chờ';
+  await expect
+    .poll(async () => {
+      const errors = (await page.locator('.error-text').allInnerTexts()).map((t) => t.trim()).filter(Boolean);
+      if (errors.length > 0) return (bootstrapState = 'lỗi: ' + errors.join(' | '));
+      if (await page.getByRole('heading', { name: 'Xác nhận email' }).count() > 0) return (bootstrapState = 'chờ xác nhận email');
+      const pending = await page.getByRole('heading', { name: 'Khởi tạo hệ thống' }).count() > 0;
+      return (bootstrapState = pending ? 'đang chờ' : 'đã khởi tạo');
+    }, { timeout: 60_000, message: 'bootstrap_platform_admin phải kết thúc (thành công hoặc báo lỗi) sau khi bấm "Tạo Super Admin"' })
+    .not.toBe('đang chờ');
+  expect(bootstrapState, 'Khởi tạo Super Admin phải thành công trước khi mở cổng quản trị').toBe('đã khởi tạo');
   await page.goto('/admin.html');
   await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
 

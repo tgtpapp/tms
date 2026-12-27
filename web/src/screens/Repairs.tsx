@@ -27,6 +27,8 @@ interface Item { order_id: string; seq: number; content: string; unit: string | 
 interface Veh { id: string; plate: string; is_active: boolean }
 interface Drv { id: string; full_name: string; position: string; is_active: boolean }
 interface Line { content: string; unit: string; qty: string; unit_price: string; assignee: string; done_on: string; old_part: string; result: string }
+interface MaterialOption { content: string; unit: string | null; unit_price: number }
+const foldMaterial = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLocaleLowerCase('vi').trim();
 interface Form { id: string | null; vehicle_id: string; driver_id: string; repaired_on: string; odo_km: string; workshop: string; kind: string; note: string; files: string[]; add: File[]; lines: Line[];
   handover_on: string; warranty_months: string; warranty_km: string }
 
@@ -110,6 +112,10 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
   const [papers, setPapers] = useState<Order | null>(null);
   const [curOdo, setCurOdo] = useState<Record<string, number>>({});
   const [drivers, setDrivers] = useState<Drv[]>([]);
+  const [materialHistory, setMaterialHistory] = useState<MaterialOption[]>([]);
+  const [materialHistoryError, setMaterialHistoryError] = useState('');
+  const [activeMaterialLine, setActiveMaterialLine] = useState<number | null>(null);
+  const editorOpen = f !== null;
   const [yearPack, setYearPack] = useState<{ pages: Page[]; year: number } | null>(null);
   const [yearBusy, setYearBusy] = useState(false);
   async function openYear() {
@@ -122,6 +128,40 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
     } catch (e) { toast('error', errMsg(e)); } finally { setYearBusy(false); }
   }
   useEffect(() => { void supabase.from('staff_members').select('id, full_name, position, is_active').order('full_name').then(({ data }) => setDrivers((data ?? []) as typeof drivers)); }, []);
+
+  // Tìm vật tư theo lịch sử phiếu sửa chữa của chính tenant (RLS lọc quyền và tenant).
+  // Đây là dữ liệu tham khảo đã dùng, không giả lập tồn kho hoặc số lượng còn lại.
+  useEffect(() => {
+    if (!editorOpen) { setActiveMaterialLine(null); return; }
+    let live = true;
+    setMaterialHistoryError('');
+    void (async () => {
+      const recent = await supabase.from('repair_orders').select('id').order('repaired_on', { ascending: false }).limit(150);
+      if (recent.error) {
+        if (live) setMaterialHistoryError('Không tải được lịch sử vật tư; bạn vẫn có thể nhập tên vật tư mới.');
+        return;
+      }
+      const ids = (recent.data ?? []).map((row) => row.id);
+      if (!ids.length) { if (live) setMaterialHistory([]); return; }
+      const result = await supabase.from('repair_items').select('content, unit, unit_price').in('order_id', ids).limit(600);
+      if (!live) return;
+      if (result.error) {
+        setMaterialHistoryError('Không tải được lịch sử vật tư; bạn vẫn có thể nhập tên vật tư mới.');
+        return;
+      }
+      const seen = new Set<string>();
+      const options: MaterialOption[] = [];
+      for (const row of result.data ?? []) {
+        const name = String(row.content ?? '').trim();
+        const key = `${foldMaterial(name)}|${String(row.unit ?? '').trim().toLocaleLowerCase('vi')}|${Number(row.unit_price ?? 0)}`;
+        if (!name || seen.has(key)) continue;
+        seen.add(key);
+        options.push({ content: name, unit: row.unit, unit_price: Number(row.unit_price ?? 0) });
+      }
+      setMaterialHistory(options);
+    })();
+    return () => { live = false; };
+  }, [editorOpen, ctx.tenant_id]);
 
   const load = useCallback(async () => {
     let q = supabase.from('repair_orders').select(ORDER_COLS).order('repaired_on', { ascending: false });
@@ -296,10 +336,31 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
               <p className="small muted">Bảo hành tối thiểu theo TT 53/2014 là 2 tháng hoặc 1.500 km (cần xác minh văn bản hiện hành).</p>
             </div>
             <div className="rep-lines">
+              <p className="small muted rep-material-hint">Tìm theo tên vật tư đã ghi ở các phiếu sửa chữa gần đây. Chọn kết quả để điền tên, đơn vị và giá tham khảo; vẫn có thể nhập vật tư mới và chỉnh lại giá.</p>
               <div className="rep-line rep-head"><span>Nội dung</span><span>ĐVT</span><span>SL</span><span>Đơn giá</span><span>Thành tiền</span><span /></div>
               {f.lines.map((l, i) => (
                 <div className="rep-line" key={i}>
-                  <label className="c-nd"><span>Nội dung</span><input value={l.content} aria-label={`Nội dung ${i + 1}`} onChange={(e) => setLine(i, { content: e.target.value })} placeholder="vd: Thay nhớt" /></label>
+                  <label className="c-nd rep-material-field"><span>Nội dung / tìm vật tư</span>
+                    <input value={l.content} aria-label={`Nội dung ${i + 1}`} aria-autocomplete="list"
+                      aria-expanded={activeMaterialLine === i && foldMaterial(l.content).length >= 2}
+                      onFocus={() => setActiveMaterialLine(i)}
+                      onBlur={() => setActiveMaterialLine((active) => active === i ? null : active)}
+                      onChange={(e) => { setLine(i, { content: e.target.value }); setActiveMaterialLine(i); }}
+                      placeholder="Tìm vật tư đã dùng hoặc nhập mới" />
+                    {activeMaterialLine === i && foldMaterial(l.content).length >= 2 && (() => {
+                      const query = foldMaterial(l.content);
+                      const matches = materialHistory.filter((item) => foldMaterial(item.content).includes(query)).slice(0, 6);
+                      return <div className="rep-material-suggestions" role="listbox" aria-label="Vật tư từ lịch sử sửa chữa">
+                        {matches.length ? matches.map((item, index) => (
+                          <button key={`${item.content}-${item.unit ?? ''}-${item.unit_price}-${index}`} type="button" role="option"
+                            onPointerDown={(e) => e.preventDefault()}
+                            onClick={() => { setLine(i, { content: item.content, unit: item.unit ?? l.unit, unit_price: String(item.unit_price) }); setActiveMaterialLine(null); }}>
+                            <b>{item.content}</b><small>{[item.unit, item.unit_price > 0 ? money(item.unit_price) : 'Chưa có giá'].filter(Boolean).join(' · ')}</small>
+                          </button>
+                        )) : <p className="small muted">{materialHistoryError || (materialHistory.length ? 'Chưa có vật tư khớp — bạn có thể nhập tên mới.' : 'Chưa có lịch sử vật tư — bạn có thể nhập tên mới.')}</p>}
+                      </div>;
+                    })()}
+                  </label>
                   <label className="c-dvt"><span>ĐVT</span><input value={l.unit} maxLength={30} aria-label={`ĐVT ${i + 1}`} onChange={(e) => setLine(i, { unit: e.target.value })} placeholder="cái" /></label>
                   <label className="c-sl"><span>SL</span><input type="number" min={0} step="0.5" inputMode="decimal" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} /></label>
                   <label className="c-dg"><span>Đơn giá</span><input type="number" min={0} step={1000} inputMode="numeric" value={l.unit_price} onChange={(e) => setLine(i, { unit_price: e.target.value })} /></label>

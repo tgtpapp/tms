@@ -458,7 +458,11 @@ function keKhaiCongVan(number: string, signed: string, c: Content, x: DocCtx): s
 function noticeFareAppendix(number: string, c: Content, x: DocCtx): string {
   type FareRow = { route: string; direction: string; from: string; to: string; price: number };
   let rows: FareRow[] = [];
-  try { rows = JSON.parse(c.phu_luc_gia_ve || '[]') as FareRow[]; } catch { rows = []; }
+  try {
+    rows = (JSON.parse(c.phu_luc_gia_ve || '[]') as FareRow[])
+      // Tương thích cả văn bản cũ đã lưu snapshot gồm chiều về: chỉ in chiều đi.
+      .filter((r) => r.direction === 'Chiều đi' || r.direction === 'di');
+  } catch { rows = []; }
   const B = 'border:1px solid #000;padding:5px 6px;vertical-align:top';
   const fmt = (v: number) => Number(v).toLocaleString('vi-VN');
   const body = rows.length ? rows.map((r, i) => `<tr>

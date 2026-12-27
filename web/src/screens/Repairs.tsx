@@ -145,7 +145,7 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
       const ids = (recent.data ?? []).map((row) => row.id);
       if (!ids.length) { if (live) setMaterialHistory([]); return; }
       const result = await supabase.from('repair_items').select('content, unit, unit_price, order_id, repair_orders!inner(repaired_on)')
-        .in('order_id', ids).order('repaired_on', { foreignTable: 'repair_orders', ascending: false }).order('seq', { ascending: false }).limit(600);
+        .in('order_id', ids).order('repaired_on', { referencedTable: 'repair_orders', ascending: false }).order('seq', { ascending: false }).limit(600);
       if (!live) return;
       if (result.error) {
         setMaterialHistoryError('Không tải được lịch sử vật tư; bạn vẫn có thể nhập tên vật tư mới.');

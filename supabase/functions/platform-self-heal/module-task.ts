@@ -226,7 +226,7 @@ export function findOpenDraftModuleTaskPullRequest(
     item.state === "open"
     && item.draft === true
     && typeof item.html_url === "string"
-    && /^https:\/\/github\\.com\/tgtpapp\/tms\/pull\/\\d+\/?$/.test(item.html_url)
+    && /^https:\/\/github\.com\/tgtpapp\/tms\/pull\/\d+\/?$/.test(item.html_url)
   );
   return pull && typeof pull.html_url === "string" ? { html_url: pull.html_url } : null;
 }

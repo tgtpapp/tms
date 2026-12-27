@@ -17,8 +17,22 @@ export function canDispatchOpenCodeModule(moduleId: string): boolean {
   return (OPENCODE_DISPATCH_MODULES as readonly string[]).includes(moduleId);
 }
 
+export const MODULE_A_TO_Z_LOOP_PROTOCOL = `QUY TRÌNH A–Z VÀ VÒNG LẶP BẮT BUỘC CHO MODULE ĐƯỢC GIAO
+1) Đọc CLAUDE.md (Mục 0 trước, sau đó toàn bộ tài liệu) và docs/MODULE-REGISTRY.md; xác nhận đúng ứng dụng, module owner, PR/branch tracking, path và dependency trực tiếp.
+2) QUÉT A–Z trước khi sửa: rà soát chức năng/nghiệp vụ, UI và responsive, luồng dữ liệu, API/RPC/Edge, database/schema/RLS/RBAC, xác thực, tenant isolation, tích hợp, logging/error handling, hiệu năng và bảo mật theo phạm vi module. Đối chiếu test hiện có và ghi rõ phần đã kiểm tra, chưa có test (NOT COVERED/NOT RUN), lỗi và bằng chứng.
+3) Lập danh sách lỗi; phân biệt lỗi code, cấu hình/môi trường, hạ tầng, flaky, test sai app/context và lỗi dây chuyền. Với từng lỗi, xác định root cause bằng log/trace/reproduction, caller/callee, path và phạm vi ảnh hưởng; không đoán hoặc sửa triệu chứng.
+4) Sửa tận gốc trong đúng module và repair branch/workspace cô lập. Không sửa lan module/app khác; chỉ mở rộng khi chứng minh dependency kỹ thuật trực tiếp và ghi nghiệm thu riêng từng module. Không đọc dữ liệu nghiệp vụ tenant hoặc secrets thật.
+5) Sau khi hoàn tất các sửa lỗi đã phát hiện, chạy NGHIỆM THU A–Z LẠI cho chính module: test tái hiện, toàn bộ test module hiện có, unit/integration/API/RPC/DB-RLS/RBAC/security/tenant-isolation, E2E đúng app URL + role, UI responsive, typecheck/build và regression/deep scan hậu sửa theo ma trận bắt buộc. Không lấy build/smoke thay cho test nghiệp vụ; hạng mục chưa có test phải ghi NOT COVERED, không tự ghi PASS.
+6) VÒNG LẶP: nếu bất kỳ bước/hạng mục bắt buộc nào FAIL, lưu log/trace/artifact, quay lại root cause của lỗi đó, sửa, chạy lại bước lỗi và các bước phụ thuộc; sau khi PASS, hoàn tất lại bộ nghiệm thu A–Z của module theo yêu cầu. Lặp với giả thuyết mới có bằng chứng cho đến khi tất cả tiêu chí bắt buộc PASS hoặc gặp blocker khách quan/giới hạn an toàn. Không lặp lại giả thuyết đã thất bại nếu không có bằng chứng mới; tuân thủ giới hạn vòng sửa, thời gian, quota và Emergency Stop trong CLAUDE.md.
+7) Chỉ kết luận module PASS khi mọi kiểm tra bắt buộc đều PASS và có bằng chứng. Ghi riêng PASS/FAIL/NOT RUN/NOT COVERED, commit, diff, log, test run và lý do. Không chuyển module tiếp theo khi module hiện tại chưa PASS; không gộp trạng thái M01–M10 với SA01–SA10.
+8) Cô lập tuyệt đối: TMS tenant (M01–M10) dùng build/E2E/runtime/config của TMS; Super Admin (SA01–SA10) dùng build/E2E/runtime/config của Super Admin. Shared DB/Integration/CI được kiểm tra riêng rồi xác minh tác động từng app; không để lỗi app này đánh trượt app kia nếu không có bằng chứng.
+9) Không bỏ test, nới assertion, skip gate, giả lập PASS hoặc sửa dữ liệu Production. Không tự merge/deploy Production, chạy migration Production, thay secrets/quyền hoặc truy cập dữ liệu tenant. Chỉ thực hiện phát hành theo đúng quyền và quy trình được CLAUDE.md cho phép.
+10) Giữ kết quả PASS còn hiệu lực; không rerun máy móc. Nếu code/config/dependency/đầu vào thay đổi làm mất hiệu lực, chạy lại các bước bị ảnh hưởng và downstream cần thiết; vẫn phải hoàn tất tiêu chí nghiệm thu A–Z của module trước khi đánh dấu PASS.
+
+BÁO CÁO CUỐI: ứng dụng + module; danh sách lỗi/root cause; file đã sửa; vòng sửa; bảng PASS/FAIL/NOT RUN/NOT COVERED; test/log/commit; blocker còn lại. Trung thực tuyệt đối, không tuyên bố PASS khi thiếu bằng chứng.`;
+
 export function defaultOpenCodePrompt(moduleId: OpenCodeModuleId): string {
-  return OPENCODE_MODULE_PROMPTS[moduleId].prompt;
+  return `${OPENCODE_MODULE_PROMPTS[moduleId].prompt.trim()}\n\n${MODULE_A_TO_Z_LOOP_PROTOCOL}`;
 }
 
 export const OPENCODE_MODULE_PROMPTS: Readonly<Record<OpenCodeModuleId, OpenCodeModulePrompt>> = {

@@ -1,6 +1,7 @@
 // Kiểm thử hồi quy cho giao việc OpenCode SA05 (không phụ thuộc thư viện ngoài).
 import {
   buildOpenCodeTaskIssue,
+  findLatestOpenCodeRun,
   isValidIssueNumber,
   mapOpenCodeRunStatus,
   OPENCODE_DISPATCH_MARKER,
@@ -75,4 +76,38 @@ Deno.test("số Issue phải là số nguyên an toàn dương", () => {
   for (const value of [0, -1, 1.5, NaN, Infinity, "571", null]) {
     assertEquals(isValidIssueNumber(value), false, `${String(value)} must be rejected`);
   }
+});
+
+Deno.test("trạng thái SA05 tìm được run cũ nằm ngoài trang đầu (không báo queued vĩnh viễn)", async () => {
+  const pages: Array<Array<{ id: number; display_title: string; status: string; conclusion: string | null; created_at: string }>> = [];
+  // Trang 1–2: 200 run của Issue khác; trang 3: run của Issue 6.
+  for (let p = 0; p < 2; p++) {
+    pages.push(Array.from({ length: 100 }, (_, i) => ({
+      id: p * 100 + i, display_title: `TMS AI Code Agent · ${1000 + i}`, status: "completed", conclusion: "success", created_at: "2026-12-27T00:00:00Z",
+    })));
+  }
+  pages.push([{ id: 999, display_title: "TMS AI Code Agent · 6", status: "completed", conclusion: "success", created_at: "2026-12-26T00:00:00Z" }]);
+  const requested: number[] = [];
+  const result = await findLatestOpenCodeRun(async (page) => {
+    requested.push(page);
+    return { ok: true, runs: pages[page - 1] ?? [] };
+  }, 6);
+  assertEquals(result.ok, true);
+  assertEquals(result.ok && result.run?.id, 999, "phải tìm được run của Issue 6 ở trang 3");
+  assertEquals(requested, [1, 2, 3], "chỉ đọc tối đa đến trang cần thiết");
+});
+
+Deno.test("trạng thái SA05 dừng sau tối đa số trang cho phép và báo không tìm thấy", async () => {
+  const requested: number[] = [];
+  const result = await findLatestOpenCodeRun(async (page) => {
+    requested.push(page);
+    return { ok: true, runs: Array.from({ length: 100 }, (_, i) => ({ id: i, display_title: `TMS AI Code Agent · ${2000 + i}`, status: "completed", conclusion: "success", created_at: "2026-12-27T00:00:00Z" })) };
+  }, 6);
+  assertEquals(result.ok && result.run, undefined);
+  assertEquals(requested, [1, 2, 3], "không đọc quá OPENCODE_STATUS_MAX_PAGES trang");
+});
+
+Deno.test("lỗi đọc một trang làm toàn bộ tra cứu thất bại (fail-closed)", async () => {
+  const result = await findLatestOpenCodeRun(async () => ({ ok: false }), 6);
+  assertEquals(result.ok, false);
 });

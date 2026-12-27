@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
-import { buildOpenCodeTaskIssue, isValidIssueNumber, mapOpenCodeRunStatus, selectOpenCodeRunForIssue, validateOpenCodeDispatchInput, type WorkflowRunLite } from "./opencode-task.ts";
+import { buildOpenCodeTaskIssue, findLatestOpenCodeRun, isValidIssueNumber, mapOpenCodeRunStatus, OPENCODE_STATUS_PAGE_SIZE, validateOpenCodeDispatchInput, type WorkflowRunLite } from "./opencode-task.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -409,10 +409,15 @@ async function dispatchOpenCodeTask(body: { module?: unknown; prompt?: unknown }
 async function readOpenCodeTaskStatus(body: { issue_number?: unknown } | null) {
   const issueNumber = typeof body?.issue_number === "number" ? body.issue_number : Number(body?.issue_number);
   if (!isValidIssueNumber(issueNumber)) return json(400, { error: "Issue number không hợp lệ." });
-  const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
-  if (!response.ok) return json(502, { error: `Không đọc được trạng thái OpenCode (HTTP ${response.status}).` });
-  const payload = await response.json() as { workflow_runs?: WorkflowRunLite[] };
-  const latest = selectOpenCodeRunForIssue(payload.workflow_runs ?? [], issueNumber);
+  let lookupFailedStatus: number | null = null;
+  const lookup = await findLatestOpenCodeRun<WorkflowRunLite>(async (page) => {
+    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?event=workflow_dispatch&per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
+    if (!response.ok) { lookupFailedStatus = response.status; return { ok: false }; }
+    const payload = await response.json() as { workflow_runs?: WorkflowRunLite[] };
+    return { ok: true, runs: payload.workflow_runs ?? [] };
+  }, issueNumber);
+  if (!lookup.ok) return json(502, { error: `Không đọc được trạng thái OpenCode (HTTP ${lookupFailedStatus ?? "lỗi mạng"}).` });
+  const latest = lookup.run;
   if (!latest) return json(200, { found: false, status: "queued", issue_number: issueNumber });
   return json(200, {
     found: true,

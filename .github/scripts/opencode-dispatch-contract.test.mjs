@@ -110,3 +110,11 @@ test('mọi lần giao việc SA05 dùng chung một concurrency group (không c
   assert.ok(block.includes("format('opencode-issue-{0}'"), 'issue route must keep per-issue group');
   assert.ok(/cancel-in-progress:\s*false/.test(block), 'must not cancel a running OpenCode task');
 });
+
+test('CLAUDE.md có §20.6 và §20.7 (governance AI worker) và vẫn giữ §18.11 (không xóa quy ước đã có)', () => {
+  const claude = fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
+  assert.ok(claude.includes('### 20.6. Tiêu chuẩn giao việc và vòng tự sửa cho MỌI AI WORKER'), 'missing §20.6');
+  assert.ok(claude.includes('### 20.7. ỔN ĐỊNH HỆ THỐNG VÀ KIỂM SOÁT LỖI PHÁT SINH'), 'missing §20.7');
+  assert.ok(claude.includes('### 18.11. Quy ước lệnh dấu chấm'), '§18.11 must remain');
+  assert.ok(claude.indexOf('### 20.6.') < claude.indexOf('## 19. SỬA GỌN'), '§20.6 must precede section 19 block');
+});

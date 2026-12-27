@@ -62,7 +62,7 @@ function NewDocMenu({ onPick }: { onPick: (t: Template) => void }) {
       <button type="button" className="btn primary" aria-label="Soạn văn bản mới" aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen((value) => !value)}>+ Soạn văn bản</button>
       {open && createPortal(
-        <div className="docs-compose-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+        <div className="docs-compose-backdrop" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
           <section className="docs-compose-dialog" role="dialog" aria-modal="true" aria-label="Soạn văn bản mới">
             <header className="docs-compose-header">
               <b>Soạn văn bản mới</b>

@@ -17,7 +17,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
         task.write_text("Fix the root cause", encoding="utf-8")
         return task
 
-    def test_exactly_eleven_unique_free_opencode_models(self):
+    def test_exactly_ten_unique_free_opencode_models(self):
         models = MODULE.FREE_MODEL_PRIORITY
         self.assertEqual(len(models), 10)
         self.assertEqual(len(set(models)), 10)
@@ -30,6 +30,11 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             for model in models
             for token in ("gemini", "claude", "gpt-")
         ))
+
+    def test_redacts_open_code_console_keys_from_cli_output(self):
+        output = MODULE._safe_cli_output("provider error oc_sk_1234567890abcdefghijklmnop")
+        self.assertNotIn("oc_sk_1234567890", output)
+        self.assertIn("[REDACTED_OPENCODE_KEY]", output)
 
     def test_requires_key(self):
         with tempfile.TemporaryDirectory() as directory:

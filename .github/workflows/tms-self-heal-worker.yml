@@ -777,7 +777,7 @@ jobs:
       - name: Setup Deno for affected Edge Function checks
         uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
+          deno-version: v2.9.10
 
       - name: Baseline deep scan before AI repair
         env:
@@ -786,11 +786,18 @@ jobs:
           SELF_HEAL_SOURCE_SHA: ${{ inputs.source_sha }}
           SELF_HEAL_SOURCE_REF: ${{ inputs.source_branch }}
         run: |
-          set -euo pipefail
-          deno check supabase/functions/platform-self-heal/scan-local.ts
-          deno run --allow-read=.,$RUNNER_TEMP --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,SELF_HEAL_SOURCE_SHA,SELF_HEAL_SOURCE_REF \
-            supabase/functions/platform-self-heal/scan-local.ts \
-            --depth=deep --output="$RUNNER_TEMP/baseline-scan.json"
+          set -uo pipefail
+          LOG="$RUNNER_TEMP/scan-out.txt"
+          if ! {
+            deno check supabase/functions/platform-self-heal/scan-local.ts
+            deno run --allow-read=.,$RUNNER_TEMP --allow-write="$RUNNER_TEMP" --allow-env=SELF_HEAL_RUN_ID,SELF_HEAL_SOURCE_SHA,SELF_HEAL_SOURCE_REF \
+              supabase/functions/platform-self-heal/scan-local.ts \
+              --depth=deep --output="$RUNNER_TEMP/baseline-scan.json"
+          } >"$LOG" 2>&1; then
+            echo "::notice title=SCAN_FAILED::$(tr '\n' ' ' < "$LOG" | tail -c 1400)"
+            exit 1
+          fi
+          tail -n 2 "$LOG"
 
       - name: Recheck emergency stop before AI repair
         env:

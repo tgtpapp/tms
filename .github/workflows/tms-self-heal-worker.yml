@@ -64,8 +64,9 @@ jobs:
             echo "::notice::OIDC_FETCH_FAILED :: ${oidc:0:700}"
             exit 0
           fi
-          payload="$(printf '%s' "$oidc" | jq -R 'split(".") | .[1] | @base64d' 2>/dev/null || echo '(decode failed)')"
-          echo "::notice title=OIDC_PAYLOAD::${payload:0:900}"
+          decoded="$(printf '%s' "$oidc" | jq -R 'split(".") | .[1] | @base64d' 2>/dev/null | jq . 2>/dev/null || echo '{}')"
+          claims="$(printf '%s' "$decoded" | jq -r '"SUB=\(.sub // "ABSENT") | WF_REF=\(.workflow_ref // "ABSENT") | JOB_WF_REF=\(.job_workflow_ref // "ABSENT") | REF=\(.ref // "ABSENT") | EVENT=\(.event_name // "ABSENT") | REPO=\(.repository // "ABSENT")"')"
+          echo "::notice title=CLAIMS::$claims"
           code="$(curl --silent --show-error --connect-timeout 10 --max-time 30 -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" -H "Content-Type: application/json" -H "Authorization: Bearer $oidc" --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')" -o /tmp/claim-body.txt -w '%{http_code}')" || code="curl_exit_$?"
           echo "::notice title=CLAIM_HTTP_STATUS::$code"
           echo "::notice title=CLAIM_BODY::$(head -c 900 /tmp/claim-body.txt 2>/dev/null)"

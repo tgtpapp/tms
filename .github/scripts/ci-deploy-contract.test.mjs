@@ -139,7 +139,8 @@ test("main self-heal enforces Emergency Stop before credentials, agent execution
   assert.match(selfHealEdge, /settingsError \|\| !settings/);
   assert.match(selfHealEdge, /settings\.stop_requested/);
   assert.match(selfHealEdge, /settings\.enabled/);
-  assert.ok(selfHealEdge.includes('workflow_ref === "tgtpapp/tms/.github/workflows/tms-main-self-heal.yml@refs/heads/main"'));
+  assert.match(selfHealEdge, /String\(payload\.workflow_ref \?\? payload\.job_workflow_ref \?\? ""\)/, "worker trust must accept both workflow_ref and job_workflow_ref (GitHub no longer issues workflow_ref in OIDC payloads)");
+  assert.ok(selfHealEdge.includes('workflowRef === "tgtpapp/tms/.github/workflows/tms-main-self-heal.yml@refs/heads/main"'));
 });
 
 test("main self-heal accepts only a completed failed CI run for the exact main SHA and repository", () => {
@@ -196,7 +197,7 @@ test("PR self-repair is limited to an exact open same-repository PR and guarded 
   assert.equal((autoRepair.match(/ci_worker_claim/g) || []).length >= 2, true, "SA05 Emergency Stop must be checked before OpenCode and before publishing");
   assert.ok(selfHealEdge.includes('action === "ci_worker_claim"'), "Edge Function must expose the guarded CI worker claim");
   assert.ok(selfHealEdge.includes('isTrustedCiAutoRepairWorker(oidcToken)'), "Edge Function must verify the exact auto-repair workflow OIDC identity");
-  assert.ok(selfHealEdge.includes('workflow_ref === "tgtpapp/tms/.github/workflows/tms-ai-auto-repair.yml@refs/heads/main"'));
+  assert.ok(selfHealEdge.includes('workflowRef === "tgtpapp/tms/.github/workflows/tms-ai-auto-repair.yml@refs/heads/main"'));
   assert.match(selfHealEdge, /settings\.enabled/);
   assert.match(selfHealEdge, /settings\.stop_requested/);
 });

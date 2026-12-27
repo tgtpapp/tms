@@ -181,13 +181,16 @@ export function mapOpenCodeTaskStatus(
   runStatus: string,
   details: Record<string, unknown> | null | undefined,
 ): OpenCodeTaskStatus {
-  const draftPrUrl = details?.draft_pr_url;
-  if (typeof draftPrUrl === "string" && draftPrUrl.trim()) return "draft_pr_ready";
-  // Emergency stop cancels the run row but may leave a stale recorded
-  // module_task_status in details; the durable cancelled column wins.
+  // A stored URL/status is not proof that the PR is still open and Draft.
+  // refreshModuleTaskStatus must verify the live GitHub PR before reporting ready.
+  // Emergency stop cancels the run row but may leave stale details; the column wins.
   if (runStatus === "cancelled") return "blocked";
   const recorded = details?.module_task_status;
-  if (typeof recorded === "string" && (TASK_STATUSES as readonly string[]).includes(recorded)) {
+  if (
+    typeof recorded === "string"
+    && recorded !== "draft_pr_ready"
+    && (TASK_STATUSES as readonly string[]).includes(recorded)
+  ) {
     return recorded as OpenCodeTaskStatus;
   }
   switch (runStatus) {
@@ -208,3 +211,23 @@ export function mapOpenCodeTaskStatus(
       return "queued";
   }
 }
+
+export interface ModuleTaskPullRequestEvidence {
+  html_url?: unknown;
+  state?: unknown;
+  draft?: unknown;
+}
+
+// A task is ready only while its own repository PR is open and still Draft.
+export function findOpenDraftModuleTaskPullRequest(
+  pulls: readonly ModuleTaskPullRequestEvidence[],
+): { html_url: string } | null {
+  const pull = pulls.find((item) =>
+    item.state === "open"
+    && item.draft === true
+    && typeof item.html_url === "string"
+    && /^https:\/\/github\\.com\/tgtpapp\/tms\/pull\/\\d+\/?$/.test(item.html_url)
+  );
+  return pull && typeof pull.html_url === "string" ? { html_url: pull.html_url } : null;
+}
+

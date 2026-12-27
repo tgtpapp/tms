@@ -794,7 +794,7 @@ jobs:
               supabase/functions/platform-self-heal/scan-local.ts \
               --depth=deep --output="$RUNNER_TEMP/baseline-scan.json"
           } >"$LOG" 2>&1; then
-            echo "::notice title=SCAN_FAILED::$(tr '\n' ' ' < "$LOG" | tail -c 1400)"
+            echo "::notice title=SCAN_FAILED::$(tr '\n' ' ' < "$LOG" | tail -c 900) COV=$(jq -c '.coverage' "$RUNNER_TEMP/baseline-scan.json" 2>/dev/null || echo none)"
             exit 1
           fi
           tail -n 2 "$LOG"

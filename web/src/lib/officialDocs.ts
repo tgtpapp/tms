@@ -516,9 +516,12 @@ function docPagesRaw(t: Template, number: string, signed: string, title: string,
   // Hồ sơ kê khai giá Tết gồm đủ 3 phần như bản đã nộp: bìa, công văn gửi cơ quan, thông báo điều chỉnh giá
   if (t === 'ke_khai_gia_tet') return [keKhaiBia(x, signed, c), keKhaiCongVan(number, signed, c, x), docHtml(t, number, signed, title, c, x)];
   if (t === 'thong_bao_gia_ve_tet') {
-    // Văn bản đã lưu từ phiên bản cũ có thể chưa có nội dung; không in trang thông báo rỗng.
-    const noticeContent = lines(c.noi_dung).length ? c : { ...c, noi_dung: NOTICE_TET_BODY };
-    return [docHtml('thong_bao', number, signed, title, noticeContent, x), noticeFareAppendix(number, c, x)];
+    // Luôn tạo đúng 2 trang độc lập: trang 1 là Thông báo, trang 2 là Phụ lục 01.
+    // Văn bản cũ có noi_dung rỗng/space cũng phải được bổ sung nội dung mặc định.
+    const noticeContent = String(c.noi_dung ?? '').trim() ? c : { ...c, noi_dung: NOTICE_TET_BODY };
+    const noticePage = docHtml('thong_bao', number, signed, title, noticeContent, x);
+    const appendixPage = noticeFareAppendix(number, c, x);
+    return [noticePage, appendixPage];
   }
   if (!isWord(t)) return [docHtml(t, number, signed, title, c, x)];
   const filled = fillFields(c.html || '', number, signed, title, c, x);

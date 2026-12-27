@@ -670,13 +670,9 @@
         const beforeContent = pageContentSignature();
         state.loadMore.click();
         if (!(await waitForPageChange(beforeText, state.current, true, beforeContent))) {
-          const after = readPage();
-          const afterState = paginationState();
-          if (afterState.loadMore) return problem('incomplete', 'Đã bấm Xem thêm nhưng danh sách VeXeRe không tải thêm dữ liệu; không đồng bộ.');
-          snapshot = after;
-          chunks[0] = snapshot.text;
-          tables = snapshot.tables;
-          break;
+          // Nút biến mất không chứng minh dữ liệu đã tải đủ. Nếu không thấy nội dung
+          // lịch thay đổi và DOM ổn định, phải fail-closed thay vì chấp nhận snapshot cũ.
+          return problem('incomplete', 'Đã bấm Xem thêm nhưng không xác minh được dữ liệu mới đã tải; không đồng bộ snapshot có thể thiếu.');
         }
         snapshot = readPage();
         if (snapshot.truncated) return problem('incomplete', 'Lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');

@@ -1,10 +1,12 @@
 // Kiểm thử đọc tab (reader.js): tab bị Chrome tạm ngừng (discarded) được tải lại trước khi đọc; báo lỗi nêu rõ tab.
 // Chạy: node --experimental-default-type=module test/reader.test.mjs
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 const { readTab, candidateTabs } = await import(new URL('../reader.js', import.meta.url));
 
 let reloads = 0;
 let execMode = 'ok';
+let requestedDate = null;
 globalThis.chrome = {
   tabs: {
     reload: async () => { reloads++; },
@@ -17,6 +19,7 @@ globalThis.chrome = {
         if (execMode === 'denied') throw new Error('Cannot access contents of url "https://nhaxe.vexere.com/x". Extension manifest must request permission');
         return [];
       }
+      requestedDate = o.args?.[0] ?? null;
       return [{ result: { text: 'Tuyến\tGiờ\nA\t06:00', tables: 1, title: 'Vexere', url: 'u', complete: true, pageDate: '2026-12-15', allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }];
     },
   },
@@ -29,8 +32,14 @@ assert.match(text.text, /A\t06:00/);
 
 // 2. Tab bình thường: không tải lại
 reloads = 0;
-await readTab({ id: 8, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' });
+const dated = await readTab({ id: 8, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' }, '2026-12-15');
 assert.equal(reloads, 0);
+assert.equal(requestedDate, '2026-12-15', 'ngày TMS phải được chuyển nguyên vẹn tới content script');
+assert.equal(dated.pageDate, '2026-12-15');
+await assert.rejects(
+  () => readTab({ id: 8, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' }, '2026-12-16'),
+  (e) => e.code === 'date_failed',
+);
 
 // 3. Chrome từ chối: báo lỗi denied kèm tên tab
 execMode = 'denied';
@@ -47,4 +56,9 @@ const cands = candidateTabs([
 ], 'vexere');
 assert.deepEqual(cands.map((t) => t.id), [3]);
 
-console.log('Đạt 4/4 ca (đọc tab)');
+// 5. Regression: nút "Xem thêm" biến mất nhưng nội dung không đổi không được coi là snapshot đầy đủ.
+const readerSource = await readFile(new URL('../content.js', import.meta.url), 'utf8');
+assert.match(readerSource, /không xác minh được dữ liệu mới đã tải; không đồng bộ snapshot có thể thiếu/);
+assert.doesNotMatch(readerSource, /if \(afterState\.loadMore\) return problem\('incomplete'[\s\S]{0,240}snapshot = after;[\s\S]{0,100}break;/);
+
+console.log('Đạt 5/5 ca (đọc tab)');

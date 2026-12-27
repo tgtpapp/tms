@@ -11,7 +11,7 @@ import { dirName, reverseName, type Dir } from '../lib/routes';
 import { parseVxLayoutPayload, parseVxPayload, type VxLayout, type VxPayload } from '../lib/vexereTickets';
 import { VexereSeatSync } from './VexereSeatSync';
 import { VexereTicketSync } from './VexereTicketSync';
-import { duplicateKeys, isExplicitVexereUnassignedDriver, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
+import { duplicateKeys, isSafeAutoApplyDate, isSafeAutoApplyRow, isExplicitVexereUnassignedDriver, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
 
 interface Route { id: string; code: string; name: string; name_ve: string | null; is_active: boolean }
 interface Trip { id: string; route_id: string; direction: Dir; service_date: string; depart_at: string; arrive_at: string; vehicle_id: string | null; status: string;
@@ -55,6 +55,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   const [pick, setPick] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [tabBusy, setTabBusy] = useState(false);
+  const [autoApplyEnabled, setAutoApplyEnabled] = useState(false);
+  const autoApplyKeyRef = useRef<string | null>(null);
+  const tabReadSequenceRef = useRef(0);
+  const tabReadQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [drag, setDrag] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -201,7 +205,14 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         r.same = !!(trip && v && e && trip.vehicle_id === v.id && d1?.staff_id === e.id);
         // lịch dán sau là mới nhất: cập nhật cả chuyến đã xuất bến (chỉ xe + lái xe)
         const locked = !!(trip?.departed_at && !trip.edit_unlocked_at);
-        if (trip && locked) { r.ok = true; r.st = r.same ? 'Khớp lịch hiện có (chuyến đã xuất bến)' : 'Khác lịch hiện có, chuyến đã xuất bến: sẽ cập nhật'; r.tone = r.same ? 'ok' : 'warn'; }
+        if (trip && (trip.departed_at || busyTrips.has(trip.id))) {
+          r.ok = true;
+          r.st = trip.departed_at
+            ? 'Chuyến có lịch sử xuất bến: không tự động cập nhật, cần kiểm tra thủ công'
+            : 'Chuyến đang có vé / phiếu gửi hàng: không tự động cập nhật, cần kiểm tra thủ công';
+          r.tone = 'warn';
+        }
+        else if (trip && locked) { r.ok = true; r.st = r.same ? 'Khớp lịch hiện có (chuyến đã xuất bến)' : 'Khác lịch hiện có, chuyến đã xuất bến: sẽ cập nhật'; r.tone = r.same ? 'ok' : 'warn'; }
         else if (trip) { r.ok = true; r.st = r.same ? 'Khớp lịch hiện có' : !trip.vehicle_id && !d1 ? 'Điền vào chuyến đang trống' : 'Khác lịch hiện có, sẽ cập nhật'; r.tone = r.same ? 'ok' : 'warn'; }
         else if (route.id && goneMatch.value && (goneMatch.value.departed_at || busyTrips.has(goneMatch.value.id))) {
           r.st = goneMatch.value.departed_at ? 'Chuyến đã hủy nhưng đã xuất bến: không tự khôi phục' : 'Chuyến đã hủy nhưng còn vé / hàng: không tự khôi phục';
@@ -240,22 +251,43 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
 
   /** Đọc bảng lịch / vé từ tab Vexere đang mở (Chrome Extension): chữ đưa vào ô dán rồi đọc như dán tay */
   async function readFromTab() {
+    // Mỗi lần chọn ngày có một mã yêu cầu. Các lần đọc được xếp hàng để không
+    // cùng lúc điều khiển một tab Vexere; kết quả cũ bị bỏ qua, không thể ghi nhầm ngày.
+    const requestId = ++tabReadSequenceRef.current;
+    setAutoApplyEnabled(false);
+    setP(null); setVe(null); setSd(null); setSrc(''); setTxt('');
     setTabBusy(true);
     setMsg({ ok: 'Đang đọc dữ liệu từ tab kia…', warn: [] });
+    const task = tabReadQueueRef.current.then(() => requestId === tabReadSequenceRef.current ? readOtherTab('vexere', day) : null);
+    tabReadQueueRef.current = task.then(() => undefined, () => undefined);
     try {
-      const r = await readOtherTab();
+      const r = await task;
+      if (requestId !== tabReadSequenceRef.current || !r) return;
       setTxt(r.text);
+      setAutoApplyEnabled(true);
     } catch (e) {
+      if (requestId !== tabReadSequenceRef.current) return;
+      setAutoApplyEnabled(false);
       setMsg({ ok: '', warn: [e instanceof Error ? e.message : errMsg(e)] });
-    } finally { setTabBusy(false); }
+    } finally {
+      if (requestId === tabReadSequenceRef.current) setTabBusy(false);
+    }
   }
+
+  useEffect(() => () => { tabReadSequenceRef.current++; }, []);
+
+  // Khi cửa sổ nhập mở, tự yêu cầu extension chọn đúng ngày đang xem, đọc lịch và chuyển thẳng vào parser.
+  useEffect(() => {
+    void readFromTab();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day]);
 
   function readText(raw: string) {
     const lay = parseVxLayoutPayload(raw);
-    if (lay) { setP(null); setVe(null); setSd(lay); setMsg({ ok: `Đọc được ${lay.length} sơ đồ ghế Vexere.`, warn: [] }); return; }
+    if (lay) { setAutoApplyEnabled(false); setP(null); setVe(null); setSd(lay); setSrc(''); setMsg({ ok: `Đọc được ${lay.length} sơ đồ ghế Vexere.`, warn: [] }); return; }
     setSd(null);
     const vx = parseVxPayload(raw);
-    if (vx) { setP(null); setVe(vx); setMsg({ ok: `Đọc được vé Vexere ${vx.chuyen.length} chuyến, ngày ${fmtDate(vx.ngay)}.`, warn: [] }); return; }
+    if (vx) { setAutoApplyEnabled(false); setP(null); setVe(vx); setSrc(''); setMsg({ ok: `Đọc được vé Vexere ${vx.chuyen.length} chuyến, ngày ${fmtDate(vx.ngay)}.`, warn: [] }); return; }
     setVe(null);
     const v = parseVexere(raw);
     if (v.items.length) {
@@ -266,8 +298,9 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       return;
     }
     const t = parseRows(textToRows(raw));
-    if (t.items.length) { setTripLoading(true); setTripError(null); setP(t); setSrc('bảng dán từ Excel'); setMsg({ ok: `Đọc được ${t.items.length} chuyến, ${t.routes} tuyến.`, warn: [] }); return; }
-    setP(null);
+    if (t.items.length) { setAutoApplyEnabled(false); setTripLoading(true); setTripError(null); setP(t); setSrc('bảng dán từ Excel'); setMsg({ ok: `Đọc được ${t.items.length} chuyến, ${t.routes} tuyến.`, warn: [] }); return; }
+    setAutoApplyEnabled(false);
+    setP(null); setSrc('');
     setMsg({ ok: '', warn: ['Không nhận ra bảng lịch. Mở trang Điều hành xe của Vexere, chọn Chọn tất cả, Sao chép rồi dán lại; hoặc dán bảng từ Excel có cột Tuyến, Giờ, Biển số, Lái xe.'] });
   }
   // Dán vào là đọc + so sánh ngay; ô dán tự xóa để dán lần khác (so sánh nhiều lần)
@@ -298,13 +331,13 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
 
-  async function apply() {
-    if (!base || loadError || tripLoading) { toast('error', loadError ?? 'Đang tải dữ liệu đối chiếu TMS; vui lòng chờ trước khi nhập lịch'); return; }
-    if (P?.warn.length) { toast('error', `Dữ liệu nguồn có cảnh báo, chưa cho phép ghi: ${P.warn.join(' · ')}`); return; }
-    const sel = rows.filter((r, i) => pick.has(i) && r.ok && !r.same);
+  async function apply(automaticRows?: Row[]): Promise<boolean> {
+    if (!base || loadError || tripLoading) { toast('error', loadError ?? 'Đang tải dữ liệu đối chiếu TMS; vui lòng chờ trước khi nhập lịch'); return false; }
+    if (P?.warn.length) { toast('error', `Dữ liệu nguồn có cảnh báo, chưa cho phép ghi: ${P.warn.join(' · ')}`); return false; }
+    const sel = automaticRows ?? rows.filter((r, i) => pick.has(i) && r.ok && !r.same);
     const tripIds = sel.map((r) => r.trip?.id ?? r.reopen?.id).filter(Boolean) as string[];
-    if (new Set(tripIds).size !== tripIds.length) { toast('error', 'Nhiều dòng đang cùng tác động một chuyến TMS; chưa ghi dữ liệu.'); return; }
-    if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return; }
+    if (new Set(tripIds).size !== tripIds.length) { toast('error', 'Nhiều dòng đang cùng tác động một chuyến TMS; chưa ghi dữ liệu.'); return false; }
+    if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return false; }
 
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
     const plan: { trip_id: string; route_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; label: string }[] = [];
@@ -314,7 +347,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     const newTrips: { id: string; route_id: string; direction: Dir; service_date: string; depart_time: string; note: string | null }[] = [];
     const errs: string[] = [], cancelIds: string[] = [], reopenIds: string[] = [];
     const madeE: string[] = [], madeV: string[] = [], madeR: string[] = [];
-    let assignmentUnconfirmed = false;
+    let assignmentUnconfirmed = false, writeCommitted = false;
     const routeIds = new Map<string, string>(), vehIds = new Map<string, string>(), empIds = new Map<string, string>();
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
     const pickType = (cho: number) => {
@@ -382,7 +415,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!errs.length && (plan.length || cancelIds.length || reopenIds.length || newRoutes.length || newVehicles.length || newStaff.length || newTrips.length)) {
       setBusy(`Đang ghi nguyên tử ${plan.length} phân công, ${newTrips.length} chuyến mới và danh mục…`);
       try {
-        const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>('import_schedule_atomic_full',
+        const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>(automaticRows ? 'import_schedule_atomic_auto' : 'import_schedule_atomic_full',
           { p_rows: plan.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, vehicle_id, driver1, depart_at, arrive_at })),
             p_src: src,
             // Chỉ cho phép dọn phân công chồng giờ trong các tuyến thực sự có trong snapshot đã dán.
@@ -402,6 +435,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           if (x.warnings?.length) warnN++;
         }
         if (!errs.length) {
+          // RPC đã trả đủ xác nhận thành công; lỗi đọc phía dưới không có nghĩa transaction đã rollback.
+          writeCommitted = true;
           // Không chỉ tin phản hồi RPC: đọc lại chuyến và tổ lái để xác nhận dữ liệu thực sự đã lưu.
           const ids = plan.map((p) => p.trip_id);
           if (ids.length) {
@@ -442,7 +477,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
 
     setBusy(null);
     const done = errs.length
-      ? `NHẬP LỊCH CHƯA HOÀN TẤT (${assignmentUnconfirmed ? 'RPC báo lỗi hoặc chưa xác nhận kết quả; tải lại dữ liệu để kiểm tra trước khi nhập lại' : 'dữ liệu chưa được ghi'}): không có thay đổi nào được xác nhận`
+      ? `CHƯA XÁC NHẬN HOÀN TẤT (${writeCommitted ? 'RPC đã ghi thành công nhưng bước đọc xác nhận bị lỗi; dữ liệu có thể đã được ghi. Tải lại lịch và kiểm tra trước khi thử lại' : assignmentUnconfirmed ? 'RPC báo lỗi hoặc chưa xác nhận kết quả; tải lại lịch trước khi thử lại' : 'dữ liệu chưa được ghi'}).`
       : `Đã nhập lịch nguyên tử: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
         + (madeE.length ? `, thêm ${madeE.length} lái xe` : '') + (madeV.length ? `, thêm ${madeV.length} xe` : '')
         + (madeR.length ? `, thêm ${madeR.length} tuyến` : '')
@@ -452,8 +487,29 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     toast(errs.length ? 'error' : 'ok', errs.length ? `${done}. ${errs.length} dòng lỗi: ${errs.slice(0, 3).join(' · ')}` : done);
     await onDone();
     setP((p) => (p ? { ...p } : p));
+    // Giữ khóa nếu RPC có thể đã ghi (kể cả mất phản hồi/read-back lỗi); chỉ cho retry tự động khi chắc chắn lỗi xảy ra trước RPC.
+    return errs.length === 0 || assignmentUnconfirmed || writeCommitted;
   }
 
+  // Chỉ tự ghi những chuyến đã khớp duy nhất với chuyến TMS và xe/lái xe đều nhận diện được.
+  // Chuyến mới, dòng hủy, thiếu dữ liệu hoặc xung đột vẫn để người dùng xem xét.
+  useEffect(() => {
+    if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length || !isSafeAutoApplyDate(P.ngay, day)) return;
+    // Auto-apply tuyệt đối không chạm chuyến có vé/hàng hoặc đã có lịch sử xuất bến,
+    // kể cả khi có cờ mở khóa chỉnh sửa; các dòng này vẫn hiện để người dùng kiểm tra tay.
+    const matched = rows.filter((r) => isSafeAutoApplyRow(r, busyTrips));
+    setAutoApplyEnabled(false);
+    if (!matched.length) return;
+    const key = [day, ...matched.map((r) => String(r.trip!.id) + ':' + String(r.v!.id) + ':' + String(r.e!.id)).sort()].join('|');
+    if (autoApplyKeyRef.current === key) return;
+    autoApplyKeyRef.current = key;
+    void apply(matched).then((keepKey) => {
+      // Chỉ mở khóa để thử lại khi chắc chắn chưa gọi/ghi RPC; trạng thái không rõ phải kiểm tra DB trước.
+      if (!keepKey && autoApplyKeyRef.current === key) autoApplyKeyRef.current = null;
+    }).catch(() => {
+      // Promise lỗi ngoài dự kiến: không biết RPC đã commit hay chưa, nên fail-closed và giữ khóa.
+    });
+  }, [autoApplyEnabled, P, base, src, tripLoading, loadError, busy, rows, day]);
   const nSame = rows.filter((r) => r.same).length;
   const nDiff = rows.filter((r) => r.ok && r.trip && !r.same && r.st.startsWith('Khác')).length;
   const nNew = rows.filter((r) => r.ok && !r.trip && !r.reopen).length;
@@ -475,8 +531,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       <div className="form">
         <div>
           <b>Dán lịch từ Vexere</b>
-          <p className="small muted">Chỉ áp dụng lịch đúng ngày <b>{fmtDate(day)}</b>. Mở trang Điều hành xe của Vexere, chọn ngày, bôi đen toàn trang (Ctrl+A), Sao chép (Ctrl+C), rồi dán vào ô dưới (Ctrl+V). Cũng dán được bảng chép từ Excel.</p>
-          <textarea rows={8} className="paste-box" value={txt} onChange={(e) => setTxt(e.target.value)} aria-label="Nội dung dán từ Vexere"
+          <p className="small muted">Chỉ áp dụng lịch đúng ngày <b>{fmtDate(day)}</b>. Tiện ích tự chọn ngày Vexere, lấy lịch và chuyển vào đây. Các chuyến khớp duy nhất, đủ xe/lái xe sẽ tự cập nhật; dòng mới hoặc có xung đột sẽ chờ xử lý. Cũng hỗ trợ dán bảng từ Excel.</p>
+          <textarea rows={8} className="paste-box" value={txt} onChange={(e) => { tabReadSequenceRef.current++; setTabBusy(false); setAutoApplyEnabled(false); setTxt(e.target.value); }} aria-label="Nội dung dán từ Vexere"
                     placeholder="Dán nội dung trang Vexere vào đây: dán xong tự đọc và so sánh với lịch ngày đang xem. Dán lại bao nhiêu lần cũng được." />
           <div className="actions"><button type="button" className="btn small" disabled={tabBusy} onClick={() => void readFromTab()}>{tabBusy ? 'Đang đọc tab kia…' : '⇩ Lấy từ tab Vexere đang mở'}</button></div>
           {msg && <div className="small">{msg.ok && <span className="state-con_han">{msg.ok}</span>}{msg.warn.map((w) => <div key={w} className="state-het_han">{w}</div>)}</div>}

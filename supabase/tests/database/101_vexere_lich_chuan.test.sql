@@ -805,5 +805,56 @@ select ok(
   'Gắn phiếu gửi hàng khóa chuyến và từ chối chuyến đã hủy'
 );
 
+
+-- Auto-apply has a dedicated transaction-scoped database guard; manual RPC remains unchanged.
+select ok(
+  to_regprocedure('public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)') is not null,
+  'Có RPC riêng cho auto-apply Vexere'
+);
+select ok(
+  has_function_privilege('authenticated',
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)', 'EXECUTE'),
+  'Người dùng xác thực được gọi RPC auto-apply'
+);
+select ok(
+  exists (select 1 from pg_catalog.pg_trigger
+          where tgrelid = 'public.trips'::regclass
+            and tgname = 'trips_guard_vexere_auto_assignment'
+            and not tgisinternal),
+  'Cập nhật xe có trigger bảo vệ auto-apply ở database'
+);
+select ok(
+  position('app.vexere_auto_apply' in pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  )) > 0,
+  'RPC auto-apply bật cờ transaction-local trước khi ghi'
+);
+select ok(
+  position('seat_inventory' in lower(pg_catalog.pg_get_functiondef(
+    'app.guard_vexere_auto_assignment()'::regprocedure
+  ))) > 0
+  and position('shipments' in lower(pg_catalog.pg_get_functiondef(
+    'app.guard_vexere_auto_assignment()'::regprocedure
+  ))) > 0
+  and position('departed_at' in lower(pg_catalog.pg_get_functiondef(
+    'app.guard_vexere_auto_assignment()'::regprocedure
+  ))) > 0,
+  'Trigger guard kiểm tra vé, phiếu gửi và lịch sử xuất bến dưới SECURITY DEFINER'
+);
+select ok(
+  position('set_config' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  ))) < position('public.import_schedule_atomic_full' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  ))),
+  'RPC bật guard trước khi gọi hàm ghi hiện hữu, không cần cấp quyền đọc bảng'
+);
+
+select ok(
+  position('for update' in lower(pg_catalog.pg_get_functiondef('app.lock_shipment_trip()'::regprocedure))) > 0
+  and position('for update' in lower(pg_catalog.pg_get_functiondef('public.assign_trip(uuid,uuid,uuid,uuid,uuid,text)'::regprocedure))) > 0,
+  'Ghi phiếu gửi và phân công cùng khóa hàng chuyến trước khi xử lý'
+);
+
 select * from finish();
 rollback;

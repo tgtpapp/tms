@@ -15,6 +15,7 @@ function install(tabs, execImpl) {
   };
 }
 let n = 0;
+let requestedDate = null;
 const TODAY_ISO = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 async function send(tabs, msg, sender, exec) {
   install(tabs, exec);
@@ -43,6 +44,7 @@ const cases = [
   ['hint no match', [{ id: 3, url: 'https://news.example/', title: 'Tin', lastAccessed: 50 }], { type: 'read', hint: 'vexere' }, { ...APP, tab: { id: 1 } }],
   ['hint chrome', [{ id: 2, url: 'chrome://extensions', title: 'Tiện ích vexere', lastAccessed: 5 }], { type: 'read', hint: 'vexere' }, { ...APP, tab: { id: 1 } }],
   ['read ok', [{ id: 3, url: 'https://vexere.com/x', title: 'Vexere', lastAccessed: 5 }], { type: 'read' }, { ...APP, tab: { id: 1 } }],
+  ['date forwarded', [{ id: 3, url: 'https://vexere.com/x', title: 'Vexere', lastAccessed: 5 }], { type: 'read', date: '2026-12-15' }, { ...APP, tab: { id: 1 } }, async (o) => { if (o.args) requestedDate = o.args[0]; return o.files ? [] : [{ result: { text: 'Tuyến\\tGiờ\\nA\\t06:00', tables: 1, title: 'Vexere', url: 'u', complete: true, pageDate: '2026-12-15', allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }]; }],
   ['no table', [{ id: 3, url: 'https://vexere.com/x', title: 'Vexere', lastAccessed: 5 }], { type: 'read' }, { ...APP, tab: { id: 1 } }, async (o) => (o.files ? [] : [{ result: { text: 'Trang trống', tables: 0, title: '', url: '' } }])],
   ['no vexere tab: không đọc tab khác', [{ id: 3, url: 'https://news.example/', title: 'Tin', lastAccessed: 50 }], { type: 'read' }, { ...APP, tab: { id: 1 } }],
   ['vexere trống', [{ id: 3, url: 'https://vexere.com/x', title: 'Vexere', lastAccessed: 5 }], { type: 'read' }, { ...APP, tab: { id: 1 } }, async (o) => (o.files ? [] : [{ result: { text: '', tables: 0, title: '', url: '' } }])],
@@ -59,6 +61,8 @@ for (const [name, tabs, msg, sender, exec] of cases) {
 }
 // Kiểm tra hành vi mới: không đọc nhầm tab khác; tab Vexere trống báo rõ cách xử lý
 assert.equal(seen['read ok'].error, undefined, 'đọc VeXeRe có snapshot đã xác minh phải thành công');
+assert.equal(requestedDate, '2026-12-15', 'background phải chuyển ngày TMS tới content script');
+assert.equal(seen['date forwarded'].error, undefined);
 assert.equal(seen['no vexere tab: không đọc tab khác'].error, 'no_tab');
 assert.match(seen['no vexere tab: không đọc tab khác'].message, /Không thấy tab Vexere/);
 assert.equal(seen['vexere trống'].error, 'no_table');

@@ -4,7 +4,7 @@
 
 export const TAB_EXT_ID = 'ellhlfoiegcfiacmjpdnhjkacpnplinc';
 /** Bản tiện ích tối thiểu được dùng. Bản cũ hơn không báo lỗi chi tiết và có thể còn lỗi đã sửa: báo cài lại. Đổi cùng lúc với manifest.json. */
-export const TAB_EXT_MIN_VERSION = '1.2.42';
+export const TAB_EXT_MIN_VERSION = '1.2.43';
 
 /** So sánh số phiên bản dạng a.b.c; không có số thì coi là cũ */
 export function tabExtTooOld(version: string | undefined | null, min = TAB_EXT_MIN_VERSION): boolean {
@@ -49,16 +49,17 @@ interface ChromeRuntime {
   lastError?: { message?: string };
 }
 
-const TIMEOUT_MS = 20000;
+// 50 trang × tối đa 12 giây chờ mỗi lần chuyển trang, cộng thời gian tải ban đầu.
+const TIMEOUT_MS = 660000;
 
 /** Gửi lệnh đọc tab sang extension. Không gợi ý thì extension tự chọn tab Vexere, hoặc tab dùng gần nhất. */
-export function readOtherTab(hint = ''): Promise<{ text: string; title: string; url: string }> {
+export function readOtherTab(hint = '', date?: string): Promise<{ text: string; title: string; url: string }> {
   const runtime = (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime;
   if (!runtime?.sendMessage) return Promise.reject(new TabReadError('no_extension'));
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => reject(new TabReadError('timeout')), TIMEOUT_MS);
     try {
-      runtime.sendMessage(TAB_EXT_ID, { type: 'read', hint }, (r) => {
+      runtime.sendMessage(TAB_EXT_ID, { type: 'read', hint, date }, (r) => {
         window.clearTimeout(timer);
         const le = runtime.lastError;
         if (le) {

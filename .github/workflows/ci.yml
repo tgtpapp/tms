@@ -782,33 +782,6 @@ jobs:
       - name: Kiểm thử race auto-apply và phiếu gửi bằng hai phiên PostgreSQL
         if: steps.chg.outputs.db == 'true'
         run: bash supabase/tests/integration/vexere-auto-apply-concurrency.sh
-      - name: Cô lập database trước E2E sau pgTAP
-        if: steps.chg.outputs.db == 'true' && (needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true')
-        # pgTAP có thể tạo platform admin trong cùng database; E2E cần trạng thái hệ thống mới
-        # và Auth user đầu tiên riêng. Reset local CI DB, không tác động dự án bên ngoài.
-        run: |
-          supabase db reset
-          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
-          create or replace function public.ci_allow_first_platform_bootstrap_user()
-          returns trigger
-          language plpgsql
-          security definer
-          set search_path = ''
-          as $function$
-          begin
-            if not exists (select 1 from public.platform_admins)
-               and not exists (select 1 from public.platform_bootstrap_allowlist) then
-              insert into public.platform_bootstrap_allowlist(user_id)
-              values (new.id) on conflict do nothing;
-            end if;
-            return new;
-          end;
-          $function$;
-          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
-          create trigger ci_allow_first_platform_bootstrap_user
-            after insert on auth.users
-            for each row execute function public.ci_allow_first_platform_bootstrap_user();
-          SQL
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
         if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         run: |

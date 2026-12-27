@@ -37,10 +37,19 @@ test('chỉ SA05 được giao trực tiếp; mọi module khác chỉ sao chép
   }
 });
 
-test('prompt mặc định của một module là đúng prompt của module đó (không lẫn module)', () => {
-  assert.equal(defaultOpenCodePrompt('SA05'), OPENCODE_MODULE_PROMPTS.SA05.prompt);
+test('prompt mặc định áp dụng quy trình A–Z và vòng lặp nghiệm thu cho đủ 20 module', () => {
+  for (const id of ALL_MODULES) {
+    const prompt = defaultOpenCodePrompt(id);
+    assert.ok(prompt.includes(`Chỉ sửa ${id}`), `default prompt of ${id} must retain module scope`);
+    assert.ok(prompt.includes('QUY TRÌNH A–Z VÀ VÒNG LẶP BẮT BUỘC'), `${id} must include A–Z loop protocol`);
+    assert.ok(prompt.includes('QUÉT A–Z trước khi sửa'), `${id} must require full initial scan`);
+    assert.ok(prompt.includes('NGHIỆM THU A–Z LẠI'), `${id} must require full module retest after repair`);
+    assert.ok(prompt.includes('Không chuyển module tiếp theo khi module hiện tại chưa PASS'), `${id} must gate next module on PASS`);
+    assert.ok(prompt.includes('NOT COVERED'), `${id} must distinguish missing test coverage`);
+    assert.ok(prompt.includes('TMS tenant'), `${id} must preserve app isolation`);
+    assert.ok(prompt.includes('Super Admin'), `${id} must preserve app isolation`);
+  }
   assert.notEqual(defaultOpenCodePrompt('M01'), defaultOpenCodePrompt('SA05'));
-  assert.ok(defaultOpenCodePrompt('SA05').includes('SA05'));
 });
 
 test('prompt không chứa marker điều khiển workflow hoặc secret', () => {

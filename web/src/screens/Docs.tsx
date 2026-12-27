@@ -74,35 +74,51 @@ async function loadNoticeFareAppendix(at: string): Promise<{ route: string; dire
     .lte('valid_from', at).or(`valid_to.is.null,valid_to.gte.${at}`)
     .order('valid_from', { ascending: false });
   if (tableError) throw tableError;
+
+  // Mỗi tuyến có thể có bảng giá riêng cho chiều đi và chiều về.
+  // Chỉ lấy bảng mới nhất trong từng cặp tuyến + chiều, không làm mất một chiều.
   const latest = new Map<string, { id: string; route_id: string; direction: string | null }>();
-  for (const row of rawTables ?? []) if (!latest.has(row.route_id)) latest.set(row.route_id, { id: row.id, route_id: row.route_id, direction: row.direction });
+  for (const row of rawTables ?? []) {
+    const key = `${row.route_id}::${row.direction ?? ''}`;
+    if (!latest.has(key)) latest.set(key, { id: row.id, route_id: row.route_id, direction: row.direction });
+  }
   const tables = [...latest.values()];
   if (!tables.length) return [];
-  const ids = tables.map((x) => x.id), routeIds = tables.map((x) => x.route_id);
+
+  const ids = tables.map((x) => x.id), routeIds = [...new Set(tables.map((x) => x.route_id))];
   const [{ data: items, error: itemError }, { data: routes, error: routeError }] = await Promise.all([
     supabase.from('fare_table_items').select('table_id, seq, from_stop_id, to_stop_id, price').in('table_id', ids).order('table_id').order('seq'),
     supabase.from('routes').select('id, name, code').in('id', routeIds).eq('is_active', true),
   ]);
   if (itemError) throw itemError;
   if (routeError) throw routeError;
-  const stopIds = [...new Set((items ?? []).flatMap((x) => [x.from_stop_id, x.to_stop_id].filter(Boolean) as string[]))];
+
+  const routeById = new Map((routes ?? []).map((x) => [x.id, x]));
+  const activeRouteIds = new Set(routeById.keys());
+  const tableById = new Map(tables.map((x) => [x.id, x]));
+  const validItems = (items ?? []).filter((item) => {
+    const table = tableById.get(item.table_id);
+    return !!table && activeRouteIds.has(table.route_id);
+  });
+  const stopIds = [...new Set(validItems.flatMap((x) => [x.from_stop_id, x.to_stop_id].filter(Boolean) as string[]))];
   const { data: stops, error: stopError } = stopIds.length
     ? await supabase.from('stops').select('id, name').in('id', stopIds)
     : { data: [], error: null };
   if (stopError) throw stopError;
-  const routeById = new Map((routes ?? []).map((x) => [x.id, x]));
-  const stopById = new Map((stops ?? []).map((x) => [x.id, x.name]));
-  const directionByTable = new Map(tables.map((x) => [x.id, x.direction || '']));
-  return (items ?? []).map((item) => ({
-    route: routeById.get(tables.find((x) => x.id === item.table_id)?.route_id ?? '')?.name
-      || routeById.get(tables.find((x) => x.id === item.table_id)?.route_id ?? '')?.code || 'Tuyến chưa đặt tên',
-    direction: directionByTable.get(item.table_id) === 'di' ? 'Chiều đi' : directionByTable.get(item.table_id) === 've' ? 'Chiều về' : 'Hai chiều',
-    from: item.from_stop_id ? (stopById.get(item.from_stop_id) || 'Điểm đón') : 'Toàn tuyến',
-    to: item.to_stop_id ? (stopById.get(item.to_stop_id) || 'Điểm trả') : 'Toàn tuyến',
-    price: Number(item.price),
-  }));
-}
 
+  const stopById = new Map((stops ?? []).map((x) => [x.id, x.name]));
+  return validItems.map((item) => {
+    const table = tableById.get(item.table_id)!;
+    const route = routeById.get(table.route_id)!;
+    return {
+      route: route.name || route.code || 'Tuyến chưa đặt tên',
+      direction: table.direction === 'di' ? 'Chiều đi' : table.direction === 've' ? 'Chiều về' : 'Hai chiều',
+      from: item.from_stop_id ? (stopById.get(item.from_stop_id) || 'Điểm đón') : 'Toàn tuyến',
+      to: item.to_stop_id ? (stopById.get(item.to_stop_id) || 'Điểm trả') : 'Toàn tuyến',
+      price: Number(item.price),
+    };
+  });
+}
 
 const FIELDS: Record<Template, Field[]> = {
   qd_bo_nhiem: [

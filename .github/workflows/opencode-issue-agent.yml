@@ -93,7 +93,7 @@ jobs:
             *) echo "::error::OPENCODE_API_KEY không đúng định dạng Console API key (oc_sk_...)."; exit 1 ;;
           esac
           echo "::add-mask::$OPENCODE_API_KEY"
-          printf 'TMS_OPENCODE_TOKEN=%s\n' "$OPENCODE_API_KEY" >> "$GITHUB_ENV"
+          printf 'OPENCODE_API_KEY=%s\n' "$OPENCODE_API_KEY" >> "$GITHUB_ENV"
           echo "OpenCode Console API key đã được nạp; giá trị được che khỏi log."
 
       - name: Validate OpenCode free rotation policy

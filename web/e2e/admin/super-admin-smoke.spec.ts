@@ -81,25 +81,15 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
       authTrace.push(String(response.status()) + ' ' + responseUrl);
     }
   });
-  await page.addInitScript(({ storageKey, session }) => {
-    localStorage.setItem(storageKey, JSON.stringify(session));
-  }, {
-    storageKey: 'sb-preview-disabled-auth-token',
-    session: {
-      access_token: token,
-      refresh_token: 'preview-refresh-token',
-      token_type: 'bearer',
-      expires_in: 3600,
-      expires_at: now + 3600,
-      user: {
-        id: userId, aud: 'authenticated', role: 'authenticated',
-        email: 'platform-admin@example.test',
-        app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: {},
-        created_at: new Date().toISOString(),
-      },
-    },
-  });
   await page.goto(ADMIN_ENTRY);
+
+  // Đăng nhập bằng đúng form thật thay vì chèn sẵn phiên vào localStorage: khóa lưu phiên
+  // kiểu `sb-<ref>-auth-token` phụ thuộc VITE_SUPABASE_URL lúc build, nên khác nhau giữa job
+  // E2E Super Admin (preview-disabled.invalid) và job hồi quy dùng chung (Supabase local).
+  // form -> platform-auth (mock) -> supabase.auth.setSession() tự ghi phiên đúng khóa.
+  await page.locator('input[autocomplete="email"]').fill('platform-admin@example.test');
+  await page.locator('input[type="password"]').fill('preview-password');
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
 
   await expect(page.locator('.sa-page-heading h1'), 'Workspace result: ' + await page.locator('body').innerText() + ' | Requests: ' + requestTrace.join(' ; ') + ' | API: ' + authTrace.join(' ; ')).toHaveText('Tổng quan nền tảng');
   await expect(page.locator('.sa-nav-item')).toHaveCount(8);

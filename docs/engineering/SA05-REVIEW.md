@@ -200,3 +200,60 @@ Ghi chú: "Theo dõi CI" của worker dừng an toàn là **hành vi đúng** (f
 ### 10.5. Phán quyết cập nhật
 
 **SA05 §20.5 L3–L6: PASS bằng chứng live** — claim/verify (L4), sửa bằng AI trong giới hạn (L5), phát hành Draft PR + CI xanh trên nhánh sửa (L6) đều tái lập được trên production thật. Cấp L1–L3 (phát hiện/chẩn đoán/cô lập) đã PASS từ các vòng trước. SA05 **hoàn thiện** theo tiêu chuẩn nghiệm thu đã đặt.
+
+---
+
+## 11. Deep root-cause fix & hardening (2026-12-27) — concurrency / Emergency Stop / Deep Scan
+
+Kiểm tra sâu các lỗi hệ thống của SA05 theo yêu cầu nghiệm thu riêng; truy nguyên gốc, sửa triệt để trong đúng module, bổ sung kiểm thử hồi quy. **Không che lỗi giao diện; không tự merge; không deploy Production** — toàn bộ thay đổi nằm trong Draft PR chờ chủ dự án duyệt.
+
+### 11.1. Bảng lỗi — nguyên nhân gốc — cách sửa — test — kết quả
+
+| Lỗi | Nguyên nhân gốc | Cách sửa | Test | Kết quả |
+|---|---|---|---|---|
+| **A1.** Hai dispatch OpenCode đồng thời vượt `max_concurrent_opencode_runs` | Đếm-rồi-hành-động (TOCTOU): đếm run GitHub (materialize chậm) rồi dispatch; không có đặt chỗ | Đặt chỗ nguyên tử trong DB: bảng `platform_self_heal_slots` + RPC `platform_self_heal_slot_claim` (khóa hàng settings `FOR UPDATE` cùng ổ khóa với stop/worker_claim; đếm slot hoạt động trong TTL) trước khi tạo Issue/dispatch | Unit: "hai dispatch đồng thời không vượt max=1" (+ test tái hiện hành vi cũ cho phép vượt 2/1); pgTAP claim/at_capacity | PASS |
+| **A2.** Nhiệm vụ trùng (cùng module+prompt) tạo Issue + workflow trùng | Không có định danh phạm vi nhiệm vụ | `normalizeOpenCodeTaskScope` (SHA-256 module+prompt chuẩn hóa); claim cùng scope còn hoạt động → `duplicate` (unique partial index `(kind, scope) WHERE released_at IS NULL`) | Unit "nhiệm vụ trùng bị chặn"; pgTAP duplicate | PASS |
+| **A3.** Issue mồ côi khi dispatch thất bại/crash giữa chừng | Chỉ xử lý lỗi dispatch trả về rõ ràng; crash giữa create-issue và dispatch để Issue mở | Claim slot TRƯỚC create-issue; mọi nhánh thất bại sau đó đều đóng Issue + giải phóng slot; cron sweep 5 phút nhả slot không materialize run (>15 phút); TTL 75 phút nhả slot crash | Unit "dispatch thất bại → giải phóng slot + đóng Issue"; sweep decision test | PASS |
+| **B1.** Emergency Stop không dừng OpenCode/main-worker/CI-auto-repair | Stop action chỉ hủy run của `tms-self-heal-worker.yml` khớp display_title chứa run-row id | Stop action hủy TẤT CẢ run chưa kết thúc của 4 workflow SA05 (`SA05_WORKFLOW_FILES`); RPC `platform_self_heal_stop` hủy mọi run row queued/dispatching/running nguyên tử | Contract "stop hủy TẤT CẢ workflow SA05"; Unit stop-sau-dispatch hủy run vừa kích hoạt | PASS |
+| **B2.** Stop xác nhận `stopped:true` vô điều kiện (không bằng chứng) | Không đọc lại trạng thái sau khi hủy | Trả `verified_clear` + `remaining_active_runs` + `cancelled_runs` + `active_slots`; chỉ `stopped:true` khi 0 run và 0 slot; thêm action `stop_status` cho UI "Kiểm chứng dừng"; mọi nhánh không đọc được GitHub → fail-closed (không báo sạch) | Contract "stop_status trả bằng chứng thực trạng thái"; Unit summarizeStopEvidence | PASS |
+| **B3.** Race Stop vs Dispatch (OpenCode chỉ check stop 1 lần) | TOCTOU giữa lúc đọc stop và lúc dispatch | Slot claim kiểm tra stop nguyên tử (cùng khóa settings); re-check stop ngay TRƯỚC dispatch (đóng Issue + nhả slot) và SAU dispatch (hủy run vừa kích hoạt + đóng Issue + nhả slot); re-check trước MỖI dispatch worker nhánh | Unit 2 test Stop chen giữa/sau dispatch; pgTAP "Stop bật → claim = stopped" | PASS |
+| **C1.** Hai run row dispatch đồng thời vượt `max_concurrent_branches` | Coordinator đếm active worker runs rồi tự tính availableSlots — hai request cùng đọc cùng trạng thái | Claim slot `branch` nguyên tử theo từng nhánh TRƯỚC GitHub dispatch; `at_capacity` dừng an toàn có ghi nhận; dispatch HTTP lỗi → nhả slot + rollback các slot đã claim | Contract "slot claim TRƯỚC dispatch + rollback"; pgTAP branch-3 at_capacity | PASS |
+| **C2.** Hai agent sửa cùng một branch | Dedupe bằng parse `display_title` (dễ vỡ, race) | Unique partial index `(kind, scope)` — claim trùng scope → `duplicate` bỏ qua | pgTAP "hai agent không sửa cùng một nhánh" | PASS |
+| **C3.** Không xác minh được trạng thái GitHub | Đã fail-closed ở coordinator | Giữ nguyên + slot trong DB giờ là ràng buộc cứng độc lập với GitHub; contract khóa hành vi fail-closed | Contract "fail-closed toàn cục" | PASS (giữ) |
+| **D1.** Deep Scan timeout mất toàn bộ tiến độ, quét lại từ đầu | Scan một lần, không checkpoint | Bảng `platform_self_heal_scan_checkpoints` + RPC upsert/adopt; quét resume: skip tệp đã quét (`filterRemainingFiles`), adopt checkpoint cùng commit+depth trong 24h từ lượt khác; lưu tiến độ mỗi 25 tệp; ngân sách 45s/lần gọi → trạng thái `partial` có tiến độ | Unit checkpoint (adopt/skip/merge/shouldPersist); pgTAP upsert/adopt/không khớp → null | PASS |
+| **D2.** Không phân biệt hoàn tất/một phần/thất bại/bị hủy | Chỉ có running/failure | `finalizeScanOutcome` phân loại: `complete` chỉ khi mọi tệp đủ điều kiện đọc thành công (failed=0, không truncate, không unowned, không oversized); deadline → `partial`; stop → `cancelled`; lỗi cứng → `failed` | Unit "finalizeScanOutcome phân biệt...; không xác nhận hoàn tất khi thiếu phạm vi" | PASS |
+| **(ngoài scope) regression `_vendor` typecheck + `vehicleLease.ts` gãy `npm run check` trên main** | Tác nhân khác đổi tham số `ctx`→`x` nhưng sót 2 vị trí dùng `ctx.company` (CI không chạy typecheck nên vẫn "xanh") | Vá đúng 1 dòng khôi phục `x.company` (không đổi hành vi thiết kế) + import map `deno.json` pin stub type Edge Function cho typecheck ổn định | `npm run check` (typecheck + unit + build + ext) full PASS | PASS |
+
+### 11.2. Files thay đổi
+
+- `supabase/migrations/20270115000000_sa05_slot_reservations_and_scan_checkpoints.sql` (mới): bảng slots + scan_checkpoints, 6 RPC, unique partial index, revoke/grant chặt (chỉ service_role).
+- `supabase/functions/platform-self-heal/slots.ts` (mới): pure logic — scope hashing, TTL/sweep decisions, `SA05_WORKFLOW_FILES`, `summarizeStopEvidence`.
+- `supabase/functions/platform-self-heal/dispatch-core.ts` (mới): orchestrator giao việc OpenCode với deps tiêm vào (kiểm thử được đầy đủ nhánh race).
+- `supabase/functions/platform-self-heal/scan-checkpoint.ts` (mới): pure logic — checkpoint adopt/merge/finalize.
+- `supabase/functions/platform-self-heal/index.ts`: wire slot claim (OpenCode + branch), stop rework + stop_status, cron sweep, scan checkpoint/resume.
+- `supabase/tests/unit/platform_self_heal_slots.test.ts` (mới): 14 test hồi quy (concurrency, stop race, orphan issue, sweep, checkpoint).
+- `supabase/tests/database/101_sa05_slot_reservations.test.sql` (mới): pgTAP tính nguyên tử tầng SQL + cô lập quyền.
+- `.github/scripts/sa05-concurrency-contract.test.mjs` (mới) + `.github/workflows/ci-workflow-syntax.yml`: 10 hợp đồng chống race dây vào CI.
+- `web/src/screens/SuperAdminSelfHealing.tsx`: hiển thị bằng chứng stop + nút "Kiểm chứng dừng" (additive).
+- `web/src/lib/vehicleLease.ts`: vá 1 dòng regression của module khác (chi tiết 11.1 dòng cuối).
+- `deno.json` + `supabase/functions/_vendor/edge-runtime.d.ts` (mới): pin type stub cho `deno check` ổn định.
+
+### 11.3. Ranh giới bảo mật đã kiểm tra
+
+Không tự merge, không deploy Production, không đụng tenant data/RLS (2 bảng mới đều RLS-enabled + revoke public/anon/authenticated; RPC chỉ service_role); không đụng secrets/billing/Auth; vẫn chỉ OpenCode + GitHub Actions là đường thực thi; không đưa credential vào log/Issue/PR (claim/verify vẫn qua OIDC fail-closed; token vẫn `add-mask`).
+
+### 11.4. Bằng chứng kiểm thử (tại thời điểm PR)
+
+- `deno check` Edge Function: PASS (typecheck sạch).
+- Unit tests SA05: slots 14/14, scanner 9/9, opencode 9/9 PASS (cục bộ); toàn bộ `deno test supabase/tests/unit/` chạy trong CI.
+- Contract tests: self-heal-worker 10/10, opencode-dispatch 8/8, ci-deploy 21/21, **sa05-concurrency 10/10 (mới)**, classify 1/1.
+- pgTAP `101_sa05_slot_reservations.test.sql`: chạy trong CI gate Shared Database (`supabase test db`).
+- `npm run check` (web): PASS sau vá vehicleLease.
+- **CI của Draft PR #627: XANH TOÀN BỘ** (run `52081782560`, commit `0e9fd04`): Cổng nghiệm thu CI tổng hợp ✓, Super Admin ✓, TMS tenant ✓, Gate Shared CI ✓, **Gate Shared Database ✓ (pgTAP 101 slot atomicity PASS)**, Gate Shared Integration/Edge ✓ (deno check), Shared dependency regression ✓ (deno test toàn unit), Validate workflow syntax + manifest ✓, Kiểm thử Super Admin SA05 ✓.
+- Bằng chứng live phụ: khi PR tạm đỏ do thiếu ownership manifest, worker SA05 đã **tự sửa và đẩy commit `6359e5e`** vào nhánh PR trong ~2 phút (auto-repair loop hoạt động đúng thiết kế đã nghiệm thu ở §10).
+
+### 11.5. Còn tồn tại / lưu ý
+
+- Migration `20270115000000` cần được chủ dự án phê duyệt deploy mới phát huy tác dụng trên Production (đang chỉ áp trong CI clean-db); Edge Function fail-closed an toàn khi RPC chưa tồn tại — tuy nhiên khi đó OpenCode dispatch sẽ từ chối giao việc (503) cho đến khi migration được áp: đây là hành vi fail-closed có chủ đích.
+- Slot sweep dựa vào cron tick 5 phút — độ trễ giải phóng tối đa ~5 phút sau khi workflow kết thúc (TTL 75 phút vẫn là lưới an toàn cuối).
+- `npm run check` trên main đã gãy bởi commit của module khác trước PR này; đã vá trong PR (dòng cuối bảng 11.1) — chủ dự án nên nhắc tác nhân M04/M05 rà lại quy trình.

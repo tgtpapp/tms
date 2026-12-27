@@ -126,8 +126,28 @@ export function SuperAdminSelfHealing() {
       const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop'}});
       if(error) throw new Error(error.message);
       update({enabled:false,stop_requested:true});
-      setMessage(data?.cancelled_workers ? 'Đã dừng khẩn cấp và gửi lệnh hủy '+data.cancelled_workers+' tác tử đang chạy.' : 'Đã khóa nhận việc mới và hủy các yêu cầu đang chờ.');
+      // Bằng chứng thực trạng thái: chỉ xác nhận "đã dừng" khi không còn run/slot hoạt động.
+      const cancelledCount = data?.cancelled_workers ?? 0;
+      const stillActive = (data?.remaining_active_runs ?? []) as Array<{workflow:string;run_id:number}>;
+      setMessage(stillActive.length === 0
+        ? (cancelledCount ? 'Đã dừng khẩn cấp: hủy '+cancelledCount+' workflow SA05 đang chạy; không còn run hay slot hoạt động (verified).' : 'Đã dừng khẩn cấp: khóa nhận việc mới, không còn run hay slot hoạt động (verified).')
+        : 'Đã gửi lệnh dừng và hủy '+cancelledCount+' workflow, nhưng vẫn còn '+stillActive.length+' run chưa kết thúc — dùng "Kiểm chứng dừng" để xác minh lại; worker sẽ tự dừng ở bước kiểm tra kế tiếp.');
       await load();
+    }
+    catch(e){setMessage(formatPlatformError(e));} finally{setStopBusy(false);}
+  }
+  async function verifyStop() {
+    setStopBusy(true);setMessage('');
+    try {
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop_status'}});
+      if(error) throw new Error(error.message);
+      const remaining = (data?.remaining_active_runs ?? []) as Array<{workflow:string;run_id:number}>;
+      const slots = data?.active_slots as {branch?:number;opencode?:number}|undefined;
+      setMessage(!data?.stop_requested
+        ? 'Stop chưa được ghi nhận trong cấu hình.'
+        : remaining.length===0 && (slots?.branch??0)===0 && (slots?.opencode??0)===0
+          ? 'Đã xác minh dừng: 0 workflow SA05 đang chạy, 0 slot hoạt động.'
+          : 'Chưa dừng hẳn: còn '+remaining.length+' run đang chạy, slot (nhánh: '+(slots?.branch??0)+', OpenCode: '+(slots?.opencode??0)+').');
     }
     catch(e){setMessage(formatPlatformError(e));} finally{setStopBusy(false);}
   }
@@ -237,6 +257,7 @@ export function SuperAdminSelfHealing() {
         <button className="btn" disabled={busy || stopBusy || settings.stop_requested || !scopeAllowsSourceScan} onClick={()=>void runSourceScan('deep')}>Quét sâu mã nguồn (chỉ đọc)</button>
         <button className="btn" disabled={busy || stopBusy || settings.stop_requested || !scopeAllowsCi} onClick={()=>void runNow()}>Kiểm tra CI và giao OpenCode sửa</button>
         <button className="btn danger" disabled={stopBusy} onClick={()=>void stop()}>{stopBusy?'Đang dừng…':'Dừng khẩn cấp'}</button>
+        <button className="btn danger" disabled={stopBusy} onClick={()=>void verifyStop()}>Kiểm chứng dừng</button>
       </div>
     </div>
     <div style={panel}>

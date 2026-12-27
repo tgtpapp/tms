@@ -177,6 +177,24 @@ has(sharedCoreOnly, 'shared-core');
 assert.equal(sharedCoreOnly.modules.length, 20, 'Shared Core deliberately expands to all dependent modules');
 assert.deepEqual(sharedCoreOnly.apps, ['super-admin', 'tms-tenant']);
 
+// App isolation: a shared-core rule scoped to one app expands only that app.
+const tenantSharedCore = classifyPaths(['web/src/App.tsx'], manifest);
+has(tenantSharedCore, 'shared-core');
+assert.deepEqual(tenantSharedCore.apps, ['tms-tenant']);
+assert.deepEqual(tenantSharedCore.modules, expectedModules.filter((scope) => scope.startsWith('M')),
+  'tenant-only Shared Core must not select Super Admin modules');
+
+const adminSharedCore = classifyPaths(['web/src/lib/superAdmin.ts'], manifest);
+has(adminSharedCore, 'shared-core');
+assert.deepEqual(adminSharedCore.apps, ['super-admin']);
+assert.deepEqual(adminSharedCore.modules, expectedModules.filter((scope) => scope.startsWith('SA')),
+  'Super Admin-only Shared Core must not select TMS tenant modules');
+
+const mixedAppSharedCore = classifyPaths(['web/src/App.tsx', 'web/src/lib/superAdmin.ts'], manifest);
+assert.deepEqual(mixedAppSharedCore.modules, expectedModules,
+  'matched tenant + Super Admin shared rules together expand both matrices');
+assert.deepEqual(mixedAppSharedCore.apps, ['super-admin', 'tms-tenant']);
+
 const trackedFiles = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
 const trackedClassification = classifyPaths(trackedFiles, manifest);
 assert.equal(trackedClassification.unknown, false,

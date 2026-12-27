@@ -88,6 +88,21 @@ class RecoveryClassificationTests(unittest.TestCase):
         self.assertEqual(result["category"], "unknown_failure")
         self.assertEqual(result["action"], "blocked")
 
+    def test_infra_retry_budget_boundary_allows_second_attempt_only(self):
+        jobs = [{"id": 26, "name": "Runner unavailable", "conclusion": "failure", "steps": []}]
+        result = classify("failure", 2, jobs)
+        self.assertEqual(result["action"], "retry_failed_jobs")
+        self.assertTrue(result["retryable"])
+
+    def test_duplicate_failed_job_entries_are_deduped(self):
+        jobs = [
+            {"id": 27, "name": "Runner lost communication", "conclusion": "failure", "steps": []},
+            {"id": 27, "name": "Runner lost communication", "conclusion": "failure", "steps": []},
+        ]
+        result = classify("failure", 1, jobs)
+        self.assertEqual(result["action"], "retry_failed_jobs")
+        self.assertEqual(result["failed_job_ids"], [27])
+
     def test_generic_tests_word_is_not_code_failure_evidence(self):
         jobs = [{"id": 25, "name": "Deploy", "conclusion": "failure",
                  "steps": [{"name": "Post tests cleanup", "conclusion": "failure"}]}]

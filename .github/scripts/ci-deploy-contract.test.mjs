@@ -173,7 +173,18 @@ test("PR auto-repair resumes on dispatched CI and resolves the exact open PR by 
   assert.ok(autoRepair.includes("attempts >= 8"), "PR retry budget must remain bounded at eight attempts");
   assert.ok(autoRepair.includes('echo "repair=false" >> "$GITHUB_OUTPUT"'), "ineligible or ambiguous branches must skip cleanly rather than fail the recovery workflow");
   assert.ok(autoRepair.includes("Không có đúng một PR nội bộ được phép"), "the skip path must be explicit and auditable");
-  assert.ok(autoRepair.includes("Tối đa 8 lượt tự sửa cho PR"), "user-facing retry report must match the enforced budget");
+  // Every user-facing statement of the budget (start-of-repair comment,
+  // exhaustion notice, final comment) must equal the enforced limit, not
+  // just one hard-coded sentence that can drift from the actual gate.
+  const enforcedPrBudget = autoRepair.match(/attempts >= (\d+)/)?.[1];
+  assert.ok(enforcedPrBudget, "enforced PR retry budget must be explicit");
+  const reportedPrBudgets = [...autoRepair.matchAll(/(?:tối đa|hết|đã tự sửa)\s+(\d+)\s+(?:chu kỳ|lượt)/gi)].map((match) => match[1]);
+  assert.ok(reportedPrBudgets.length >= 2, "auto-repair must report its retry budget when starting and when exhausted");
+  assert.ok(
+    reportedPrBudgets.every((value) => value === enforcedPrBudget),
+    `user-facing retry report must match the enforced budget ${enforcedPrBudget}, got ${reportedPrBudgets.join(", ")}`,
+  );
+  assert.ok(autoRepair.includes(`Tối đa ${enforcedPrBudget} lượt tự sửa cho PR`), "final PR comment must state the enforced retry budget");
 });
 
 test("failed main push CI automatically dispatches the bounded main self-heal workflow", () => {
@@ -205,6 +216,33 @@ test("main retry budget paginates the complete commit history", () => {
   const intake = readFileSync(".github/workflows/ci-auto-repair.yml", "utf8");
   assert.match(intake, /gh api --paginate --slurp "repos\/\$GITHUB_REPOSITORY\/commits\?sha=main&per_page=100"/);
   assert.match(intake, /commits = \[item for page in pages for item in page\]/);
+  const enforcedMainBudget = intake.match(/count >= (\d+)/)?.[1];
+  assert.ok(enforcedMainBudget, "enforced main retry budget must be explicit");
+  const reportedMainBudgets = [...intake.matchAll(/(?:tối đa|hết|đã tự sửa)\s+(\d+)\s+(?:chu kỳ|lượt)/gi)].map((match) => match[1]);
+  assert.ok(reportedMainBudgets.length >= 1, "main intake must report its retry budget when exhausted");
+  assert.ok(
+    reportedMainBudgets.every((value) => value === enforcedMainBudget),
+    `user-facing main retry report must match the enforced budget ${enforcedMainBudget}, got ${reportedMainBudgets.join(", ")}`,
+  );
+});
+
+test("repair orchestrators queue by repair identity and recheck exact SHA before publishing", () => {
+  const intake = readFileSync(".github/workflows/ci-auto-repair.yml", "utf8");
+  const worker = readFileSync(".github/workflows/tms-self-heal-worker.yml", "utf8");
+  // Each orchestrator serializes on its own repair identity; a queued run
+  // revalidates its exact SHA/PR instead of being silently cancelled.
+  assert.ok(autoRepair.includes("group: tms-ai-auto-repair-${{ github.event.workflow_run.head_branch }}"), "PR repair must queue per head branch");
+  assert.ok(selfHeal.includes("group: tms-main-self-heal-${{ inputs.repair_id }}"), "main repair must queue per failure fingerprint");
+  assert.ok(intake.includes("group: tms-ci-repair-intake-${{ github.event.workflow_run.id }}"), "main intake must queue per source CI run");
+  assert.ok(worker.includes("group: tms-self-heal-${{ inputs.source_branch }}"), "branch worker must queue per source branch");
+  for (const workflow of [autoRepair, selfHeal, intake, worker]) {
+    assert.match(workflow, /cancel-in-progress: false/, "queued repairs must revalidate exact SHA/PR, not be cancelled silently");
+  }
+  // Publish-time guards: PR repair refuses a moved source branch, and main
+  // repair refuses to overwrite an existing repair branch/PR for the same run.
+  assert.ok(autoRepair.includes('if [[ "$remote_sha" != "$HEAD_SHA" ]]'), "PR repair must recheck the exact source SHA before pushing");
+  assert.ok(selfHeal.includes('repair_branch="opencode/task-515-self-heal-${RUN_ID}"'), "main repair branch must stay keyed to the source CI run");
+  assert.ok(selfHeal.includes("existing_pr="), "main repair must dedupe an existing Draft PR for the same repair branch");
 });
 
 test("both OpenCode repair agents explicitly exclude M07", () => {

@@ -26,7 +26,7 @@ const MENU: [string, [Template, string][]][] = [
   ['Quyết định', [['qd_bo_nhiem', 'Bổ nhiệm người điều hành vận tải'], ['qd_atgt', 'Thành lập Ban An toàn giao thông'],
     ['qd_giam_sat', 'Giao nhiệm vụ giám sát ATGT (kèm hồ sơ theo dõi)'], ['qd_thoi_viec', 'Thôi việc (kèm đơn xin nghỉ việc)'], ['quyet_dinh', 'Quyết định khác']]],
   ['Kế hoạch bảo dưỡng', [['qd_bd_nam', 'Quyết định ban hành kế hoạch năm (HS-01)'], ['ke_hoach_bd', 'Kế hoạch tổng thể năm (HS-02)']]],
-  ['Văn bản hành chính', [['cong_van', 'Công văn'], ['thong_bao', 'Thông báo'], ['quyet_dinh', 'Quyết định khác']]],
+  ['Văn bản hành chính', [['cong_van', 'Công văn'], ['thong_bao', 'Thông báo']],
   ['Văn bản kinh doanh', [['thong_bao_gia_ve_tet', 'Thông báo giá vé Tết']]],
   ['Kê khai giá cước', [['ke_khai_gia_tet', 'Hồ sơ kê khai giá vé Tết']]],
   ['Hợp đồng', [['hd_bai_xe', 'Thuê bãi đậu xe']]],

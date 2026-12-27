@@ -96,7 +96,7 @@ async function loadNoticeFareAppendix(at: string): Promise<{ route: string; dire
   return (items ?? []).map((item) => ({
     route: routeById.get(tables.find((x) => x.id === item.table_id)?.route_id ?? '')?.name
       || routeById.get(tables.find((x) => x.id === item.table_id)?.route_id ?? '')?.code || 'Tuyến chưa đặt tên',
-    direction: directionByTable.get(item.table_id) || 'Hai chiều',
+    direction: directionByTable.get(item.table_id) === 'di' ? 'Chiều đi' : directionByTable.get(item.table_id) === 've' ? 'Chiều về' : 'Hai chiều',
     from: item.from_stop_id ? (stopById.get(item.from_stop_id) || 'Điểm đón') : 'Toàn tuyến',
     to: item.to_stop_id ? (stopById.get(item.to_stop_id) || 'Điểm trả') : 'Toàn tuyến',
     price: Number(item.price),
@@ -401,6 +401,19 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     });
   }, []);
   const setPvBox = useCallback((el: HTMLElement | null) => { pvBox.current = el; fitPv(); }, [fitPv]);
+  // Nạp bảng giá theo tenant và ngày ký để bản xem trước bên cạnh cũng có phụ lục; dữ liệu được snapshot vào nội dung văn bản.
+  useEffect(() => {
+    if (!f || f.template !== 'thong_bao') return;
+    let active = true;
+    const requestId = f.req, date = f.signed_on;
+    void loadNoticeFareAppendix(date).then((rows) => {
+      if (!active) return;
+      setF((current) => current?.req === requestId
+        ? { ...current, content: { ...current.content, phu_luc_gia_ve: JSON.stringify(rows), phu_luc_gia_ve_ngay: date } }
+        : current);
+    }).catch((e) => { if (active) toast('error', `Không tải được bảng giá vé của nhà xe: ${errMsg(e)}`); });
+    return () => { active = false; };
+  }, [f?.template, f?.signed_on, f?.req, tenantId, toast]);
   const livePages = useMemo(() => {
     if (!f || !pctx) return [];
     const tab = f.template === 'giay_xac_nhan' && pvTab === 'bb' && !bbImg ? 'xn' : pvTab;

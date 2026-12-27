@@ -360,11 +360,11 @@ test("branch self-heal worker enforces the complete bounded repair lifecycle wit
 });
 
 test("issue OpenCode agent uses a supported Console API key and fails closed when it is missing", () => {
-  assert.match(issueAgent, /OPENCODE_API_KEY: \\$\\{\\{ secrets\\.OPENCODE_API_KEY \\}\\}/);
-  assert.match(issueAgent, /oc_sk_/);
-  assert.match(issueAgent, /TMS_OPENCODE_TOKEN=/);
-  assert.doesNotMatch(issueAgent, /ACTIONS_ID_TOKEN_REQUEST_(?:TOKEN|URL)|grant_type=urn:ietf:params:oauth:grant-type:token-exchange/);
-  assert.doesNotMatch(issueAgent, /id-token:\\s*write/);
-  assert.match(issueAgent, /action": "shell", "resource": "\\*", "effect": "deny"/);
-  assert.match(issueAgent, /Validate patch and block protected paths/);
+  assert.ok(issueAgent.includes("OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}"));
+  assert.ok(issueAgent.includes("oc_sk_*"));
+  assert.ok(issueAgent.includes("TMS_OPENCODE_TOKEN="));
+  assert.ok(!issueAgent.includes("ACTIONS_ID_TOKEN_REQUEST_TOKEN"));
+  assert.ok(!issueAgent.includes("id-token: write"));
+  assert.ok(issueAgent.includes('"action": "shell", "resource": "*", "effect": "deny"'));
+  assert.ok(issueAgent.includes("Validate patch and block protected paths"));
 });

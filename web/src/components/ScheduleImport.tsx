@@ -331,13 +331,13 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
 
-  async function apply(automaticRows?: Row[]) {
-    if (!base || loadError || tripLoading) { toast('error', loadError ?? 'Đang tải dữ liệu đối chiếu TMS; vui lòng chờ trước khi nhập lịch'); return; }
-    if (P?.warn.length) { toast('error', `Dữ liệu nguồn có cảnh báo, chưa cho phép ghi: ${P.warn.join(' · ')}`); return; }
+  async function apply(automaticRows?: Row[]): Promise<boolean> {
+    if (!base || loadError || tripLoading) { toast('error', loadError ?? 'Đang tải dữ liệu đối chiếu TMS; vui lòng chờ trước khi nhập lịch'); return false; }
+    if (P?.warn.length) { toast('error', `Dữ liệu nguồn có cảnh báo, chưa cho phép ghi: ${P.warn.join(' · ')}`); return false; }
     const sel = automaticRows ?? rows.filter((r, i) => pick.has(i) && r.ok && !r.same);
     const tripIds = sel.map((r) => r.trip?.id ?? r.reopen?.id).filter(Boolean) as string[];
-    if (new Set(tripIds).size !== tripIds.length) { toast('error', 'Nhiều dòng đang cùng tác động một chuyến TMS; chưa ghi dữ liệu.'); return; }
-    if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return; }
+    if (new Set(tripIds).size !== tripIds.length) { toast('error', 'Nhiều dòng đang cùng tác động một chuyến TMS; chưa ghi dữ liệu.'); return false; }
+    if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return false; }
 
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
     const plan: { trip_id: string; route_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; label: string }[] = [];
@@ -347,7 +347,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     const newTrips: { id: string; route_id: string; direction: Dir; service_date: string; depart_time: string; note: string | null }[] = [];
     const errs: string[] = [], cancelIds: string[] = [], reopenIds: string[] = [];
     const madeE: string[] = [], madeV: string[] = [], madeR: string[] = [];
-    let assignmentUnconfirmed = false;
+    let assignmentUnconfirmed = false, writeCommitted = false;
     const routeIds = new Map<string, string>(), vehIds = new Map<string, string>(), empIds = new Map<string, string>();
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
     const pickType = (cho: number) => {
@@ -435,6 +435,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           if (x.warnings?.length) warnN++;
         }
         if (!errs.length) {
+          // RPC đã trả đủ xác nhận thành công; lỗi đọc phía dưới không có nghĩa transaction đã rollback.
+          writeCommitted = true;
           // Không chỉ tin phản hồi RPC: đọc lại chuyến và tổ lái để xác nhận dữ liệu thực sự đã lưu.
           const ids = plan.map((p) => p.trip_id);
           if (ids.length) {
@@ -475,7 +477,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
 
     setBusy(null);
     const done = errs.length
-      ? `NHẬP LỊCH CHƯA HOÀN TẤT (${assignmentUnconfirmed ? 'RPC báo lỗi hoặc chưa xác nhận kết quả; tải lại dữ liệu để kiểm tra trước khi nhập lại' : 'dữ liệu chưa được ghi'}): không có thay đổi nào được xác nhận`
+      ? `CHƯA XÁC NHẬN HOÀN TẤT (${writeCommitted ? 'RPC đã ghi thành công nhưng bước đọc xác nhận bị lỗi; dữ liệu có thể đã được ghi. Tải lại lịch và kiểm tra trước khi thử lại' : assignmentUnconfirmed ? 'RPC báo lỗi hoặc chưa xác nhận kết quả; tải lại lịch trước khi thử lại' : 'dữ liệu chưa được ghi'}).`
       : `Đã nhập lịch nguyên tử: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
         + (madeE.length ? `, thêm ${madeE.length} lái xe` : '') + (madeV.length ? `, thêm ${madeV.length} xe` : '')
         + (madeR.length ? `, thêm ${madeR.length} tuyến` : '')
@@ -485,6 +487,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     toast(errs.length ? 'error' : 'ok', errs.length ? `${done}. ${errs.length} dòng lỗi: ${errs.slice(0, 3).join(' · ')}` : done);
     await onDone();
     setP((p) => (p ? { ...p } : p));
+    return errs.length === 0;
   }
 
   // Chỉ tự ghi những chuyến đã khớp duy nhất với chuyến TMS và xe/lái xe đều nhận diện được.
@@ -499,7 +502,12 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     const key = [day, ...matched.map((r) => String(r.trip!.id) + ':' + String(r.v!.id) + ':' + String(r.e!.id)).sort()].join('|');
     if (autoApplyKeyRef.current === key) return;
     autoApplyKeyRef.current = key;
-    void apply(matched);
+    void apply(matched).then((succeeded) => {
+      // Giữ khóa snapshot khi đã ghi thành công; cho phép lần đọc sau thử lại nếu lần này thất bại.
+      if (!succeeded && autoApplyKeyRef.current === key) autoApplyKeyRef.current = null;
+    }).catch(() => {
+      if (autoApplyKeyRef.current === key) autoApplyKeyRef.current = null;
+    });
   }, [autoApplyEnabled, P, base, src, tripLoading, loadError, busy, rows, day]);
   const nSame = rows.filter((r) => r.same).length;
   const nDiff = rows.filter((r) => r.ok && r.trip && !r.same && r.st.startsWith('Khác')).length;

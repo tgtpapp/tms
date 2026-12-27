@@ -57,39 +57,11 @@ set search_path = ''
 as $$
 declare
   v_result jsonb;
-  v_trip_ids uuid[];
 begin
-  -- Collect target IDs without taking row locks here. SELECT ... FOR UPDATE
-  -- requires callers to hold UPDATE privilege on trips, which this RPC must not
-  -- broaden. The BEFORE UPDATE trigger below runs after PostgreSQL obtains the
-  -- row lock and rechecks tickets/shipments in its own statement snapshot.
-  select coalesce(array_agg(x.trip_id order by x.trip_id), '{}'::uuid[])
-    into v_trip_ids
-  from (
-    select distinct (entry ->> 'trip_id')::uuid as trip_id
-    from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) entry
-    where nullif(entry ->> 'trip_id', '') is not null
-  ) x;
-
-  -- Early rejection is an optimization; the trigger is the authoritative
-  -- race-safe guard after the UPDATE row lock has been acquired.
-  if exists (
-       select 1 from public.trips t
-       where t.id = any(v_trip_ids) and t.departed_at is not null
-     )
-     or exists (
-       select 1 from public.seat_inventory si
-       where si.trip_id = any(v_trip_ids)
-         and si.status in ('giu', 'dat', 'da_tt', 'cho_xep')
-     )
-     or exists (
-       select 1 from public.shipments sh
-       where sh.trip_id = any(v_trip_ids)
-     ) then
-    raise exception 'Auto-apply bị chặn: chuyến có vé, phiếu gửi hoặc đã xuất bến'
-      using errcode = '23514';
-  end if;
-
+  -- Keep this invoker-security RPC free of direct table reads: authenticated
+  -- callers may execute the existing import RPC but must not gain table-level
+  -- SELECT/UPDATE privileges just to preflight. The SECURITY DEFINER trigger
+  -- is the authoritative guard, evaluated after PostgreSQL locks the trip row.
   perform set_config('app.vexere_auto_apply', 'on', true);
   v_result := public.import_schedule_atomic_full(
     p_rows, p_src, p_scope, p_reopen_ids, p_cancel_ids, p_cancel_reason,

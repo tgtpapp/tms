@@ -80,8 +80,8 @@ async function loadNoticeFareAppendix(at: string): Promise<{ route: string; dire
   if (!tables.length) return [];
   const ids = tables.map((x) => x.id), routeIds = tables.map((x) => x.route_id);
   const [{ data: items, error: itemError }, { data: routes, error: routeError }] = await Promise.all([
-    supabase.from('fare_table_items').select('table_id, seq, from_stop_id, to_stop_id, price').in('table_id', ids).order('seq'),
-    supabase.from('routes').select('id, name, code').in('id', routeIds),
+    supabase.from('fare_table_items').select('table_id, seq, from_stop_id, to_stop_id, price').in('table_id', ids).order('table_id').order('seq'),
+    supabase.from('routes').select('id, name, code').in('id', routeIds).eq('is_active', true),
   ]);
   if (itemError) throw itemError;
   if (routeError) throw routeError;

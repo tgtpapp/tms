@@ -37,6 +37,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
+      - name: Emergency Stop gate before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $oidc" \
+            --data '{"action":"main_worker_claim_v2"}')"
+          unset oidc
+          jq -e '.claimed == true and .emergency_stop == false' <<< "$response" >/dev/null
+
       - name: Checkout đúng commit main bị lỗi
         uses: actions/checkout@v4
         with:

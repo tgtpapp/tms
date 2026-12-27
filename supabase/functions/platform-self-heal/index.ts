@@ -5,6 +5,8 @@ import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summ
 import { findLatestOpenCodeRun, isValidIssueNumber, mapOpenCodeRunStatus, OPENCODE_STATUS_PAGE_SIZE, type WorkflowRunLite } from "./opencode-task.ts";
 import { dispatchOpenCodeTaskCore, type OpenCodeDeps } from "./dispatch-core.ts";
 import { decideSlotReleases, SA05_WORKFLOW_FILES, SLOT_TTL_MINUTES, summarizeStopEvidence, type SlotClaimOutcome, type WorkflowActiveState } from "./slots.ts";
+import { isScheduleModeKnown, isWithinWindow, localScheduleParts, type ScheduleSettings } from "./schedule.ts";
+import { evaluateCronHealth, type CronHealth } from "./reconcile.ts";
 import { canAdoptCheckpoint, finalizeScanOutcome, filterRemainingFiles, mergeCheckpointProgress, shouldPersistProgress, SCAN_DEADLINE_MS, type ScanCheckpointRow } from "./scan-checkpoint.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -13,7 +15,7 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const GITHUB_TOKEN = Deno.env.get("GITHUB_AGENT_TOKEN") ?? Deno.env.get("GITHUB_TOKEN") ?? "";
 const REPO = "tgtpapp/tms";
 const WORKFLOW = "tms-self-heal-worker.yml";
-const TIME_ZONE = "Asia/Ho_Chi_Minh";
+const TIME_ZONE = "Asia/Ho_Chi_Minh"; // dùng cho scheduled_slot; logic lịch ở ./schedule.ts
 const GITHUB_OIDC_JWKS = createRemoteJWKSet(
   new URL("https://token.actions.githubusercontent.com/.well-known/jwks"),
 );
@@ -349,28 +351,14 @@ const excluded = (name: string) =>
 const isUuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
-function localScheduleParts(now = new Date()) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
-    timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
-    weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(now).map((part) => [part.type, part.value]));
-  const weekdayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-  return {
-    date: `${parts.year}-${parts.month}-${parts.day}`,
-    weekday: weekdayMap[parts.weekday] ?? -1,
-    minutes: Number(parts.hour) * 60 + Number(parts.minute),
-  };
-}
-
-function isWithinWindow(startValue: string, endValue: string, minutes: number) {
-  const parse = (value: string) => {
-    const [hours, mins] = value.slice(0, 5).split(":").map(Number);
-    return hours * 60 + mins;
-  };
-  const start = parse(startValue);
-  const end = parse(endValue);
-  if (start === end) return true;
-  return start < end ? minutes >= start && minutes < end : minutes >= start || minutes < end;
+function isScheduleDayAllowed(settings: ScheduleSettings, local: ReturnType<typeof localScheduleParts>): boolean {
+  const selectedDates = (settings.selected_dates ?? []) as string[];
+  const selectedToday = selectedDates.includes(local.date);
+  const dateRangeToday = Boolean(settings.date_from && settings.date_to && settings.date_from <= local.date && local.date <= settings.date_to);
+  const recurringToday = ((settings.weekdays ?? []) as number[]).includes(local.weekday);
+  return settings.schedule_mode === "manual" ? selectedToday
+    : settings.schedule_mode === "recurring" ? recurringToday || selectedToday
+    : dateRangeToday || selectedToday;
 }
 
 // Dọn slot: nhả slot OpenCode có run kết thúc/không materialize, slot nhánh không còn
@@ -893,6 +881,14 @@ async function handleRequest(req: Request) {
     if (secretError || !secretRow?.cron_secret || suppliedSecret.length < 32 || suppliedSecret !== secretRow.cron_secret) {
       return json(401, { error: "Cron secret không hợp lệ." });
     }
+    // Bằng chứng Edge Function đã được đánh thức (cron health = staleness của mốc này;
+    // nếu pg_net không wake được function thì last_tick_at sẽ stale → unhealthy).
+    await service.rpc("platform_self_heal_cron_heartbeat_record", { p_result: "ticked" });
+
+    // Đối soát run tồn đọng chạy ở MỌI tick (idempotent): run pending quá hạn hoặc
+    // running mất tim đập worker → `failure` kèm bằng chứng; không bao giờ tự đặt success.
+    const { data: reconciled } = await service.rpc("platform_self_heal_runs_reconcile_stale");
+
     // Dọn slot chạy ở MỌI tick (trước các nhánh return theo lịch) để slot không bị kẹt
     // khi worker thất bại/hủy/kết thúc, và để Stop khẩn cấp được phản ánh tức thời.
     await sweepSelfHealSlots(service);
@@ -901,18 +897,17 @@ async function handleRequest(req: Request) {
       .select("enabled,stop_requested,schedule_mode,start_time,end_time,weekdays,date_from,date_to,selected_dates")
       .eq("id", true).maybeSingle();
     if (settingsError) return json(500, { error: "Không đọc được lịch bảo trì." });
-    if (!settings?.enabled || settings.stop_requested) return json(200, { skipped: true, reason: "disabled_or_stopped" });
+    if (!settings?.enabled || settings.stop_requested) return json(200, { skipped: true, reason: "disabled_or_stopped", reconciled: (reconciled ?? []).length });
+
+    // Mode lạ → fail-closed (không rơi vào nhánh date_range vô chủ như logic cũ).
+    if (!isScheduleModeKnown(String(settings.schedule_mode))) {
+      return json(200, { skipped: true, reason: "unknown_schedule_mode", reconciled: (reconciled ?? []).length });
+    }
 
     const local = localScheduleParts();
-    const selectedDates = (settings.selected_dates ?? []) as string[];
-    const selectedToday = selectedDates.includes(local.date);
-    const dateRangeToday = Boolean(settings.date_from && settings.date_to && settings.date_from <= local.date && local.date <= settings.date_to);
-    const recurringToday = ((settings.weekdays ?? []) as number[]).includes(local.weekday);
-    const dayAllowed = settings.schedule_mode === "manual" ? selectedToday
-      : settings.schedule_mode === "recurring" ? recurringToday || selectedToday
-      : dateRangeToday || selectedToday;
+    const dayAllowed = isScheduleDayAllowed(settings as unknown as ScheduleSettings, local);
     if (!dayAllowed || !isWithinWindow(settings.start_time, settings.end_time, local.minutes)) {
-      return json(200, { skipped: true, reason: "outside_schedule", local_date: local.date });
+      return json(200, { skipped: true, reason: "outside_schedule", local_date: local.date, reconciled: (reconciled ?? []).length });
     }
 
     // One scan per scheduler slot (5-minute cadence), not one scan per calendar day.
@@ -1037,7 +1032,13 @@ async function handleRequest(req: Request) {
       workflowStates,
       activeSlotCount: { branch: Number(branchCount.data ?? 0), opencode: Number(opencodeCount.data ?? 0) },
     });
-    return json(200, { ...evidence, workflows: workflowStates });
+    // Sức khỏe cron: heartbeat stale (>15 phút) hoặc result lỗi = cron hỏng/không đánh thức được.
+    const { data: heartbeat } = await service.rpc("platform_self_heal_cron_heartbeat_get");
+    const cronHealth: CronHealth = evaluateCronHealth(
+      (heartbeat ?? { last_tick_at: null, last_result: null, last_error: null }) as { last_tick_at: string | null; last_result: string | null; last_error: string | null },
+      Date.now(),
+    );
+    return json(200, { ...evidence, workflows: workflowStates, cron_health: cronHealth });
   }
 
   if (action === "status") {

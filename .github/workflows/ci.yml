@@ -706,7 +706,11 @@ jobs:
             dirs="$(printf '%s\n' "$files" | awk -F/ '$1 == "supabase" && $2 == "functions" {print $3}' | sort -u)"
           fi
           for dir in $dirs; do
-            [ -f "supabase/functions/$dir/index.ts" ] && deno check "supabase/functions/$dir/index.ts"
+            # D thư mục không có entry point (ví dụ _vendor chỉ chứa type stub) là bỏ qua
+            # hợp lệ; không dùng `[ -f ] && deno check` vì bash -e sẽ chết ở thư mục skip.
+            if [ -f "supabase/functions/$dir/index.ts" ]; then
+              deno check "supabase/functions/$dir/index.ts"
+            fi
           done
       - name: Danh mục giấy tờ ở giao diện và Edge Function phải giống hệt
         if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true'

@@ -125,3 +125,37 @@ test("fail-closed khi không xác minh được trạng thái GitHub Actions (to
   assert.match(edgeFunction, /từ chối dispatch \(fail-closed\)\./i, "thông điệp fail-closed phải rõ ràng");
   assert.match(dispatchCore, /activeRuns === null/, "opencode dispatch fail-closed khi không đọc được run");
 });
+
+// ---- Stale-run reconciliation + cron heartbeat (20270116000000) ----
+
+test("cron tick phải ghi heartbeat + chạy reconcile stale runs ở mọi tick", () => {
+  const cronStart = edgeFunction.indexOf('if (action === "cron") {');
+  const block = edgeFunction.slice(cronStart, edgeFunction.indexOf('const auth = req.headers.get("Authorization")'));
+  assert.match(block, /platform_self_heal_cron_heartbeat_record/, "mọi tick phải ghi heartbeat (cron health = staleness)");
+  assert.match(block, /platform_self_heal_runs_reconcile_stale/, "mọi tick phải chạy đối soát run tồn đọng");
+  assert.match(block, /unknown_schedule_mode/, "schedule_mode lạ phải fail-closed (không rơi nhánh date_range vô chủ)");
+  // Heartbeat phải ghi TRƯỚC mọi nhánh return theo lịch (disabled/outside_schedule)
+  const heartbeatAt = block.indexOf("platform_self_heal_cron_heartbeat_record");
+  const scheduleCheckAt = block.indexOf("disabled_or_stopped");
+  assert.ok(heartbeatAt >= 0 && scheduleCheckAt > heartbeatAt, "heartbeat phải trước các nhánh return lịch");
+});
+
+test("reconcile chỉ service_role; quy tắc không tự đánh dấu success nằm ở SQL + logic thuần", () => {
+  const migration = readFileSync(`${root}supabase/migrations/20270116000000_sa05_stale_reconciliation_and_cron_heartbeat.sql`, "utf8");
+  assert.ok(migration.includes("grant execute on function public.platform_self_heal_runs_reconcile_stale(integer, integer) to service_role"), "reconcile chỉ service_role");
+  assert.ok(migration.includes("revoke all on public.platform_self_heal_cron_heartbeats from public, anon, authenticated"), "heartbeat table cô lập");
+  assert.ok(!/set status = 'success'/.test(migration), "reconcile KHÔNG BAO GIỜ tự đánh dấu success");
+  const reconcile = readFileSync(`${root}supabase/functions/platform-self-heal/reconcile.ts`, "utf8");
+  assert.match(reconcile, /new_status: "failure"/, "quyết định đối soát chỉ chuyển sang failure");
+  assert.match(reconcile, /stale_pending_no_dispatch/);
+  assert.match(reconcile, /stale_worker_lost/);
+  assert.match(reconcile, /stale_worker_no_heartbeat/);
+});
+
+test("stop_status phải trả cron_health (bằng chứng cron chạy/chết)", () => {
+  const start = edgeFunction.indexOf('if (action === "stop_status") {');
+  const block = edgeFunction.slice(start, edgeFunction.indexOf('if (action === "status")', start));
+  assert.match(block, /platform_self_heal_cron_heartbeat_get/, "stop_status phải đọc heartbeat");
+  assert.match(block, /evaluateCronHealth/, "stop_status phải đánh giá health theo ngưỡng");
+  assert.match(block, /cron_health/, "response phải có cron_health");
+});

@@ -258,3 +258,44 @@ Không tự merge, không deploy Production, không đụng tenant data/RLS (2 b
 - ~~Migration `20270115000000` chờ duyệt deploy~~ **ĐÃ DEPLOY Production 2026-12-27** (run `52086368901`): cơ chế slot reservation + checkpoint đã hiệu lực đầy đủ trên live, xác minh bằng test chức năng thật (claimed/duplicate/at_capacity).
 - Slot sweep dựa vào cron tick 5 phút — độ trễ giải phóng tối đa ~5 phút sau khi workflow kết thúc (TTL 75 phút vẫn là lưới an toàn cuối).
 - `npm run check` trên main đã gãy bởi commit của module khác trước PR này; đã vá trong PR (dòng cuối bảng 11.1) — chủ dự án nên nhắc tác nhân M04/M05 rà lại quy trình.
+
+---
+
+## 12. Nghiệm thu dứt điểm (2026-12-27) — stale runs / scheduler / Emergency Stop end-to-end
+
+Vòng cuối theo lệnh nghiệm thu dứt điểm: đối soát run tồn đọng, khóa ngữ nghĩa lịch, hoàn thiện Emergency Stop 4 điểm kiểm tra, bằng chứng cron.
+
+### 12.1. Stale runs — điều tra + cơ chế định kỳ
+
+**Điều tra (bằng chứng thật):** 6 run `queued` kẹt từ 25–26/12 (`cc938adc`, `881f7de4` ngày 25/12 02:44; `452c575c`, `36831c7f` 26/12 03:26; `61ae815b` 06:27; `23d66357` 06:51) — details rỗng, **0 workflow GitHub tương ứng** (đối chiếu toàn bộ lịch sử `tms-self-heal-worker.yml`: chỉ có run của `c06dc0f7` và `f77b4b6f`). Nguyên nhân: dispatch chết giữa chừng trong cửa sổ lỗi 26/12 (OIDC) và các lần chạy thử 25/12; không có cơ chế đối soát nên tồn tại vô thời hạn.
+
+**Cơ chế mới (migration `20270116000000`):** RPC `platform_self_heal_runs_reconcile_stale(p_pending_stale_minutes=30, p_running_stale_minutes=90)` — nguyên tử (`FOR UPDATE` cùng ổ khóa với worker_claim), idempotent (lượt 2 → 0 dòng), **không bao giờ tự đánh dấu success**, không xóa bản ghi, ghi bằng chứng `reconcile_reason`/`reconciled_at`/`reconcile_evidence` vào details. Cron tick 5 phút gọi RPC này mỗi lần chạy. Run còn tươi hoặc đã chốt → không đụng.
+
+### 12.2. Scheduler — ngữ nghĩa + bằng chứng cron
+
+- Tách logic lịch thuần `schedule.ts` + 9 unit test: manual chỉ chạy ngày Super Admin chọn (khác biệt bật hệ thống vs bật lịch); recurring theo thứ; date_range chặn thiếu date_from/date_to; cửa sổ qua đêm 22:00→06:00; `start==end` = cả ngày; **mode lạ fail-closed** (trước đây rơi nhánh date_range vô chủ — đã sửa); không tạo run trùng trong slot (unique index sẵn có).
+- Bằng chứng cron live: job `platform-self-heal-tick` */5, active, command → `app.svc_platform_self_heal_tick()` → `net.http_post` với cron_secret ≥32 ký tự; 6 lần chạy gần nhất `succeeded` (cron.job_run_details).
+- **Cron heartbeat** (bảng `platform_self_heal_cron_heartbeats`): Edge Function ghi `ticked` ở mọi tick + `error:<lý do>` khi hỏng; `stop_status` trả `cron_health` (stale >15 phút = unhealthy); UI hiển thị cảnh báo. Cron lỗi/không đánh thức được function = heartbeat stale → cảnh báo thay vì im lặng.
+
+### 12.3. Emergency Stop — đủ 4 điểm kiểm tra trước hành động
+
+Worker nhánh: gate trước checkout ✓ (claim RPC) + **gate mới trước tạo branch** ✓ + recheck trước sửa code ✓ + recheck trước tạo PR ✓. Main worker: **gate mới trước checkout** ✓ + gate trước credential ✓ + recheck trước sửa ✓ + recheck trước PR ✓. Contract test cập nhật chốt 4 gate cho cả hai worker. Race stop-vs-dispatch giữ nguyên thiết kế nguyên tử (cùng khóa settings row). Bật lại sau Stop: `settings_save(enabled=true)` xóa `stop_requested`, slot claim hoạt động lại — đã kiểm qua pgTAP (tắt stop → claim lại `claimed`).
+
+### 12.4. Concurrency + Deep Scan (đã nghiệm thu vòng trước, giữ nguyên)
+
+Slot reservation nguyên tử đã deploy (§11): hai dispatch đồng thời không vượt hạn mức, chặn nhiệm vụ/branch trùng, sweep TTL. Deep Scan checkpoint/resume đã deploy; resume sau timeout không quét lại tệp đã xong; phân loại complete/partial/failed/cancelled. Không lặp lại kiểm tra đã PASS khi không có thay đổi ảnh hưởng (theo quy trình).
+
+### 12.5. Kết quả kiểm thử
+
+| Nhóm | Lệnh | Kết quả |
+|---|---|---|
+| Schedule + reconcile unit (mới) | `deno test supabase/tests/unit/platform_self_heal_reconcile.test.ts` | 9/9 PASS |
+| Slots unit | `deno test supabase/tests/unit/platform_self_heal_slots.test.ts` | 14/14 PASS |
+| Scanner + opencode unit | `deno test ...` | 9/9 + 9/9 PASS |
+| pgTAP reconcile + heartbeat (mới) | `supabase test db` (CI Shared Database) | 102_*.test.sql — CI PASS |
+| Contract tổng | `node --test .github/scripts/*.test.mjs` | 53/53 PASS (self-heal 10, opencode 8, ci-deploy 21, sa05-concurrency 13, classify 1) |
+| Web check | `npm run check` | PASS |
+
+### 12.6. Đối soát thực tế trên Production
+
+Thực hiện sau khi deploy (được phê duyệt trong lệnh này): chạy `platform_self_heal_runs_reconcile_stale()` → **6 run kẹt được chuyển `failure`** kèm `reconcile_reason=stale_pending_no_dispatch` + bằng chứng; chạy lượt 2 → 0 dòng (idempotent). Không run nào bị đánh dấu success; không xóa lịch sử.

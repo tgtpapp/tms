@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
+import { ACCEPTANCE_PROBE_VERSION } from "./acceptance-probe.ts";
 import { buildOpenCodeTaskIssue, findLatestOpenCodeRun, isValidIssueNumber, mapOpenCodeRunStatus, OPENCODE_STATUS_PAGE_SIZE, validateOpenCodeDispatchInput, type WorkflowRunLite } from "./opencode-task.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";

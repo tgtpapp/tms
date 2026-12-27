@@ -36,6 +36,7 @@ const MENU: [string, [Template, string][]][] = [
 ];
 function NewDocMenu({ onPick }: { onPick: (t: Template) => void }) {
   const [open, setOpen] = useState(false);
+  const [activeGroup, setActiveGroup] = useState('Văn bản kinh doanh');
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -44,20 +45,27 @@ function NewDocMenu({ onPick }: { onPick: (t: Template) => void }) {
     document.addEventListener('pointerdown', out); document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc); };
   }, [open]);
+  const selected = MENU.find(([group]) => group === activeGroup)?.[1] ?? [];
   return (
     <div className="pick-menu" ref={box}>
-      <button type="button" className="btn primary" aria-label="Soạn văn bản mới" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>+ Soạn văn bản</button>
+      <button type="button" className="btn primary" aria-label="Soạn văn bản mới" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>+ Soạn văn bản</button>
       {open && <>
         <div className="pick-backdrop" onClick={() => setOpen(false)} />
-        <div className="pick-pop" role="menu" aria-label="Chọn mẫu văn bản">
+        <div className="pick-pop" role="dialog" aria-modal="true" aria-label="Chọn mẫu văn bản" style={{ width: 'min(760px, calc(100vw - 24px))', maxHeight: 'min(78vh, 720px)', overflow: 'auto', padding: 16 }}>
           <div className="pick-title"><b>Soạn văn bản mới</b><button type="button" className="btn small link" onClick={() => setOpen(false)}>Đóng</button></div>
-          {MENU.map(([g, items]) => (
-            <div key={g} className="pick-group"><div className="pick-g">{g}</div>
-              {items.map(([k, name]) => (
-                <button key={k} type="button" role="menuitem" data-tpl={k} title={tplOf(k).name} onClick={() => { setOpen(false); onPick(k); }}>{name}</button>
-              ))}
-            </div>
-          ))}
+          <div role="tablist" aria-label="Nhóm văn bản" style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '12px 2px', borderBottom: '1px solid var(--line, #ddd)', WebkitOverflowScrolling: 'touch' }}>
+            {MENU.map(([group]) => (
+              <button key={group} type="button" role="tab" aria-selected={activeGroup === group} className={activeGroup === group ? 'btn primary small' : 'btn small'}
+                style={{ flex: '0 0 auto', whiteSpace: 'nowrap' }} onClick={() => setActiveGroup(group)}>{group}</button>
+            ))}
+          </div>
+          <div role="tabpanel" aria-label={activeGroup} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10, paddingTop: 14 }}>
+            {selected.map(([key, name]) => (
+              <button key={key} type="button" role="menuitem" data-tpl={key} title={tplOf(key).name}
+                className="btn" style={{ minHeight: 48, textAlign: 'left', whiteSpace: 'normal' }}
+                onClick={() => { setOpen(false); onPick(key); }}>{name}</button>
+            ))}
+          </div>
         </div>
       </>}
     </div>

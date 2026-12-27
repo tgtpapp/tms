@@ -120,11 +120,10 @@ export function mapOpenCodeTaskStatus(
   runStatus: string,
   details: Record<string, unknown> | null | undefined,
 ): OpenCodeTaskStatus {
-  const draftPrUrl = details?.draft_pr_url;
-  if (typeof draftPrUrl === 'string' && draftPrUrl.trim()) return 'draft_pr_ready';
+  // A persisted URL is staleable; the server verifies live GitHub state first.
   if (runStatus === 'cancelled') return 'blocked';
   const recorded = details?.module_task_status;
-  if (typeof recorded === 'string' && (TASK_STATUSES as readonly string[]).includes(recorded)) {
+  if (typeof recorded === 'string' && recorded !== 'draft_pr_ready' && (TASK_STATUSES as readonly string[]).includes(recorded)) {
     return recorded as OpenCodeTaskStatus;
   }
   switch (runStatus) {

@@ -5605,3 +5605,86 @@ html[data-experience='premium'] .badge { font-weight: 600; }
   html[data-experience='premium'] ::-webkit-scrollbar { width: 10px; height: 10px; }
   html[data-experience='premium'] ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
 }
+
+
+/* M06 — bố cục chọn mẫu văn bản: dialog riêng, không kế thừa kích thước menu cũ */
+.pick-pop.docs-pick-pop {
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(78vh, 720px);
+  padding: 14px;
+  overflow: auto;
+}
+.docs-pick-pop .pick-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 2px 12px;
+}
+.docs-pick-pop .pick-title b { font-size: 1.05rem; }
+.docs-pick-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.docs-pick-tabs [role="tab"] {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.docs-pick-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  padding-top: 14px;
+}
+.docs-pick-templates [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 14px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.35;
+}
+@media (max-width: 640px) {
+  .pick-pop.docs-pick-pop {
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: min(78dvh, 720px);
+    border-radius: 18px;
+    padding: 12px;
+  }
+  .docs-pick-pop .pick-title {
+    position: sticky;
+    top: -12px;
+    z-index: 1;
+    margin: -12px -12px 0;
+    padding: 14px 14px 10px;
+    background: var(--surface-solid, #fff);
+    border-radius: 18px 18px 0 0;
+  }
+  .docs-pick-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    padding-bottom: 12px;
+  }
+  .docs-pick-tabs [role="tab"] {
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 9px;
+    white-space: normal;
+    line-height: 1.2;
+    font-size: .84rem;
+  }
+  .docs-pick-templates { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .docs-pick-templates [role="menuitem"] { min-height: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pick-pop.docs-pick-pop { animation: none; }
+}

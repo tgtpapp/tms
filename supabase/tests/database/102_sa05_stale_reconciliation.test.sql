@@ -62,7 +62,7 @@ select is(
     from public.platform_self_heal_runs where id = '00000000-0000-4000-8000-00000000d001'),
   true, 'Run đã đối soát phải còn nguyên bản ghi + bằng chứng reconcile_*');
 select is(
-  (select jsonb_typeof(details->'reconcile_evidence'->>'stale_minutes') = 'number'
+  (select jsonb_typeof(details->'reconcile_evidence'->'stale_minutes') = 'number'
     from public.platform_self_heal_runs where id = '00000000-0000-4000-8000-00000000d001'),
   true, 'Bằng chứng phải có số phút stale');
 

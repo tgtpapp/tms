@@ -487,7 +487,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     toast(errs.length ? 'error' : 'ok', errs.length ? `${done}. ${errs.length} dòng lỗi: ${errs.slice(0, 3).join(' · ')}` : done);
     await onDone();
     setP((p) => (p ? { ...p } : p));
-    return errs.length === 0;
+    // Giữ khóa nếu RPC có thể đã ghi (kể cả mất phản hồi/read-back lỗi); chỉ cho retry tự động khi chắc chắn lỗi xảy ra trước RPC.
+    return errs.length === 0 || assignmentUnconfirmed || writeCommitted;
   }
 
   // Chỉ tự ghi những chuyến đã khớp duy nhất với chuyến TMS và xe/lái xe đều nhận diện được.
@@ -502,11 +503,11 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     const key = [day, ...matched.map((r) => String(r.trip!.id) + ':' + String(r.v!.id) + ':' + String(r.e!.id)).sort()].join('|');
     if (autoApplyKeyRef.current === key) return;
     autoApplyKeyRef.current = key;
-    void apply(matched).then((succeeded) => {
-      // Giữ khóa snapshot khi đã ghi thành công; cho phép lần đọc sau thử lại nếu lần này thất bại.
-      if (!succeeded && autoApplyKeyRef.current === key) autoApplyKeyRef.current = null;
+    void apply(matched).then((keepKey) => {
+      // Chỉ mở khóa để thử lại khi chắc chắn chưa gọi/ghi RPC; trạng thái không rõ phải kiểm tra DB trước.
+      if (!keepKey && autoApplyKeyRef.current === key) autoApplyKeyRef.current = null;
     }).catch(() => {
-      if (autoApplyKeyRef.current === key) autoApplyKeyRef.current = null;
+      // Promise lỗi ngoài dự kiến: không biết RPC đã commit hay chưa, nên fail-closed và giữ khóa.
     });
   }, [autoApplyEnabled, P, base, src, tripLoading, loadError, busy, rows, day]);
   const nSame = rows.filter((r) => r.same).length;

@@ -103,15 +103,18 @@ Deno.test("status mapping does not trust a stale Draft PR URL without live GitHu
   assertEquals(mapOpenCodeTaskStatus("running", { draft_pr_url: "https://github.com/tgtpapp/tms/pull/574", module_task_status: "draft_pr_ready" }), "running");
   assertEquals(mapOpenCodeTaskStatus("success", { draft_pr_url: "https://github.com/tgtpapp/tms/pull/574", module_task_status: "draft_pr_ready" }), "blocked");
   assertEquals(findOpenDraftModuleTaskPullRequest([
-    { html_url: "https://github.com/tgtpapp/tms/pull/574", state: "closed", draft: true },
-    { html_url: "https://github.com/tgtpapp/tms/pull/575", state: "open", draft: false },
-  ]), null);
+    { html_url: "https://github.com/tgtpapp/tms/pull/574", state: "closed", draft: true, head: { ref: "opencode/task-571" }, base: { ref: "main" }, body: "Issue: #571" },
+    { html_url: "https://github.com/tgtpapp/tms/pull/575", state: "open", draft: false, head: { ref: "opencode/task-571" }, base: { ref: "main" }, body: "Issue: #571" },
+  ], 571), null);
   assertEquals(findOpenDraftModuleTaskPullRequest([
-    { html_url: "https://github.com/tgtpapp/tms/pull/574", state: "open", draft: true },
-  ]), { html_url: "https://github.com/tgtpapp/tms/pull/574" });
+    { html_url: "https://github.com/tgtpapp/tms/pull/574", state: "open", draft: true, head: { ref: "opencode/task-571" }, base: { ref: "main" }, body: "Issue: #571" },
+  ], 571), { html_url: "https://github.com/tgtpapp/tms/pull/574" });
   assertEquals(findOpenDraftModuleTaskPullRequest([
-    { html_url: "https://github.com/other/repo/pull/574", state: "open", draft: true },
-  ]), null);
+    { html_url: "https://github.com/tgtpapp/tms/pull/574", state: "open", draft: true, head: { ref: "opencode/task-572" }, base: { ref: "main" }, body: "Issue: #571" },
+    { html_url: "https://github.com/tgtpapp/tms/pull/575", state: "open", draft: true, head: { ref: "opencode/task-571" }, base: { ref: "release" }, body: "Issue: #571" },
+    { html_url: "https://github.com/tgtpapp/tms/pull/576", state: "open", draft: true, head: { ref: "opencode/task-571" }, base: { ref: "main" }, body: "Issue: #572" },
+    { html_url: "https://github.com/other/repo/pull/577", state: "open", draft: true, head: { ref: "opencode/task-571" }, base: { ref: "main" }, body: "Issue: #571" },
+  ], 571), null);
   assertEquals(mapOpenCodeTaskStatus("failure", { module_task_status: "blocked" }), "blocked");
   assertEquals(mapOpenCodeTaskStatus("queued", {}), "queued");
   assertEquals(mapOpenCodeTaskStatus("dispatching", {}), "queued");

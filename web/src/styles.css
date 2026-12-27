@@ -5705,3 +5705,32 @@ html[data-experience='premium'] .badge { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   .pick-pop.docs-pick-pop { animation: none; }
 }
+
+
+/* M06: giữ đúng thể thức đầu trang 2 cột trên điện thoại.
+   Quy tắc cuộn bảng rộng bên dưới đang đặt mọi table thành display:block; quy tắc cũ
+   ở breakpoint 720px còn xếp .quoc-hieu-tbl thành 1 cột. Hai rule này làm vỡ
+   quốc hiệu/tiêu ngữ trong tất cả bản xem trước trên mobile. */
+@media screen and (max-width: 720px) {
+  .lenh-overlay .lenh table.quoc-hieu-tbl,
+  .lenh-overlay .lenh table.quoc-hieu-tbl tbody {
+    display: table !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    table-layout: fixed !important;
+    overflow: visible !important;
+  }
+  .lenh-overlay .lenh table.quoc-hieu-tbl tr {
+    display: table-row !important;
+    width: auto !important;
+  }
+  .lenh-overlay .lenh table.quoc-hieu-tbl td {
+    display: table-cell !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 3px !important;
+    vertical-align: top !important;
+  }
+  .lenh-overlay .lenh table.quoc-hieu-tbl td:first-child { width: 42% !important; }
+  .lenh-overlay .lenh table.quoc-hieu-tbl td:last-child { width: 58% !important; }
+}

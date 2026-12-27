@@ -3,6 +3,7 @@
 import { LogoDocCheck } from '../components/LogoPrefCheck';
 import { confirmInApp } from '../lib/confirm';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Modal } from '../components/Modal';
 import { PaperView } from '../components/ProfilePapers';
 const WordEditor = lazy(() => import('../components/WordEditor').then((m) => ({ default: m.WordEditor })));   // trình soạn tự soạn nạp khi mở văn bản tự soạn
@@ -40,34 +41,41 @@ function NewDocMenu({ onPick }: { onPick: (t: Template) => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const out = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('pointerdown', out); document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc); };
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('keydown', esc);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [open]);
   const selected = MENU.find(([group]) => group === activeGroup)?.[1] ?? [];
   return (
     <div className="pick-menu" ref={box}>
       <button type="button" className="btn primary" aria-label="Soạn văn bản mới" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>+ Soạn văn bản</button>
-      {open && <>
-        <div className="pick-backdrop" onClick={() => setOpen(false)} />
-        <div className="pick-pop docs-pick-pop" role="dialog" aria-modal="true" aria-label="Chọn mẫu văn bản">
-          <div className="pick-title"><b>Soạn văn bản mới</b><button type="button" className="btn small link" onClick={() => setOpen(false)}>Đóng</button></div>
-          <div className="docs-pick-tabs" role="tablist" aria-label="Nhóm văn bản">
-            {MENU.map(([group]) => (
-              <button key={group} type="button" role="tab" aria-selected={activeGroup === group} className={activeGroup === group ? 'btn primary small' : 'btn small'}
-                onClick={() => setActiveGroup(group)}>{group}</button>
-            ))}
-          </div>
-          <div className="docs-pick-templates" role="tabpanel" aria-label={activeGroup}>
-            {selected.map(([key, name]) => (
-              <button key={key} type="button" role="menuitem" data-tpl={key} title={tplOf(key).name}
-                className="btn" style={{ minHeight: 48, textAlign: 'left', whiteSpace: 'normal' }}
-                onClick={() => { setOpen(false); onPick(key); }}>{name}</button>
-            ))}
-          </div>
-        </div>
-      </>}
+      {open && createPortal(
+        <div className="docs-pick-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+          <section className="docs-pick-pop" role="dialog" aria-modal="true" aria-label="Soạn văn bản mới">
+            <header className="docs-pick-head"><b>Soạn văn bản mới</b><button type="button" className="btn small link" onClick={() => setOpen(false)}>Đóng</button></header>
+            <div className="docs-pick-content">
+              <div className="docs-pick-tabs" role="tablist" aria-label="Nhóm văn bản">
+                {MENU.map(([group]) => (
+                  <button key={group} type="button" role="tab" aria-selected={activeGroup === group} className={activeGroup === group ? 'btn primary small' : 'btn small'}
+                    onClick={() => setActiveGroup(group)}>{group}</button>
+                ))}
+              </div>
+              <div className="docs-pick-templates" role="tabpanel" aria-label={activeGroup}>
+                {selected.map(([key, name]) => (
+                  <button key={key} type="button" role="menuitem" data-tpl={key} title={tplOf(key).name}
+                    className="btn" onClick={() => { setOpen(false); onPick(key); }}>{name}</button>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

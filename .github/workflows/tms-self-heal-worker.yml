@@ -57,19 +57,26 @@ jobs:
           RUN_ID: ${{ inputs.run_id }}
         shell: bash
         run: |
-          set -euo pipefail
-          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
-          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
-          if ! oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value' 2>&1)"; then
-            echo "::notice::OIDC_FETCH_FAILED :: ${oidc:0:700}"
+          trap 'echo "::notice title=DIAG_FAILED::line=$LINENO exit=$?"' ERR
+          set +e
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            echo "::notice::OIDC_ENV_MISSING :: token=${ACTIONS_ID_TOKEN_REQUEST_TOKEN:+set} url=${ACTIONS_ID_TOKEN_REQUEST_URL:+set}"
             exit 0
           fi
-          decoded="$(printf '%s' "$oidc" | jq -R 'split(".") | .[1] | @base64d' 2>/dev/null | jq . 2>/dev/null || echo '{}')"
-          claims="$(printf '%s' "$decoded" | jq -r '"SUB=\(.sub // "ABSENT") | WF_REF=\(.workflow_ref // "ABSENT") | JOB_WF_REF=\(.job_workflow_ref // "ABSENT") | REF=\(.ref // "ABSENT") | EVENT=\(.event_name // "ABSENT") | REPO=\(.repository // "ABSENT")"')"
+          raw="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --connect-timeout 10 --max-time 30 --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" 2>&1 || true)"
+          oidc="$(printf '%s' "$raw" | jq -r '.value // empty' 2>/dev/null || true)"
+          case "$oidc" in
+            eyJ*) : ;;
+            *) echo "::notice title=OIDC_FETCH_FAILED::${raw:0:700}" ; exit 0 ;;
+          esac
+          decoded="$(printf '%s' "$oidc" | jq -R 'split(".") | .[1] | @base64d' 2>/dev/null | jq . 2>/dev/null || true)"
+          if [ -z "$decoded" ]; then decoded="{}"; fi
+          claims="$(printf '%s' "$decoded" | jq -r '"SUB=\(.sub // "ABSENT") | WF_REF=\(.workflow_ref // "ABSENT") | JOB_WF_REF=\(.job_workflow_ref // "ABSENT") | REF=\(.ref // "ABSENT") | EVENT=\(.event_name // "ABSENT") | REPO=\(.repository // "ABSENT")"' 2>/dev/null || printf 'DECODE_FAILED payload=%s' "$(printf '%s' "$oidc" | cut -d. -f2 | head -c 200)")"
           echo "::notice title=CLAIMS::$claims"
-          code="$(curl --silent --show-error --connect-timeout 10 --max-time 30 -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" -H "Content-Type: application/json" -H "Authorization: Bearer $oidc" --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')" -o /tmp/claim-body.txt -w '%{http_code}')" || code="curl_exit_$?"
+          code="$(curl --silent --show-error --connect-timeout 10 --max-time 30 -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" -H "Content-Type: application/json" -H "Authorization: Bearer $oidc" --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}' 2>/dev/null || echo '{action:"worker_claim"}')" -o /tmp/claim-body.txt -w '%{http_code}')" || code="curl_exit_$?"
           echo "::notice title=CLAIM_HTTP_STATUS::$code"
           echo "::notice title=CLAIM_BODY::$(head -c 900 /tmp/claim-body.txt 2>/dev/null)"
+          exit 0
 
       - name: Verify emergency stop before worker activity
         env:

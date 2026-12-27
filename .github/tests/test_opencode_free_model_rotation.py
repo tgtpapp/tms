@@ -61,6 +61,33 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                         self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
             self.assertEqual(captured["TMS_OPENCODE_TOKEN"], "legacy-token")
 
+    def test_read_only_smoke_reports_response_without_claiming_a_patch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            process = Mock()
+            process.returncode = 0
+            process.communicate.return_value = ("TMS_OPENCODE_SMOKE_OK", None)
+            calls = []
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                return process
+
+            from io import StringIO
+            from contextlib import redirect_stdout
+            output = StringIO()
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "test-key"}):
+                with redirect_stdout(output):
+                    self.assertEqual(
+                        MODULE.run_rotation(
+                            task, agent="plan", popen=fake_popen, require_changes=False
+                        ),
+                        0,
+                    )
+            self.assertEqual(len(calls), 1)
+            self.assertIn("Phản hồi smoke test hợp lệ", output.getvalue())
+            self.assertNotIn("tạo thay đổi mới", output.getvalue())
+
     def test_falls_through_failure_and_stops_when_next_model_creates_patch(self):
         with tempfile.TemporaryDirectory() as directory:
             task = self.task_file(directory)

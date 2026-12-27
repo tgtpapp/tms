@@ -1294,6 +1294,7 @@
         "web/e2e/giao-dien-premium.spec.ts",
         "web/e2e/silent-update-notice.spec.ts",
         "web/e2e/silent-update.spec.ts",
+        "web/e2e/dieu-huong-sidebar.spec.ts",
         "web/tests/unit/silentUpdate.test.ts",
         "web/tests/unit/silentUpdateSw.test.ts"
       ]
@@ -1413,6 +1414,7 @@
         "web/tests/unit/businessDraft.test.ts",
         "web/tests/unit/screenCapture.test.ts",
         "web/tests/unit/experience.test.ts",
+        "web/tests/unit/taiLai.test.ts",
         "web/tests/unit/safeActivity.test.ts",
         "web/tests/unit/dashboard.test.ts",
         "web/tests/unit/lunar.test.ts"

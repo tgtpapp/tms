@@ -1,9 +1,16 @@
 import { test, expect } from '@playwright/test';
 
+// Bản dựng Super Admin luôn phát ra `admin.html` (xem `vite build --mode admin`).
+// - Job E2E riêng phục vụ thư mục dist-admin ở gốc, đồng thời chép admin.html -> index.html.
+// - Job hồi quy phụ thuộc dùng chung chép dist-admin/admin.html + admin-assets vào dist/ của
+//   TMS tenant. Vì vậy phải mở đúng `/admin.html`; mở `/` sẽ rơi vào app tenant (đăng nhập nhà xe)
+//   và làm smoke test Super Admin báo sai.
+const ADMIN_ENTRY = '/admin.html';
+
 test('Super Admin entrypoint renders its own login screen independently', async ({ page }) => {
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  await page.goto('/');
+  await page.goto(ADMIN_ENTRY);
   await expect(page).toHaveTitle('TMS AI – Trung tâm quản trị nền tảng');
   await expect(page.locator('input[autocomplete="email"]')).toBeVisible();
   await expect(page.locator('input[type="password"]')).toBeVisible();
@@ -92,7 +99,7 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
       },
     },
   });
-  await page.goto('/');
+  await page.goto(ADMIN_ENTRY);
 
   await expect(page.locator('.sa-page-heading h1'), 'Workspace result: ' + await page.locator('body').innerText() + ' | Requests: ' + requestTrace.join(' ; ') + ' | API: ' + authTrace.join(' ; ')).toHaveText('Tổng quan nền tảng');
   await expect(page.locator('.sa-nav-item')).toHaveCount(8);

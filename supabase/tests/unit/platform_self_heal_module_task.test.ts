@@ -2,6 +2,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   buildModuleTaskIssue,
   decideModuleTaskDedup,
+  findOpenDraftModuleTaskPullRequest,
   mapOpenCodeTaskStatus,
   MODULE_TASK_OPTIONS,
   PROMPT_MAX_LENGTH,
@@ -98,8 +99,19 @@ Deno.test("dedup decision reuses issued tasks, blocks in-flight dupes and allows
   assertEquals(decideModuleTaskDedup({ module_task_status: "blocked" }), "create");
 });
 
-Deno.test("status mapping prefers recorded evidence and never invents draft PR readiness", () => {
-  assertEquals(mapOpenCodeTaskStatus("running", { draft_pr_url: "https://github.com/x/pull/2" }), "draft_pr_ready");
+Deno.test("status mapping does not trust a stale Draft PR URL without live GitHub evidence", () => {
+  assertEquals(mapOpenCodeTaskStatus("running", { draft_pr_url: "https://github.com/tgtpapp/tms/pull/574", module_task_status: "draft_pr_ready" }), "running");
+  assertEquals(mapOpenCodeTaskStatus("success", { draft_pr_url: "https://github.com/tgtpapp/tms/pull/574", module_task_status: "draft_pr_ready" }), "blocked");
+  assertEquals(findOpenDraftModuleTaskPullRequest([
+    { html_url: "https://github.com/tgtpapp/tms/pull/574", state: "closed", draft: true },
+    { html_url: "https://github.com/tgtpapp/tms/pull/575", state: "open", draft: false },
+  ]), null);
+  assertEquals(findOpenDraftModuleTaskPullRequest([
+    { html_url: "https://github.com/tgtpapp/tms/pull/574", state: "open", draft: true },
+  ]), { html_url: "https://github.com/tgtpapp/tms/pull/574" });
+  assertEquals(findOpenDraftModuleTaskPullRequest([
+    { html_url: "https://github.com/other/repo/pull/574", state: "open", draft: true },
+  ]), null);
   assertEquals(mapOpenCodeTaskStatus("failure", { module_task_status: "blocked" }), "blocked");
   assertEquals(mapOpenCodeTaskStatus("queued", {}), "queued");
   assertEquals(mapOpenCodeTaskStatus("dispatching", {}), "queued");

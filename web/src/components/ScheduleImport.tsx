@@ -11,7 +11,7 @@ import { dirName, reverseName, type Dir } from '../lib/routes';
 import { parseVxLayoutPayload, parseVxPayload, type VxLayout, type VxPayload } from '../lib/vexereTickets';
 import { VexereSeatSync } from './VexereSeatSync';
 import { VexereTicketSync } from './VexereTicketSync';
-import { duplicateKeys, isSafeAutoApplyRow, isExplicitVexereUnassignedDriver, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
+import { duplicateKeys, isSafeAutoApplyDate, isSafeAutoApplyRow, isExplicitVexereUnassignedDriver, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
 
 interface Route { id: string; code: string; name: string; name_ve: string | null; is_active: boolean }
 interface Trip { id: string; route_id: string; direction: Dir; service_date: string; depart_at: string; arrive_at: string; vehicle_id: string | null; status: string;
@@ -494,7 +494,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   // Chỉ tự ghi những chuyến đã khớp duy nhất với chuyến TMS và xe/lái xe đều nhận diện được.
   // Chuyến mới, dòng hủy, thiếu dữ liệu hoặc xung đột vẫn để người dùng xem xét.
   useEffect(() => {
-    if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length || !P.ngay || P.ngay !== day) return;
+    if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length || !isSafeAutoApplyDate(P.ngay, day)) return;
     // Auto-apply tuyệt đối không chạm chuyến có vé/hàng hoặc đã có lịch sử xuất bến,
     // kể cả khi có cờ mở khóa chỉnh sửa; các dòng này vẫn hiện để người dùng kiểm tra tay.
     const matched = rows.filter((r) => isSafeAutoApplyRow(r, busyTrips));

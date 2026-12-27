@@ -6,6 +6,7 @@ const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 const selfHeal = readFileSync(".github/workflows/tms-main-self-heal.yml", "utf8");
 const selfHealEdge = readFileSync("supabase/functions/platform-self-heal/index.ts", "utf8");
 const autoRepair = readFileSync(".github/workflows/tms-ai-auto-repair.yml", "utf8");
+const issueAgent = readFileSync(".github/workflows/opencode-issue-agent.yml", "utf8");
 
 function jobBlock(name, nextJob) {
   const start = ci.indexOf("\n  " + name + ":");
@@ -356,4 +357,14 @@ test("branch self-heal worker enforces the complete bounded repair lifecycle wit
   assert.match(worker, /conclusion.*success/);
   assert.match(worker, /conclusion.*failure/);
   assert.doesNotMatch(worker, /gh pr merge|gh workflow run .*deploy|wrangler deploy|supabase db push/i);
+});
+
+test("issue OpenCode agent uses a supported Console API key and fails closed when it is missing", () => {
+  assert.match(issueAgent, /OPENCODE_API_KEY: \\$\\{\\{ secrets\\.OPENCODE_API_KEY \\}\\}/);
+  assert.match(issueAgent, /oc_sk_/);
+  assert.match(issueAgent, /TMS_OPENCODE_TOKEN=/);
+  assert.doesNotMatch(issueAgent, /ACTIONS_ID_TOKEN_REQUEST_(?:TOKEN|URL)|grant_type=urn:ietf:params:oauth:grant-type:token-exchange/);
+  assert.doesNotMatch(issueAgent, /id-token:\\s*write/);
+  assert.match(issueAgent, /action": "shell", "resource": "\\*", "effect": "deny"/);
+  assert.match(issueAgent, /Validate patch and block protected paths/);
 });

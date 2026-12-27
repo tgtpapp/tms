@@ -39,9 +39,27 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
     def test_requires_key(self):
         with tempfile.TemporaryDirectory() as directory:
             task = self.task_file(directory)
-            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": ""}):
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "", "TMS_OPENCODE_TOKEN": ""}):
                 with self.assertRaisesRegex(RuntimeError, "OPENCODE_API_KEY"):
                     MODULE.run_rotation(task)
+
+    def test_accepts_legacy_oidc_token_for_existing_workflows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            process = Mock()
+            process.returncode = 0
+            process.communicate.return_value = ("patch created", None)
+            captured = {}
+
+            def fake_popen(command, **kwargs):
+                captured.update(kwargs["env"])
+                return process
+
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "", "TMS_OPENCODE_TOKEN": "legacy-token"}):
+                with unittest.mock.patch.object(MODULE, "_workspace_fingerprint", side_effect=["base", "new"]):
+                    with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
+                        self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+            self.assertEqual(captured["TMS_OPENCODE_TOKEN"], "legacy-token")
 
     def test_falls_through_failure_and_stops_when_next_model_creates_patch(self):
         with tempfile.TemporaryDirectory() as directory:

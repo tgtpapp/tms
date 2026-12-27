@@ -189,9 +189,26 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--primary-rin
 .lenh .c { text-align: center; }
 /* Quốc hiệu luôn một dòng. Trên màn hình hẹp (xem trước giấy tờ trên điện thoại) khối tên cơ quan và quốc hiệu xếp dọc, không ép quốc hiệu xuống dòng */
 .quoc-hieu { white-space: nowrap; }
-@media (max-width: 720px) {
-  table.quoc-hieu-tbl, table.quoc-hieu-tbl tbody, table.quoc-hieu-tbl tr, table.quoc-hieu-tbl td { display: block !important; width: 100% !important; }
-  table.quoc-hieu-tbl td { margin-bottom: 6px; padding-left: 0 !important; padding-right: 0 !important; }
+/* Đầu trang văn bản là bảng 2 cột theo thể thức; KHÔNG xếp dọc trên điện thoại.
+   Trang A4 được thu nhỏ theo viewport, vì vậy giữ nguyên cấu trúc bảng ở mọi kích thước. */
+@media screen and (max-width: 720px) {
+  .lenh-overlay .lenh table.quoc-hieu-tbl {
+    display: table !important;
+    width: 100% !important;
+    table-layout: fixed !important;
+    overflow: visible !important;
+  }
+  .lenh-overlay .lenh table.quoc-hieu-tbl > tbody { display: table-row-group !important; }
+  .lenh-overlay .lenh table.quoc-hieu-tbl tr { display: table-row !important; }
+  .lenh-overlay .lenh table.quoc-hieu-tbl td {
+    display: table-cell !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 5px !important;
+    vertical-align: top !important;
+  }
+  .lenh-overlay .lenh table.quoc-hieu-tbl td:first-child { width: 42% !important; }
+  .lenh-overlay .lenh table.quoc-hieu-tbl td:last-child { width: 58% !important; }
 }
 @media (max-width: 360px) { .quoc-hieu { font-size: 11px; } }
 .lenh .r { text-align: right; margin: 6px 0; }

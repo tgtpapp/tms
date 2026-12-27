@@ -162,7 +162,11 @@ async function runRepositoryScan(depth: ScanDepth) {
   findings.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity] || a.path.localeCompare(b.path) || a.line - b.line);
   const summary = summarizeFindings(findings);
   const ciResultVerified = latestCi.status === "completed" && ["success", "failure"].includes(latestCi.conclusion ?? "");
-  const complete = !treePayload.truncated && !selection.truncated && selection.unownedSourceFiles === 0 && selection.oversizedSourceFiles === 0 && failedFiles === 0 && dependencyAdvisories.status === "available" && ciResultVerified;
+  // `complete` reflects scan *coverage* only: did we read every eligible source file?
+  // It must NOT depend on main CI state or Dependabot readability (external token perms),
+  // otherwise a healthy diagnostic scan is wrongly reported as partial/incomplete.
+  // Those signals stay available in `coverage`/`latest_main_ci`/`dependency_advisories`.
+  const complete = !treePayload.truncated && !selection.truncated && selection.unownedSourceFiles === 0 && selection.oversizedSourceFiles === 0 && failedFiles === 0;
   const dependencyBlocking = dependencyAdvisories.status === "available" && (dependencyAdvisories.critical + dependencyAdvisories.high) > 0;
   const ciBlocking = latestCi.status === "completed" && latestCi.conclusion === "failure";
   return {
@@ -182,6 +186,7 @@ async function runRepositoryScan(depth: ScanDepth) {
       selection_truncated: selection.truncated,
       failed_file_reads: failedFiles,
       dependency_advisories: dependencyAdvisories.status,
+      ci_result_verified: ciResultVerified,
       runtime_health: "not_scanned_production_boundary",
     },
     dependency_advisories: dependencyAdvisories,
@@ -313,8 +318,36 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     return json(409, { error: "Không giành được quyền dispatch nguyên tử; yêu cầu đã dừng hoặc không còn ở trạng thái chờ." });
   }
 
+  // Global concurrency cap: max_concurrent_branches limits ALL active branch-repair
+  // workers repo-wide, not just the candidates of this single request — otherwise
+  // two concurrent dispatches could exceed the configured cap. Fail closed if the
+  // worker state cannot be read.
+  const activeWorkers = await countActiveWorkflowRuns(WORKFLOW);
+  if (activeWorkers === null) {
+    await service.from("platform_self_heal_runs").update({
+      status: "failure",
+      details: { ...((run.details ?? {}) as Record<string, unknown>), error: "Không đọc được trạng thái worker tự sửa; từ chối dispatch (fail-closed)." },
+    }).eq("id", runId).eq("status", "dispatching");
+    return json(502, { error: "Không đọc được trạng thái worker tự sửa; từ chối dispatch (fail-closed)." });
+  }
+  const availableSlots = Math.max(0, maxConcurrentBranches - activeWorkers);
+  if (availableSlots === 0) {
+    await service.from("platform_self_heal_runs").update({
+      status: "success",
+      details: {
+        ...((run.details ?? {}) as Record<string, unknown>),
+        result: "branch_worker_concurrency_cap",
+        active_branch_workers: activeWorkers,
+        max_concurrent_branches: maxConcurrentBranches,
+        note: "Đã đạt giới hạn số nhánh sửa đồng thời; thử lại sau khi worker hiện tại hoàn tất.",
+      },
+    }).eq("id", runId).eq("status", "dispatching");
+    return json(200, { accepted: true, dispatched: 0, message: `Đã đạt giới hạn ${maxConcurrentBranches} nhánh sửa đồng thời (${activeWorkers} worker đang chạy).` });
+  }
+  const candidatesToDispatch = candidates.slice(0, availableSlots);
+
   const dispatched: Array<{ branch: string; ci_run_id: string }> = [];
-  for (const candidate of candidates) {
+  for (const candidate of candidatesToDispatch) {
     // Re-read the durable emergency-stop flag and run state immediately before EVERY dispatch.
     // The stop RPC marks queued requests cancelled before it attempts to cancel existing workers.
     const dispatchStopReason = await stopReason(service, runId);
@@ -374,16 +407,23 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
 const OPENCODE_WORKFLOW_FILE = "opencode-issue-agent.yml";
 const OPENCODE_OWNER_LOGIN = "tgtpapp";
 
-// Đếm run OpenCode đang xếp hàng hoặc đang chạy; null nếu không đọc được (fail-closed).
-async function countActiveOpenCodeRuns(): Promise<number | null> {
+// Đếm run đang xếp hàng hoặc đang chạy của một workflow; null nếu không đọc được (fail-closed).
+async function countActiveWorkflowRuns(workflowFile: string): Promise<number | null> {
   let total = 0;
-  for (const status of ["queued", "in_progress"]) {
-    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?status=${status}&per_page=1`, { headers: ghHeaders });
+  // "requested"/"waiting" are pre-queue states GitHub reports while a run holds a
+  // concurrency slot or awaits approval — counting only queued/in_progress would
+  // under-count active runs and let the cap be exceeded.
+  for (const status of ["requested", "waiting", "queued", "in_progress"]) {
+    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflowFile}/runs?status=${status}&per_page=1`, { headers: ghHeaders });
     if (!response.ok) return null;
     const payload = await response.json() as { total_count?: number };
     total += payload.total_count ?? 0;
   }
   return total;
+}
+
+function countActiveOpenCodeRuns(): Promise<number | null> {
+  return countActiveWorkflowRuns(OPENCODE_WORKFLOW_FILE);
 }
 
 async function dispatchOpenCodeTask(body: { module?: unknown; prompt?: unknown } | null, service: ReturnType<typeof createClient<any>>) {
@@ -742,19 +782,29 @@ async function handleRequest(req: Request) {
           }
         : { status: "first_complete_scan" as const };
       // Structured, per-gate acceptance record for this scan (CLAUDE.md §20.6.7).
+      // Gates separate the scan's own findings from external signals (main CI,
+      // Dependabot) so every FAIL is attributable to exactly one source.
+      const mainCiBlocking = scan.latest_main_ci.status === "completed" && scan.latest_main_ci.conclusion === "failure";
+      const dependencyBlocking = scan.dependency_advisories.status === "available" && (scan.dependency_advisories.critical + scan.dependency_advisories.high) > 0;
+      const scanFindingsBlocking = scan.summary.critical + scan.summary.high > 0;
       const acceptance = {
         scope: "source_scan_read_only" as const,
         gates: {
           m07_excluded: "PASS" as const,
           secrets_redacted: "PASS" as const,
           coverage_complete: scan.complete ? ("PASS" as const) : ("FAIL" as const),
-          blocking_findings: scan.blocking ? ("FAIL" as const) : ("PASS" as const),
+          main_ci_healthy: !mainCiBlocking ? ("PASS" as const) : ("FAIL" as const),
+          dependency_advisories_clean: !dependencyBlocking ? ("PASS" as const) : ("FAIL" as const),
+          blocking_findings: !scanFindingsBlocking ? ("PASS" as const) : ("FAIL" as const),
         },
         overall: scan.complete && !scan.blocking ? ("PASS" as const) : ("FAIL" as const),
       };
       const scanResult = { ...scan, scan_id: runId, comparison, acceptance };
       const afterScanStop = await stopReason(service, runId);
-      const finalStatus = afterScanStop ? "cancelled" : scan.complete && !scan.blocking ? "success" : "failure";
+      // A finished scan with full coverage is a successful diagnostic even when it
+      // reports findings — "issues_found" lives in scan_state/acceptance, not in the
+      // run status. Only incomplete coverage makes the scan run itself fail.
+      const finalStatus = afterScanStop ? "cancelled" : scan.complete ? "success" : "failure";
       const details = {
         ...((scanRun.details ?? {}) as Record<string, unknown>),
         scan: scanResult,
@@ -769,7 +819,7 @@ async function handleRequest(req: Request) {
       const message = error instanceof Error ? error.message : "Không thể hoàn tất lượt quét.";
       await service.from("platform_self_heal_runs").update({
         status: "failure",
-        details: { ...((scanRun.details ?? {}) as Record<string, unknown>), scan_state: "failed", scan_error: message, scan_finished_at: new Date().toISOString() },
+        details: { ...((scanRun.details ?? {}) as Record<string, unknown>), scan_state: "failure", scan_error: message, scan_finished_at: new Date().toISOString() },
       }).eq("id", runId);
       return json(502, { error: message });
     }

@@ -125,6 +125,20 @@ Các thành phần sở hữu (`module-ownership.json` scope `SA05`):
 
 Kiểm thử đã chạy: `python3 -m unittest test_self_heal_taxonomy` → **6/6 PASS** (sau khi sửa worker). Unit test Deno/Node của SA05 không chạy được trong sandbox (không có Deno), nhưng đã được dây vào CI (`admin-module-tests` + `run-module-unit-tests.mjs SA05`).
 
+### 8.1. Vòng rà soát sâu #2 (cùng ngày) — sửa lỗi logic thật
+
+| STT | Lỗi tìm thấy | Sửa | File |
+|---|---|---|---|
+| 1 | Quét mã nguồn sạch bị đánh giá `failure` khi CI main đang chạy giữa chừng hoặc token không đọc được Dependabot (cả hai nằm trong gate `complete`) — trộn lẫn "độ phủ quét" với "trạng thái bên ngoài" | Tách `complete` = chỉ độ phủ (tree/selection/failed_files); thêm `coverage.ci_result_verified`; tín hiệu CI/Dependabot vẫn đầy đủ trong `latest_main_ci`/`dependency_advisories` | `index.ts` |
+| 2 | Trạng thái cuối của run quét: quét hoàn tất + có phát hiện → `failure` (sai: diagnostic đã làm đúng việc) | `finalStatus = complete ? success : failure`; "issues_found" nằm ở `scan_state`/`acceptance`, không nằm ở trạng thái run | `index.ts` |
+| 3 | Gate nghiệm thu `blocking_findings` trộn 3 nguồn FAIL khác nhau (CI, Dependabot, phát hiện quét) — không truy vết được nguồn | Tách thành 3 gate attributable: `main_ci_healthy`, `dependency_advisories_clean`, `blocking_findings` (chỉ phát hiện của quét) | `index.ts` |
+| 4 | **Vi phạm cap toàn cục**: `max_concurrent_branches` chỉ chặn số nhánh mỗi lần dispatch — 2 lần dispatch song song mỗi lần N nhánh = 2N worker vượt cap | Đếm run worker đang chạy toàn repo (`countActiveWorkflowRuns(WORKFLOW)`) sau khi giành claim nguyên tử; chỉ dispatch `availableSlots`; không đọc được trạng thái → 502 fail-closed; chạm cap → run `success` + `result: branch_worker_concurrency_cap` | `index.ts` |
+| 5 | Đếm run OpenCode thiếu trạng thái `requested`/`waiting` (GitHub báo khi giữ slot concurrency/chờ duyệt) → under-count → vượt cap `max_concurrent_opencode_runs` | Gộp thành `countActiveWorkflowRuns(workflowFile)`, đếm đủ 4 trạng thái `requested/waiting/queued/in_progress` | `index.ts` |
+| 6 | Worker nhận `scope` nhưng **không thực thi** — chỉ ghi vào body PR; `source_only` nếu bị dispatch lạc vẫn sửa; giá trị lạ không bị chặn | Validate `^(source_ci|ci_only)$` fail-closed ở cả 2 bước sửa (giá trị lạ + `source_only` bị từ chối — defense-in-depth vì coordinator không bao giờ dispatch source_only); chèn dòng phạm vi vào prompt agent (`ci_only` → chỉ sửa tệp liên quan trực tiếp lỗi CI trong log) | `tms-self-heal-worker.yml` |
+| 7 | Catch-path của action `scan` ghi `scan_state: "failed"` nhưng action `status` chỉ nhận diện terminal-state là `"failure"` → quét lỗi không bao giờ được coi là kết thúc | Thống nhất `scan_state: "failure"` | `index.ts` |
+
+Kiểm chứng vòng #2: YAML parse OK (PyYAML, 14 steps, REPAIR_SCOPE có ở cả 2 bước); `node --experimental-strip-types --check` PASS cho cả 4 file TS của SA05 (`index.ts`, `scanner.ts`, `opencode-task.ts`, `scan-local.ts`); taxonomy test **6/6 PASS**.
+
 ---
 
 ## 9. Phán quyết: SA05 hoàn thiện chưa?

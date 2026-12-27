@@ -67,6 +67,43 @@ interface Staff { id: string; full_name: string; is_active: boolean; department:
 interface Form { id: string | null; number: string | null; template: Template; signed_on: string; title: string; titleAuto: boolean; staff_id: string; content: Content; req: string; archive: boolean }
 type Field = { key: string; label: string; area?: number; type?: string; ph?: string; hint?: string; options?: [string, string][]; list?: boolean };
 
+/** Bảng giá vé hiện hành của tenant đang đăng nhập. RLS giới hạn dữ liệu theo app.current_tenant_id(); không dùng dữ liệu nhà xe khác. */
+async function loadNoticeFareAppendix(at: string): Promise<{ route: string; direction: string; from: string; to: string; price: number }[]> {
+  const { data: rawTables, error: tableError } = await supabase.from('fare_tables')
+    .select('id, route_id, valid_from, valid_to, direction')
+    .lte('valid_from', at).or(`valid_to.is.null,valid_to.gte.${at}`)
+    .order('valid_from', { ascending: false });
+  if (tableError) throw tableError;
+  const latest = new Map<string, { id: string; route_id: string; direction: string | null }>();
+  for (const row of rawTables ?? []) if (!latest.has(row.route_id)) latest.set(row.route_id, { id: row.id, route_id: row.route_id, direction: row.direction });
+  const tables = [...latest.values()];
+  if (!tables.length) return [];
+  const ids = tables.map((x) => x.id), routeIds = tables.map((x) => x.route_id);
+  const [{ data: items, error: itemError }, { data: routes, error: routeError }] = await Promise.all([
+    supabase.from('fare_table_items').select('table_id, seq, from_stop_id, to_stop_id, price').in('table_id', ids).order('seq'),
+    supabase.from('routes').select('id, name, code').in('id', routeIds),
+  ]);
+  if (itemError) throw itemError;
+  if (routeError) throw routeError;
+  const stopIds = [...new Set((items ?? []).flatMap((x) => [x.from_stop_id, x.to_stop_id].filter(Boolean) as string[]))];
+  const { data: stops, error: stopError } = stopIds.length
+    ? await supabase.from('stops').select('id, name').in('id', stopIds)
+    : { data: [], error: null };
+  if (stopError) throw stopError;
+  const routeById = new Map((routes ?? []).map((x) => [x.id, x]));
+  const stopById = new Map((stops ?? []).map((x) => [x.id, x.name]));
+  const directionByTable = new Map(tables.map((x) => [x.id, x.direction || '']));
+  return (items ?? []).map((item) => ({
+    route: routeById.get(tables.find((x) => x.id === item.table_id)?.route_id ?? '')?.name
+      || routeById.get(tables.find((x) => x.id === item.table_id)?.route_id ?? '')?.code || 'Tuyến chưa đặt tên',
+    direction: directionByTable.get(item.table_id) || 'Hai chiều',
+    from: item.from_stop_id ? (stopById.get(item.from_stop_id) || 'Điểm đón') : 'Toàn tuyến',
+    to: item.to_stop_id ? (stopById.get(item.to_stop_id) || 'Điểm trả') : 'Toàn tuyến',
+    price: Number(item.price),
+  }));
+}
+
+
 const FIELDS: Record<Template, Field[]> = {
   qd_bo_nhiem: [
     { key: 'chuc_danh', label: 'Chức danh bổ nhiệm' }, { key: 'hieu_luc', label: 'Có hiệu lực từ ngày', type: 'date', hint: 'Để trống thì lấy ngày ký' },
@@ -263,6 +300,9 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     setBusy('Đang dựng văn bản…');
     try {
       const x = await loadDocCtx(tenantId, me, staffId, (content.gd_staff_id as string | undefined) || null);
+      const renderContent = t === 'thong_bao'
+        ? { ...content, phu_luc_gia_ve: JSON.stringify(await loadNoticeFareAppendix(signed)), phu_luc_gia_ve_ngay: signed }
+        : content;
       // img: ảnh biên bản (undefined = lấy theo biên bản đã đính kèm trong văn bản)
       const im = img !== undefined ? img : t === 'giay_xac_nhan' && content.bien_ban ? await bienBanDataUrl(content.bien_ban) : null;
       const part = only === 'don' ? 'Đơn xin nghỉ việc'
@@ -274,7 +314,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
         : only === 'nq_nd' ? 'Nội quy lao động'
         : tplOf(t).name;
       const shownNo = t === 'giay_xac_nhan' && (only === 'xn' || only === 'gt') ? giayNumLabel(number, only) : number;
-      setView({ title: `${part} · ${shownNo}`, pages: docPages(t, number, signed, title, content, x, only, im), sheet: isWord(t), fit1: t === 'ke_khai_gia_tet' });
+      setView({ title: `${part} · ${shownNo}`, pages: docPages(t, number, signed, title, renderContent, x, only, im), sheet: isWord(t), fit1: t === 'ke_khai_gia_tet' });
     } catch (e) { toast('error', errMsg(e)); } finally { setBusy(''); }
   }
   async function archive(d: OfficialDoc) {
@@ -293,6 +333,10 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
     setBusy(f.id ? 'Đang lưu…' : 'Đang cấp số…');
     try {
       let content = f.content;
+      if (f.template === 'thong_bao') {
+        const fares = await loadNoticeFareAppendix(f.signed_on);
+        content = { ...content, phu_luc_gia_ve: JSON.stringify(fares), phu_luc_gia_ve_ngay: f.signed_on };
+      }
       if (f.template === 'giay_xac_nhan' && bbNew) {
         // Biên bản mới: lưu ảnh vào kho file trước; tên theo mã văn bản hoặc mã yêu cầu (lưu lại không tạo bản trùng)
         const name = `${tenantId}/van_ban/bien_ban/${f.id ?? f.req}.jpg`;
@@ -533,6 +577,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                 <small className="muted">Thể thức theo NĐ 30/2020/NĐ-CP (A4; lề trên/dưới 20 mm, trái 30 mm, phải 15 mm; Times New Roman 13 pt; đánh số từ trang 2). Cần xác minh trước khi ký đăng ký: tên cơ quan lao động địa phương và giới hạn làm thêm giờ ở Điều 11 (Điều 107 BLLĐ 2019: tối đa 40 giờ/tháng, 200 giờ/năm; trường hợp đặc biệt 300 giờ/năm).</small>
               </div>
             )}
+            {f.template === 'thong_bao' && <div className="tv-info"><b>Phụ lục bảng giá vé tự động</b><br />Khi xem trước hoặc lưu, hệ thống lấy tuyến, chặng và giá vé đang hiệu lực của chính nhà xe đang đăng nhập. Giá vé Tết được thể hiện bằng đúng giá ngày thường; không lấy dữ liệu mẫu hoặc dữ liệu nhà xe khác.</div>}
             {fields.map((x) => (
               <Fragment key={x.key}>
               <label>{x.label}

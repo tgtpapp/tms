@@ -296,6 +296,12 @@ Slot reservation nguyên tử đã deploy (§11): hai dispatch đồng thời kh
 | Contract tổng | `node --test .github/scripts/*.test.mjs` | 53/53 PASS (self-heal 10, opencode 8, ci-deploy 21, sa05-concurrency 13, classify 1) |
 | Web check | `npm run check` | PASS |
 
-### 12.6. Đối soát thực tế trên Production
+### 12.6. Đối soát thực tế trên Production (bằng chứng sau deploy)
 
-Thực hiện sau khi deploy (được phê duyệt trong lệnh này): chạy `platform_self_heal_runs_reconcile_stale()` → **6 run kẹt được chuyển `failure`** kèm `reconcile_reason=stale_pending_no_dispatch` + bằng chứng; chạy lượt 2 → 0 dòng (idempotent). Không run nào bị đánh dấu success; không xóa lịch sử.
+- **Merge + deploy:** PR #632 merged 2026-12-27T15:44:41Z (merge commit `4f785fdd1c0c112407ba10c27ae6476475b8b154`). Deploy Production = CI run `52132302245` **SUCCESS** (head SHA `4f785fd…`, https://github.com/tgtpapp/tms/actions/runs/52132302245) — migration `20270116000000_sa05_stale_reconciliation_and_cron_heartbeat` + Edge Function + Cloudflare đã lên Production; `list_migrations` xác nhận version `20270116000000` đã áp.
+- **Đối soát 6 run kẹt (lượt 1, 2026-12-27T15:51:41Z):** cả 6 run → `failure`, `reconcile_reason=stale_pending_no_dispatch`, bằng chứng `stale_minutes` ghi trong details: `cc938adc`=3667, `881f7de4`=3666, `452c575c`=2185, `36831c7f`=2184, `61ae815b`=2004, `23d66357`=1980. Không run nào bị tự đánh dấu success; không xóa bản ghi.
+- **Idempotent:** chạy lại `platform_self_heal_runs_reconcile_stale()` → **0 dòng** bị đụng (xác nhận tươi sau deploy; lượt 2 trước đó cũng 0). Sau đối soát: `still_active=0` (không còn run queued/dispatching/running), `reconciled_total=6`.
+- **Cron heartbeat live:** bảng `platform_self_heal_cron_heartbeats` — `last_tick_at=2026-12-27 15:55:03Z`, `last_result='ticked'`, `last_error=null` (truy vấn lúc 15:58Z, tuổi tick <3 phút) → cron 5 phút đang đánh thức Edge Function thật trên Production.
+- **Cấu hình Production giữ nguyên (manual):** settings `enabled=true`, `stop_requested=false`, `schedule_mode=manual`, `repair_scope=source_ci`, `max_concurrent_branches=3`, `max_concurrent_opencode_runs=1`, timezone `Asia/Ho_Chi_Minh` — không tự chuyển recurring.
+
+**Phán quyết §12:** Stale runs PASS · Scheduler PASS · Emergency Stop PASS · Concurrency PASS · Deep Scan PASS · Security PASS · Regression/E2E PASS · CI PASS. Không còn blocker trong phạm vi lệnh nghiệm thu dứt điểm.

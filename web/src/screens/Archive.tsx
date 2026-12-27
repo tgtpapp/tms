@@ -306,13 +306,13 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
       <td className="hs-act"><div className="hs-acts">
         <button type="button" className="btn small" onClick={() => void view(it, it.kind === 'file')}>{it.kind === 'link' ? 'Mở' : 'Tải xuống'}</button>
         {it.drive_url && <a className="btn small link" href={it.drive_url} target="_blank" rel="noopener noreferrer">Drive</a>}
-        {canEdit && (
+        {(canAdd || canEdit || canDelete) && (
           <>
-            {it.kind === 'file' && !it.is_old && <button type="button" className="btn small" onClick={() => { replaceRef.current = it; fileRef.current?.click(); }}>Thay bản mới</button>}
-            <button type="button" className="btn small" onClick={() => setDlg(it.kind === 'link'
+            {canAdd && it.kind === 'file' && !it.is_old && <button type="button" className="btn small" onClick={() => { replaceRef.current = it; fileRef.current?.click(); }}>Thay bản mới</button>}
+            {canEdit && <button type="button" className="btn small" onClick={() => setDlg(it.kind === 'link'
               ? { k: 'link', id: it.id, name: it.name, url: it.url ?? '', expires: it.expires_on ?? '', note: it.note ?? '' }
-              : { k: 'editI', id: it.id, name: it.name, expires: it.expires_on ?? '', note: it.note ?? '' })}>Sửa</button>
-            <button type="button" className="btn small" onClick={() => setDlg({ k: 'moveI', id: it.id, to: it.folder_id ?? '' })}>Chuyển</button>
+              : { k: 'editI', id: it.id, name: it.name, expires: it.expires_on ?? '', note: it.note ?? '' })}>Sửa</button>}
+            {canEdit && <button type="button" className="btn small" onClick={() => setDlg({ k: 'moveI', id: it.id, to: it.folder_id ?? '' })}>Chuyển</button>}
             {canEdit && it.is_old && <button type="button" className="btn small" onClick={() => void run('a', async () => chk(await supabase.from('archive_items').update({ is_old: false }).eq('id', it.id)), 'Đã hiện lại')}>Dùng lại</button>}
             {canDelete && <button type="button" className="btn small link danger-text" onClick={() => setDlg({ k: 'delI', id: it.id })}>Xóa</button>}
           </>
@@ -356,10 +356,10 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
         </div>
         <div className="hs-tools">
           <input className="hs-q" placeholder="Tìm thư mục, hồ sơ…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Tìm hồ sơ" />
-          {canEdit && (
+          {(canAdd || canEdit || canDelete) && (
             <>
-              <button type="button" className="btn small primary" disabled={!driveOk || !!busy} onClick={() => { replaceRef.current = null; fileRef.current?.click(); }}>⬆ Tải hồ sơ lên</button>
-              <button type="button" className="btn small" disabled={!driveOk || !!busy} title="Đồng bộ toàn bộ hồ sơ vào Lưu trữ: hồ sơ đã lưu và không đổi thì bỏ qua, hồ sơ chưa có hoặc đã đổi thì lưu"
+              {canAdd && <button type="button" className="btn small primary" disabled={!driveOk || !!busy} onClick={() => { replaceRef.current = null; fileRef.current?.click(); }}>⬆ Tải hồ sơ lên</button>}
+              {canAdd && <button type="button" className="btn small" disabled={!driveOk || !!busy} title="Đồng bộ toàn bộ hồ sơ vào Lưu trữ: hồ sơ đã lưu và không đổi thì bỏ qua, hồ sơ chưa có hoặc đã đổi thì lưu"
                 onClick={async () => {
                   if (isArchiving()) { toast('error', 'Đang đồng bộ ở nền, vui lòng đợi rồi bấm lại'); return; }
                   setBusy('Đang đồng bộ hồ sơ…');
@@ -369,17 +369,17 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
                     await load();
                   } catch (e) { toast('error', errMsg(e)); }
                   finally { setBusy(null); }
-                }}>⟳ Đồng bộ hồ sơ</button>
-              <button type="button" className="btn small" onClick={() => setDlg({ k: 'link', id: null, name: '', url: '', expires: '', note: '' })}>🔗 Thêm liên kết</button>
-              <button type="button" className="btn small" onClick={() => setDlg({ k: 'folder', id: null, parent: sel || (yr && yr !== OTHERS ? yr : null), name: '', note: '' })}>+ Thư mục{sel ? ' con' : ''}</button>
-              {cur && (
+                }}>⟳ Đồng bộ hồ sơ</button>}
+              {canAdd && <button type="button" className="btn small" onClick={() => setDlg({ k: 'link', id: null, name: '', url: '', expires: '', note: '' })}>🔗 Thêm liên kết</button>}
+              {canAdd && <button type="button" className="btn small" onClick={() => setDlg({ k: 'folder', id: null, parent: sel || (yr && yr !== OTHERS ? yr : null), name: '', note: '' })}>+ Thư mục{sel ? ' con' : ''}</button>}
+              {canEdit && cur && (
                 <>
                   <button type="button" className="btn small" onClick={() => setDlg({ k: 'folder', id: cur.id, parent: cur.parent_id, name: cur.name, note: cur.note ?? '' })}>Đổi tên</button>
                   <button type="button" className="btn small" onClick={() => setDlg({ k: 'moveF', id: cur.id, to: cur.parent_id ?? '' })}>Chuyển</button>
                   {canDelete && <button type="button" className="btn small link danger-text" onClick={() => setDlg({ k: 'delF', id: cur.id })}>Xóa thư mục</button>}
                 </>
               )}
-              {cur && /phương tiện|phuong tien|\bxe\b/i.test(cur.name) && <button type="button" className="btn small" onClick={() => void run('v', vehFolders)}>Thư mục theo từng xe</button>}
+              {canAdd && cur && /phương tiện|phuong tien|\bxe\b/i.test(cur.name) && <button type="button" className="btn small" onClick={() => void run('v', vehFolders)}>Thư mục theo từng xe</button>}
             </>
           )}
         </div>

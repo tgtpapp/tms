@@ -3,9 +3,15 @@
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 export const BLANK = '..............';
 function companyNameHtml(name: string): string {
-  const value = String(name || 'ĐƠN VỊ BAN HÀNH').trim().toUpperCase();
-  const legal = /^(CÔNG TY TNHH MTV|CÔNG TY TNHH|CÔNG TY CỔ PHẦN|CÔNG TY CP|DOANH NGHIỆP TƯ NHÂN|HỢP TÁC XÃ)\s+(.+)$/i.exec(value);
-  return legal ? `${esc(legal[1])}<br>${esc(legal[2])}` : esc(value);
+  const value = String(name || 'ĐƠN VỊ BAN HÀNH').trim().toUpperCase().replace(/\\s+/g, ' ');
+  // Chuẩn hóa mọi cách ghi loại hình TNHH một thành viên về đúng dạng viết tắt MTV.
+  // Không áp dụng cho TNHH hai thành viên trở lên hoặc các loại hình doanh nghiệp khác.
+  const normalized = value.replace(
+    /^CÔNG TY (?:TRÁCH NHIỆM HỮU HẠN|TNHH) (?:MỘT|1) THÀNH VIÊN(?=\\s|$)/,
+    'CÔNG TY TNHH MTV',
+  );
+  const legal = /^(CÔNG TY TNHH MTV|CÔNG TY TNHH|CÔNG TY CỔ PHẦN|CÔNG TY CP|DOANH NGHIỆP TƯ NHÂN|HỢP TÁC XÃ)\\s+(.+)$/i.exec(normalized);
+  return legal ? `${esc(legal[1])}<br>${esc(legal[2])}` : esc(normalized);
 }
 function quocHieuInner(noi: string, date: string): string {
   return `<b class="quoc-hieu">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><span style="display:inline-block;border-bottom:1px solid #000;padding-bottom:1px"><b>Độc lập - Tự do - Hạnh phúc</b></span>` +

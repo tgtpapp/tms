@@ -262,8 +262,8 @@ const kinhGuiHtml = (kg: string[]) => {
   if (ls.length <= 1) return `<div style="margin:12px 0 8px">Kính gửi: ${esc(ls[0] ?? '........')}</div>`;
   return `<table style="border-collapse:collapse;margin:12px 0 8px"><tr><td style="vertical-align:top;white-space:nowrap;padding-right:6px">Kính gửi:</td><td style="vertical-align:top">${ls.map((s, i) => `<div>- ${esc(s)}${i === ls.length - 1 ? '.' : ';'}</div>`).join('')}</td></tr></table>`;
 };
-const foot = (x: DocCtx, noiNhan: string, title?: string[], kyHieu = true) => `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>
-  <td style="width:50%;vertical-align:top"><span style="font-size:12pt"><b><i>Nơi nhận:</i></b></span>${lines(noiNhan).map((l) => `<br><span style="font-size:11pt">${esc(l)}</span>`).join('')}${kyHieu ? '<div style="font-size:11pt;margin-top:6px">Ký hiệu người soạn thảo: ……… · Số bản: ………</div>' : ''}</td>
+const foot = (x: DocCtx, noiNhan: string, title?: string[]) => `<table style="width:100%;border-collapse:collapse;margin-top:14px"><tr>
+  <td style="width:50%;vertical-align:top"><span style="font-size:12pt"><b><i>Nơi nhận:</i></b></span>${lines(noiNhan).map((l) => `<br><span style="font-size:11pt">${esc(l)}</span>`).join('')}</td>
   ${docSign(x, (title ?? [x.title]).map((l) => esc(l.toUpperCase())).join('<br>'), 50)}</tr></table>`;
 /** Mỗi trang văn bản hành chính: khung lề NĐ 30/2020 (Phụ lục I), TNR 13 pt, căn đều hai lề. */
 const wrap = (s: string) => officialFrame(s);
@@ -459,7 +459,7 @@ function keKhaiCongVan(number: string, signed: string, c: Content, x: DocCtx): s
     ${pp(`${esc(x.company.name)} gửi Bảng kê khai tăng giá cước vận tải bằng ô tô từ ngày ${dd(c.ngay_tu)} đến hết ngày ${dd(c.ngay_den)} (đính kèm).`)}
     ${pp(`Mức giá kê khai này thực hiện từ ngày ${dd(c.ngay_tu)}.`)}
     ${pp(`${esc(x.company.name)} xin chịu trách nhiệm trước pháp luật về tính chính xác của mức giá mà chúng tôi đã kê khai./.`)}</div>
-    ${foot(x, '- Như trên;\n- Lưu VT:', undefined, false)}
+    ${foot(x, '- Như trên;\n- Lưu VT:')}
     <div style="margin-top:12px;font-size:12pt">- Họ tên người nộp Biểu mẫu: <b>${esc(nop)}</b><br>- Số điện thoại liên lạc: ${esc(x.phone || '……')}</div>
     <div style="margin-top:12px;text-align:center;font-size:12pt"><b>Ghi nhận của cơ quan tiếp nhận</b><br><i>(Cơ quan tiếp nhận Biểu mẫu kê khai giá ghi ngày, tháng, năm nhận được Biểu mẫu kê khai giá và đóng dấu công văn đến)</i></div>`);
 }
@@ -650,7 +650,7 @@ export function docHtml(t: Template, number: string, signed: string, title: stri
       ${pp(`5. Thời gian áp dụng: từ ngày ${dd(c.ngay_tu)} đến hết ngày ${dd(c.ngay_den)}.`)}
       ${pp('6. Phân tích nguyên nhân điều chỉnh tăng giá kê khai:')}
       ${(why.length ? why : ['……']).map((l) => pp(esc(l))).join('')}
-      ${foot(x, c.noi_nhan, undefined, false)}`);
+      ${foot(x, c.noi_nhan)}`);
   }
   if (t === 'cong_van') {
     const kg = lines(c.kinh_gui);

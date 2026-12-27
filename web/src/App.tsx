@@ -26,8 +26,25 @@ export function App() {
   );
 }
 
+function sameAccountContext(a: AccountContext, b: AccountContext): boolean {
+  return a.user_id === b.user_id
+    && a.tenant_id === b.tenant_id
+    && a.tenant_code === b.tenant_code
+    && a.tenant_name === b.tenant_name
+    && a.full_name === b.full_name
+    && a.can_manage_users === b.can_manage_users
+    && a.is_platform_admin === b.is_platform_admin;
+}
+
+function isTransientContextError(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e);
+  return /Failed to fetch|NetworkError|Load failed|fetch failed|Network request failed|timeout|\b50[0234]\b|\b429\b/i.test(msg);
+}
+
 function Root() {
   const [view, setViewRaw] = useState<View>({ kind: 'loading' });
+  const viewRef = useRef<View>(view);
+  viewRef.current = view;
   const seq = useRef(0);
 
   // Chỉ lượt xác định màn hình mới nhất được áp dụng (tránh hai lượt chạy song song ghi đè nhau).
@@ -36,6 +53,8 @@ function Root() {
     const setView = (v: View) => {
       if (mine === seq.current) setViewRaw(v);
     };
+    const cur = viewRef.current;
+    let sessionUserId: string | null = null;
     try {
       const { data } = await supabase.auth.getSession();
       if (!data.session) {
@@ -43,6 +62,7 @@ function Root() {
         setView(initialized ? { kind: 'login' } : { kind: 'bootstrap', signedIn: false });
         return;
       }
+      sessionUserId = data.session.user.id;
       // Thiết bị lạ của nhân viên văn phòng / quản lý: chờ cho phép từ thiết bị đang dùng
       const dh = await deviceHello();
       if (dh === 'cho_duyet' || dh === 'cho_quan_ly') { setView({ kind: 'pending_device', manager: dh === 'cho_quan_ly' }); return; }
@@ -54,12 +74,18 @@ function Root() {
         return;
       }
       const ctx = await loadAccountContext();
-      if (ctx.tenant_id) setView({ kind: 'tenant', ctx });
+      if (ctx.tenant_id) {
+        if (cur.kind === 'tenant' && sameAccountContext(cur.ctx, ctx)) return;
+        setView({ kind: 'tenant', ctx });
+      }
       else {
         const initialized = await rpc<boolean>('platform_initialized');
         setView(initialized ? { kind: 'no_access' } : { kind: 'bootstrap', signedIn: true });
       }
     } catch (e) {
+      // Đang ở trong nhà xe với đúng phiên hiện tại mà gặp lỗi mạng/máy chủ tạm thời khi kiểm tra lại nền:
+      // giữ nguyên TenantShell để không làm mất màn hình đang mở (quay về Bán vé).
+      if (cur.kind === 'tenant' && sessionUserId !== null && cur.ctx.user_id === sessionUserId && isTransientContextError(e)) return;
       setView({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     }
   }, []);
@@ -68,7 +94,10 @@ function Root() {
     if (missingConfig.length > 0) return;
     void resolve();
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') clearCache();   // xóa bản sao dữ liệu trên máy, giữ vé chờ gửi
+      if (event === 'SIGNED_OUT') {
+        clearCache();   // xóa bản sao dữ liệu trên máy, giữ vé chờ gửi
+        try { sessionStorage.removeItem('tms.tai_lai_tab'); } catch { /* bỏ qua */ }
+      }
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') window.setTimeout(() => void resolve(), 0);
     });
     return () => data.subscription.unsubscribe();

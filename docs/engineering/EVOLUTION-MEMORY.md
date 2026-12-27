@@ -228,3 +228,18 @@
 - **Bài học tái sử dụng:** failure không đồng nghĩa code defect; coding agent chỉ được kích hoạt khi log/failed step có bằng chứng đủ cụ thể.
 - **Phòng ngừa:** duy trì nhánh `unknown_failure` fail-closed và test mọi nhánh phân loại trước khi thay đổi workflow intake.
 - **Liên kết bằng chứng:** Issue #515; PR sửa mainline follow-up.
+
+---
+
+## EM-015 — PR đã đóng chưa merge: file cũ không ghép nguyên được vào main đã trôi xa
+
+- **ID / Ngày:** EM-015 / 2026-12-22.
+- **Nhiệm vụ / phạm vi:** Tra soát sâu bản fix khôi phục chunk lazy/giữ tab của PR #455 (`tai-lai.js`, `App.tsx`, `TenantShell.tsx`, CSS mobile) trước khi đưa lại lên `main`.
+- **Triệu chứng và bằng chứng:** PR #455 đóng ở trạng thái CLOSED chưa merge (đầu PR `5641ac9`, CI job kiểm thử chính PASS 8m27s) trong khi `main` (`af2a529`) vẫn chứa `tai-lai.js` cũ theo phiên, chưa có khối CSS cuộn đáy mobile và chưa có `transform: none` cho Radio Card — tức bản fix chưa từng lên `main`.
+- **Nguyên nhân gốc:** **Đã xác nhận qua GitHub + đối chiếu từng file:** `main` đã tiến hoá độc lập sau khi PR mở — `App.tsx` bỏ view `platform`, `TenantShell` thêm quyền `office.edit` cho tab Chi nhánh và CameraDock, E2E `dang-nhap-phan-quyen` tự né triệu chứng (cuộn nút vào giữa trang, tolerance lệch 1px) thay vì sửa layout. Ghép nguyên file từ PR cũ sẽ hồi quy các tiến hoá này.
+- **Giải pháp đã thử:** port surgical từng hunk lên `main` hiện tại (giữ nguyên danh sách tab/quyền mới của `main`, không mang nhánh `platform` trở lại), đồng thời sửa 2 lỗi tìm thấy khi tra soát: `tai-lai.js` gỡ cờ build khi hủy khôi phục giữa chừng, `TenantShell` khôi phục được tab `menu`.
+- **Kết quả:** cục bộ `typecheck` PASS, `test:unit` 398/398 PASS (gồm TL7 mới), `vite build` PASS trên nền `af2a529`; chờ CI của PR port để chốt E2E.
+- **Known-good baseline / rollback:** revert commit port để về `af2a529` (trạng thái `main` hiện tại, E2E xanh nhờ workaround trong test).
+- **Bài học tái sử dụng:** PR đóng/chưa merge không đồng nghĩa bản sửa đã lên `main`; trước khi kết luận "đã sửa", đối chiếu file đích trên `main` hiện tại. Khi `main` trôi xa, port theo hunk có đối chiếu caller/callee thay vì copy nguyên file.
+- **Phòng ngừa cho lần sau:** khi nghiệm thu PR, ghi rõ trạng thái merged hay closed-unmerged và commit đích trên `main`; nếu test trên `main` đã tự né triệu chứng (cuộn thủ công, nới tolerance), đây là tín hiệu layout gốc vẫn còn lỗi để sửa ở tầng CSS.
+- **Liên kết bằng chứng:** PR #455 (closed, head `5641ac9`); `origin/main` `af2a529`; CI run 50975155115 (job kiểm thử PASS trước khi PR đóng).

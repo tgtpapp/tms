@@ -2885,6 +2885,7 @@ html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-p
   .docs-compose-content .docs-pick-tabs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
     align-items: stretch;
   }
   .docs-compose-content .docs-pick-tab {

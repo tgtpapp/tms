@@ -25,7 +25,8 @@ permissions:
   issues: write
 
 concurrency:
-  group: opencode-issue-${{ github.event.issue.number || inputs.issue_number || github.run_id }}
+  # Giao việc SA05 dùng một group chung để các lần dispatch xếp hàng, không chạy song song.
+  group: ${{ github.event_name == 'workflow_dispatch' && 'opencode-sa05-dispatch' || format('opencode-issue-{0}', github.event.issue.number || inputs.issue_number || github.run_id) }}
   cancel-in-progress: false
 
 jobs:

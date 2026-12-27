@@ -100,3 +100,13 @@ test('mọi khối run của workflow có cú pháp bash hợp lệ (heredoc đ�
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('mọi lần giao việc SA05 dùng chung một concurrency group (không chạy song song, tránh vượt kiểm tra 409)', () => {
+  const match = workflow.match(/^concurrency:\n((?:  .*\n?)+)/m);
+  assert.ok(match, 'missing top-level concurrency block');
+  const block = match[1];
+  assert.ok(block.includes("github.event_name == 'workflow_dispatch' && 'opencode-sa05-dispatch'"),
+    'dispatch route must share one serialized group');
+  assert.ok(block.includes("format('opencode-issue-{0}'"), 'issue route must keep per-issue group');
+  assert.ok(/cancel-in-progress:\s*false/.test(block), 'must not cancel a running OpenCode task');
+});

@@ -62,13 +62,31 @@ async function bamNutCuoiForm(nut: Locator) {
 
 /** Chọn mẫu văn bản trong hộp thoại "Soạn văn bản mới".
  * Menu chỉ hiện mẫu của NHÓM đang chọn, nên phải lần lượt mở các nhóm cho tới khi thấy mẫu
- * cần dùng — không phụ thuộc tên nhóm (nhóm đổi mỗi khi thêm mẫu mới). */
+ * cần dùng — không phụ thuộc tên nhóm (nhóm đổi mỗi khi thêm mẫu mới).
+ * Nếu menu không mở, ném lỗi kèm ảnh chụp trạng thái DOM để khỏi phải đoán từ log CI. */
 async function chonMauVanBan(page: Page, key: string) {
-  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Chọn mẫu văn bản' });
-  await expect(dialog, 'Menu soạn văn bản phải mở').toBeVisible();
-  const target = dialog.locator(`[data-tpl="${key}"]`);
-  const groups = dialog.getByRole('tab');
+  const nut = page.getByRole('button', { name: 'Soạn văn bản mới' });
+  await expect(nut, 'Không có nút "Soạn văn bản mới" ở màn Văn bản').toBeVisible({ timeout: 30_000 });
+  const pop = page.locator('.docs-pick-pop');
+  for (let lan = 1; lan <= 2; lan++) {
+    await nut.click();
+    try {
+      await expect(pop, 'Menu soạn văn bản phải mở').toBeVisible({ timeout: 10_000 });
+      break;
+    } catch (e) {
+      if (lan === 2) {
+        const dump = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 260);
+        const mo = await nut.getAttribute('aria-expanded');
+        const popCount = await pop.count();
+        const popBox = await pop.first().boundingBox().catch(() => null);
+        throw new Error(`Menu soạn văn bản không mở để chọn mẫu ${key}. aria-expanded=${mo}, pop=${popCount}, box=${JSON.stringify(popBox)}, màn hình: ${dump}`);
+      }
+      await page.keyboard.press('Escape');
+      await expect(nut).toBeVisible();
+    }
+  }
+  const target = pop.locator(`[data-tpl="${key}"]`);
+  const groups = pop.locator('[role="tab"]');
   const groupCount = await groups.count();
   for (let i = 0; i < groupCount && await target.count() === 0; i++) await groups.nth(i).click();
   await expect(target, 'Không thấy mẫu ' + key + ' trong menu soạn văn bản').toBeVisible();

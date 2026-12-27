@@ -83,3 +83,31 @@ verify_jwt = false
 # AI Self-Healing dispatcher: tự xác thực JWT và quyền Super Admin bên trong Edge Function.
 [functions.platform-self-heal]
 verify_jwt = false
+
+# Banner AI của tenant: tự xác thực phiên đăng nhập + quyền bên trong Edge Function.
+[functions.banner-ai]
+verify_jwt = false
+
+# Soạn văn bản bằng AI: tự xác thực phiên đăng nhập + quyền bên trong Edge Function.
+[functions.doc-writer]
+verify_jwt = false
+
+# Token Gemini Live cho phiên thoại: tự xác thực phiên đăng nhập + hạn mức bên trong Edge Function.
+[functions.gemini-live-token]
+verify_jwt = false
+
+# Kiểm tra kết nối AI của Super Admin: tự xác thực JWT + quyền Super Admin bên trong Edge Function.
+[functions.platform-ai-check]
+verify_jwt = false
+
+# Sức khỏe nền tảng: tự xác thực JWT + quyền Super Admin bên trong Edge Function.
+[functions.platform-health]
+verify_jwt = false
+
+# Hạ tầng nền tảng: tự xác thực JWT + quyền Super Admin bên trong Edge Function.
+[functions.platform-infrastructure]
+verify_jwt = false
+
+# Di trú dữ liệu nền tảng: tự xác thực JWT + quyền Super Admin bên trong Edge Function.
+[functions.platform-migration]
+verify_jwt = false

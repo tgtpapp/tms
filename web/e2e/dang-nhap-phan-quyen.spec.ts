@@ -60,6 +60,39 @@ async function bamNutCuoiForm(nut: Locator) {
   }
 }
 
+/** Chọn mẫu văn bản trong hộp thoại "Soạn văn bản mới".
+ * Menu chỉ hiện mẫu của NHÓM đang chọn, nên phải lần lượt mở các nhóm cho tới khi thấy mẫu
+ * cần dùng — không phụ thuộc tên nhóm (nhóm đổi mỗi khi thêm mẫu mới).
+ * Nếu menu không mở, ném lỗi kèm ảnh chụp trạng thái DOM để khỏi phải đoán từ log CI. */
+async function chonMauVanBan(page: Page, key: string) {
+  const nut = page.getByRole('button', { name: 'Soạn văn bản mới' });
+  await expect(nut, 'Không có nút "Soạn văn bản mới" ở màn Văn bản').toBeVisible({ timeout: 30_000 });
+  const pop = page.locator('.docs-pick-pop');
+  for (let lan = 1; lan <= 2; lan++) {
+    await nut.click();
+    try {
+      await expect(pop, 'Menu soạn văn bản phải mở').toBeVisible({ timeout: 10_000 });
+      break;
+    } catch (e) {
+      if (lan === 2) {
+        const dump = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 260);
+        const mo = await nut.getAttribute('aria-expanded');
+        const popCount = await pop.count();
+        const popBox = await pop.first().boundingBox().catch(() => null);
+        throw new Error(`Menu soạn văn bản không mở để chọn mẫu ${key}. aria-expanded=${mo}, pop=${popCount}, box=${JSON.stringify(popBox)}, màn hình: ${dump}`);
+      }
+      await page.keyboard.press('Escape');
+      await expect(nut).toBeVisible();
+    }
+  }
+  const target = pop.locator(`[data-tpl="${key}"]`);
+  const groups = pop.locator('[role="tab"]');
+  const groupCount = await groups.count();
+  for (let i = 0; i < groupCount && await target.count() === 0; i++) await groups.nth(i).click();
+  await expect(target, 'Không thấy mẫu ' + key + ' trong menu soạn văn bản').toBeVisible();
+  await target.click();
+}
+
 test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên → nhân viên đăng nhập đúng quyền', async ({ page }) => {
   // Chính sách bảo mật nội dung (CSP) không được chặn nhầm chức năng nào của app
   const cspBlocked: string[] = [];
@@ -77,9 +110,21 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
   await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
 
-  // Chờ bootstrap_platform_admin hoàn tất và ứng dụng xác nhận quyền nền tảng.
-  // Chỉ sau khi nút quản trị xuất hiện mới chuyển sang cổng độc lập; tránh hủy RPC bootstrap đang chạy.
-  await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
+  // Chờ bootstrap_platform_admin hoàn tất TRƯỚC khi chuyển trang: điều hướng sớm sẽ hủy RPC đang chạy.
+  // Cổng Super Admin là ứng dụng riêng (/admin.html) nên app nhà xe không còn nút quản trị nền tảng;
+  // dấu hiệu khởi tạo xong là app nhà xe đọc được platform_initialized() = true nên rời màn "Khởi tạo hệ thống".
+  // Trạng thái cuối được ghi lại để lỗi bootstrap hiện nguyên văn thay vì chỉ báo "không thấy nút".
+  let bootstrapState = 'đang chờ';
+  await expect
+    .poll(async () => {
+      const errors = (await page.locator('.error-text').allInnerTexts()).map((t) => t.trim()).filter(Boolean);
+      if (errors.length > 0) return (bootstrapState = 'lỗi: ' + errors.join(' | '));
+      if (await page.getByRole('heading', { name: 'Xác nhận email' }).count() > 0) return (bootstrapState = 'chờ xác nhận email');
+      const pending = await page.getByRole('heading', { name: 'Khởi tạo hệ thống' }).count() > 0;
+      return (bootstrapState = pending ? 'đang chờ' : 'đã khởi tạo');
+    }, { timeout: 60_000, message: 'bootstrap_platform_admin phải kết thúc (thành công hoặc báo lỗi) sau khi bấm "Tạo Super Admin"' })
+    .not.toBe('đang chờ');
+  expect(bootstrapState, 'Khởi tạo Super Admin phải thành công trước khi mở cổng quản trị').toBe('đã khởi tạo');
   await page.goto('/admin.html');
   await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
 
@@ -974,19 +1019,19 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
 
   // 5j4. Văn bản: cấp số tự động 001 trở đi, mỗi loại 1 dãy; xem trước bản in
   await mo(page, 'Văn bản');
-  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click(); await page.locator('[data-tpl="cong_van"]').click();
+  await chonMauVanBan(page, 'cong_van');
   await page.getByLabel('Trích yếu (V/v …)').fill('đăng ký khai thác tuyến');
   await page.getByLabel('Kính gửi (mỗi dòng một nơi)').fill('Sở Xây dựng Đồng Nai');
   await page.getByLabel('Nội dung (mỗi dòng một đoạn)').fill('Công ty xin đăng ký khai thác tuyến.');
   await page.getByLabel('Lưu PDF vào Lưu trữ hồ sơ').uncheck();
   await page.getByRole('button', { name: 'Lưu & cấp số' }).click();
   await expect(page.getByText(/^Đã cấp số 001\/\d{4}\/CV/)).toBeVisible();
-  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click(); await page.locator('[data-tpl="qd_bo_nhiem"]').click();
+  await chonMauVanBan(page, 'qd_bo_nhiem');
   await page.getByLabel('Người được bổ nhiệm').selectOption({ label: 'Nguyễn Văn Tài' });
   await page.getByLabel('Lưu PDF vào Lưu trữ hồ sơ').uncheck();
   await page.getByRole('button', { name: 'Lưu & cấp số' }).click();
   await expect(page.getByText(/^Đã cấp số 001\/\d{4}\/QĐ/)).toBeVisible();
-  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click(); await page.locator('[data-tpl="cong_van"]').click();
+  await chonMauVanBan(page, 'cong_van');
   await page.getByLabel('Trích yếu (V/v …)').fill('báo cáo tình hình');
   await page.getByLabel('Lưu PDF vào Lưu trữ hồ sơ').uncheck();
   await page.getByRole('button', { name: 'Lưu & cấp số' }).click();
@@ -999,7 +1044,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(vb.getByText('NGUYỄN VĂN TÀI', { exact: true })).toBeVisible();
   await vb.getByRole('button', { name: 'Đóng', exact: true }).click();
   // Văn bản tự soạn: mở file Word, ô {…} tự điền theo người được chọn, cấp số chung dãy Quyết định
-  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click(); await page.locator('[data-tpl="word_qd"]').click();
+  await chonMauVanBan(page, 'word_qd');
   await page.getByLabel('Mở file Word').setInputFiles('e2e/fixtures/van-ban-mau.docx');
   await expect(page.getByRole('textbox', { name: 'Nội dung văn bản' })).toContainText('Về việc khen thưởng {Ông/Bà} {Họ tên}');
   await page.getByLabel('Trích yếu (Về việc …)').fill('Về việc khen thưởng');
@@ -1012,7 +1057,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(vb.getByText(/Số: 002\/\d{4}\/QĐ/)).toBeVisible();
   await vb.getByRole('button', { name: 'Đóng', exact: true }).click();
   // QĐ giao nhiệm vụ giám sát ATGT: tự điền người được giao, số chung dãy QĐ, kèm phụ lục
-  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click(); await page.locator('[data-tpl="qd_giam_sat"]').click();
+  await chonMauVanBan(page, 'qd_giam_sat');
   await page.getByLabel('Người được giao nhiệm vụ').selectOption({ label: 'Nguyễn Văn Tài' });
   await page.getByLabel('Lưu PDF vào Lưu trữ hồ sơ').uncheck();
   await page.getByRole('button', { name: 'Lưu & cấp số' }).click();
@@ -1022,7 +1067,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(vb.getByText('PHỤ LỤC 8 – DANH MỤC HỒ SƠ LƯU TRỮ')).toBeVisible();
   await vb.getByRole('button', { name: 'Đóng', exact: true }).click();
   // Đơn xin nghỉ việc + Quyết định thôi việc: tự điền từ hồ sơ, gợi ý ngày nghỉ theo ngày báo trước, sửa tự do, số dãy riêng QĐTV
-  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click(); await page.locator('[data-tpl="qd_thoi_viec"]').click();
+  await chonMauVanBan(page, 'qd_thoi_viec');
   await page.getByLabel('Người nghỉ việc').selectOption({ label: 'Nguyễn Văn Tài' });
   await expect(page.getByText('Ngày nghỉ sớm nhất hợp lệ:')).toBeVisible();
   await expect(page.getByLabel(/^Xin nghỉ từ ngày/)).not.toHaveValue('');
@@ -1339,15 +1384,16 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await expect(assignedTrip).toHaveClass(/\bok\b/);
   await expect(assignedTrip.locator('.rc-pl')).toHaveAttribute('title', '51B-123.45');
   await expect(assignedTrip.locator('.rc-dr')).toContainText('Nguyễn Văn Tài');
-  // Vexere: giờ không có tài xế → áp dụng là xóa chuyến; bản dán sau có tài xế → khôi phục và cập nhật lại
+  // Vexere: nguồn xác nhận "Chưa xếp lái" → hủy mềm chuyến; bản dán sau có lái xe → khôi phục và cập nhật lại
   await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();
   await page.getByRole('menuitem', { name: '⇪ Nhập lịch Vexere / Excel' }).click();
-  await page.getByLabel('Nội dung dán từ Vexere').fill(`ĐHX\n${vxDay}\nHố Nai - Vũng Tàu\nChọn loại xe\n1 Chuyến (0 Hủy)\nĐổi giờ23:55\nChuyến bán véChuyến chở hàng\nGhế ngồi 14 chỗ\n0% (0 vé: 0 ĐC, 0 T.t, 14 T)\tChưa XB\n`);
-  await expect(page.getByText('Không có tài xế: sẽ xóa chuyến này', { exact: true })).toBeVisible();
+  // Nguồn Vexere phải hiện rõ "Chưa xếp lái" thì TMS mới coi là lệnh hủy mềm (an toàn hơn).
+  await page.getByLabel('Nội dung dán từ Vexere').fill(`ĐHX\n${vxDay}\nHố Nai - Vũng Tàu\nChọn loại xe\n1 Chuyến (0 Hủy)\nĐổi giờ23:55\nChuyến bán véChuyến chở hàng\nChưa xếp lái\nGhế ngồi 14 chỗ\n0% (0 vé: 0 ĐC, 0 T.t, 14 T)\tChưa XB\n`);
+  await expect(page.getByText('Vexere xác nhận chưa xếp lái: sẽ hủy mềm chuyến này', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^✔ Áp dụng các dòng đã chọn/ }).click();
-  await expect(page.getByText(/xóa 1 chuyến không có tài xế/)).toBeVisible();
+  await expect(page.getByText(/hủy mềm 1 chuyến không có lái xe/)).toBeVisible();
   await page.getByLabel('Nội dung dán từ Vexere').fill(`ĐHX\n${vxDay}\nHố Nai - Vũng Tàu\nChọn loại xe\n1 Chuyến (0 Hủy)\nĐổi giờ23:55\nChuyến bán véChuyến chở hàng\nVị trí xe\n51B-123.45\nGhế ngồi 14 chỗ\nNGUYỄN VĂN TÀI\n0% (0 vé: 0 ĐC, 0 T.t, 14 T)\tChưa XB\n`);
-  await expect(page.getByText('Chuyến đã xóa trước đó, nay có tài xế: khôi phục và cập nhật', { exact: true })).toBeVisible();
+  await expect(page.getByText('Chuyến đã hủy trước đó, nay có tài xế: khôi phục và cập nhật', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^✔ Áp dụng các dòng đã chọn/ }).click();
   await expect(page.getByText(/khôi phục 1 chuyến/)).toBeVisible();
   await page.getByRole('button', { name: 'Đóng cửa sổ' }).click();

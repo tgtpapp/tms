@@ -804,7 +804,16 @@ jobs:
         run: |
           supabase status -o env > status.env
           set -a; . ./status.env; set +a
-          deno run -A supabase/tests/e2e/admin_users.e2e.ts
+          # In dòng cuối của log thành annotation khi thất bại: log tải từ Azure Blob
+          # thường không đọc được từ ngoài, còn annotation thì luôn đọc được qua API.
+          set +e
+          deno run -A supabase/tests/e2e/admin_users.e2e.ts 2>&1 | tee /tmp/auth-e2e.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != "0" ]; then
+            echo "::error::E2E đăng nhập/tạo tài khoản thất bại (exit $code)"
+            tail -n 8 /tmp/auth-e2e.log | sed -E 's/\x1b\[[0-9;]*m//g' | sed 's/^/::error::/' || true
+          fi
+          exit "$code"
       - name: Làm sạch database cho kiểm thử giao diện (kịch bản đầu-cuối đã tạo tài khoản)
         if: needs.changes.outputs.auth_e2e == 'true'
         run: |

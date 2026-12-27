@@ -4,6 +4,7 @@ import { LogoDocCheck } from '../components/LogoPrefCheck';
 import { confirmInApp } from '../lib/confirm';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '../components/Modal';
+import { createPortal } from 'react-dom';
 import { PaperView } from '../components/ProfilePapers';
 const WordEditor = lazy(() => import('../components/WordEditor').then((m) => ({ default: m.WordEditor })));   // trình soạn tự soạn nạp khi mở văn bản tự soạn
 import { fmtDate, today } from '../components/Documents';
@@ -37,37 +38,56 @@ const MENU: [string, [Template, string][]][] = [
 function NewDocMenu({ onPick }: { onPick: (t: Template) => void }) {
   const [open, setOpen] = useState(false);
   const [activeGroup, setActiveGroup] = useState('Văn bản kinh doanh');
-  const box = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
-    const out = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('pointerdown', out); document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc); };
+    const previousOverflow = document.body.style.overflow;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+      }
+    };
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('keydown', esc);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [open]);
+
   const selected = MENU.find(([group]) => group === activeGroup)?.[1] ?? [];
   return (
-    <div className="pick-menu" ref={box}>
-      <button type="button" className="btn primary" aria-label="Soạn văn bản mới" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>+ Soạn văn bản</button>
-      {open && <>
-        <div className="pick-backdrop" onClick={() => setOpen(false)} />
-        <div className="pick-pop docs-pick-pop" role="dialog" aria-modal="true" aria-label="Chọn mẫu văn bản">
-          <div className="pick-title"><b>Soạn văn bản mới</b><button type="button" className="btn small link" onClick={() => setOpen(false)}>Đóng</button></div>
-          <div className="docs-pick-tabs" role="tablist" aria-label="Nhóm văn bản">
-            {MENU.map(([group]) => (
-              <button key={group} type="button" role="tab" aria-selected={activeGroup === group} className={activeGroup === group ? 'btn primary small' : 'btn small'}
-                onClick={() => setActiveGroup(group)}>{group}</button>
-            ))}
-          </div>
-          <div className="docs-pick-templates" role="tabpanel" aria-label={activeGroup}>
-            {selected.map(([key, name]) => (
-              <button key={key} type="button" role="menuitem" data-tpl={key} title={tplOf(key).name}
-                className="btn" style={{ minHeight: 48, textAlign: 'left', whiteSpace: 'normal' }}
-                onClick={() => { setOpen(false); onPick(key); }}>{name}</button>
-            ))}
-          </div>
-        </div>
-      </>}
+    <div className="pick-menu">
+      <button type="button" className="btn primary" aria-label="Soạn văn bản mới" aria-haspopup="dialog" aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}>+ Soạn văn bản</button>
+      {open && createPortal(
+        <div className="docs-compose-backdrop" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+          <section className="docs-compose-dialog" role="dialog" aria-modal="true" aria-label="Soạn văn bản mới">
+            <header className="docs-compose-header">
+              <b>Soạn văn bản mới</b>
+              <button type="button" className="btn small link" onClick={() => setOpen(false)}>Đóng</button>
+            </header>
+            <div className="docs-compose-content">
+              <div className="docs-pick-tabs" role="tablist" aria-label="Nhóm văn bản">
+                {MENU.map(([group], index) => (
+                  <button key={group} type="button" role="tab" aria-selected={activeGroup === group}
+                    className={`btn small docs-pick-tab${activeGroup === group ? ' primary' : ''}${index === MENU.length - 1 ? ' docs-pick-tab-last' : ''}`}
+                    onClick={() => setActiveGroup(group)}>{group}</button>
+                ))}
+              </div>
+              <div className="docs-pick-templates" role="tabpanel" aria-label={activeGroup}>
+                {selected.map(([key, name]) => (
+                  <button key={key} type="button" role="menuitem" data-tpl={key} title={tplOf(key).name}
+                    className="btn docs-pick-template"
+                    onClick={() => { setOpen(false); onPick(key); }}>{name}</button>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

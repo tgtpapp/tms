@@ -84,11 +84,12 @@ async function loadNoticeFareAppendix(at: string): Promise<{ route: string; dire
     .order('valid_from', { ascending: false });
   if (tableError) throw tableError;
 
-  // Mỗi tuyến có thể có bảng giá riêng cho chiều đi và chiều về.
-  // Chỉ lấy bảng mới nhất trong từng cặp tuyến + chiều, không làm mất một chiều.
+  // Phụ lục 01 chỉ tổng hợp chiều đi. Không lấy bảng chiều về hoặc bảng không xác định chiều.
+  // Mỗi tuyến lấy bảng chiều đi mới nhất đang hiệu lực tại ngày ký.
   const latest = new Map<string, { id: string; route_id: string; direction: string | null }>();
   for (const row of rawTables ?? []) {
-    const key = `${row.route_id}::${row.direction ?? ''}`;
+    if (row.direction !== 'di') continue;
+    const key = row.route_id;
     if (!latest.has(key)) latest.set(key, { id: row.id, route_id: row.route_id, direction: row.direction });
   }
   const tables = [...latest.values()];

@@ -321,7 +321,9 @@
       "scope": "SA04",
       "app": "super-admin",
       "paths": [
-        "web/src/screens/SuperAdminAiModels.tsx"
+        "web/src/screens/SuperAdminAiModels.tsx",
+        "supabase/functions/platform-ai-check/**",
+        "supabase/tests/database/109_super_admin_ai_provisioning.test.sql"
       ]
     },
     {

@@ -334,6 +334,8 @@
         "web/src/screens/SelfHealingModeShowcase.tsx",
         "supabase/tests/unit/platform_self_heal_scanner.test.ts",
         "supabase/tests/unit/platform_self_heal_opencode.test.ts",
+        "supabase/tests/unit/platform_self_heal_slots.test.ts",
+        "supabase/tests/database/101_sa05_slot_reservations.test.sql",
         "web/src/lib/opencodeTaskPrompts.ts",
         "web/tests/unit/opencodeTaskPrompts.test.ts"
       ]
@@ -457,7 +459,10 @@
       "scope": "shared-edge",
       "app": "shared-integration",
       "paths": [
-        "supabase/functions/_shared/**"
+        "supabase/functions/_shared/**",
+        "supabase/functions/_vendor/**",
+        "deno.json",
+        "deno.lock"
       ]
     },
     {

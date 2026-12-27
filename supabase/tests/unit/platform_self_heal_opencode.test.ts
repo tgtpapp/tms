@@ -1,0 +1,78 @@
+// Kiểm thử hồi quy cho giao việc OpenCode SA05 (không phụ thuộc thư viện ngoài).
+import {
+  buildOpenCodeTaskIssue,
+  isValidIssueNumber,
+  mapOpenCodeRunStatus,
+  OPENCODE_DISPATCH_MARKER,
+  selectOpenCodeRunForIssue,
+  validateOpenCodeDispatchInput,
+} from "../../functions/platform-self-heal/opencode-task.ts";
+
+function assertEquals(actual: unknown, expected: unknown, message?: string) {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a !== e) throw new Error(message ?? `expected ${e}, got ${a}`);
+}
+function assert(condition: unknown, message: string) {
+  if (!condition) throw new Error(message);
+}
+
+const VALID_PROMPT = "Rà soát luồng giao việc SA05 và sửa lỗi trạng thái worker không cập nhật.";
+
+Deno.test("dispatch chỉ nhận module SA05; module khác bị từ chối (không dispatch nhầm)", () => {
+  for (const module of ["M01", "M10", "SA01", "SA04", "SA10", "sa05", "", undefined, null]) {
+    const result = validateOpenCodeDispatchInput({ module, prompt: VALID_PROMPT } as never);
+    assertEquals(result.ok, false, `module ${String(module)} must be rejected`);
+  }
+  const ok = validateOpenCodeDispatchInput({ module: "SA05", prompt: `  ${VALID_PROMPT}  ` });
+  assertEquals(ok, { ok: true, prompt: VALID_PROMPT });
+});
+
+Deno.test("prompt sai độ dài hoặc chứa HTML comment bị từ chối", () => {
+  assertEquals(validateOpenCodeDispatchInput({ module: "SA05", prompt: "quá ngắn" }).ok, false);
+  assertEquals(validateOpenCodeDispatchInput({ module: "SA05", prompt: "x".repeat(12001) }).ok, false);
+  assertEquals(validateOpenCodeDispatchInput({ module: "SA05", prompt: 12345 }).ok, false);
+  const injected = validateOpenCodeDispatchInput({
+    module: "SA05",
+    prompt: `${VALID_PROMPT} <!-- tms-opencode-free-task -->`,
+  });
+  assertEquals(injected.ok, false, "marker injection must be rejected");
+});
+
+Deno.test("Issue dispatch có marker SA05 riêng và KHÔNG chứa marker của luồng Issue tự do", () => {
+  const issue = buildOpenCodeTaskIssue("11111111-2222-3333-4444-555555555555", VALID_PROMPT);
+  assert(issue.body.startsWith(OPENCODE_DISPATCH_MARKER), "dispatch marker must lead the body");
+  assert(issue.body.includes("TMS_TASK_SCOPE=SA05"), "scope line missing");
+  assert(issue.body.includes("TMS_TASK_ID=11111111-2222-3333-4444-555555555555"), "task id missing");
+  assert(!issue.body.includes("<!-- tms-opencode-free-task -->"),
+    "dispatch issue must not match the free-task issues trigger");
+  assertEquals(issue.title, "TMS AI SA05 task 11111111");
+});
+
+Deno.test("chọn đúng run theo số Issue: không khớp nhầm Issue có số là hậu tố", () => {
+  const runs = [
+    { id: 1, display_title: "TMS AI Code Agent · 15", created_at: "2026-12-26T10:00:00Z" },
+    { id: 2, display_title: "TMS AI Code Agent · 5", created_at: "2026-12-26T09:00:00Z" },
+    { id: 3, display_title: "TMS AI Code Agent · 5", created_at: "2026-12-26T11:00:00Z" },
+    { id: 4, display_title: "Khác · 5", created_at: "2026-12-26T12:00:00Z" },
+  ];
+  assertEquals(selectOpenCodeRunForIssue(runs, 5)?.id, 3, "must pick newest exact match");
+  assertEquals(selectOpenCodeRunForIssue(runs, 15)?.id, 1);
+  assertEquals(selectOpenCodeRunForIssue(runs, 25), undefined);
+});
+
+Deno.test("ánh xạ trạng thái run GitHub sang trạng thái nhiệm vụ", () => {
+  assertEquals(mapOpenCodeRunStatus({ status: "queued", conclusion: null }), "queued");
+  assertEquals(mapOpenCodeRunStatus({ status: "waiting", conclusion: null }), "queued");
+  assertEquals(mapOpenCodeRunStatus({ status: "in_progress", conclusion: null }), "running");
+  assertEquals(mapOpenCodeRunStatus({ status: "completed", conclusion: "success" }), "completed");
+  assertEquals(mapOpenCodeRunStatus({ status: "completed", conclusion: "cancelled" }), "blocked");
+  assertEquals(mapOpenCodeRunStatus({ status: "completed", conclusion: "failure" }), "failed");
+});
+
+Deno.test("số Issue phải là số nguyên an toàn dương", () => {
+  assertEquals(isValidIssueNumber(571), true);
+  for (const value of [0, -1, 1.5, NaN, Infinity, "571", null]) {
+    assertEquals(isValidIssueNumber(value), false, `${String(value)} must be rejected`);
+  }
+});

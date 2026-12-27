@@ -1,0 +1,102 @@
+// Hợp đồng giữa Edge Function platform-self-heal (giao việc SA05) và workflow opencode-issue-agent.yml.
+// Chạy: node --test .github/scripts/opencode-dispatch-contract.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const workflowPath = process.env.OPENCODE_WORKFLOW_PATH ?? path.join(root, '.github/workflows/opencode-issue-agent.yml');
+const workflow = fs.readFileSync(workflowPath, 'utf8');
+const edgeTask = fs.readFileSync(path.join(root, 'supabase/functions/platform-self-heal/opencode-task.ts'), 'utf8');
+
+const SA05_MARKER = '<!-- tms-opencode-sa05-dispatch -->';
+const FREE_MARKER = '<!-- tms-opencode-free-task -->';
+
+// Lấy khối `if:` cấp job (không phải của step).
+function jobIf(text) {
+  const start = text.indexOf('\n    if: >-');
+  assert.notEqual(start, -1, 'missing job-level if');
+  const end = text.indexOf('\n    runs-on:', start);
+  return text.slice(start, end);
+}
+
+test('Issue tự do chỉ kích hoạt khi KHÔNG phải Issue dispatch SA05 (không chạy trùng, không sai phạm vi)', () => {
+  const condition = jobIf(workflow);
+  assert.ok(condition.includes(`contains(github.event.issue.body, '${FREE_MARKER}')`), 'free-task route marker check missing');
+  assert.ok(condition.includes(`!contains(github.event.issue.body, '${SA05_MARKER}')`),
+    'free-task route must exclude SA05 dispatch issues');
+});
+
+test('workflow_dispatch chỉ chấp nhận task_scope SA05', () => {
+  const condition = jobIf(workflow);
+  assert.match(condition, /github\.event_name == 'workflow_dispatch' &&\s*inputs\.task_scope == 'SA05'/);
+  assert.match(workflow, /options:\s*\n\s*- SA05\s*\n/, 'task_scope choice must only offer SA05');
+});
+
+test('bước xác thực Issue chọn marker theo loại sự kiện và kiểm tra scope SA05 khi dispatch', () => {
+  const block = workflow.slice(workflow.indexOf('Resolve and validate owner task'), workflow.indexOf('Exchange GitHub OIDC'));
+  assert.match(block, /EVENT_NAME: \$\{\{ github\.event_name \}\}/);
+  assert.ok(block.includes(`REQUIRED_MARKER='${SA05_MARKER}'`), 'dispatch marker missing in resolver');
+  assert.ok(block.includes(`REQUIRED_MARKER='${FREE_MARKER}'`), 'free-task marker missing in resolver');
+  assert.ok(block.includes(`REQUIRED_SCOPE='SA05'`), 'dispatch scope check missing');
+  assert.ok(block.includes(`contains("TMS_TASK_SCOPE=" + $scope)`), 'scope line check missing');
+});
+
+test('marker SA05 trong workflow khớp đúng marker mà Edge Function ghi vào Issue', () => {
+  assert.ok(edgeTask.includes(`export const OPENCODE_DISPATCH_MARKER = "${SA05_MARKER}";`),
+    'edge marker must equal workflow marker');
+  assert.ok(edgeTask.includes('TMS_TASK_SCOPE=${OPENCODE_TASK_SCOPE}'), 'edge must write TMS_TASK_SCOPE line');
+  assert.ok(!edgeTask.includes(FREE_MARKER), 'edge dispatch issue must not carry the free-task marker');
+});
+
+test('khối permissions không đổi (không tự nới quyền GitHub/OIDC)', () => {
+  const match = workflow.match(/\npermissions:\n((?:  .+\n)+)/);
+  assert.ok(match, 'permissions block missing');
+  const normalized = match[1].split('\n').map((line) => line.trim()).filter(Boolean);
+  assert.deepEqual(normalized, ['contents: write', 'id-token: write', 'pull-requests: write', 'issues: write']);
+});
+
+// Trích mọi khối `run: |` và kiểm tra cú pháp bash sau khi dedent theo chuẩn YAML block scalar.
+// Bắt đúng lỗi heredoc có terminator bị thụt lề (PR #573 từng mắc: "unexpected end of file").
+function runBlocks(text) {
+  const lines = text.split('\n');
+  const blocks = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const match = lines[i].match(/^(\s*)run:\s*\|\s*$/);
+    if (!match) continue;
+    const indent = match[1].length;
+    const body = [];
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const line = lines[j];
+      if (line.trim() !== '' && line.match(/^\s*/)[0].length <= indent) break;
+      body.push(line);
+    }
+    const nonBlank = body.filter((line) => line.trim() !== '');
+    const base = Math.min(...nonBlank.map((line) => line.match(/^\s*/)[0].length));
+    blocks.push({ line: i + 1, script: body.map((line) => line.slice(Math.min(base, line.length))).join('\n') });
+  }
+  return blocks;
+}
+
+test('mọi khối run của workflow có cú pháp bash hợp lệ (heredoc đóng đúng)', () => {
+  const blocks = runBlocks(workflow);
+  assert.ok(blocks.length > 5, 'expected run blocks to be extracted');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-workflow-'));
+  try {
+    for (const block of blocks) {
+      // Biểu thức GitHub `${{ ... }}` được thay bằng giá trị giả trước khi kiểm tra bash.
+      const script = block.script.replace(/\$\{\{[^}]*\}\}/g, 'PLACEHOLDER');
+      const file = path.join(dir, `run-${block.line}.sh`);
+      fs.writeFileSync(file, script + '\n');
+      const result = spawnSync('bash', ['-n', file], { encoding: 'utf8' });
+      assert.equal(result.status, 0, `bash -n failed for run block at line ${block.line}: ${result.stderr}`);
+      assert.equal(result.stderr, '', `bash warning for run block at line ${block.line}: ${result.stderr}`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

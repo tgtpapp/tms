@@ -38,6 +38,7 @@ jobs:
           github.event.action == 'opened' &&
           github.event.issue.state == 'open' &&
           contains(github.event.issue.body, '<!-- tms-opencode-free-task -->') &&
+          !contains(github.event.issue.body, '<!-- tms-opencode-sa05-dispatch -->') &&
           github.event.issue.author_association == 'OWNER'
         ) ||
         (
@@ -59,16 +60,27 @@ jobs:
         id: task
         env:
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+          EVENT_NAME: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           [[ "$ISSUE_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Issue number không hợp lệ"; exit 1; }
           issue_json="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUMBER}")"
-          jq -e '
+          # Giao việc SA05 chỉ nhận Issue do Super Admin tạo qua Edge Function (marker riêng + scope SA05).
+          # Luồng Issue tự do giữ nguyên marker cũ và không được nhận Issue có marker SA05.
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            REQUIRED_MARKER='<!-- tms-opencode-sa05-dispatch -->'
+            REQUIRED_SCOPE='SA05'
+          else
+            REQUIRED_MARKER='<!-- tms-opencode-free-task -->'
+            REQUIRED_SCOPE=''
+          fi
+          jq -e --arg marker "$REQUIRED_MARKER" --arg scope "$REQUIRED_SCOPE" '
             .state == "open" and
             .user.login == "tgtpapp" and
-            (.body | contains("<!-- tms-opencode-free-task -->"))
+            (.body | contains($marker)) and
+            ($scope == "" or (.body | contains("TMS_TASK_SCOPE=" + $scope)))
           ' <<<"$issue_json" >/dev/null || {
             echo "::error::Chỉ nhận Issue đang mở do owner tgtpapp tạo và có marker OpenCode."
             exit 1

@@ -157,8 +157,10 @@ def run_rotation(task_file: Path, agent: str = "build",
                  model_timeout_seconds: int = DEFAULT_MODEL_TIMEOUT_SECONDS,
                  popen: Callable = subprocess.Popen,
                  require_changes: bool = True) -> int:
-    if not os.environ.get("OPENCODE_API_KEY", "").strip():
-        raise RuntimeError("Thiếu OPENCODE_API_KEY; không chuyển sang provider trả phí.")
+    console_key = os.environ.get("OPENCODE_API_KEY", "").strip()
+    legacy_token = os.environ.get("TMS_OPENCODE_TOKEN", "").strip()
+    if not console_key and not legacy_token:
+        raise RuntimeError("Thiếu OPENCODE_API_KEY (hoặc TMS_OPENCODE_TOKEN cho workflow OIDC cũ); không chuyển sang provider trả phí.")
     if not task_file.is_file():
         raise FileNotFoundError(f"Không tìm thấy task file: {task_file}")
     if model_timeout_seconds < 30:
@@ -184,7 +186,7 @@ def run_rotation(task_file: Path, agent: str = "build",
             process = popen(
                 ["opencode", "run", "--standalone", "--agent", agent,
                  "--model", model, "--format", "json", task],
-                env={key: os.environ[key] for key in ("PATH", "HOME", "OPENCODE_API_KEY", "CI", "TERM", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "NO_COLOR") if key in os.environ}, start_new_session=True,
+                env={key: os.environ[key] for key in ("PATH", "HOME", "OPENCODE_API_KEY", "TMS_OPENCODE_TOKEN", "CI", "TERM", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "NO_COLOR") if key in os.environ}, start_new_session=True,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             )
             output, _ = process.communicate(timeout=model_timeout_seconds)

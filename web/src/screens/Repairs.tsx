@@ -28,7 +28,8 @@ interface Veh { id: string; plate: string; is_active: boolean }
 interface Drv { id: string; full_name: string; position: string; is_active: boolean }
 interface Line { content: string; unit: string; qty: string; unit_price: string; assignee: string; done_on: string; old_part: string; result: string }
 interface MaterialOption { content: string; unit: string | null; unit_price: number }
-const foldMaterial = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLocaleLowerCase('vi').trim();
+const upperText = (value: string) => value.toLocaleUpperCase('vi-VN');
+const foldMaterial = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('vi').replace(/đ/g, 'd').trim();
 interface Form { id: string | null; vehicle_id: string; driver_id: string; repaired_on: string; odo_km: string; workshop: string; kind: string; note: string; files: string[]; add: File[]; lines: Line[];
   handover_on: string; warranty_months: string; warranty_km: string }
 
@@ -143,7 +144,8 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
       }
       const ids = (recent.data ?? []).map((row) => row.id);
       if (!ids.length) { if (live) setMaterialHistory([]); return; }
-      const result = await supabase.from('repair_items').select('content, unit, unit_price').in('order_id', ids).limit(600);
+      const result = await supabase.from('repair_items').select('content, unit, unit_price, order_id, repair_orders!inner(repaired_on)')
+        .in('order_id', ids).order('repaired_on', { foreignTable: 'repair_orders', ascending: false }).order('seq', { ascending: false }).limit(600);
       if (!live) return;
       if (result.error) {
         setMaterialHistoryError('Không tải được lịch sử vật tư; bạn vẫn có thể nhập tên vật tư mới.');
@@ -152,11 +154,11 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
       const seen = new Set<string>();
       const options: MaterialOption[] = [];
       for (const row of result.data ?? []) {
-        const name = String(row.content ?? '').trim();
-        const key = `${foldMaterial(name)}|${String(row.unit ?? '').trim().toLocaleLowerCase('vi')}|${Number(row.unit_price ?? 0)}`;
-        if (!name || seen.has(key)) continue;
+        const name = upperText(String(row.content ?? '').trim());
+        const key = foldMaterial(name);
+        if (!name || !key || seen.has(key)) continue;
         seen.add(key);
-        options.push({ content: name, unit: row.unit, unit_price: Number(row.unit_price ?? 0) });
+        options.push({ content: name, unit: row.unit ? upperText(String(row.unit).trim()) : null, unit_price: Number(row.unit_price ?? 0) });
       }
       setMaterialHistory(options);
     })();
@@ -195,9 +197,9 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
 
   function open(o: Order | null, preset?: { vehicle_id: string; kind: string }) {
     setApplied(''); baseline.current = null; attachmentSignature.current = ''; setAttachments([]); setAttachmentWarning(''); setDraftScope(o?.id ?? 'new');
-    setF(o ? { id: o.id, vehicle_id: o.vehicle_id, driver_id: o.driver_id ?? '', repaired_on: o.repaired_on, odo_km: o.odo_km?.toString() ?? '', workshop: o.workshop ?? '', kind: o.kind, note: o.note ?? '', files: o.files, add: [],
+    setF(o ? { id: o.id, vehicle_id: o.vehicle_id, driver_id: o.driver_id ?? '', repaired_on: o.repaired_on, odo_km: o.odo_km?.toString() ?? '', workshop: upperText(o.workshop ?? ''), kind: o.kind, note: upperText(o.note ?? ''), files: o.files, add: [],
       handover_on: o.handover_on ?? '', warranty_months: o.warranty_months?.toString() ?? '', warranty_km: o.warranty_km?.toString() ?? '',
-      lines: [...itemsOf(o.id).map((x) => ({ content: x.content, unit: x.unit ?? '', qty: String(x.qty), unit_price: String(x.unit_price), assignee: x.assignee ?? '', done_on: x.done_on ?? '', old_part: x.old_part ?? '', result: x.result ?? '' })), { ...EMPTY_LINE }] }
+      lines: [...itemsOf(o.id).map((x) => ({ content: upperText(x.content), unit: upperText(x.unit ?? ''), qty: String(x.qty), unit_price: String(x.unit_price), assignee: upperText(x.assignee ?? ''), done_on: x.done_on ?? '', old_part: upperText(x.old_part ?? ''), result: upperText(x.result ?? '') })), { ...EMPTY_LINE }] }
       : { id: null, vehicle_id: preset?.vehicle_id || veh || vehicles.find((v) => v.is_active)?.id || '', driver_id: '', repaired_on: today(), odo_km: '', workshop: '', kind: preset?.kind ?? 'sua_chua', note: '', files: [], add: [], lines: [{ ...EMPTY_LINE }],
         handover_on: '', warranty_months: '', warranty_km: '' });
   }
@@ -221,9 +223,9 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
         const prepared = await Promise.all(f.add.map(prepareFile));
         files = [...files, ...(await uploadFiles(ctx.tenant_id, 'xe', f.vehicle_id, plate(f.vehicle_id), 'sua_chua', prepared))];
       }
-      const id = await rpc<string>('save_repair', { p_id: f.id, p: { vehicle_id: f.vehicle_id, driver_id: f.driver_id || null, repaired_on: f.repaired_on, odo_km: f.odo_km, workshop: f.workshop, kind: f.kind, note: f.note, files },
-        p_items: items.map(({ l, qty, price }) => ({ content: l.content, unit: l.unit.trim(), qty: qty ?? 1, unit_price: price ?? 0,
-          assignee: l.assignee.trim(), done_on: l.done_on || null, old_part: l.old_part.trim(), result: l.result.trim() })) });
+      const id = await rpc<string>('save_repair', { p_id: f.id, p: { vehicle_id: f.vehicle_id, driver_id: f.driver_id || null, repaired_on: f.repaired_on, odo_km: f.odo_km, workshop: upperText(f.workshop.trim()), kind: f.kind, note: upperText(f.note.trim()), files },
+        p_items: items.map(({ l, qty, price }) => ({ content: upperText(l.content.trim()), unit: upperText(l.unit.trim()), qty: qty ?? 1, unit_price: price ?? 0,
+          assignee: upperText(l.assignee.trim()), done_on: l.done_on || null, old_part: upperText(l.old_part.trim()), result: upperText(l.result.trim()) })) });
       // bảo hành (BM-06) lưu trực tiếp trên phiếu (save_repair không đụng các cột này)
       const bh = await supabase.from('repair_orders').update({ handover_on: f.handover_on || null, warranty_months: wm, warranty_km: wk }).eq('id', id);
       if (bh.error) throw new Error(bh.error.message);
@@ -245,7 +247,7 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
     toast('ok', `Đã xóa phiếu ${o.code}`);
     await load();
   }
-  const setLine = (i: number, p: Partial<Line>) => f && setF({ ...f, lines: f.lines.map((l, k) => (k === i ? { ...l, ...p } : l)) });
+  const setLine = (i: number, p: Partial<Line>) => f && setF({ ...f, lines: f.lines.map((l, k) => (k === i ? { ...l, ...Object.fromEntries(Object.entries(p).map(([key, value]) => [key, typeof value === 'string' && key !== 'done_on' ? upperText(value) : value])) } : l)) });
   const papersOf = (o: Order): PapersOrder => ({ id: o.id, code: o.code, vehicle_id: o.vehicle_id, plate: plate(o.vehicle_id), repaired_on: o.repaired_on, odo_km: o.odo_km, workshop: o.workshop,
     handover_on: o.handover_on, warranty_months: o.warranty_months, warranty_km: o.warranty_km, pre_check: o.pre_check, request: o.request, acceptance: o.acceptance,
     items: itemsOf(o.id).map((x) => ({ content: x.content, unit: x.unit ?? '', qty: Number(x.qty), assignee: x.assignee ?? '', done_on: x.done_on ?? '', old_part: x.old_part ?? '', result: x.result ?? '', unit_price: Number(x.unit_price) })) });
@@ -326,8 +328,8 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
               <label>Ngày<input type="date" value={f.repaired_on} onChange={(e) => setF({ ...f, repaired_on: e.target.value })} /></label>
               <label>Loại<select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
               <label>Số km (Odo)<input type="number" min={0} inputMode="numeric" value={f.odo_km} onChange={(e) => setF({ ...f, odo_km: e.target.value })} /></label>
-              <label>Gara / xưởng<input value={f.workshop} onChange={(e) => setF({ ...f, workshop: e.target.value })} /></label>
-              <label className="span2">Ghi chú<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+              <label>Gara / xưởng<input value={f.workshop} onChange={(e) => setF({ ...f, workshop: upperText(e.target.value) })} /></label>
+              <label className="span2">Ghi chú<input value={f.note} onChange={(e) => setF({ ...f, note: upperText(e.target.value) })} /></label>
             </div>
             <div className="rep-warranty">
               <label>Ngày bàn giao xe<input type="date" value={f.handover_on} onChange={(e) => setF({ ...f, handover_on: e.target.value })} /></label>
@@ -345,7 +347,7 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
                       aria-expanded={activeMaterialLine === i && foldMaterial(l.content).length >= 2}
                       onFocus={() => setActiveMaterialLine(i)}
                       onBlur={() => setActiveMaterialLine((active) => active === i ? null : active)}
-                      onChange={(e) => { setLine(i, { content: e.target.value }); setActiveMaterialLine(i); }}
+                      onChange={(e) => { setLine(i, { content: upperText(e.target.value) }); setActiveMaterialLine(i); }}
                       placeholder="Tìm vật tư đã dùng hoặc nhập mới" />
                     {activeMaterialLine === i && foldMaterial(l.content).length >= 2 && (() => {
                       const query = foldMaterial(l.content);
@@ -354,7 +356,7 @@ export function RepairsScreen({ ctx, perms }: { ctx: AccountContext; perms: Perm
                         {matches.length ? matches.map((item, index) => (
                           <button key={`${item.content}-${item.unit ?? ''}-${item.unit_price}-${index}`} type="button" role="option"
                             onPointerDown={(e) => e.preventDefault()}
-                            onClick={() => { setLine(i, { content: item.content, unit: item.unit ?? l.unit, unit_price: String(item.unit_price) }); setActiveMaterialLine(null); }}>
+                            onClick={() => { setLine(i, { content: upperText(item.content), unit: item.unit ?? l.unit, unit_price: String(item.unit_price) }); setActiveMaterialLine(null); }}>
                             <b>{item.content}</b><small>{[item.unit, item.unit_price > 0 ? money(item.unit_price) : 'Chưa có giá'].filter(Boolean).join(' · ')}</small>
                           </button>
                         )) : <p className="small muted">{materialHistoryError || (materialHistory.length ? 'Chưa có vật tư khớp — bạn có thể nhập tên mới.' : 'Chưa có lịch sử vật tư — bạn có thể nhập tên mới.')}</p>}

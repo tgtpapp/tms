@@ -1134,3 +1134,79 @@ comment on function public.platform_tenant_ai_policy_set(uuid, text[], boolean, 
   'Luồng cấp phát AI duy nhất: chọn model từ danh mục, cờ giá, hạn mức và trạng thái cho từng nhà xe.';
 comment on function public.svc_tenant_ai_runtime_config(uuid, text) is
   'Cấu hình runtime duy nhất cho mọi luồng AI của tenant (chat, workforce, studio, live). Fail-closed khi chưa cấp quyền/hết hạn mức.';
+
+-- ---------------------------------------------------------------------
+-- 12. Danh mục model miễn phí đã xác minh có sẵn ngay khi nền tảng có Super Admin
+-- ---------------------------------------------------------------------
+-- Vì sao cần: hai migration seed (20270111000000, 20270111010000) chỉ nạp danh mục
+-- khi platform_admins ĐÃ có người. Hệ thống mới — hoặc bất kỳ lần cài lại nào khởi tạo
+-- Super Admin SAU khi chạy migration, kể cả database CI — vì thế có danh mục rỗng:
+-- mọi nhà xe bị chặn 'capability_not_allocated' dù đã kết nối khóa riêng, và Super Admin
+-- phải gõ tay từng model. Thứ tự vận hành không được quyết định hành vi của hệ thống.
+--
+-- Idempotent và tôn trọng quyết định của người vận hành: model đã có (kể cả đang bị tắt
+-- có chủ đích) không bị ghi đè hay bật lại.
+create or replace function app.seed_platform_ai_free_models(p_admin uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_pricing_url constant text := 'https://ai.google.dev/gemini-api/docs/pricing';
+begin
+  if p_admin is null or not exists (select 1 from auth.users u where u.id = p_admin) then
+    return;
+  end if;
+  insert into public.platform_ai_models (
+    provider, model_id, capability, free_tier, enabled, fallback_priority,
+    free_source_url, free_verified_at, free_verified_by, updated_by
+  ) values
+    ('gemini', 'gemini-helium', 'text', true, true, 10, v_pricing_url, now(), p_admin, p_admin),
+    ('gemini', 'gemini-4-hydrogen', 'text', true, true, 20, v_pricing_url, now(), p_admin, p_admin),
+    ('gemini', 'gemini-3.8-flash', 'text', true, true, 30, v_pricing_url, now(), p_admin, p_admin),
+    ('gemini', 'gemini-3.6-flash', 'text', true, true, 40, v_pricing_url, now(), p_admin, p_admin),
+    ('gemini', 'gemini-3.5-flash-lite', 'text', true, true, 50, v_pricing_url, now(), p_admin, p_admin)
+  on conflict (provider, model_id, capability) do nothing;
+end;
+$$;
+revoke all on function app.seed_platform_ai_free_models(uuid) from public, anon, authenticated;
+
+-- Khởi tạo Super Admin: giữ nguyên toàn bộ quy tắc bảo mật (một lần, theo allowlist),
+-- thêm đúng một bước cấp danh mục model để cấu hình cấp phát dùng được ngay.
+create or replace function public.bootstrap_platform_admin()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null then
+    raise exception 'Chưa đăng nhập' using errcode = '28000';
+  end if;
+
+  lock table public.platform_admins in exclusive mode;
+
+  if exists (select 1 from public.platform_admins) then
+    raise exception 'Hệ thống đã được khởi tạo' using errcode = '42501';
+  end if;
+
+  if not exists (
+    select 1 from public.platform_bootstrap_allowlist
+    where user_id = v_user_id
+  ) then
+    raise exception 'Tài khoản chưa được cấp quyền khởi tạo Super Admin' using errcode = '42501';
+  end if;
+
+  insert into public.platform_admins (user_id) values (v_user_id);
+  delete from public.platform_bootstrap_allowlist where user_id = v_user_id;
+
+  perform app.seed_platform_ai_free_models(v_user_id);
+end;
+$$;
+
+revoke execute on function public.bootstrap_platform_admin() from public, anon;
+grant execute on function public.bootstrap_platform_admin() to authenticated;
+
+comment on function app.seed_platform_ai_free_models(uuid) is
+  'Cấp danh mục model miễn phí đã xác minh (nguồn giá chính thức) ngay khi nền tảng có Super Admin đầu tiên; idempotent.';

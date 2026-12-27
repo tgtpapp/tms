@@ -36,7 +36,11 @@ set local role service_role;
 select throws_ok($$ insert into public.platform_ai_models (provider, model_id, capability, free_tier, enabled)
   values ('gemini','gemini-unverified-model','text',true,true) $$,
   '23514', null, 'free tier cannot be enabled without non-null evidence and verifier');
-select is(public.svc_platform_ai_approved_models('gemini','text'), array['gemini-3.5-flash-lite']::text[], 'runtime receives only enabled free-attested models for exact capability');
+-- Bootstrap cấp sẵn danh mục model free đã xác minh (migration 20270115090000), nên runtime
+-- nhận đúng tập đã xác minh: model kiểm thử (ưu tiên 10) rồi tới các model seed theo ưu tiên.
+select is(public.svc_platform_ai_approved_models('gemini','text'),
+  array['gemini-3.5-flash-lite','gemini-helium','gemini-4-hydrogen','gemini-3.8-flash','gemini-3.6-flash']::text[],
+  'runtime receives only enabled free-attested models for exact capability');
 select is(public.svc_platform_ai_approved_models('gemini','image'), array['gemini-3-pro-image']::text[], 'runtime returns only approved free image-capability model');
 reset role;
 

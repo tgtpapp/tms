@@ -36,6 +36,31 @@ reset role;
 insert into t.ids select 'A', id from public.tenants where code = 'nha-xe-ai-a';
 insert into t.ids select 'B', id from public.tenants where code = 'nha-xe-ai-b';
 select is((select count(*)::int from t.ids), 2, 'Ánh xạ đủ hai nhà xe kiểm thử');
+
+-- Khởi tạo Super Admin phải để lại danh mục model dùng được NGAY: nếu danh mục rỗng,
+-- mọi nhà xe bị chặn 'capability_not_allocated' dù đã kết nối khóa riêng.
+select is((select count(*)::int from public.platform_ai_models
+            where provider = 'gemini' and capability = 'text' and free_tier and enabled), 5,
+  'Khởi tạo Super Admin cấp sẵn danh mục model văn bản miễn phí đã xác minh');
+select is((select count(*)::int from public.platform_ai_models
+            where provider = 'gemini' and capability = 'text' and free_tier and enabled
+              and free_source_url = 'https://ai.google.dev/gemini-api/docs/pricing'
+              and free_verified_by = (select user_id from public.platform_admins limit 1)
+              and free_verified_at is not null), 5,
+  'Mọi model seed đều có nguồn giá chính thức và do Super Admin đầu tiên xác minh');
+-- Cấp lại danh mục không được nhân bản, cũng không được bật lại model đã bị tắt có chủ đích.
+update public.platform_ai_models set enabled = false
+ where provider = 'gemini' and model_id = 'gemini-3.6-flash' and capability = 'text';
+select lives_ok($$ select app.seed_platform_ai_free_models((select user_id from public.platform_admins limit 1)) $$,
+  'Cấp lại danh mục model là idempotent');
+select is((select count(*)::int from public.platform_ai_models
+            where provider = 'gemini' and capability = 'text' and free_tier), 5,
+  'Cấp lại danh mục không nhân bản model');
+select is((select enabled from public.platform_ai_models
+            where provider = 'gemini' and model_id = 'gemini-3.6-flash' and capability = 'text'), false,
+  'Cấp lại danh mục không bật lại model Super Admin đã tắt');
+update public.platform_ai_models set enabled = true
+ where provider = 'gemini' and model_id = 'gemini-3.6-flash' and capability = 'text';
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000e0002',
   (select v from t.ids where k = 'A'), '0900001001', 'Chủ nhà xe AI A', 'owner') $$, 'Tạo Chủ nhà xe A');
 select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-0000000e0003',

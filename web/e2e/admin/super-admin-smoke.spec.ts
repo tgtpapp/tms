@@ -28,7 +28,10 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
       email: 'platform-admin@example.test', iat: now, exp: now + 3600,
       app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: {},
     })).toString('base64url'),
-    'preview-signature',
+    // Chữ ký phải là base64url hợp lệ: auth-js chạy decodeJWT() trong setSession() và
+    // BASE64URL_REGEX chỉ nhận độ dài 4n/4n+2/4n+3, nên chuỗi 17 ký tự như
+    // 'preview-signature' (4n+1) bị coi là JWT sai định dạng -> setSession trả lỗi.
+    Buffer.from('preview-signature').toString('base64url'),
   ].join('.');
 
   await page.route('**/auth/v1/user', (route) => route.fulfill({

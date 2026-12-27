@@ -85,3 +85,27 @@ export function mapOpenCodeRunStatus(run: Pick<WorkflowRunLite, "status" | "conc
   if (run.status === "in_progress") return "running";
   return "queued";
 }
+
+// Số run mỗi trang và số trang tối đa khi tra cứu trạng thái theo Issue.
+// Các run được trả về theo thứ tự mới nhất trước, nên dừng ở trang đầu tiên có kết quả.
+export const OPENCODE_STATUS_PAGE_SIZE = 100;
+export const OPENCODE_STATUS_MAX_PAGES = 3;
+
+export type OpenCodeRunPageResult<T> = { ok: true; runs: T[] } | { ok: false };
+
+// Tra cứu run của một Issue qua nhiều trang; fail-closed nếu bất kỳ trang nào lỗi.
+export async function findLatestOpenCodeRun<T extends WorkflowRunLite>(
+  fetchPage: (page: number) => Promise<OpenCodeRunPageResult<T>>,
+  issueNumber: number,
+): Promise<{ ok: true; run: T | undefined } | { ok: false }> {
+  const collected: T[] = [];
+  for (let page = 1; page <= OPENCODE_STATUS_MAX_PAGES; page++) {
+    const result = await fetchPage(page);
+    if (!result.ok) return { ok: false };
+    collected.push(...result.runs);
+    const run = selectOpenCodeRunForIssue(collected, issueNumber);
+    if (run) return { ok: true, run };
+    if (result.runs.length < OPENCODE_STATUS_PAGE_SIZE) break;
+  }
+  return { ok: true, run: undefined };
+}

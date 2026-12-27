@@ -376,9 +376,9 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
                 <>
                   <button type="button" className="btn small" onClick={() => setDlg({ k: 'folder', id: cur.id, parent: cur.parent_id, name: cur.name, note: cur.note ?? '' })}>Đổi tên</button>
                   <button type="button" className="btn small" onClick={() => setDlg({ k: 'moveF', id: cur.id, to: cur.parent_id ?? '' })}>Chuyển</button>
-                  {canDelete && <button type="button" className="btn small link danger-text" onClick={() => setDlg({ k: 'delF', id: cur.id })}>Xóa thư mục</button>}
                 </>
               )}
+              {canDelete && cur && <button type="button" className="btn small link danger-text" onClick={() => setDlg({ k: 'delF', id: cur.id })}>Xóa thư mục</button>}
               {canAdd && cur && /phương tiện|phuong tien|\bxe\b/i.test(cur.name) && <button type="button" className="btn small" onClick={() => void run('v', vehFolders)}>Thư mục theo từng xe</button>}
             </>
           )}

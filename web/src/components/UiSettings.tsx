@@ -114,6 +114,12 @@ export function UiSettings() {
         <div><h4>Dùng ngoài trời</h4>
           <label className="ux-sw"><input type="checkbox" checked={c.out} onChange={(e) => set({ out: e.target.checked })} />Tương phản cao, chữ to hơn khi xem dưới nắng</label></div>
       </div>
+      <div className="ux-sec"><h4>Hiệu ứng chuyển động</h4>
+        <Seg<UiCfg['motion']> label="Hiệu ứng chuyển động" value={c.motion} opts={[
+          ['system', 'Theo thiết bị'], ['full', 'Đầy đủ'], ['reduced', 'Giảm chuyển động'], ['off', 'Tắt hiệu ứng'],
+        ]} onPick={(motion) => set({ motion })} />
+        <p className="small muted">Theo thiết bị tự nhận cài đặt giảm chuyển động của hệ điều hành. Giảm hoặc tắt hiệu ứng giúp hạn chế hoạt ảnh, tiết kiệm pin và phù hợp người nhạy cảm với chuyển động. Không thay đổi bố cục hay chức năng.</p>
+      </div>
       <div className="ux-sec"><h4>Hoạt cảnh đón khách (Bán vé)</h4>
         <label className="ux-sw"><input type="checkbox" checked={c.anim} onChange={(e) => set({ anim: e.target.checked })} />
           Chuyến đang xem trên Bán vé: khách được báo đã lên xe → hoạt cảnh 10 giây (mở cửa, xếp hành lý, khách lên xe, xe chạy); lái xe ghi kết quả gọi khách → cảnh xe đang tới điểm đón kèm lời gọi. Mỗi lần một tình huống ngẫu nhiên</label>

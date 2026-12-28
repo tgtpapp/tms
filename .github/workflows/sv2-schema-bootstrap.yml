@@ -1,0 +1,123 @@
+name: SV2 - Khởi tạo schema từ migration chuẩn
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "false = chỉ dry-run; true = áp migration schema lên SV2"
+        required: true
+        type: boolean
+        default: false
+      confirm_project_ref:
+        description: "Khi apply=true, nhập chính xác project ref SV2"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sv2-schema-bootstrap
+  cancel-in-progress: false
+
+env:
+  SUPABASE_CLI_VERSION: 3.2.0
+  SV2_PROJECT_REF: lczdfvxxjrzlqdtiepti
+
+jobs:
+  bootstrap-schema:
+    name: Kiểm tra và dựng schema SV2
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SV2_DATABASE_URL: ${{ secrets.SV2_DATABASE_URL }}
+      APPLY_SCHEMA: ${{ inputs.apply }}
+      CONFIRM_PROJECT_REF: ${{ inputs.confirm_project_ref }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
+      - name: Kiểm tra CLI và secret đích
+        run: |
+          set -euo pipefail
+          supabase --version
+          [ -n "$SV2_DATABASE_URL" ] || {
+            echo "::error::Thiếu GitHub Actions secret SV2_DATABASE_URL. Chỉ thêm connection string của SV2; tuyệt đối không dùng URL SV1."
+            exit 1
+          }
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlparse, unquote
+          ref = os.environ["SV2_PROJECT_REF"]
+          parsed = urlparse(os.environ["SV2_DATABASE_URL"])
+          host = (parsed.hostname or "").lower()
+          user = unquote(parsed.username or "")
+          direct = host == f"db.{ref}.supabase.co"
+          pooler = host.endswith(".pooler.supabase.com") and ref in user
+          if parsed.scheme not in ("postgres", "postgresql") or not (direct or pooler):
+              raise SystemExit("SV2_DATABASE_URL không trỏ đúng project SV2; đã chặn trước khi kết nối.")
+          print("Đích kết nối đã khớp project ref SV2.")
+          PY
+
+      - name: Xác minh kết nối và database đích còn trống
+        run: |
+          set -euo pipefail
+          identity="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select current_database() || '|' || current_user")"
+          echo "Đã kết nối database SV2: ${identity%%|*}; role đã được xác thực."
+          table_count="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p','v','m','S','f')")"
+          if [ "$table_count" != "0" ]; then
+            echo "::error::SV2 không còn trống (public/app có $table_count relation). Dừng fail-closed, không ghi đè."
+            exit 1
+          fi
+          echo "SV2 chưa có bảng nghiệp vụ; có thể chạy dry-run hoặc bootstrap schema."
+
+      - name: Dry-run - xem trước toàn bộ migration
+        if: ${{ inputs.apply != true }}
+        run: |
+          set -euo pipefail
+          supabase db push --remote="$SV2_DATABASE_URL" --include-all --dry-run
+
+      - name: Chặn nếu chưa xác nhận đúng project ref
+        if: ${{ inputs.apply == true }}
+        run: |
+          set -euo pipefail
+          [ "$CONFIRM_PROJECT_REF" = "$SV2_PROJECT_REF" ] || {
+            echo "::error::Muốn áp schema phải nhập chính xác project ref SV2."
+            exit 1
+          }
+
+      - name: Áp migration schema lên riêng SV2
+        if: ${{ inputs.apply == true }}
+        run: |
+          set -euo pipefail
+          echo "Target cố định: SV2 $SV2_PROJECT_REF. Không sử dụng credential SV1."
+          supabase db push --remote="$SV2_DATABASE_URL" --include-all --yes
+
+      - name: Đối chiếu migration và RLS sau bootstrap
+        if: ${{ inputs.apply == true }}
+        run: |
+          set -euo pipefail
+          expected="$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')"
+          actual="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from supabase_migrations.schema_migrations")"
+          [ "$actual" = "$expected" ] || {
+            echo "::error::Migration count lệch: repository=$expected, SV2=$actual."
+            exit 1
+          }
+          tables="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p')")"
+          rls_off="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p') and not c.relrowsecurity")"
+          [ "$tables" -gt 0 ] || { echo "::error::Không tìm thấy bảng nghiệp vụ sau migration."; exit 1; }
+          [ "$rls_off" = "0" ] || {
+            echo "::error::Có $rls_off bảng public/app chưa bật RLS; không nghiệm thu SV2."
+            exit 1
+          }
+          echo "PASS: $actual/$expected migrations; $tables bảng; toàn bộ bảng public/app bật RLS."
+
+      - name: Phạm vi chưa được triển khai
+        if: always()
+        run: |
+          echo "Workflow này chỉ dựng schema/migration trên SV2."
+          echo "Không sao chép dữ liệu tenant, Auth users, Storage objects, Edge Function secrets hoặc chuyển write-primary."
+          echo "Các hạng mục đó phải được chuyển và đối soát riêng trước khi SV2 được phép failover."

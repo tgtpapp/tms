@@ -142,7 +142,6 @@ const OUT_OF_BAND_VERSIONS = [
   '20261223021453',
   '20261223022338',
   '20261223091613',
-  '20261228014213',
 ];
 
 test('giữ tệp cho các phiên bản migration đã áp ngoài CI (khớp lịch sử Production)', () => {

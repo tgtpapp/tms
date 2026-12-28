@@ -9,7 +9,8 @@ Khôi phục công việc trên nhánh mới từ main hiện tại, không nh�
 
 ## Tài liệu / công cụ được chuyển
 - `docs/kiem-toan-311-inventory.py`: công cụ kiểm kê control.
-- `web/e2e/crud-that-311.spec.ts`: kịch bản E2E được chuyển nhưng đã loại bỏ email/mật khẩu và publishable key hardcode; yêu cầu cung cấp qua biến môi trường TMS_311_*.
+- `web/e2e/crud-that-311.spec.ts`: kịch bản API/UI lịch sử được chuyển; credential và publishable key hardcode đã được loại bỏ, cấu hình qua biến môi trường TMS_311_*.
+- `web/e2e/crud-ui-that-311.spec.ts`: bổ sung thao tác UI thật cho Classic và Premium: đăng nhập, tạo tuyến, sửa tuyến qua modal, mở xác nhận xóa, bấm Hủy và kiểm tra bản ghi còn, sau đó xác nhận xóa; kiểm tra 390/820/1366 và Light/Dark. Cần owner fixture LOCAL/CI qua `TMS_311_OWNER_EMAIL` và `TMS_311_OWNER_PASSWORD`.
 - Báo cáo cũ tại commit `ba39b96fe565fcfbe9848bf2402eeec89e98c5c8` không được sao chép nguyên trạng vì chứa kết luận nghiệm thu quá mức so với test thực tế. Giữ làm nguồn tham khảo lịch sử, không coi là bằng chứng PASS.
 
 ## Các thiếu sót đã xác định cần xử lý
@@ -30,5 +31,5 @@ Khôi phục công việc trên nhánh mới từ main hiện tại, không nh�
 - Không sửa backend/schema/RLS/permission/business logic để làm test đạt.
 - Không merge/deploy trong bước phục hồi này.
 
-## Trạng thái ban đầu
-`IN PROGRESS — NOT ACCEPTED`. Các tài liệu và test được chuyển sang nhánh mới; chưa tuyên bố test PASS. Tiếp tục hoàn thiện test và chạy kiểm chứng trên nhánh này.
+## Trạng thái hiện tại (2026-12-28)
+`IN PROGRESS — NOT ACCEPTED`. Đã bổ sung test CRUD UI thực qua form/modal/confirm/cancel và ma trận viewport/theme. Test chưa được chạy vì phiên này không có checkout/local Supabase/owner fixture; GitHub không trả workflow run hoặc commit status cho HEAD hiện tại. Test sẽ SKIP rõ ràng nếu thiếu credential fixture. Chưa có bằng chứng PASS cho runtime CRUD, Classic/Premium parity hoặc toàn bộ issue.

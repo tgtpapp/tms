@@ -1,15 +1,15 @@
 // Edge Function: sức khỏe hệ thống nền tảng (chỉ Super Admin gọi).
 // Đọc telemetry qua RPC platform_health_stats có kiểm tra quyền Super Admin ở database.
-// Triển khai: supabase functions deploy platform-health
-import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
+// OPTIONS phải trả response rỗng đúng chuẩn HTTP 204; không khởi tạo Supabase SDK cho preflight.
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-api-version',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Max-Age': '86400',
 };
 
 interface Health {
@@ -30,7 +30,7 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-async function callerContext(userClient: SupabaseClient): Promise<{ user_id: string | null; is_platform_admin: boolean }> {
+async function callerContext(userClient: any): Promise<{ user_id: string | null; is_platform_admin: boolean }> {
   const { data, error } = await userClient.rpc('my_account_context').single();
   if (error || !data) throw new Error('Phiên đăng nhập không hợp lệ');
   const ctx = data as { user_id: string | null; is_platform_admin: boolean };
@@ -57,10 +57,10 @@ function healthFromStats(
   // The current telemetry writer only publishes Neon backup status.
   // Do not infer Storage, AI or hosting health from unrelated database metrics.
   return {
-    backend: 'unknown', // One health endpoint cannot prove every Edge Function / API is healthy.
-    database: 'ok', // Authenticated platform_health_stats RPC below succeeded.
+    backend: 'unknown',
+    database: 'ok',
     storage: 'unknown',
-    auth: 'unknown', // A valid JWT does not prove the Supabase Auth service is currently healthy.
+    auth: 'unknown',
     ai: 'unknown',
     backup,
     hosting: 'unknown',
@@ -69,7 +69,8 @@ function healthFromStats(
 }
 
 async function handle(req: Request): Promise<Response> {
-  if (req.method === 'OPTIONS') return json(204, {});
+  // A 204 response MUST NOT contain a body. Keep preflight independent of SDK startup.
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST') return json(405, { error: 'Chỉ cho phép POST' });
 
   if (!SUPABASE_URL || !ANON_KEY) return json(500, { error: 'Thiếu cấu hình máy chủ' });
@@ -77,6 +78,8 @@ async function handle(req: Request): Promise<Response> {
   const authHeader = req.headers.get('Authorization') ?? '';
   if (!authHeader.startsWith('Bearer ')) return json(401, { error: 'Chưa đăng nhập' });
 
+  // Load the SDK only for authenticated POST requests, not browser CORS preflight.
+  const { createClient } = await import('npm:@supabase/supabase-js@2.45.4');
   const userClient = createClient(SUPABASE_URL, ANON_KEY, {
     global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false, autoRefreshToken: false },
@@ -98,4 +101,11 @@ async function handle(req: Request): Promise<Response> {
   return json(200, healthFromStats(map, telemetryUpdatedAt));
 }
 
-export default async (req: Request): Promise<Response> => handle(req);
+export default async (req: Request): Promise<Response> => {
+  try {
+    return await handle(req);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Lỗi không xác định';
+    return json(500, { error: message });
+  }
+};

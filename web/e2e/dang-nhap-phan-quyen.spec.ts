@@ -226,9 +226,7 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   commit;`;
   execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', ownerClaimSql], { stdio: 'pipe' });
 
-  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
-  // Chủ nhà xe đăng nhập ở ứng dụng nhà xe, không phải cổng Super Admin.
-  await page.goto('/');
+  // Runner này không tạo phiên Super Admin; giữ nguyên trang đăng nhập TMS tenant.
 
   // 3. Đăng nhập sau khi fixture đã xác minh OTP và claim quyền Chủ nhà xe.
   await login(page, '0901000001', 'chu123', 'thinh-phat');

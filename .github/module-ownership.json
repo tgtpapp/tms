@@ -358,7 +358,7 @@
       "app": "super-admin",
       "paths": [
         "web/src/screens/SuperAdminInfrastructure.tsx",
-        "supabase/migrations/20261228093000_platform_storage_stats.sql",
+        "supabase/migrations/20270117000000_sa07_platform_storage_stats_and_tenant_lockdown.sql",
         "supabase/tests/database/96_super_admin_tenant_platform.test.sql",
         "supabase/functions/platform-infrastructure/**"
       ]
@@ -458,7 +458,7 @@
       "app": "shared-database",
       "paths": [
         "supabase/migrations/**",
-        "supabase/migrations/20261228093000_platform_storage_stats.sql",
+        "supabase/migrations/20270117000000_sa07_platform_storage_stats_and_tenant_lockdown.sql",
         "supabase/config.toml",
         "supabase/seed.sql"
       ]

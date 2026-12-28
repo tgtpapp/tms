@@ -1360,10 +1360,11 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   await expect(assignedTrip).toHaveClass(/\bok\b/);
   await expect(assignedTrip.locator('.rc-pl')).toHaveAttribute('title', '51B-123.45');
   await expect(assignedTrip.locator('.rc-dr')).toContainText('Nguyễn Văn Tài');
-  // Vexere: giờ không có tài xế → áp dụng là xóa chuyến; bản dán sau có tài xế → khôi phục và cập nhật lại
+  // Vexere chỉ ra lệnh hủy khi snapshot ghi rõ “Chưa xếp lái”; ô trống đơn thuần không được tự hủy chuyến.
+  // Bản dán sau có tài xế thì khôi phục và cập nhật lại chuyến đã hủy mềm.
   await page.getByRole('button', { name: 'Thao tác ▾', exact: true }).click();
   await page.getByRole('menuitem', { name: '⇪ Nhập lịch Vexere / Excel' }).click();
-  await page.getByLabel('Nội dung dán từ Vexere').fill(`ĐHX\n${vxDay}\nHố Nai - Vũng Tàu\nChọn loại xe\n1 Chuyến (0 Hủy)\nĐổi giờ23:55\nChuyến bán véChuyến chở hàng\nGhế ngồi 14 chỗ\n0% (0 vé: 0 ĐC, 0 T.t, 14 T)\tChưa XB\n`);
+  await page.getByLabel('Nội dung dán từ Vexere').fill(`ĐHX\n${vxDay}\nHố Nai - Vũng Tàu\nChọn loại xe\n1 Chuyến (0 Hủy)\nĐổi giờ23:55\nChuyến bán véChuyến chở hàng\nChưa xếp lái\nGhế ngồi 14 chỗ\n0% (0 vé: 0 ĐC, 0 T.t, 14 T)\tChưa XB\n`);
   await expect(page.getByText('Không có tài xế: sẽ xóa chuyến này', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^✔ Áp dụng các dòng đã chọn/ }).click();
   await expect(page.getByText(/xóa 1 chuyến không có tài xế/)).toBeVisible();

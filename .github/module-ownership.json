@@ -1447,6 +1447,15 @@
       "paths": [
         "supabase/tests/integration/vexere-auto-apply-concurrency.sh"
       ]
+    },
+    {
+      "scope": "shared-core",
+      "apps": [
+        "tms-tenant"
+      ],
+      "paths": [
+        "web/src/design-tokens.css"
+      ]
     }
   ]
 }

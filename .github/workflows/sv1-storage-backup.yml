@@ -14,7 +14,6 @@ env:
   SUPABASE_CLI_VERSION: 3.2.0
   SUPABASE_PROJECT_REF: vnqkmaauqygnckgtshus
   SUPABASE_REGION: ap-southeast-1
-  STORAGE_BACKUP_KEEP: "100"
 
 jobs:
   storage-backup:
@@ -25,7 +24,7 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-      STORAGE_BACKUP_KEEP: ${{ env.STORAGE_BACKUP_KEEP }}
+      STORAGE_BACKUP_KEEP: "100"
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +38,7 @@ jobs:
           sudo apt-get install -y -qq postgresql-client
           python3 -m pip install --quiet 'psycopg[binary]'
 
-      - name: Kiểm tra quyền và kết nối chỉ đọc nguồn SV1
+      - name: Kiểm tra quyền và kết nối nguồn SV1
         run: |
           set -euo pipefail
           [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error::Thiếu SUPABASE_ACCESS_TOKEN"; exit 1; }

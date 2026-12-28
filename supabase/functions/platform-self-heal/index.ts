@@ -989,6 +989,49 @@ const OPENCODE_WORKFLOW_FILE = "opencode-issue-agent.yml";
 const OPENCODE_OWNER_LOGIN = "tgtpapp";
 
 // Đọc các run đang hoạt động (pre-queue → in_progress) của một workflow; null nếu không đọc được (fail-closed).
+const RUNTIME_PUBLIC_APP_TARGETS = [
+  { host: "thinhphat.pages.dev", component: "tenant-app" as const },
+  { host: "tmsadmin.pages.dev", component: "super-admin-app" as const },
+];
+
+/**
+ * Public HTTPS reachability probe for the two explicitly separated Pages apps.
+ * Sends only a GET to the fixed root path, never follows redirects, never reads
+ * response content, and emits no URL/body/header data into the audit finding.
+ */
+async function readPublicAppRuntimeEvidence(
+  target: typeof RUNTIME_PUBLIC_APP_TARGETS[number],
+): Promise<RuntimeEvidence | null> {
+  const observedAt = new Date().toISOString();
+  try {
+    const response = await fetch(`https://${target.host}/`, {
+      method: "GET",
+      redirect: "manual",
+      cache: "no-store",
+      headers: { "Range": "bytes=0-0", "Cache-Control": "no-cache" },
+      signal: AbortSignal.timeout(5000),
+    });
+    await response.body?.cancel();
+    const status = response.status >= 200 && response.status < 300
+      ? "healthy"
+      : response.status >= 300 && response.status < 400
+      ? "degraded"
+      : "unhealthy";
+    return {
+      source: "cloudflare",
+      component: target.component,
+      status,
+      observedAt,
+      collectedAt: new Date().toISOString(),
+      readOnly: true,
+      sourceVerified: true,
+    };
+  } catch {
+    // Timeout/DNS/TLS/network failures are not converted into healthy or a guessed diagnosis.
+    return null;
+  }
+}
+
 async function readLatestWorkflowRuntimeEvidence(workflowFile: string): Promise<RuntimeEvidence | null> {
   if (!GITHUB_TOKEN) return null;
   try {
@@ -1778,8 +1821,14 @@ async function handleRequest(req: Request) {
         sourceVerified: true,
       }]
       : [];
-    const latestWorkerEvidence = await readLatestWorkflowRuntimeEvidence(WORKFLOW);
+    const [latestWorkerEvidence, tenantAppEvidence, superAdminAppEvidence] = await Promise.all([
+      readLatestWorkflowRuntimeEvidence(WORKFLOW),
+      readPublicAppRuntimeEvidence(RUNTIME_PUBLIC_APP_TARGETS[0]),
+      readPublicAppRuntimeEvidence(RUNTIME_PUBLIC_APP_TARGETS[1]),
+    ]);
     if (latestWorkerEvidence) runtimeEvidence.push(latestWorkerEvidence);
+    if (tenantAppEvidence) runtimeEvidence.push(tenantAppEvidence);
+    if (superAdminAppEvidence) runtimeEvidence.push(superAdminAppEvidence);
     const runtimeHealth = evaluateRuntimeCoverage(
       runtimeEvidence,
       [

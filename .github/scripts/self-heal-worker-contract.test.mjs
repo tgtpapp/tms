@@ -88,7 +88,17 @@ test('gate complete của quét chỉ phản ánh độ phủ; tín hiệu CI/De
 
 test('catch-path của scan giữ nguyên Emergency Stop (không ghi đè cancelled bằng failure)', () => {
   assert.match(edge, /const catchStopReason = await stopReason\(service, runId\)/, 'catch path must re-check stop');
-  assert.match(edge, /scan_state: cancelled \? "cancelled" : "failure"/, 'catch path must branch scan_state');
+  // executeScanStep: nhánh cancelled (reason emergency_stop) phải chốt TRƯỚC mọi nhánh
+  // failure trong catch — Emergency Stop không bao giờ bị ghi đè thành failure.
+  const stepStart = edge.indexOf('async function executeScanStep');
+  const catchStart = edge.indexOf('} catch (error) {', stepStart);
+  assert.ok(stepStart > 0 && catchStart > stepStart, 'executeScanStep phải có catch');
+  const catchBlock = edge.slice(catchStart, edge.indexOf('} finally {', catchStart));
+  const cancelledAt = catchBlock.indexOf('cancel_reason: "emergency_stop"');
+  const failureAt = catchBlock.indexOf('status: "failure"');
+  assert.ok(cancelledAt > 0, 'catch phải ghi cancel_reason emergency_stop');
+  assert.ok(failureAt > cancelledAt, 'nhánh cancelled phải chốt trước nhánh failure trong catch');
+  assert.match(catchBlock, /scan_state: "cancelled"/, 'catch path must keep cancelled scan_state');
 });
 
 test('mọi khối run của worker có cú pháp bash hợp lệ (bash -n, heredoc đóng đúng)', () => {

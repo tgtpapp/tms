@@ -162,7 +162,7 @@ test("stop_status phải trả cron_health (bằng chứng cron chạy/chết)",
 
 test("Deep Scan tự tiếp tục: lease chống quét trùng, vòng lặp resumable, cron resume, Pause/Resume/Cancel/Rescan thật", () => {
   const selfHealing = readFileSync(`${root}web/src/screens/SuperAdminSelfHealing.tsx`, "utf8");
-  const resumeMigration = readFileSync(`${root}supabase/migrations/20270116000000_sa05_scan_checkpoint_resume_failed.sql`, "utf8");
+  const resumeMigration = readFileSync(`${root}supabase/migrations/20270118000000_sa05_scan_checkpoint_resume_failed.sql`, "utf8");
   assert.match(resumeMigration, /status in \('running', 'partial', 'failed'\)/, "adopt SQL phải gồm checkpoint failed còn tiến độ");
   assert.match(edgeFunction, /scan_lease_token/, "phải có lease chống hai tiến trình quét cùng run");
   assert.match(edgeFunction, /details->>scan_lease_token/, "claim lease phải CAS trên token cũ");

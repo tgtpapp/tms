@@ -700,7 +700,7 @@ async function executeScanStep(
     return { status: afterScanStop ? 409 : 200, payload: { status: finalStatus, scan_state: scanState, resumable: false, run_id: runId, scan: scanResult } };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Không thể hoàn tất lượt quét.";
-    const catchStop = await stopReason(service, runId);
+    const catchStopReason = await stopReason(service, runId);
     const { data: freshRow } = await service
       .from("platform_self_heal_runs").select("status,details").eq("id", runId).maybeSingle();
     const freshDetails = ((freshRow?.details ?? {}) as Record<string, unknown>);
@@ -714,16 +714,16 @@ async function executeScanStep(
       scan_consecutive_errors: consecutiveErrors, scan_history: history,
       scan_updated_at: new Date().toISOString(),
     };
-    if (catchStop || freshRow?.status === "cancelled") {
+    if (catchStopReason || freshRow?.status === "cancelled") {
       await service.from("platform_self_heal_runs").update({
         status: "cancelled",
         details: {
           ...freshDetails, ...basePatch,
           scan_state: "cancelled", scan_paused: false, scan_finished_at: new Date().toISOString(),
-          cancel_reason: "emergency_stop", cancel_message: catchStop ?? "Đã hủy lượt quét.",
+          cancel_reason: "emergency_stop", cancel_message: catchStopReason ?? "Đã hủy lượt quét.",
         },
       }).eq("id", runId);
-      return { status: 409, payload: { error: catchStop ?? "Đã hủy lượt quét.", status: "cancelled", scan_state: "cancelled", resumable: false } };
+      return { status: 409, payload: { error: catchStopReason ?? "Đã hủy lượt quét.", status: "cancelled", scan_state: "cancelled", resumable: false } };
     }
     if (consecutiveErrors < MAX_CONSECUTIVE_SCAN_ERRORS && invocationsUsed + 1 < MAX_SCAN_INVOCATIONS) {
       // Lỗi tạm thời: giữ run ở "running" + partial để lượt sau tiếp tục từ checkpoint.

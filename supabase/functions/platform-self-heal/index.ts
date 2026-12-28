@@ -8,7 +8,7 @@ import { dispatchOpenCodeTaskCore, type OpenCodeDeps } from "./dispatch-core.ts"
 import { decideSlotReleases, normalizeOpenCodeTaskScope, SA05_WORKFLOW_FILES, SLOT_TTL_MINUTES, summarizeStopEvidence, type SlotClaimOutcome, type WorkflowActiveState } from "./slots.ts";
 import { isScheduleModeKnown, isWithinWindow, localScheduleParts, type ScheduleSettings } from "./schedule.ts";
 import { evaluateCronHealth, type CronHealth } from "./reconcile.ts";
-import { evaluateRuntimeCoverage, type RuntimeEvidence } from "./runtime-health.ts";
+import { classifyRuntimeHttpStatus, evaluateRuntimeCoverage, type RuntimeEvidence } from "./runtime-health.ts";
 import { canAdoptCheckpoint, collectIncompleteReasons, decideScanContinuation, finalizeScanOutcome, filterRemainingFiles, hasPermanentCoverageBlocker, mergeCheckpointProgress, shouldPersistProgress, MAX_CONSECUTIVE_SCAN_ERRORS, MAX_SCAN_INVOCATIONS, SCAN_DEADLINE_MS, SCAN_HISTORY_LIMIT, SCAN_LEASE_MS, type ScanCheckpointRow, type ScanCheckpointStatus } from "./scan-checkpoint.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -1012,11 +1012,7 @@ async function readPublicAppRuntimeEvidence(
       signal: AbortSignal.timeout(5000),
     });
     await response.body?.cancel();
-    const status = response.status >= 200 && response.status < 300
-      ? "healthy"
-      : response.status >= 300 && response.status < 400
-      ? "degraded"
-      : "unhealthy";
+    const status = classifyRuntimeHttpStatus(response.status);
     return {
       source: "cloudflare",
       component: target.component,

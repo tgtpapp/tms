@@ -152,3 +152,23 @@ test('Vexere parser never imports more rows than the route trip total', () => {
   assert.equal(parsed.items[35].lai, '', 'giờ dư không được gán nhầm thành tên lái xe của chuyến cuối');
   assert.deepEqual(parsed.warn, []);
 });
+
+
+test('Vexere parser associates a trip-count header that appears before the route name', () => {
+  const parsed = parseVexere([
+    '28/12/2026',
+    '1 Chuyến (0 Hủy)',
+    'BX Miền Đông - Đà Lạt',
+    'Chọn loại xe',
+    '06:00',
+    '60F-004.05',
+    'Nguyễn Văn A',
+    'Ghế ngồi 16 chỗ',
+    '100% (16 vé)',
+  ].join('\\n'));
+  assert.equal(parsed.kind, 'vexere');
+  assert.equal(parsed.routes, 1);
+  assert.equal(parsed.items.length, 1);
+  assert.equal(parsed.items[0].tuyen, 'BX Miền Đông - Đà Lạt');
+  assert.deepEqual(parsed.warn, []);
+});

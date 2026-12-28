@@ -2804,3 +2804,9 @@ html[data-ui='premium'][data-experience='premium'] .side-link.on .fi[class*='fi-
   .side-link .fi { transition: none !important; }
   .side-link:hover .fi { transform: none !important; filter: none !important; }
 }
+
+/* Experience-specific values are theme tokens; shared components consume the same contract. */
+html[data-ui='premium'][data-experience='premium'] {
+  --tms-radius-control: 10px;
+  --tms-radius-card: var(--pe-radius-lg, 14px);
+}

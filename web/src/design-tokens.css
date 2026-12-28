@@ -6,8 +6,8 @@
   --tms-space-4: 16px;
   --tms-space-5: 20px;
   --tms-space-6: 24px;
-  --tms-radius-control: 10px;
-  --tms-radius-card: 14px;
+  --tms-radius-control: 8px;
+  --tms-radius-card: 10px;
   --tms-motion-fast: 140ms ease;
   --tms-motion-standard: 180ms ease;
   --tms-focus-ring: 0 0 0 3px var(--primary-ring, #bfd3fe);

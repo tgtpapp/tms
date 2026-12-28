@@ -150,7 +150,7 @@ export async function fetchPlatformHealth(): Promise<PlatformHealth> {
   // và JWT hiện tại được xác thực là Super Admin. Các dịch vụ không có probe riêng vẫn unknown.
   return {
     backend: 'ok', database: 'ok', storage: 'unknown', auth: 'ok',
-    ai: 'unknown', backup, hosting: 'unknown', updated_at: telemetryUpdatedAt,
+    ai: 'unknown', backup, hosting: 'unknown', updated_at: new Date().toISOString(),
   };
 }
 

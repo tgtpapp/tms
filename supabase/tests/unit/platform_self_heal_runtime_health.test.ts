@@ -94,6 +94,24 @@ Deno.test("runtime HTTP probe classifies only status code without treating redir
   assertEquals(classifyRuntimeHttpStatus(0), "unknown");
 });
 
+
+Deno.test("critical runtime failure remains visible when other providers are unknown", () => {
+  const unknown = evaluateRuntimeCoverage([], [
+    { source: "supabase", component: "database-control-plane" },
+  ], now).findings[0];
+  const unhealthy = evaluateRuntimeEvidence(evidence({ status: "unhealthy" }), now);
+  assertEquals(summarizeRuntimeHealth([unknown, unhealthy]).status, "unhealthy");
+});
+
+Deno.test("public HTTPS evidence is distinct from authenticated Cloudflare API evidence", () => {
+  const result = evaluateRuntimeEvidence(evidence({
+    source: "public-http",
+    component: "tenant-app",
+  }), now);
+  assertEquals(result.status, "healthy");
+  assertEquals(result.source, "public-http");
+});
+
 Deno.test("empty runtime coverage is unknown, never healthy", () => {
   assertEquals(summarizeRuntimeHealth([]).status, "unknown");
 });

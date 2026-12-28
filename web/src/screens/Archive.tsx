@@ -297,6 +297,7 @@ export function ArchiveScreen({ perms, tenantId, me }: { perms: Permissions; ten
       <td>
         <button type="button" className="btn link hs-nm" onClick={() => void view(it, false)}><b>{it.name}</b></button>
         {it.is_old && <span className="badge">Bản cũ</span>}
+        {it.note && <div className="muted small hs-note">{it.note}</div>}
         {showPath && <div className="muted small">{ptxt(it.folder_id)}</div>}
         {it.kind === 'file' && it.file_name && <div className="muted small">{it.file_name}</div>}
       </td>
@@ -518,6 +519,7 @@ function ArchiveDialog(props: {
         {d.k === 'editI' && (
           <>
             <label>Tên hồ sơ<input value={d.name} onChange={(e) => set({ name: e.target.value })} required /></label>
+            <label>Ghi chú hồ sơ<textarea rows={3} value={d.note} onChange={(e) => set({ note: e.target.value })} placeholder="Mô tả nội dung, nguồn nhận, tình trạng hồ sơ…" /></label>
             <label>Ngày hết hạn (nếu có)<input type="date" value={d.expires} onChange={(e) => set({ expires: e.target.value })} /></label>
             {actions('Lưu')}
           </>
@@ -525,6 +527,7 @@ function ArchiveDialog(props: {
         {d.k === 'upload' && (
           <>
             <ul className="small">{d.files.map((f) => <li key={f.name}>{f.name} · {(f.size / 1048576).toFixed(2)} MB</li>)}</ul>
+            <label>Ghi chú hồ sơ<textarea rows={3} value={d.note} onChange={(e) => set({ note: e.target.value })} placeholder="Mô tả nội dung, nguồn nhận, tình trạng hồ sơ…" /></label>
             <label>Ngày hết hạn (nếu có)<input type="date" value={d.expires} onChange={(e) => set({ expires: e.target.value })} /></label>
             {actions(busy ? 'Đang tải lên…' : 'Lưu lên Google Drive')}
           </>

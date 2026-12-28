@@ -989,7 +989,9 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
 
   // 5j4. Văn bản: cấp số tự động 001 trở đi, mỗi loại 1 dãy; xem trước bản in
   await mo(page, 'Văn bản');
-  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click(); await page.locator('[data-tpl="cong_van"]').click();
+  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click();
+  await page.getByRole('tab', { name: 'Văn bản hành chính', exact: true }).click();
+  await page.locator('[data-tpl="cong_van"]').click();
   await page.getByLabel('Trích yếu (V/v …)').fill('đăng ký khai thác tuyến');
   await page.getByLabel('Kính gửi (mỗi dòng một nơi)').fill('Sở Xây dựng Đồng Nai');
   await page.getByLabel('Nội dung (mỗi dòng một đoạn)').fill('Công ty xin đăng ký khai thác tuyến.');

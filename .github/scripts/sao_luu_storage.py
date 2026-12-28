@@ -20,7 +20,7 @@ import psycopg
 
 BUCKETS = ("banner-designs", "banner-kho", "company-photos", "giay-to", "gioi-thieu")
 CHUNK_BYTES = 2 * 1024 * 1024
-KEEP = 30
+KEEP = int(os.environ.get("STORAGE_BACKUP_KEEP", "30"))
 VN = dt.timezone(dt.timedelta(hours=7))
 
 

@@ -85,6 +85,8 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
     insert into public.tenants (id, code, name, phone) values
       (${sqlLiteral(tenantA)}::uuid, 'thinh-phat', 'Nhà xe Thịnh Phát', '0901000001'),
       (${sqlLiteral(tenantB)}::uuid, 'nha-xe-b', 'Nhà xe B', '0903000003');
+    select app.seed_default_settings(${sqlLiteral(tenantA)}::uuid);
+    select app.seed_default_settings(${sqlLiteral(tenantB)}::uuid);
 
     -- Bootstrap fixture chỉ tồn tại trong Supabase local CI; không gọi UI/endpoint Super Admin.
     insert into auth.users (

@@ -103,15 +103,16 @@ async function main() {
   }
   // Dependency lockfiles trên đĩa (cùng giới hạn như Edge) + rủi ro tệp trong cây.
   let dependencyFilesScanned = 0;
+  let lockfileReadFailures = 0;
   const lockfileCandidates = treeFiles
     .filter(file => isLockfilePath(file.path) && (file.size ?? 0) <= 5_000_000)
-    .sort((a, b) => a.path.localeCompare(b.path)).slice(0, 4);
+    .sort((a, b) => a.path.localeCompare(b.path));
   for (const lockfile of lockfileCandidates) {
     try {
       const lockText = await Deno.readTextFile(`${ROOT}/${lockfile.path}`);
       findings.push(...scanLockfile(lockfile.path, lockText));
       dependencyFilesScanned++;
-    } catch { /* lockfile không đọc được: bỏ qua, không chặn quét mã nguồn */ }
+    } catch { lockfileReadFailures++; }
   }
   const allTreeFiles = await collectTreeFiles(ROOT);
   findings.push(...scanTreeUploadRisks(allTreeFiles));
@@ -131,7 +132,7 @@ async function main() {
   const keptFindings = partitioned.kept;
 
   const complete = !selection.truncated && selection.unownedSourceFiles === 0
-    && selection.oversizedSourceFiles === 0 && failedReads === 0;
+    && selection.oversizedSourceFiles === 0 && failedReads === 0 && lockfileReadFailures === 0;
   const report: Record<string, unknown> = {
     scan_id: Deno.env.get("SELF_HEAL_RUN_ID") ?? null,
     commit_sha: Deno.env.get("SELF_HEAL_SOURCE_SHA") ?? Deno.env.get("GITHUB_SHA") ?? null,
@@ -147,6 +148,7 @@ async function main() {
       selection_truncated: selection.truncated,
       failed_file_reads: failedReads,
       dependency_files_scanned: dependencyFilesScanned,
+      dependency_lockfile_failures: lockfileReadFailures,
       suppressed_findings: partitioned.suppressed.length,
       m07_excluded: true,
     },

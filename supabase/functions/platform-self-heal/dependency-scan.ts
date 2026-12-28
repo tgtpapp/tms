@@ -84,11 +84,21 @@ export function scanPackageJson(path: string, content: string): ScanFinding[] {
     push(findings, "dep-malformed-manifest", "medium", path, 1, "package.json không đọc được như JSON hợp lệ.", "parse");
     return findings;
   }
-  const depSections = ["dependencies", "devDependencies", "optionalDependencies"] as const;
+  // overrides (npm) / resolutions (yarn) cũng ghim được nguồn ngoài registry nên
+  // phải kiểm tra như dependency thường; dạng lồng một cấp được trải phẳng.
+  const depSections = ["dependencies", "devDependencies", "optionalDependencies", "overrides", "resolutions"] as const;
   for (const section of depSections) {
     const deps = parsed[section];
     if (typeof deps !== "object" || deps === null || Array.isArray(deps)) continue;
+    const flattened: Array<[string, unknown]> = [];
     for (const [name, rawSpec] of Object.entries(deps as Record<string, unknown>)) {
+      if (typeof rawSpec === "object" && rawSpec !== null && !Array.isArray(rawSpec)) {
+        flattened.push(...Object.entries(rawSpec as Record<string, unknown>));
+      } else {
+        flattened.push([name, rawSpec]);
+      }
+    }
+    for (const [name, rawSpec] of flattened) {
       if (typeof rawSpec !== "string") continue;
       const line = lineOf(content, `"${name}"`);
       if (NON_REGISTRY_SPEC.test(rawSpec)) {

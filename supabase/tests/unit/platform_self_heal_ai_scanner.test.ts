@@ -6,6 +6,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   compareScanFindings,
+  isExcludedM07Path,
   parseScanAllowlist,
   partitionScanFindings,
   scanTextFile,
@@ -754,4 +755,69 @@ Deno.test("schedule: tick allowed requires both allowed day and inside window", 
   assertEquals(isTickAllowed(settings, { date: "2026-12-27", weekday: 0, minutes: 600 }), true);
   assertEquals(isTickAllowed(settings, { date: "2026-12-27", weekday: 0, minutes: 1020 }), false);
   assertEquals(isTickAllowed(settings, { date: "2026-12-28", weekday: 1, minutes: 600 }), false);
+});
+
+// --- Vòng đọc sâu 2026-12-28: hồi quy cho các sửa lỗi logic quét -------------------
+
+Deno.test("scanner: identical dangerous lines are reported per occurrence with stable distinct ids", () => {
+  const dangerous = j("const copy = ev", "al(input);");
+  const source = [dangerous, dangerous, dangerous].join("\n");
+  const found = byRule(scanTextFile("web/src/dup.ts", source, "deep"), "dynamic-eval");
+  assertEquals(found.length, 3);
+  assertEquals(new Set(found.map(item => item.id)).size, 3);
+  // Lần xuất hiện đầu giữ nguyên fingerprint cũ để baseline/allowlist không bị vỡ.
+  const single = byRule(scanTextFile("web/src/dup.ts", dangerous, "deep"), "dynamic-eval");
+  assertEquals(found[0].id, single[0].id);
+  // Chèn dòng vô hại lên trên không làm đổi id (không churn baseline vô ích).
+  const shifted = byRule(
+    scanTextFile("web/src/dup.ts", `const alpha = 1;\nconst beta = 2;\n${source}`, "deep"),
+    "dynamic-eval",
+  );
+  assertEquals(shifted.map(item => item.id), found.map(item => item.id));
+  // Vẫn đếm đúng ở quick depth cho rule bí mật (fixture lắp ghép lúc chạy).
+  const secretLine = j("const k = \"sb_sec", "ret_" + "x".repeat(24) + "\";");
+  const secretFound = scanTextFile("web/src/dup.ts", [secretLine, secretLine].join("\n"), "quick");
+  assertEquals(byRule(secretFound, "supabase-secret").length, 2);
+});
+
+Deno.test("allowlist: entry without a valid expiry never suppresses", () => {
+  const finding = makeFinding("insecure-random", "low", "web/src/session.ts");
+  const now = "2026-01-01T00:00:00.000Z";
+  const noExpiry = partitionScanFindings(
+    [finding],
+    [{ rule: "insecure-random", reason: "permanent approval attempt" }],
+    now,
+  );
+  assertEquals(noExpiry.kept.length, 1);
+  assertEquals(noExpiry.suppressed.length, 0);
+
+  const badExpiry = partitionScanFindings(
+    [finding],
+    [{ rule: "insecure-random", reason: "unparseable date", expiresAt: "not-a-date" }],
+    now,
+  );
+  assertEquals(badExpiry.kept.length, 1);
+  assertEquals(badExpiry.suppressed.length, 0);
+});
+
+Deno.test("dependency scan: overrides and resolutions specs are checked like dependencies", () => {
+  const manifest = JSON.stringify({
+    dependencies: { react: "^18.0.0" },
+    overrides: {
+      lodash: "git+https://example.invalid/lodash.git",
+      parentpkg: { childpkg: "file:../vendored-child" },
+    },
+    resolutions: { express: "latest" },
+  });
+  const found = scanPackageJson("package.json", manifest);
+  const nonRegistry = byRule(found, "dep-nonregistry-source");
+  assertEquals(nonRegistry.length, 2);
+  assertEquals(byRule(found, "dep-unpinned-version").length, 1);
+});
+
+Deno.test("ownership glob: question mark is a literal character, not a regex quantifier", () => {
+  const rules = [{ scope: "M07", paths: ["web/src/a?.ts"] }];
+  assertEquals(isExcludedM07Path("web/src/a?.ts", rules), true);
+  assertEquals(isExcludedM07Path("web/src/a.ts", rules), false);
+  assertEquals(isExcludedM07Path("web/src/ab.ts", rules), false);
 });

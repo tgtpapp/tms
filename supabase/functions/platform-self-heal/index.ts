@@ -275,19 +275,20 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
 
   // Dependency lockfiles (ngoài coverage mã nguồn) + rủi ro tệp trong cây (archive/executable).
   let dependencyFilesScanned = 0;
+  let lockfileReadFailures = 0;
   const lockfileCandidates = treeFiles
     .filter(file => isLockfilePath(file.path) && (file.size ?? 0) <= 5_000_000)
-    .sort((a, b) => a.path.localeCompare(b.path)).slice(0, 4);
+    .sort((a, b) => a.path.localeCompare(b.path));
   for (const lockfile of lockfileCandidates) {
     try {
       const lockResponse = await fetch(`https://api.github.com/repos/${REPO}/git/blobs/${lockfile.sha}`, { headers: ghHeaders });
-      if (!lockResponse.ok) continue;
+      if (!lockResponse.ok) { lockfileReadFailures++; continue; }
       const lockBlob = await lockResponse.json() as { content?: string; encoding?: string };
-      if (lockBlob.encoding !== "base64" || !lockBlob.content) continue;
+      if (lockBlob.encoding !== "base64" || !lockBlob.content) { lockfileReadFailures++; continue; }
       const lockBytes = Uint8Array.from(atob(lockBlob.content.replace(/\s/g, "")), char => char.charCodeAt(0));
       findings.push(...scanLockfile(lockfile.path, new TextDecoder("utf-8").decode(lockBytes)));
       dependencyFilesScanned++;
-    } catch { /* lockfile không đọc được: không chặn quét mã nguồn chính */ }
+    } catch { lockfileReadFailures++; }
   }
   findings.push(...scanTreeUploadRisks(treeFiles));
 
@@ -342,7 +343,9 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
   const outcome = finalizeScanOutcome({
     eligibleFiles: selection.totalEligible,
     processedSuccessful: processedPaths.length,
-    failedPaths: failedPaths.length,
+    // Lỗi đọc lockfile tính như lỗi đọc tệp: chưa quét được lockfile thì lượt quét
+    // là partial (checkpoint cho lượt sau thử lại), không bao giờ complete ảo.
+    failedPaths: failedPaths.length + lockfileReadFailures,
     selectionTruncated: selection.truncated,
     treeTruncated: Boolean(treePayload.truncated),
     unownedSourceFiles: selection.unownedSourceFiles,
@@ -377,6 +380,7 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
       selection_truncated: selection.truncated,
       failed_file_reads: failedPaths.length,
       dependency_files_scanned: dependencyFilesScanned,
+      dependency_lockfile_failures: lockfileReadFailures,
       suppressed_findings: partitioned.suppressed.length,
       dependency_advisories: dependencyAdvisories.status,
       ci_result_verified: ciResultVerified,
@@ -397,7 +401,7 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
     summary,
     complete,
     incomplete_reasons: collectIncompleteReasons({
-      deadlineReached, failedPaths: failedPaths.length,
+      deadlineReached, failedPaths: failedPaths.length + lockfileReadFailures,
       selectionTruncated: selection.truncated, treeTruncated: Boolean(treePayload.truncated),
       unownedSourceFiles: selection.unownedSourceFiles, oversizedSourceFiles: selection.oversizedSourceFiles,
       paused: pausedNow, attemptsExhausted: false, stopRequested,

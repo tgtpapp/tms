@@ -69,7 +69,8 @@ const DEEP_RULES: LineRule[] = [
 ];
 
 function escapeRegex(value: string): string {
-  return value.replace(/[.+^$(){}|[\]\\]/g, "\\$&");
+  // '?' cũng phải escape: nếu không nó thành lượng tử regex ("a?.ts" khớp cả "a.ts").
+  return value.replace(/[.+^$(){}|[\]\\?]/g, "\\$&");
 }
 
 function globMatches(pattern: string, path: string): boolean {
@@ -124,13 +125,22 @@ export function scanTextFile(path: string, content: string, depth: ScanDepth): S
   const findings: ScanFinding[] = [];
   const rules = depth === "deep" ? [...SECRET_RULES, ...DEEP_RULES] : SECRET_RULES;
   const lines = content.split(/\r?\n/);
+  // Đếm số lần xuất hiện của cùng một (rule, nội dung dòng) trong file: các dòng
+  // giống hệt nhau phải được báo cáo riêng theo từng lần xuất hiện, không gộp
+  // thành một finding (gộp sẽ làm sai số lượng và che lần xuất hiện thứ hai trở đi).
+  // Lần đầu giữ nguyên fingerprint cũ để baseline/allowlist theo id không bị vỡ;
+  // lần sau thêm hậu tố #n — vẫn ổn định khi chèn dòng khác lên trên.
+  const occurrences = new Map<string, number>();
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
     for (const rule of rules) {
       if (rule.id === "frontend-service-role" && !path.startsWith("web/")) continue;
       if (rule.exclude?.test(line)) continue;
       if (!rule.pattern.test(line)) continue;
-      const fingerprint = stableId(`${rule.id}: ${path}: ${line.trim()}`);
+      const fingerprintBase = `${rule.id}: ${path}: ${line.trim()}`;
+      const occurrence = (occurrences.get(fingerprintBase) ?? 0) + 1;
+      occurrences.set(fingerprintBase, occurrence);
+      const fingerprint = stableId(occurrence > 1 ? `${fingerprintBase}#${occurrence}` : fingerprintBase);
       if (findings.some(item => item.id === fingerprint)) continue;
       findings.push({
         id: fingerprint,
@@ -255,9 +265,12 @@ export function partitionScanFindings(
   nowIso: string,
 ): { kept: ScanFinding[]; suppressed: Array<{ finding: ScanFinding; reason: string }> } {
   const nowMs = Date.parse(nowIso);
+  // Hạn hết hiệu lực là BẮT BUỘC: entry thiếu expiresAt bị coi là không hợp lệ
+  // (trước đây thiếu hạn = hiệu lực vô thời hạn, trái với chính sách allowlist).
   const active = (allowlist ?? []).filter(entry =>
     typeof entry.reason === "string" && entry.reason.trim().length > 0
-    && (!entry.expiresAt || (Number.isFinite(Date.parse(entry.expiresAt)) && Date.parse(entry.expiresAt) > nowMs))
+    && typeof entry.expiresAt === "string"
+    && Number.isFinite(Date.parse(entry.expiresAt)) && Date.parse(entry.expiresAt) > nowMs
     && (typeof entry.id === "string" && entry.id.length > 0 || typeof entry.rule === "string" && entry.rule.length > 0),
   );
   const kept: ScanFinding[] = [];

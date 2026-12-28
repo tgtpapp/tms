@@ -574,7 +574,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                 <td className="doc-tp">{tplOf(d.template).name}</td>
                 <td className="doc-tt">{d.title}{nameOf(d.staff_id) && <div className="small muted">{nameOf(d.staff_id)}</div>}
                   {d.status === 'da_huy' && <div className="small error-text">Đã hủy: {d.cancel_reason}</div>}</td>
-                <td>{d.status === 'da_huy' ? <span className="badge locked">Đã hủy</span> : <span className="badge">Đang hiệu lực</span>}</td>
+                <td className="doc-status">{d.status === 'da_huy' ? <span className="badge locked">Đã hủy</span> : <span className="badge">Đang hiệu lực</span>}</td>
                 <td className="doc-act"><div className="doc-acts">
                   <button className="btn small" aria-label={`Xem văn bản ${d.number}`} onClick={() => void preview(d.template, d.number, d.signed_on, d.title, d.content, d.staff_id)}>Xem / in</button>
                   {d.status === 'hieu_luc' && <>

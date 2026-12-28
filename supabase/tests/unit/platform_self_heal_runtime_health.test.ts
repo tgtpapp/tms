@@ -1,0 +1,86 @@
+import { assertEquals } from "jsr:@std/assert@1";
+import {
+  evaluateRuntimeCoverage,
+  evaluateRuntimeEvidence,
+  summarizeRuntimeHealth,
+  type RuntimeEvidence,
+  type RuntimeFinding,
+} from "../../functions/platform-self-heal/runtime-health.ts";
+
+const now = Date.parse("2026-12-28T08:00:00.000Z");
+const evidence = (overrides: Partial<RuntimeEvidence> = {}): RuntimeEvidence => ({
+  source: "cloudflare",
+  component: "super-admin-app",
+  status: "healthy",
+  observedAt: "2026-12-28T07:59:00.000Z",
+  collectedAt: "2026-12-28T07:59:30.000Z",
+  readOnly: true,
+  sourceVerified: true,
+  ...overrides,
+});
+
+Deno.test("runtime evidence accepts fresh verified read-only healthy observation", () => {
+  assertEquals(evaluateRuntimeEvidence(evidence(), now).status, "healthy");
+});
+
+Deno.test("runtime evidence rejects a mutating probe", () => {
+  const result = evaluateRuntimeEvidence(evidence({ readOnly: false }), now);
+  assertEquals([result.status, result.code], ["unknown", "runtime-probe-not-read-only"]);
+});
+
+Deno.test("runtime evidence fails closed when source is not verified", () => {
+  const result = evaluateRuntimeEvidence(evidence({ sourceVerified: false }), now);
+  assertEquals([result.status, result.code], ["unknown", "runtime-source-unverified"]);
+});
+
+Deno.test("runtime evidence rejects stale observations", () => {
+  const result = evaluateRuntimeEvidence(evidence({
+    observedAt: "2026-12-28T07:00:00.000Z",
+    collectedAt: "2026-12-28T07:00:00.000Z",
+  }), now, 5 * 60 * 1000);
+  assertEquals([result.status, result.code], ["unknown", "runtime-evidence-stale"]);
+});
+
+Deno.test("runtime evidence rejects invalid timestamps and future clock skew", () => {
+  const invalid = evaluateRuntimeEvidence(evidence({ observedAt: "not-a-date" }), now);
+  const future = evaluateRuntimeEvidence(evidence({
+    observedAt: "2026-12-28T09:00:00.000Z",
+  }), now);
+  assertEquals(invalid.code, "runtime-timestamp-invalid");
+  assertEquals(future.code, "runtime-clock-skew");
+});
+
+Deno.test("runtime evidence maps degraded and unhealthy to warning and critical", () => {
+  const degraded = evaluateRuntimeEvidence(evidence({ status: "degraded" }), now);
+  const unhealthy = evaluateRuntimeEvidence(evidence({ status: "unhealthy" }), now);
+  assertEquals([degraded.status, degraded.severity], ["degraded", "warning"]);
+  assertEquals([unhealthy.status, unhealthy.severity], ["unhealthy", "critical"]);
+});
+
+Deno.test("runtime coverage keeps missing infrastructure sources unknown", () => {
+  const result = evaluateRuntimeCoverage(
+    [evidence()],
+    [
+      { source: "cloudflare", component: "super-admin-app" },
+      { source: "supabase", component: "database-control-plane" },
+    ],
+    now,
+  );
+  assertEquals([result.status, result.healthy, result.unknown], ["unknown", 1, 1]);
+  assertEquals(result.findings[1].code, "runtime-evidence-missing");
+});
+
+Deno.test("runtime summary prioritizes unhealthy then degraded then unknown", () => {
+  const findings: RuntimeFinding[] = [
+    evaluateRuntimeEvidence(evidence(), now),
+    evaluateRuntimeEvidence(evidence({ status: "degraded" }), now),
+    evaluateRuntimeEvidence(evidence({ status: "unhealthy" }), now),
+  ];
+  assertEquals(summarizeRuntimeHealth(findings).status, "unhealthy");
+  assertEquals(summarizeRuntimeHealth(findings).checked, 3);
+});
+
+Deno.test("runtime finding contains no raw logs, tokens, URLs or tenant data", () => {
+  const result = evaluateRuntimeEvidence(evidence(), now);
+  assertEquals(Object.keys(result).sort(), ["code", "component", "severity", "source", "status"]);
+});

@@ -5,6 +5,7 @@ import {
   findOpenDraftModuleTaskPullRequest,
   isWorkflowScopeEnforced,
   mapOpenCodeTaskStatus,
+  mapWorkflowRunToModuleTaskStatus,
   MODULE_TASK_OPTIONS,
   OPENCODE_DISPATCH_MARKER,
   PROMPT_MAX_LENGTH,
@@ -106,6 +107,15 @@ Deno.test("dedup decision reuses issued tasks, blocks in-flight dupes and allows
   assertEquals(decideModuleTaskDedup({ module_task_status: "queued" }), "in_progress");
   assertEquals(decideModuleTaskDedup({ module_task_status: "failed" }), "create");
   assertEquals(decideModuleTaskDedup({ module_task_status: "blocked" }), "create");
+});
+
+Deno.test("mapWorkflowRunToModuleTaskStatus: completed without draft PR is blocked, queued stays queued", () => {
+  // Đây là mapping mà refreshModuleTaskStatus dùng khi thấy workflow run thật.
+  // Phải giữ khớp với module-task.ts để tránh ReferenceError/logic lệch ở runtime.
+  assertEquals(mapWorkflowRunToModuleTaskStatus("queued"), "queued");
+  assertEquals(mapWorkflowRunToModuleTaskStatus("running"), "running");
+  assertEquals(mapWorkflowRunToModuleTaskStatus("completed"), "blocked");
+  assertEquals(mapWorkflowRunToModuleTaskStatus("failed"), "failed");
 });
 
 Deno.test("status mapping does not trust a stale Draft PR URL without live GitHub evidence", () => {

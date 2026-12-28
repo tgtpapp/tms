@@ -3,7 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
 import { findLatestOpenCodeRun, isValidIssueNumber, mapOpenCodeRunStatus, OPENCODE_STATUS_PAGE_SIZE, type WorkflowRunLite } from "./opencode-task.ts";
-import { buildModuleTaskIssue, decideModuleTaskDedup, findOpenDraftModuleTaskPullRequest, isWorkflowScopeEnforced, mapOpenCodeTaskStatus as mapModuleTaskStatus, MODULE_TASK_KIND, validateModuleTaskInput } from "./module-task.ts";
+import { buildModuleTaskIssue, decideModuleTaskDedup, findOpenDraftModuleTaskPullRequest, isWorkflowScopeEnforced, mapOpenCodeTaskStatus as mapModuleTaskStatus, mapWorkflowRunToModuleTaskStatus, MODULE_TASK_KIND, validateModuleTaskInput } from "./module-task.ts";
 import { dispatchOpenCodeTaskCore, type OpenCodeDeps } from "./dispatch-core.ts";
 import { decideSlotReleases, normalizeOpenCodeTaskScope, SA05_WORKFLOW_FILES, SLOT_TTL_MINUTES, summarizeStopEvidence, type SlotClaimOutcome, type WorkflowActiveState } from "./slots.ts";
 import { isScheduleModeKnown, isWithinWindow, localScheduleParts, type ScheduleSettings } from "./schedule.ts";
@@ -1108,12 +1108,18 @@ async function refreshModuleTaskStatus(
     sawGitHubEvidence = true;
     const latest = lookup.run;
     const runStatus = mapOpenCodeRunStatus(latest);
-    if (runStatus === "running" || runStatus === "queued") {
-      const nextDetails = { ...details, draft_pr_url: null, module_task_status: "running", workflow_run_url: latest.html_url ?? null };
+    const moduleStatus = mapWorkflowRunToModuleTaskStatus(runStatus);
+    if (moduleStatus === "queued") {
+      const nextDetails = { ...details, draft_pr_url: null, module_task_status: "queued", error: null, workflow_run_url: latest.html_url ?? null };
+      await service.from("platform_self_heal_runs").update({ status: "queued", details: nextDetails }).eq("id", run.id);
+      return json(200, { status: "queued", run_id: run.id, workflow_run_url: latest.html_url ?? null, found: true });
+    }
+    if (moduleStatus === "running") {
+      const nextDetails = { ...details, draft_pr_url: null, module_task_status: "running", error: null, workflow_run_url: latest.html_url ?? null };
       await service.from("platform_self_heal_runs").update({ status: "running", details: nextDetails }).eq("id", run.id);
       return json(200, { status: "running", run_id: run.id, workflow_run_url: latest.html_url ?? null, found: true });
     }
-    if (runStatus === "completed") {
+    if (moduleStatus === "blocked") {
       await releaseModuleSlot("blocked_no_draft_pr");
       const message = "Workflow OpenCode đã hoàn tất nhưng chưa tìm thấy Draft PR; task bị chặn vì thiếu bằng chứng kết quả.";
       const nextDetails = { ...details, module_task_status: "blocked", error: message, workflow_run_url: latest.html_url ?? null };

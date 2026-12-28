@@ -197,6 +197,20 @@ export function decideModuleTaskDedup(
   return "in_progress";
 }
 
+export type WorkflowRunModuleTaskStatus = "queued" | "running" | "blocked" | "failed";
+
+// Map a GitHub workflow-run status (from opencode-task mapOpenCodeRunStatus) to the
+// module-task status shown/stored by SA05. "completed" without a Draft PR is blocked
+// (missing evidence), not success. Queued stays queued (not promoted to running).
+export function mapWorkflowRunToModuleTaskStatus(
+  runStatus: "queued" | "running" | "completed" | "failed",
+): WorkflowRunModuleTaskStatus {
+  if (runStatus === "queued") return "queued";
+  if (runStatus === "running") return "running";
+  if (runStatus === "completed") return "blocked";
+  return "failed";
+}
+
 const TASK_STATUSES: readonly OpenCodeTaskStatus[] = [
   "queued", "running", "failed", "blocked", "draft_pr_ready",
 ];

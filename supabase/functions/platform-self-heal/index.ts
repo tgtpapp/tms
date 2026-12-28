@@ -1095,7 +1095,11 @@ async function readPublicAppRuntimeEvidence(
   }
 }
 
-async function readLatestWorkflowRuntimeEvidence(workflowFile: string): Promise<RuntimeEvidence | null> {
+async function readLatestWorkflowRuntimeEvidence(
+  workflowFile: string,
+  component: "worker-heartbeat" | "workflow-status",
+  expectedEvent: "workflow_dispatch" | "workflow_run",
+): Promise<RuntimeEvidence | null> {
   if (!GITHUB_TOKEN) return null;
   try {
     const response = await fetch(
@@ -1106,6 +1110,9 @@ async function readLatestWorkflowRuntimeEvidence(workflowFile: string): Promise<
     const payload = await response.json() as {
       workflow_runs?: Array<{
         id?: number;
+        path?: string;
+        event?: string;
+        head_branch?: string;
         status?: string;
         conclusion?: string | null;
         created_at?: string;
@@ -1113,7 +1120,14 @@ async function readLatestWorkflowRuntimeEvidence(workflowFile: string): Promise<
       }>;
     };
     const latest = payload.workflow_runs?.[0];
-    if (!latest || typeof latest.id !== "number") return null;
+    // Component evidence is accepted only from the exact mainline workflow and
+    // expected trigger. A reporter run cannot impersonate a worker execution.
+    if (
+      !latest || typeof latest.id !== "number" ||
+      latest.path !== `.github/workflows/${workflowFile}` ||
+      latest.event !== expectedEvent ||
+      latest.head_branch !== "main"
+    ) return null;
     const observedAt = latest.updated_at ?? latest.created_at ?? "";
     if (!observedAt) return null;
     const status = latest.status === "completed"
@@ -1129,7 +1143,7 @@ async function readLatestWorkflowRuntimeEvidence(workflowFile: string): Promise<
       : "unknown";
     return {
       source: "github-actions",
-      component: "workflow-status",
+      component,
       status,
       observedAt,
       collectedAt: new Date().toISOString(),
@@ -1896,12 +1910,14 @@ async function handleRequest(req: Request) {
         sourceVerified: true,
       }]
       : [];
-    const [latestWorkerEvidence, tenantAppEvidence, superAdminAppEvidence] = await Promise.all([
-      readLatestWorkflowRuntimeEvidence(WORKFLOW),
+    const [latestWorkerEvidence, latestWorkflowEvidence, tenantAppEvidence, superAdminAppEvidence] = await Promise.all([
+      readLatestWorkflowRuntimeEvidence("tms-self-heal-worker.yml", "worker-heartbeat", "workflow_dispatch"),
+      readLatestWorkflowRuntimeEvidence("tms-self-heal-heartbeat.yml", "workflow-status", "workflow_run"),
       readPublicAppRuntimeEvidence(RUNTIME_PUBLIC_APP_TARGETS[0]),
       readPublicAppRuntimeEvidence(RUNTIME_PUBLIC_APP_TARGETS[1]),
     ]);
     if (latestWorkerEvidence) runtimeEvidence.push(latestWorkerEvidence);
+    if (latestWorkflowEvidence) runtimeEvidence.push(latestWorkflowEvidence);
     if (tenantAppEvidence) runtimeEvidence.push(tenantAppEvidence);
     if (superAdminAppEvidence) runtimeEvidence.push(superAdminAppEvidence);
     const runtimeHealth = evaluateRuntimeCoverage(

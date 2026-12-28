@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useToast } from '../lib/toast';
+import { supabase } from '../lib/supabase';
 import {
   invokeInfra,
   listInfrastructure,
@@ -34,8 +35,22 @@ function statusBadge(status: string | null) {
   return <span className={`infra-status ${m.cls}`}>{m.label}</span>;
 }
 
+interface PlatformStorageStats { database_bytes: number; storage_bytes: number; storage_objects: number; buckets: Array<{ bucket_id: string; object_count: number; bytes: number }>; updated_at: string; }
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '—';
+  if (bytes < 1024) return bytes + ' B';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
+  return value.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' ' + units[unit];
+}
+
 export function SuperAdminInfrastructure() {
   const toast = useToast();
+  const [storageStats, setStorageStats] = useState<PlatformStorageStats | null>(null);
+  const [storageError, setStorageError] = useState<string | null>(null);
   const [rows, setRows] = useState<InfraRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [openAdd, setOpenAdd] = useState(false);
@@ -53,6 +68,9 @@ export function SuperAdminInfrastructure() {
 
   const load = useCallback(async () => {
     try { setRows(await listInfrastructure()); } catch (e) { toast('error', 'Không tải hạ tầng: ' + (e instanceof Error ? e.message : String(e))); }
+    const { data, error } = await supabase.rpc('platform_storage_stats');
+    if (error) { setStorageError(error.message || 'Không tải được thống kê dung lượng nền tảng'); setStorageStats(null); }
+    else { setStorageStats(data as PlatformStorageStats); setStorageError(null); }
   }, [toast]);
 
   useEffect(() => {

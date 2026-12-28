@@ -202,7 +202,7 @@ Deno.test("Cloudflare Pages evidence fails closed on unverified, malformed, or m
   missingProduction[1].deployments = [{ ...cloudflareDeployment("success"), environment: "preview" }];
   assertEquals(classifyCloudflarePagesDeployments(missingProduction), null);
   const malformed = cloudflareProjects();
-  malformed[0].deployments = [{ environment: "production", latest_stage: { status: "success" } }];
+  malformed[0].deployments = [{ id: "", created_on: "not-a-date", environment: "production", latest_stage: { status: "success" } }];
   assertEquals(classifyCloudflarePagesDeployments(malformed), null);
 });
 

@@ -1014,7 +1014,7 @@ async function readPublicAppRuntimeEvidence(
     await response.body?.cancel();
     const status = classifyRuntimeHttpStatus(response.status);
     return {
-      source: "cloudflare",
+      source: "public-http",
       component: target.component,
       status,
       observedAt,

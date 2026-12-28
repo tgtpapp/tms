@@ -10,6 +10,7 @@ import { dispatchOpenCodeTaskCore, type OpenCodeDeps } from "./dispatch-core.ts"
 import { decideSlotReleases, normalizeOpenCodeTaskScope, SA05_WORKFLOW_FILES, SLOT_TTL_MINUTES, summarizeStopEvidence, type SlotClaimOutcome, type WorkflowActiveState } from "./slots.ts";
 import { isScheduleModeKnown, isWithinWindow, localScheduleParts, type ScheduleSettings } from "./schedule.ts";
 import { evaluateCronHealth, type CronHealth } from "./reconcile.ts";
+import { evaluateRuntimeCoverage, type RuntimeEvidence } from "./runtime-health.ts";
 import { canAdoptCheckpoint, collectIncompleteReasons, decideScanContinuation, finalizeScanOutcome, filterRemainingFiles, hasPermanentCoverageBlocker, mergeCheckpointProgress, shouldPersistProgress, MAX_CONSECUTIVE_SCAN_ERRORS, MAX_SCAN_INVOCATIONS, SCAN_DEADLINE_MS, SCAN_HISTORY_LIMIT, SCAN_LEASE_MS, type ScanCheckpointRow, type ScanCheckpointStatus } from "./scan-checkpoint.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -1798,7 +1799,39 @@ async function handleRequest(req: Request) {
       (heartbeat ?? { last_tick_at: null, last_result: null, last_error: null }) as { last_tick_at: string | null; last_result: string | null; last_error: string | null },
       Date.now(),
     );
-    return json(200, { ...evidence, workflows: workflowStates, cron_health: cronHealth });
+    const collectedAt = new Date().toISOString();
+    const runtimeEvidence: RuntimeEvidence[] = heartbeat?.last_tick_at
+      ? [{
+        source: "tms-edge",
+        component: "scheduled-jobs",
+        status: cronHealth.healthy ? "healthy" : "unhealthy",
+        observedAt: heartbeat.last_tick_at,
+        collectedAt,
+        readOnly: true,
+        sourceVerified: true,
+      }]
+      : [];
+    const runtimeHealth = evaluateRuntimeCoverage(
+      runtimeEvidence,
+      [
+        { source: "tms-edge", component: "scheduled-jobs" },
+        { source: "cloudflare", component: "super-admin-app" },
+        { source: "cloudflare", component: "tenant-app" },
+        { source: "supabase", component: "database-control-plane" },
+        { source: "supabase", component: "edge-functions" },
+        { source: "github-actions", component: "worker-heartbeat" },
+        { source: "cloudflare", component: "deployment-status" },
+      ],
+      Date.now(),
+    );
+    return json(200, {
+      ...evidence,
+      workflows: workflowStates,
+      cron_health: cronHealth,
+      runtime_health: runtimeHealth,
+      runtime_health_mode: "read_only",
+      runtime_health_note: "Chỉ có heartbeat lịch SA05 được xác minh ở endpoint này; các nguồn Cloudflare/Supabase/GitHub chưa được kết nối sẽ hiển thị unknown, không suy diễn healthy.",
+    });
   }
 
   if (action === "status") {

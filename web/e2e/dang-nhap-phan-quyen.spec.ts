@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 
 /** Chọn ngày trên lịch tháng của màn hình Bán vé (sang tháng sau nếu cần) */
 async function pickDay(page: Page, iso: string) {
@@ -41,8 +42,10 @@ async function mo(page: Page, name: string) {
   await expect(sideLink, 'Không tìm thấy mục ' + name + ' trong sidebar ở viewport ' + await page.evaluate(() => window.innerWidth) + 'px').toBeVisible();
   await sideLink.click();
 }
-async function login(page: Page, phone: string, password: string) {
+async function login(page: Page, phone: string, password: string, tenantCode = 'thinh-phat') {
   await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
+  const tenantCodeField = page.getByLabel('Mã nhà xe', { exact: true });
+  if (await tenantCodeField.count()) await tenantCodeField.fill(tenantCode);
   await page.getByLabel('Số điện thoại', { exact: true }).fill(phone);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
@@ -60,72 +63,84 @@ async function bamNutCuoiForm(nut: Locator) {
   }
 }
 
-test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên → nhân viên đăng nhập đúng quyền', async ({ page }) => {
-  // Chính sách bảo mật nội dung (CSP) không được chặn nhầm chức năng nào của app
+function sqlLiteral(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân quyền', async ({ page }) => {
+  // Super Admin có E2E riêng tại web/e2e/admin; test này chỉ chạy trên TMS tenant.
+  const testDb = process.env.TMS_TEST_DB;
+  if (!testDb) throw new Error('Thiếu TMS_TEST_DB cho E2E tenant.');
+  const tenantA = randomUUID();
+  const tenantB = randomUUID();
+  const ownerA = randomUUID();
+  const ownerB = randomUUID();
+  const bootstrapAdmin = randomUUID();
+  const loginDomain = process.env.VITE_LOGIN_EMAIL_DOMAIN || 'login.tms.invalid';
+  const ownerAEmail = `0901000001.thinh-phat@${loginDomain}`.toLowerCase();
+  const ownerBEmail = `0903000003.nha-xe-b@${loginDomain}`.toLowerCase();
+
+  const tenantFixtureSql = `
+    begin;
+    insert into public.tenants (id, code, name, phone) values
+      (${sqlLiteral(tenantA)}::uuid, 'thinh-phat', 'Nhà xe Thịnh Phát', '0901000001'),
+      (${sqlLiteral(tenantB)}::uuid, 'nha-xe-b', 'Nhà xe B', '0903000003');
+
+    -- Bootstrap fixture chỉ tồn tại trong Supabase local CI; không gọi UI/endpoint Super Admin.
+    insert into auth.users (
+      instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      confirmation_token, recovery_token, email_change, email_change_token_new,
+      email_change_token_current, reauthentication_token, created_at, updated_at,
+      raw_app_meta_data, raw_user_meta_data
+    ) values (
+      '00000000-0000-0000-0000-000000000000'::uuid, ${sqlLiteral(bootstrapAdmin)}::uuid,
+      'authenticated', 'authenticated', ${sqlLiteral(`tenant-e2e-bootstrap-${bootstrapAdmin}@tms.invalid`)},
+      extensions.crypt('TenantBootstrap!91', extensions.gen_salt('bf', 12)), now(),
+      '', '', '', '', '', '', now(), now(),
+      '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb
+    );
+    insert into public.platform_admins (user_id) values (${sqlLiteral(bootstrapAdmin)}::uuid);
+    delete from public.platform_bootstrap_allowlist where user_id = ${sqlLiteral(bootstrapAdmin)}::uuid;
+
+    insert into auth.users (
+      instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      confirmation_token, recovery_token, email_change, email_change_token_new,
+      email_change_token_current, reauthentication_token, created_at, updated_at,
+      raw_app_meta_data, raw_user_meta_data
+    ) values
+    ('00000000-0000-0000-0000-000000000000'::uuid, ${sqlLiteral(ownerA)}::uuid,
+      'authenticated', 'authenticated', ${sqlLiteral(ownerAEmail)},
+      extensions.crypt('chu123', extensions.gen_salt('bf', 12)), now(), '', '', '', '', '', '', now(), now(),
+      '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb),
+    ('00000000-0000-0000-0000-000000000000'::uuid, ${sqlLiteral(ownerB)}::uuid,
+      'authenticated', 'authenticated', ${sqlLiteral(ownerBEmail)},
+      extensions.crypt('chub123', extensions.gen_salt('bf', 12)), now(), '', '', '', '', '', '', now(), now(),
+      '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb);
+
+    insert into auth.identities (id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+    values
+      (gen_random_uuid(), ${sqlLiteral(ownerAEmail)}, ${sqlLiteral(ownerA)}::uuid,
+       jsonb_build_object('sub', ${sqlLiteral(ownerA)}, 'email', ${sqlLiteral(ownerAEmail)}, 'email_verified', true, 'phone_verified', false),
+       'email', now(), now(), now()),
+      (gen_random_uuid(), ${sqlLiteral(ownerBEmail)}, ${sqlLiteral(ownerB)}::uuid,
+       jsonb_build_object('sub', ${sqlLiteral(ownerB)}, 'email', ${sqlLiteral(ownerBEmail)}, 'email_verified', true, 'phone_verified', false),
+       'email', now(), now(), now());
+
+    insert into public.app_users (id, tenant_id, phone, full_name) values
+      (${sqlLiteral(ownerA)}::uuid, ${sqlLiteral(tenantA)}::uuid, '0901000001', 'Chủ Thịnh Phát'),
+      (${sqlLiteral(ownerB)}::uuid, ${sqlLiteral(tenantB)}::uuid, '0903000003', 'Chủ nhà xe B');
+    select app.seed_system_roles(${sqlLiteral(tenantA)}::uuid);
+    select app.seed_system_roles(${sqlLiteral(tenantB)}::uuid);
+    commit;
+  `;
+  execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', tenantFixtureSql], { stdio: 'pipe' });
+
+  // CSP and theme checks belong to the tenant app; Super Admin is verified by its own runner.
   const cspBlocked: string[] = [];
   page.on('console', (m) => { if (/Content Security Policy|Refused to (load|connect|execute|frame|apply)/i.test(m.text())) cspBlocked.push(m.text().slice(0, 200)); });
-  // Premium Enterprise là mặc định trên thiết bị chưa từng chọn phong cách; Classic là phương án dự phòng.
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
   expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("script-src 'self'");
-  await page.goto('/');
-
-  // 1. Khởi tạo lần đầu: tạo Super Admin
-  await expect(page.getByRole('heading', { name: 'Khởi tạo hệ thống' })).toBeVisible();
-  await page.getByLabel('Email Super Admin').fill('superadmin.ui@gmail.com');
-  await page.getByLabel('Mật khẩu', { exact: true }).fill('Super@123');
-  await page.getByLabel('Nhập lại mật khẩu').fill('Super@123');
-  await page.getByRole('button', { name: 'Tạo Super Admin' }).click();
-
-  // Chờ bootstrap_platform_admin hoàn tất và ứng dụng xác nhận quyền nền tảng.
-  // Chỉ sau khi nút quản trị xuất hiện mới chuyển sang cổng độc lập; tránh hủy RPC bootstrap đang chạy.
-  await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
-  await page.goto('/admin.html');
-  await expect(page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible({ timeout: 30_000 });
-
-  // 2. Super Admin mở mục Quản lý doanh nghiệp trong Control Center.
-  // Tạo nhà xe và tạo Chủ nhà xe là hai thao tác riêng trong giao diện hiện tại.
-  const tenantTab = page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true });
-  await expect(tenantTab).toBeVisible();
-  await tenantTab.click();
-  await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
-
-  // Các màn quản trị cấp nền tảng phải truy cập được từ cổng độc lập.
-  await page.getByRole('button', { name: 'Tài khoản Super Admin', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Tài khoản Super Admin', exact: true })).toBeVisible();
-  await expect(page.locator('.super-admin-content')).toContainText('superadmin.ui@gmail.com');
-  await page.getByRole('button', { name: 'Nhật ký kiểm toán', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Nhật ký kiểm toán – Nền tảng', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Quản lý doanh nghiệp', exact: true })).toBeVisible();
-
-  async function createPlatformTenant(code: string, name: string, ownerName: string, phone: string, password: string) {
-    await page.getByRole('button', { name: '+ Tạo nhà xe', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Tạo nhà xe mới', exact: true })).toBeVisible();
-    await page.getByLabel('Mã nhà xe', { exact: true }).fill(code);
-    await page.getByLabel('Tên nhà xe', { exact: true }).fill(name);
-    await page.getByRole('button', { name: 'Tạo nhà xe', exact: true }).click();
-
-    const tenant = page.locator('.super-admin-content li.item').filter({ hasText: code });
-    await expect(tenant).toBeVisible();
-    await tenant.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true }).click();
-    // Form tạo chủ được render cạnh danh sách, không nằm lồng trong <li> nhà xe.
-    const ownerForm = page.locator('.super-admin-content form.form').last();
-    await expect(ownerForm.getByRole('heading', { name: 'Tạo Chủ nhà xe', exact: true })).toBeVisible();
-    await ownerForm.getByLabel('Họ tên', { exact: true }).fill(ownerName);
-    await ownerForm.getByLabel('Số điện thoại', { exact: true }).fill(phone);
-    await ownerForm.getByLabel('Mật khẩu ban đầu', { exact: true }).fill(password);
-    await ownerForm.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true }).click();
-    await expect(tenant.getByRole('button', { name: 'Tạo Chủ nhà xe', exact: true })).toHaveCount(0);
-  }
-
-  // Tạo nhà xe Thịnh Phát và Chủ nhà xe.
-  await createPlatformTenant('thinh-phat', 'Nhà xe Thịnh Phát', 'Chủ Thịnh Phát', '0901000001', 'chu123');
-  await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(1);
-
-  // 2b. Tạo thêm nhà xe B (không cần tạo project / địa chỉ mới).
-  await createPlatformTenant('nha-xe-b', 'Nhà xe B', 'Chủ nhà xe B', '0903000003', 'chub123');
-  await expect(page.locator('.super-admin-content .list > li.item')).toHaveCount(2);
 
   // Phase 02.8: seed only tenant-scoped fixtures in the local CI database.
   // Auth, Vault lookup, Worker, RLS, collaboration RPCs and task transitions remain real.
@@ -216,7 +231,7 @@ test('Khởi tạo → tạo nhà xe → chủ xe tạo chi nhánh, nhân viên 
   await page.goto('/');
 
   // 3. Đăng nhập sau khi fixture đã xác minh OTP và claim quyền Chủ nhà xe.
-  await login(page, '0901000001', 'chu123');
+  await login(page, '0901000001', 'chu123', 'thinh-phat');
 
 
   // Premium is explicitly enabled only for this test, then restored to Classic below.

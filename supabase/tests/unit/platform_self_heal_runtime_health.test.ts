@@ -144,10 +144,28 @@ Deno.test("workflow reporter evidence cannot satisfy independent worker heartbea
 Deno.test("worker heartbeat from an old worker execution becomes unknown", () => {
   const worker = evidence({
     source: "github-actions",
-    component: "worker-heartbeat",
+    component: "worker-execution",
     observedAt: "2026-12-28T07:00:00.000Z",
     collectedAt: "2026-12-28T07:00:00.000Z",
   });
   const result = evaluateRuntimeEvidence(worker, now, 15 * 60 * 1000);
   assertEquals([result.status, result.code], ["unknown", "runtime-evidence-stale"]);
+});
+
+Deno.test("a recent successful worker execution never proves worker heartbeat liveness", () => {
+  const workerExecution = evidence({
+    source: "github-actions",
+    component: "worker-execution",
+  });
+  const result = evaluateRuntimeCoverage(
+    [workerExecution],
+    [
+      { source: "github-actions", component: "worker-execution" },
+      { source: "github-actions", component: "worker-heartbeat" },
+    ],
+    now,
+  );
+  assertEquals([result.healthy, result.unknown], [1, 1]);
+  assertEquals(result.findings[0].status, "healthy");
+  assertEquals([result.findings[1].status, result.findings[1].code], ["unknown", "runtime-evidence-missing"]);
 });

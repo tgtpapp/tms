@@ -103,6 +103,7 @@ function formatBytes(bytes: number): string {
 
 export function SuperAdminInfrastructure() {
   const toast = useToast();
+  const [serverTab, setServerTab] = useState<'sv1' | 'sv2'>('sv1');
   const [storageStats, setStorageStats] = useState<PlatformStorageStats | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [rows, setRows] = useState<InfraRow[]>([]);
@@ -131,6 +132,14 @@ export function SuperAdminInfrastructure() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const sv2Rows = rows.filter((r) =>
+    [r.provider_name, r.provider_display_name, r.component_name, r.endpoint]
+      .filter(Boolean)
+      .join(' ')
+      .toLocaleLowerCase('vi')
+      .match(/\\bsv2\\b|máy chủ dự phòng|server 2/) !== null
+  );
 
   // Nhóm theo category → provider → component
   const categories = new Map<string, { id: string; code: string; name: string; providers: Map<string, { id: string; name: string; display: string; adapter: string; endpoint: string | null; components: InfraRow[] }> }>();
@@ -212,7 +221,32 @@ export function SuperAdminInfrastructure() {
         <button className="btn small" onClick={() => setOpenAdd(true)}>+ Thêm nhà cung cấp</button>
       </div>
       <p className="muted small">Không phụ thuộc nhà cung cấp: Cloudflare, Supabase, Neon, AWS S3… mỗi nhà cung cấp được kết nối qua bộ tích hợp tương ứng. Bí mật chỉ được gửi qua máy chủ, không đọc trực tiếp từ trình duyệt.</p>
-      <section className="card" aria-label="Dung lượng dữ liệu toàn nền tảng">
+      <div role="tablist" aria-label="Theo dõi máy chủ" style={{ display: 'flex', gap: 8, margin: '14px 0 18px', borderBottom: '1px solid var(--border, #d8dee8)' }}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={serverTab === 'sv1'}
+          className={`btn small ${serverTab === 'sv1' ? 'primary' : ''}`}
+          onClick={() => setServerTab('sv1')}
+        >
+          Tab 1 · SV1 – Máy chủ chính
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={serverTab === 'sv2'}
+          className={`btn small ${serverTab === 'sv2' ? 'primary' : ''}`}
+          onClick={() => setServerTab('sv2')}
+        >
+          Tab 2 · SV2 – Máy chủ dự phòng
+        </button>
+      </div>
+      {serverTab === 'sv1' && <>
+      <section className="card" aria-label="Theo dõi máy chủ SV1">
+        <div className="item-head"><h3>SV1 · Máy chủ chính</h3>{statusBadge('ok')}</div>
+        <p className="muted small">Số liệu lấy từ kết nối Super Admin hiện tại. Đây là máy chủ đang phục vụ dữ liệu chính.</p>
+      </section>
+      <section className="card" aria-label="Dung lượng dữ liệu SV1">
         <div className="item-head">
           <h3>Dung lượng dữ liệu toàn nền tảng</h3>
           <button className="btn small link" type="button" onClick={() => void load()} disabled={busy}>Làm mới</button>
@@ -235,8 +269,61 @@ export function SuperAdminInfrastructure() {
           <p className="muted small">Cập nhật: {new Date(storageStats.updated_at).toLocaleString("vi-VN")}</p>
         </>}
       </section>
-      {rows.length === 0 && <p className="muted">Chưa có nhà cung cấp hạ tầng nào.</p>}
-      <ul className="list">
+      </>}
+      {serverTab === 'sv2' && (
+        <section className="card" aria-label="Theo dõi máy chủ SV2">
+          <div className="item-head">
+            <h3>SV2 · Máy chủ dự phòng</h3>
+            <span className="infra-status muted">Chờ kết nối giám sát</span>
+          </div>
+          <p className="muted small">Tab này chỉ hiển thị trạng thái từ adapter SV2 đã đăng ký trong danh mục hạ tầng. Không đọc hoặc hiển thị dữ liệu nghiệp vụ của nhà xe.</p>
+          <div className="use-gauges">
+            <div className="use-gauge">
+              <b>Dung lượng Database</b>
+              <b className="g-pct">Chưa có số liệu</b>
+              <span className="muted small">Chưa kết nối bộ đo dung lượng SV2</span>
+            </div>
+            <div className="use-gauge">
+              <b>Dung lượng Storage</b>
+              <b className="g-pct">Chưa có số liệu</b>
+              <span className="muted small">Chưa kết nối bộ đo Storage SV2</span>
+            </div>
+          </div>
+          {sv2Rows.length === 0 ? (
+            <div className="notice notice-warn" role="status">
+              <b>SV2 chưa được khai báo trong danh mục giám sát.</b>
+              <p>Hãy thêm nhà cung cấp có mã hoặc tên hiển thị chứa “SV2”, adapter Supabase và thành phần Database/Storage có endpoint HTTPS health-check. Không nhập khóa bí mật vào giao diện này.</p>
+            </div>
+          ) : (
+            <ul className="list">
+              {sv2Rows.map((item) => (
+                <li className="item" key={item.component_id ?? item.id}>
+                  <div className="item-head">
+                    <div>
+                      <b>{item.provider_display_name || item.provider_name || 'SV2'}</b>
+                      <div className="muted small">{item.component_name || infraLabel(item.component_type)} · {infraLabel(item.component_type)}</div>
+                      {item.endpoint && <div className="muted small">{item.endpoint}</div>}
+                      {item.last_checked && <div className="muted small">Kiểm tra cuối: {new Date(item.last_checked).toLocaleString('vi-VN')}</div>}
+                    </div>
+                    <div className="actions" style={{ gap: 6 }}>
+                      {statusBadge(item.status)}
+                      <button type="button" className="btn small" disabled={busy || !item.component_id} onClick={() => item.component_id && void checkHealth(item.component_id)}>
+                        Kiểm tra kết nối
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="notice notice-warn" role="note">
+            <b>Chưa xác nhận đồng bộ dữ liệu hoặc khả năng nhận ghi.</b>
+            <p>Health-check endpoint chỉ xác nhận endpoint phản hồi; không chứng minh schema, migration, dữ liệu hay cơ chế failover đã sẵn sàng.</p>
+          </div>
+        </section>
+      )}
+      {serverTab === 'sv1' && rows.length === 0 && <p className="muted">Chưa có nhà cung cấp hạ tầng nào.</p>}
+      {serverTab === 'sv1' && <ul className="list">
         {[...categories.values()].map((cat) => (
           <li key={cat.code} className="item infra-category">
             <div className="item-head">
@@ -298,8 +385,8 @@ export function SuperAdminInfrastructure() {
             </ul>
           </li>
         ))}
-      </ul>
-      {openAdd && (
+      </ul>}
+      {serverTab === 'sv1' && openAdd && (
         <form className="form" onSubmit={submitAdd}>
           <h3>Thêm nhà cung cấp hạ tầng</h3>
           <label>

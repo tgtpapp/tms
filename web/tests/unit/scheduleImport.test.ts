@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { duplicateKeys, isExplicitVexereUnassignedDriver, isSafeAutoApplyDate, parseVexere, uniqueMatch } from '../../src/lib/scheduleImport.ts';
+import { classifyDuplicateRows, duplicateKeys, isExplicitVexereUnassignedDriver, isSafeAutoApplyDate, parseVexere, uniqueMatch } from '../../src/lib/scheduleImport.ts';
 
 test('uniqueMatch returns the only exact match', () => {
   const rows = [{ id: 'a', key: '06:00' }, { id: 'b', key: '07:00' }];
@@ -126,4 +126,14 @@ test('auto-apply only accepts complete matched rows without protected trip state
   assert.equal(isSafeAutoApplyRow({ ...safe, v: null }, new Set()), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, e: null }, new Set()), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, trip: null }, new Set()), false);
+});
+
+test('identical Vexere source rows are deduplicated but conflicting assignments stay blocked', () => {
+  const key = '2026-12-28|route-1|di|06:00';
+  const exact = classifyDuplicateRows([key, key, 'other'], ['60H12663|pham manh hung', '60H12663|pham manh hung', '60F00458|trieu viet hai']);
+  assert.deepEqual([...exact.repeats], [1]);
+  assert.deepEqual([...exact.conflicts], []);
+  const conflict = classifyDuplicateRows([key, key], ['60H12663|pham manh hung', '60F00458|trieu viet hai']);
+  assert.deepEqual([...conflict.repeats], []);
+  assert.deepEqual([...conflict.conflicts], [0, 1]);
 });

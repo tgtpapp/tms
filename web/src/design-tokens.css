@@ -1,0 +1,18 @@
+/* TMS shared design tokens — single semantic layer for Classic and Premium. */
+:root {
+  --tms-space-1: 4px;
+  --tms-space-2: 8px;
+  --tms-space-3: 12px;
+  --tms-space-4: 16px;
+  --tms-space-5: 20px;
+  --tms-space-6: 24px;
+  --tms-radius-control: 10px;
+  --tms-radius-card: 14px;
+  --tms-motion-fast: 140ms ease;
+  --tms-motion-standard: 180ms ease;
+  --tms-focus-ring: 0 0 0 3px var(--primary-ring, #bfd3fe);
+  --tms-nav-icon-size: 19px;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --tms-motion-fast: 0ms; --tms-motion-standard: 0ms; }
+}

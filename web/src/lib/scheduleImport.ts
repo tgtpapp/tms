@@ -198,11 +198,15 @@ export function parseVexere(txt: string): Parsed {
       continue;
     }
     const t = s.match(tmRe);
-    if (t && route && (remaining[route] ?? 0) > 0) {
-      cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: '', lai: '', fin: false, huy: false, cho: 0, xacNhanChuaXe: false, xacNhanChuaLai: false };
-      out.push(cur);
-      cnt[route] = (cnt[route] ?? 0) + 1;
-      remaining[route]--;
+    if (t) {
+      // Mọi dòng giờ là ranh giới bản ghi; sau đủ số chuyến nguồn thì bỏ qua,
+      // tuyệt đối không để giờ thừa bị gán nhầm thành tên lái xe của chuyến cuối.
+      if (route && (remaining[route] ?? 0) > 0) {
+        cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: '', lai: '', fin: false, huy: false, cho: 0, xacNhanChuaXe: false, xacNhanChuaLai: false };
+        out.push(cur);
+        cnt[route] = (cnt[route] ?? 0) + 1;
+        remaining[route]--;
+      }
       continue;
     }
     if (!cur) continue;

@@ -5,7 +5,6 @@ import { LegacyImport } from './LegacyImport';
 import { BackupPanel } from '../components/BackupPanel';
 import { ArchivePanel } from '../components/ArchivePanel';
 import { AppLinkQr } from '../components/AppLinkQr';
-import { StorageUsage } from '../components/StorageUsage';
 import { ZaloSettings } from '../components/ZaloSettings';
 import { FanpageSettings } from '../components/FanpageSettings';
 import { DriveSettings } from '../components/DriveSettings';
@@ -37,7 +36,7 @@ const DISPATCH_SETTINGS = [
 interface Tier { truoc_gio: number; phi_pt: number }
 
 export function SettingsScreen({ tenantId, canEditFanpage, canEditAi = false, canUseAi = false, canViewSettings = true }: { tenantId: string; canEditFanpage: boolean; canEditAi?: boolean; canUseAi?: boolean; canViewSettings?: boolean }) {
-  const [tab, setTab] = useState<'cty' | 'bm' | 'bv' | 'dh' | 'dl' | 'ai'>(canViewSettings ? 'cty' : 'ai');   // chia thẻ cho gọn
+  const [tab, setTab] = useState<'cty' | 'bm' | 'bv' | 'dh' | 'backup' | 'ai'>(canViewSettings ? 'cty' : 'ai');   // chia thẻ cho gọn
   const toast = useToast();
   const [sale, setSale] = useState<Record<string, string>>({});
   const [loaded, setLoaded] = useState(false);
@@ -190,7 +189,7 @@ export function SettingsScreen({ tenantId, canEditFanpage, canEditAi = false, ca
 
   const TABS: { k: typeof tab; label: string; show: boolean }[] = [
     { k: 'cty', label: 'Công ty', show: canViewSettings }, { k: 'bm', label: 'Bảo mật', show: canViewSettings }, { k: 'bv', label: 'Bán vé', show: canViewSettings },
-    { k: 'dh', label: 'Điều hành', show: canViewSettings }, { k: 'ai', label: 'AI & Sáng tạo', show: canViewSettings || canUseAi || canEditAi }, { k: 'dl', label: 'Dữ liệu', show: canViewSettings },
+    { k: 'dh', label: 'Điều hành', show: canViewSettings }, { k: 'ai', label: 'AI & Sáng tạo', show: canViewSettings || canUseAi || canEditAi }, { k: 'backup', label: 'Sao lưu & lưu trữ', show: canViewSettings },
   ];
   return (
     <>
@@ -234,7 +233,7 @@ export function SettingsScreen({ tenantId, canEditFanpage, canEditAi = false, ca
       <DriveSettings />
       <AppLinkQr />
       </>}
-      {canViewSettings && !loaded && tab !== 'cty' && tab !== 'dl' && <p className="muted">Đang tải cấu hình…</p>}
+      {canViewSettings && !loaded && tab !== 'cty' && tab !== 'backup' && <p className="muted">Đang tải cấu hình…</p>}
       {loaded && (<>
       {tab === 'bm' && <section className="card form">
         <h2>Bảo mật đăng nhập</h2>
@@ -388,8 +387,8 @@ export function SettingsScreen({ tenantId, canEditFanpage, canEditAi = false, ca
       <VoicePhrases />
       </>}
       </>)}
-      {tab === 'dl' && <>
-      <StorageUsage />
+      {tab === 'backup' && <>
+      <p className="muted small">Bản sao lưu và lưu trữ riêng của nhà xe. Tình trạng dung lượng, sức khỏe database và hạ tầng toàn nền tảng chỉ được quản trị tại Super Admin.</p>
       <BackupPanel />
       <ArchivePanel />
       <LegacyImport tenantId={tenantId} />

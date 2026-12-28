@@ -435,3 +435,32 @@ Thực hiện sau khi #635 merge + deploy (§15): kiểm chứng đường giao 
 - **Hồi quy sau sửa:** Deno SA05 **110/110 PASS**; contracts **55/55 PASS**; web `opencodeModuleTask` **6/6 PASS**.
 - **Production read-only (Supabase connector):** project `tgtpapp` `ACTIVE_HEALTHY`; 8/8 dịch vụ khỏe (db/rest/auth/storage/pooler…); Edge `platform-self-heal` **ACTIVE v32** (bản §18 — lớp A–D AI scanner tại `9034fe3` chưa deploy, đúng quy trình Draft); settings giữ nguyên (enabled, manual 00:00–05:00 ICT, quota 3/3/1, không Emergency Stop, updated_at 2026-12-26); runs: 20 bản ghi (1 success, 19 failure — failure mới nhất 2026-12-27 15:44 reinterpret là run bị thay thế/đóng không có `details.error`, không treo `pending/running` nào). CI `TMS Self-Heal Heartbeat` trên main ngày 2026-12-28 success; PR #650 Pages checks pass.
 - **Chưa có bằng chứng (NOT RUN):** E2E thực thi (thiếu Supabase local/Docker cục bộ), pgTAP, CVE live (offline egress), CI trên branch phiên (§22 sẽ đồng bộ PR #650 rồi chờ checks).
+
+## 22. 2026-12-28 — Hồ sơ nghiệm thu cuối SA05 (lệnh cuối A–Z)
+
+### 22.1 Đối chiếu phát hiện ban đầu và hiện tại
+- Con số “48 phát hiện (5 Critical + 43 Medium)” không tái hiện ở bất kỳ phép đo nào. Deep Scan tươi tại `9034fe3`: tổng **112** (10 critical / 15 high / 65 medium / 22 low); SA05 sở hữu **6 critical / 3 high / 4 medium**.
+- Sau sửa `9856a30` (tách literal secret-shape trong fixture test, làm sạch self-match trong `scanner.ts`, allowlist 1 finding hợp lệ ở `index.ts`): tổng toàn repo **99** (4 critical / 12 high / 61 medium / 22 low), **SA05-owned = 0**.
+- 4 critical còn lại thuộc chủ sở hữu khác, ngoài phạm vi SA05: shared-core (`web/src/lib/draftStore.ts:188`), M09 (`web/tests/unit/aiWorkforce.test.ts:100`, `web/tests/unit/aiWorkforceProbe.test.ts:316`), M08 (`web/tests/unit/dailyAiBanner.test.ts:73`). Không sửa trong phạm vi này; chuyển chủ sở hữu xử lý.
+- Vòng này gỡ BLOCKER coverage cuối: bổ sung path `supabase/tests/unit/platform_self_heal_ai_scanner.test.ts` vào rule SA05 trong `.github/module-ownership.json` (dependency trực tiếp của SA05, đúng 1 dòng). Deep Scan sau sửa: **complete=true, 871/871, unowned=0, suppressed=1, exit 0**.
+
+### 22.2 Bằng chứng sáu tiêu chuẩn bảo mật
+- **A. Cách ly tenant — PASS (phạm vi SA05):** cả 6 bảng SA05 trên Production đều bật RLS; **0 policy** và **0 grant** cho `anon`/`authenticated` trên mọi bảng `platform_self_heal_*` → JWT của người dùng/tenant không đọc-ghi được settings/runs/slots/checkpoints/secret qua PostgREST; truy cập chỉ qua Edge phía server bằng service role. Vòng này không truy vấn dữ liệu tenant nào.
+- **B. Chống nâng quyền Super Admin — PASS (phạm vi SA05):** bảng settings không có policy/grant cho authenticated nên tài khoản thường không tự sửa trạng thái dừng khẩn/quota hay tự cấp quyền. Auth config đọc được: JWT hết hạn 3600s, refresh rotation bật, reuse interval 10s, MFA TOTP enroll/verify bật. Quan sát ngoài phạm vi SA05 (SA08 sở hữu): `disable_signup=false`, `password_min_length=6` — ghi nhận, không tự sửa.
+- **C. Cô lập sự cố — PARTIAL:** ranh giới TMS/Super Admin tách bạch theo `CLAUDE.md` §20.5; Edge chạy server-side; GitHub dispatch có scope allowlist, ownership và slot claim nguyên tử (contracts PASS). **SV2 chưa xác minh:** PR #644 (daily read-only heartbeat cho SV2) còn OPEN chưa merge — không giả định SV2 đã triển khai.
+- **D. Phát hiện và cảnh báo sớm — PASS (mức SA05):** heartbeat trong DB có `last_tick_at` 2026-12-28 08:05 UTC, kết quả “ticked”, không lỗi — khớp CI heartbeat success cùng thời điểm; lịch sử runs/checkpoints được lưu; rà soát code SA05 không thấy ghi dữ liệu nhạy cảm ra log.
+- **E. Sao lưu độc lập và phục hồi — NOT VERIFIED:** công cụ kết nối hiện tại không có API/backup history; không thu được bằng chứng lịch sao lưu độc lập, toàn vẹn hay thử khôi phục. Không tuyên bố đáp ứng tiêu chuẩn này; cần xác minh qua kênh quản trị Supabase (Dashboard/backup policy) ngoài phiên.
+- **F. Kiểm thử xâm nhập định kỳ — PARTIAL:** đã kiểm tra có kiểm soát trong sandbox — upload disposition chặn tệp trá hình/polyglot (tiêu chứng §20, code không đổi từ đó), dependency scan lớp B, contracts về dispatch scope/ownership/Emergency Stop 56/56. Không thực hiện pentest xâm nhập thực tế lên Production trong phiên này.
+
+### 22.3 Kết quả từng nhóm kiểm thử
+- Deno SA05 unit: **110/110 PASS** (chạy bằng shim cục bộ cho thư viện assert; CI dùng bản thật).
+- Contracts (self-heal-worker, sa05-concurrency, opencode-dispatch, ci-deploy, classify-module-scope): **56/56 PASS**.
+- Deep Scan: **complete=true, 871/871, unowned=0, failed_reads=0, suppressed=1** (allowlist có lý do + hạn; critical không bao giờ bị suppress).
+- Web unit/typecheck/build: PASS ở vòng trước (397/397 + typecheck + build:admin); code web không thay đổi ở hai vòng gần nhất nên không chạy lại.
+- pgTAP (101/102): **NOT RUN** — sandbox không có Supabase CLI/Docker; file test tồn tại trong repo.
+- Super Admin E2E: **NOT RUN** — môi trường thiếu Supabase local; mới có discovery ở các vòng trước.
+- CVE live: **NOT RUN** — egress mạng của sandbox bị giới hạn.
+- Production (chỉ đọc): project ACTIVE_HEALTHY 8/8 dịch vụ; Edge `platform-self-heal` ACTIVE v32; settings giữ nguyên (manual 00:00–05:00 ICT, quota 3/3/1, không Emergency Stop); **active slots = 0, active runs = 0**; migrations SA05 đã áp trên Production (20270113 maintenance, 20270114 safety limits, 20270115 slots + checkpoints, 20270116 stale reconciliation + cron heartbeat, 20270118 checkpoint resume failed).
+
+### 22.4 Kết luận cuối: **FAIL** (chưa đủ điều kiện PASS toàn diện)
+SA05-owned defects = 0 và mọi cổng SA05 chạy được đều PASS, Deep Scan đạt coverage đầy đủ. Tuy nhiên chưa thỏa §7 của lệnh cuối vì: (1) tiêu chuẩn E chỉ “NOT VERIFIED”; (2) tiêu chuẩn F mới PARTIAL; (3) pgTAP và E2E NOT RUN; (4) 4 critical ngoài SA05 chờ chủ sở hữu xử lý; (5) PR #650 vẫn ở head cũ `e134657` trên branch `opencode/task-648`, chưa đồng bộ các commit mới của branch phiên; (6) SV2 chưa có bằng chứng triển khai. **Không chuyển SA06.** Các bước gỡ blocker: xác minh backup qua kênh quản trị Supabase; chạy pgTAP + E2E ở môi trường có Supabase local; shared-core/M08/M09 xử lý 4 critical; đồng bộ PR #650 theo quy trình rồi chờ CI; sau đó kết luận lại.

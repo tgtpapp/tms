@@ -111,7 +111,7 @@ export async function dispatchOpenCodeTaskCore(
   // Fail-closed cả khi không đọc được settings (null): không xác minh được trạng
   // thái dừng thì tuyệt đối không dispatch — trước đây null bị bỏ qua như "không dừng".
   const preDispatchSettings = await deps.getSettings();
-  if (!preDispatchSettings || preDispatchSettings.stop_requested) {
+  if (preDispatchSettings?.stop_requested !== false) {
     await deps.closeIssue(issue.number, "emergency_stop_before_dispatch");
     await deps.releaseSlot(scope, "stopped_before_dispatch");
     return response(409, {
@@ -137,7 +137,7 @@ export async function dispatchOpenCodeTaskCore(
   // 7) Stop chen NGAY SAU khi GitHub nhận dispatch: hủy run vừa kích hoạt (best-effort),
   //    đóng Issue, giải phóng slot và báo cáo 409 — không để nhiệm vụ chạy tiếp "lậu".
   const postDispatchSettings = await deps.getSettings();
-  if (!postDispatchSettings || postDispatchSettings.stop_requested) {
+  if (postDispatchSettings?.stop_requested !== false) {
     const run = await deps.findRunForIssue(issue.number);
     if (run) await deps.cancelRun(run.id);
     await deps.closeIssue(issue.number, "emergency_stop_after_dispatch");

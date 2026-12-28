@@ -21,11 +21,13 @@ import {
   scanPackageJson,
 } from "../../functions/platform-self-heal/dependency-scan.ts";
 import {
+  decideUploadDisposition,
   parseZipLocalHeaders,
   scanTreeUploadRisks,
   scanUploadFile,
   sniffUploadKind,
 } from "../../functions/platform-self-heal/upload-scan.ts";
+import { isDayAllowed, isScheduleModeKnown, isTickAllowed, isWithinWindow, localScheduleParts } from "../../functions/platform-self-heal/schedule.ts";
 
 // Ghép các mảnh chuỗi thành fixture lúc chạy (điểm nối nằm giữa token nhận diện).
 const j = (...parts: string[]): string => parts.join("");
@@ -685,4 +687,71 @@ Deno.test("lifecycle: post-repair gate blocks on critical/high but not on medium
   assertEquals(mediumSummary.critical, 0);
   assertEquals(mediumSummary.high, 0);
   assertEquals(mediumSummary.medium, 1);
+});
+
+// --- Cách ly tệp tải lên (disposition) --------------------------------------------
+
+Deno.test("upload disposition: critical rejects, high quarantines, medium-only allows", () => {
+  const rejected = decideUploadDisposition(scanUploadFile("tool.exe", enc("junk")));
+  assertEquals(rejected.disposition, "reject");
+
+  const quarantined = decideUploadDisposition(scanUploadFile("photo.jpg", enc("#!/bin/bash\necho hi\n")));
+  assertEquals(quarantined.disposition, "quarantine");
+
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+  assertEquals(decideUploadDisposition(scanUploadFile("photo.png", pngBytes)).disposition, "allow");
+
+  const mediumOnly = decideUploadDisposition(scanUploadFile("notes.txt", enc("x".repeat(100)), { maxBytes: 10 }));
+  assertEquals(mediumOnly.disposition, "allow");
+  assert(mediumOnly.reason.length > 0);
+});
+
+// --- Lịch chạy SA05 (schedule.ts) --------------------------------------------------
+
+Deno.test("schedule: local parts use Asia/Ho_Chi_Minh wall clock", () => {
+  // 03:30Z = 10:30 ICT cùng ngày (Chủ nhật 2026-12-27)
+  assertEquals(localScheduleParts(new Date("2026-12-27T03:30:00Z")), { date: "2026-12-27", weekday: 0, minutes: 630 });
+  // 18:00Z = 01:00 ICT ngày hôm sau (Thứ hai 2026-12-28)
+  assertEquals(localScheduleParts(new Date("2026-12-27T18:00:00Z")), { date: "2026-12-28", weekday: 1, minutes: 60 });
+});
+
+Deno.test("schedule: window is [start, end), wraps midnight, equal bounds mean all day", () => {
+  assertEquals(isWithinWindow("08:00", "17:00", 480), true);
+  assertEquals(isWithinWindow("08:00", "17:00", 1019), true);
+  assertEquals(isWithinWindow("08:00", "17:00", 1020), false);
+  assertEquals(isWithinWindow("08:00", "17:00", 479), false);
+
+  assertEquals(isWithinWindow("22:00", "06:00", 1380), true);
+  assertEquals(isWithinWindow("22:00", "06:00", 359), true);
+  assertEquals(isWithinWindow("22:00", "06:00", 360), false);
+  assertEquals(isWithinWindow("22:00", "06:00", 720), false);
+
+  assertEquals(isWithinWindow("00:00", "00:00", 0), true);
+  assertEquals(isWithinWindow("03:00", "03:00", 817), true);
+});
+
+Deno.test("schedule: day allowed follows mode semantics; unknown mode is not recognized", () => {
+  const sunday = { date: "2026-12-27", weekday: 0, minutes: 600 };
+  const base = { start_time: "00:00", end_time: "00:00" };
+
+  assertEquals(isDayAllowed({ ...base, schedule_mode: "manual", selected_dates: ["2026-12-27"] }, sunday), true);
+  assertEquals(isDayAllowed({ ...base, schedule_mode: "manual", weekdays: [0] }, sunday), false);
+  assertEquals(isDayAllowed({ ...base, schedule_mode: "recurring", weekdays: [0] }, sunday), true);
+  assertEquals(isDayAllowed({ ...base, schedule_mode: "recurring", weekdays: [1] }, sunday), false);
+  assertEquals(isDayAllowed({ ...base, schedule_mode: "recurring", weekdays: [1], selected_dates: ["2026-12-27"] }, sunday), true);
+  assertEquals(isDayAllowed({ ...base, schedule_mode: "date_range", date_from: "2026-12-25", date_to: "2026-12-31" }, sunday), true);
+  assertEquals(isDayAllowed({ ...base, schedule_mode: "date_range", date_from: "2026-12-28", date_to: "2026-12-31" }, sunday), false);
+
+  assertEquals(isScheduleModeKnown("manual"), true);
+  assertEquals(isScheduleModeKnown("recurring"), true);
+  assertEquals(isScheduleModeKnown("date_range"), true);
+  assertEquals(isScheduleModeKnown("hourly"), false);
+  assertEquals(isScheduleModeKnown(""), false);
+});
+
+Deno.test("schedule: tick allowed requires both allowed day and inside window", () => {
+  const settings = { schedule_mode: "recurring", start_time: "08:00", end_time: "17:00", weekdays: [0] };
+  assertEquals(isTickAllowed(settings, { date: "2026-12-27", weekday: 0, minutes: 600 }), true);
+  assertEquals(isTickAllowed(settings, { date: "2026-12-27", weekday: 0, minutes: 1020 }), false);
+  assertEquals(isTickAllowed(settings, { date: "2026-12-28", weekday: 1, minutes: 600 }), false);
 });

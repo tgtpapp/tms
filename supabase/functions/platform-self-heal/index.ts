@@ -1052,15 +1052,15 @@ const OPENCODE_WORKFLOW_FILE = "opencode-issue-agent.yml";
 const OPENCODE_OWNER_LOGIN = "tgtpapp";
 
 // Đọc các run đang hoạt động (pre-queue → in_progress) của một workflow; null nếu không đọc được (fail-closed).
-async function readActiveWorkflowRuns(workflowFile: string): Promise<Array<{ id: number; display_title?: string }> | null> {
-  const runs: Array<{ id: number; display_title?: string }> = [];
+async function readActiveWorkflowRuns(workflowFile: string): Promise<Array<{ id: number; status: string; display_title?: string }> | null> {
+  const runs: Array<{ id: number; status: string; display_title?: string }> = [];
   // "requested"/"waiting" are pre-queue states GitHub reports while a run holds a
   // concurrency slot or awaits approval — counting only queued/in_progress would
   // under-count active runs and let the cap be exceeded.
   for (const status of ["requested", "waiting", "queued", "in_progress"]) {
     const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflowFile}/runs?status=${status}&per_page=100`, { headers: ghHeaders });
     if (!response.ok) return null;
-    const payload = await response.json() as { workflow_runs?: Array<{ id: number; display_title?: string }> };
+    const payload = await response.json() as { workflow_runs?: Array<{ id: number; status: string; display_title?: string }> };
     runs.push(...(payload.workflow_runs ?? []));
   }
   return runs;
@@ -1736,6 +1736,7 @@ async function handleRequest(req: Request) {
       const afterCancel = await readActiveWorkflowRuns(workflow);
       if (afterCancel !== null) {
         const verifiedStill = afterCancel
+          .filter((item) => item.status !== "completed")
           .map((item) => item.id)
           .filter((id) => !cancelledRunIds.includes(id));
         stillActive = [...verifiedStill, ...cancelFailedRunIds];

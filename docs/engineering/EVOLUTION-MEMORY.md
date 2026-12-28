@@ -228,3 +228,18 @@
 - **Bài học tái sử dụng:** failure không đồng nghĩa code defect; coding agent chỉ được kích hoạt khi log/failed step có bằng chứng đủ cụ thể.
 - **Phòng ngừa:** duy trì nhánh `unknown_failure` fail-closed và test mọi nhánh phân loại trước khi thay đổi workflow intake.
 - **Liên kết bằng chứng:** Issue #515; PR sửa mainline follow-up.
+
+---
+
+## EM-015 — Refactor fail-closed làm drift literal contract; exit code bị pipe che mất
+
+- **ID / Ngày:** EM-015 / 2026-12-28.
+- **Nhiệm vụ / phạm vi:** SA05 (platform-self-heal) — `dispatch-core.ts`, `index.ts` và contract test `.github/scripts/sa05-concurrency-contract.test.mjs` (thuộc shared-ci).
+- **Triệu chứng và bằng chứng:** chạy 4 file contract SA05 trong sandbox: 53/55 PASS; 2 test Emergency Stop FAIL vì thiếu literal `status !== "completed"` trong khối `stop` và thiếu `preDispatchSettings?.stop_requested`/`postDispatchSettings?.stop_requested` trong dispatch-core. Đối chiếu `git show 8164053:` xác nhận bản cũ có các literal này; cherry-pick PR #650 (`009d300`) đã đổi điều kiện thành `!settings || settings.stop_requested`. Cùng vòng: lần `deno check` đầu báo "sạch" vì lệnh bị pipe qua `grep | tail` nuốt exit code — chạy lại ghi ra file mới lộ `TS2448` (biến dùng trước khai báo trong `acceptanceGates`).
+- **Nguyên nhân gốc:** **Đã xác nhận:** contract test khóa bằng regex trên mã nguồn; refactor giữ ngữ nghĩa nhưng đổi hình dạng biểu thức làm literal biến mất. Lỗi thứ hai là lỗi quy trình đo: exit code của pipe là của lệnh cuối (grep), không phải của `deno check`.
+- **Giải pháp đã thử:** sửa phía mã SA05 (không sửa file contract shared-ci): điều kiện thành `settings?.stop_requested !== false` (fail-closed nguyên vẹn: null vẫn chặn, chỉ `false` tường minh mới qua); helper `readActiveWorkflowRuns` mang thêm trường `status` từ GitHub API và điểm xác minh sau hủy lọc tường minh `status !== "completed"`. Contracts đạt 55/55, typecheck sạch khi đọc exit code trực tiếp.
+- **Kết quả:** 55/55 contract PASS; Deno SA05 110/110 PASS. Bài học áp dụng trong cùng đợt cho mọi cổng còn lại (ghi log ra file, đọc exit code thật).
+- **Known-good baseline / rollback:** revert 2 commit/diff sửa `dispatch-core.ts` + điểm xác minh trong `index.ts` về dạng `!settings || settings.stop_requested` sẽ tái hiện đúng 2 FAIL contract.
+- **Bài học tái sử dụng:** khi refactor một điều kiện mà contract test khóa literal, phải giữ lại token nhận diện (kể cả bằng dạng biểu thức tương đương ngữ nghĩa như `?.x !== false`) hoặc cập nhật contract trong cùng thay đổi có chủ sở hữu file contract. Tuyệt đối không kết luận typecheck/test PASS qua exit code của pipe.
+- **Phòng ngừa cho lần sau:** mọi lệnh kiểm chứng trong sandbox phải redirect ra file và kiểm tra exit code gốc trước khi trích dòng kết quả; grep có chủ đích khác với kiểm tra cổng.
+- **Liên kết bằng chứng:** `sa05-concurrency-contract.test.mjs:21` (#32), test dispatch 3 checkpoint; commit sửa trong đợt §20 của `docs/engineering/SA05-REVIEW.md`.

@@ -205,3 +205,18 @@ export function scanTreeUploadRisks(files: ScanTreeFile[]): ScanFinding[] {
   }
   return findings;
 }
+
+// Quyết định xử lý tệp tải lên: reject (từ chối hẳn) khi có critical; quarantine
+// (cách ly chờ rà soát) khi có high; allow khi chỉ có medium/low hoặc sạch.
+// Hàm thuần — nơi tiếp nhận tệp phải thực thi quyết định này và TUYỆT ĐỐI không
+// thực thi nội dung tệp trong mọi trường hợp (mọi phân tích chỉ đọc byte tĩnh).
+export type UploadDisposition = "allow" | "quarantine" | "reject";
+export function decideUploadDisposition(result: UploadScanResult): { disposition: UploadDisposition; reason: string } {
+  if (result.issues.some(issue => issue.severity === "critical")) {
+    return { disposition: "reject", reason: "Phát hiện chỉ dấu nguy hiểm mức critical — từ chối tệp tải lên." };
+  }
+  if (result.issues.some(issue => issue.severity === "high")) {
+    return { disposition: "quarantine", reason: "Phát hiện chỉ dấu mức high — cách ly tệp chờ rà soát trước mọi xử lý tiếp theo." };
+  }
+  return { disposition: "allow", reason: "Không có chỉ dấu critical/high." };
+}

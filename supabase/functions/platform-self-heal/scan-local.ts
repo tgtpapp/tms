@@ -16,7 +16,7 @@ import {
   type OwnershipRule,
 } from "./scanner.ts";
 import { isLockfilePath, isPackageJsonPath, scanLockfile, scanPackageJson } from "./dependency-scan.ts";
-import { scanTreeUploadRisks, scanUploadFile } from "./upload-scan.ts";
+import { decideUploadDisposition, scanTreeUploadRisks, scanUploadFile } from "./upload-scan.ts";
 
 const ROOT = Deno.cwd();
 const SKIP_DIRECTORIES = new Set([".git", "node_modules", "dist", "build", "coverage", ".next", ".turbo", ".wrangler", ".vercel", ".cache", ".pytest_cache", ".venv", ".temp", "vendor"]);
@@ -72,11 +72,13 @@ async function main() {
     const bytes = await Deno.readFile(uploadPath);
     const uploadName = uploadPath.split(/[\\/]/).pop() ?? uploadPath;
     const result = scanUploadFile(uploadName, bytes);
+    const decision = decideUploadDisposition(result);
     const counts = { critical: 0, high: 0, medium: 0, low: 0 };
     for (const issue of result.issues) counts[issue.severity]++;
-    console.log(`SELF_HEAL_UPLOAD_SCAN ${JSON.stringify({ file: uploadName, kind: result.kind, ...counts })}`);
-    console.log(JSON.stringify({ upload_file: uploadName, kind: result.kind, issues: result.issues }, null, 2));
-    if (counts.critical > 0 || counts.high > 0) throw new Error("Tệp tải lên vi phạm chính sách bảo mật (Critical/High); đã chặn fail-closed.");
+    console.log(`SELF_HEAL_UPLOAD_SCAN ${JSON.stringify({ file: uploadName, kind: result.kind, disposition: decision.disposition, ...counts })}`);
+    console.log(JSON.stringify({ upload_file: uploadName, kind: result.kind, disposition: decision.disposition, issues: result.issues }, null, 2));
+    if (decision.disposition === "reject") throw new Error("Tệp tải lên bị TỪ CHỐI (critical); không xử lý, không thực thi.");
+    if (decision.disposition === "quarantine") throw new Error("Tệp tải lên bị CÁCH LY chờ rà soát (high); không xử lý tiếp, không thực thi.");
     return;
   }
   const ownershipText = await Deno.readTextFile(`${ROOT}/.github/module-ownership.json`);

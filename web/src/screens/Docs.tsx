@@ -24,10 +24,8 @@ import { sanitizeHtml } from '../lib/sanitize';
 
 /** Menu soạn văn bản mới: nhóm gọn, tên ngắn. Điện thoại: khay trượt từ dưới lên; tablet / máy tính: thả xuống dưới nút. */
 const MENU: [string, [Template, string][]][] = [
-  ['Quyết định', [['qd_bo_nhiem', 'Bổ nhiệm người điều hành vận tải'], ['qd_atgt', 'Thành lập Ban An toàn giao thông'],
-    ['qd_giam_sat', 'Giao nhiệm vụ giám sát ATGT (kèm hồ sơ theo dõi)'], ['qd_thoi_viec', 'Thôi việc (kèm đơn xin nghỉ việc)'], ['quyet_dinh', 'Quyết định khác']]],
+  ['Văn bản hành chính', [['cong_van', 'Công văn'], ['thong_bao', 'Thông báo'], ['qd_bo_nhiem', 'Quyết định bổ nhiệm'], ['qd_atgt', 'Quyết định thành lập Ban ATGT'], ['qd_giam_sat', 'Quyết định giao nhiệm vụ giám sát'], ['qd_thoi_viec', 'Quyết định thôi việc (kèm đơn)'], ['quyet_dinh', 'Quyết định khác']]],
   ['Kế hoạch bảo dưỡng', [['qd_bd_nam', 'Quyết định ban hành kế hoạch năm (HS-01)'], ['ke_hoach_bd', 'Kế hoạch tổng thể năm (HS-02)']]],
-  ['Văn bản hành chính', [['cong_van', 'Công văn'], ['thong_bao', 'Thông báo'], ['qd_bo_nhiem', 'Quyết định bổ nhiệm'], ['qd_atgt', 'Quyết định ATGT'], ['qd_giam_sat', 'Quyết định giao nhiệm vụ giám sát'], ['quyet_dinh', 'Quyết định khác']]],
   ['Văn bản kinh doanh', [['thong_bao_gia_ve_tet', 'Thông báo giá vé Tết'], ['ke_khai_gia_tet', 'Hồ sơ kê khai giá vé Tết']]],
   ['Biểu mẫu / chứng từ', [['giay_xac_nhan', 'Giấy xác nhận + giấy giới thiệu'], ['noi_quy_ld', 'Quyết định ban hành + Nội quy lao động']]],
   ['Hợp đồng', [['hd_bai_xe', 'Thuê bãi đậu xe']]],

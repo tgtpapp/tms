@@ -227,7 +227,7 @@ export function SuperAdminSelfHealing() {
   async function refreshRuntimeHealth() {
     setRuntimeBusy(true);
     try {
-      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop_status'}});
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop_status',run_id:crypto.randomUUID()}});
       if(error) throw new Error(error.message);
       const runtime = data?.runtime_health as {status?:string;checked?:number;healthy?:number;degraded?:number;unhealthy?:number;unknown?:number;findings?:Array<{source?:string;component?:string;status?:string;code?:string;severity?:string}>}|undefined;
       setRuntimeHealth(runtime ?? null);
@@ -244,7 +244,7 @@ export function SuperAdminSelfHealing() {
   async function verifyStop() {
     setStopBusy(true);setMessage('');
     try {
-      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop_status'}});
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop_status',run_id:crypto.randomUUID()}});
       if(error) throw new Error(error.message);
       const remaining = (data?.remaining_active_runs ?? []) as Array<{workflow:string;run_id:number}>;
       const slots = data?.active_slots as {branch?:number;opencode?:number}|undefined;
@@ -252,7 +252,7 @@ export function SuperAdminSelfHealing() {
       const runtime = data?.runtime_health as {status?:string;checked?:number;healthy?:number;degraded?:number;unhealthy?:number;unknown?:number;findings?:Array<{source?:string;component?:string;status?:string;code?:string;severity?:string}>}|undefined;
       setRuntimeHealth(runtime ?? null);
       setRuntimeHealthNote(runtime
-        ? 'Giám sát runtime chỉ đọc: '+(runtime.status ?? 'unknown')+' — '+(runtime.healthy ?? 0)+' khỏe, '+(runtime.degraded ?? 0)+' suy giảm, '+(runtime.unhealthy ?? 0)+' lỗi, '+(runtime.unknown ?? 0)+' chưa có bằng chứng. Metadata Cloudflare và sức khỏe Supabase chưa có adapter API chỉ đọc nên vẫn unknown.'
+        ? 'Giám sát runtime chỉ đọc: '+(runtime.status ?? 'unknown')+' — '+(runtime.healthy ?? 0)+' khỏe, '+(runtime.degraded ?? 0)+' suy giảm, '+(runtime.unhealthy ?? 0)+' lỗi, '+(runtime.unknown ?? 0)+' chưa có bằng chứng. Metadata triển khai Cloudflare đã được kiểm tra chỉ đọc; sức khỏe Supabase vẫn unknown vì chưa có adapter API chỉ đọc.'
         : 'Chưa nhận được bằng chứng runtime; không thể kết luận hệ thống khỏe.');
       const cronNote = !cron ? '' : cron.healthy
         ? ' Cron đang khỏe (tick cuối cách '+ (cron.age_minutes ?? '?') +' phút).'

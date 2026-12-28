@@ -34,23 +34,22 @@ evaluator or its findings.
   never as `worker-heartbeat`. Independent worker-heartbeat coverage therefore remains
   `unknown`; no dedicated periodic liveness heartbeat is active while the worker workflow
   remains manually dispatched.
-- Cloudflare Pages deployment metadata and Supabase control-plane/Edge health remain
-  unknown until their provider-authenticated read-only adapters and contract tests exist.
+- Cloudflare Pages deployment metadata is queried through authenticated GET-only requests for the exact `thinhphat` and `tmsadmin` projects. The runtime adapter requires `CLOUDFLARE_API_TOKEN`, uses the fixed account identifier, validates a successful provider response and a latest production deployment for both projects, and emits only one normalized aggregate `deployment-status` finding. Missing permissions, token, project, malformed response, or unknown deployment stage remains `unknown`. A failed deployment attempt is `degraded`, not proof that the currently-serving app is down; public HTTPS reachability remains a separate signal.
+- The Cloudflare token must be scoped to Pages Metadata Read (or the minimum Pages Read permission required by the account API) for the single TMS Cloudflare account. It is stored only as the Edge Function secret `CLOUDFLARE_API_TOKEN` on each authorized Supabase runtime; never put it in source, GitHub Actions, frontend variables, logs, or issue comments.
+- Supabase control-plane/Edge health remains `unknown` until its separate authenticated read-only adapter and contract tests exist.
 - Public probes do not follow redirects, do not read response bodies, use a 5-second timeout,
   and never include URL, headers, or response content in findings.
 
 ## Next required work
 
-1. Add a Cloudflare Pages deployment-metadata adapter for Super Admin and tenant app release
-   status, using read-only permissions and keeping the two apps separate. Public root
-   reachability probes are implemented separately and do not prove deployment health.
+1. Verify the Cloudflare Pages deployment-metadata adapter against both exact TMS projects using the authorized read-only runtime secret. Public root reachability probes remain separate and do not prove deployment health.
 2. Implement a Supabase read-only adapter for project/Edge runtime health only after an
    explicit project/scope grant. Do not access or modify SV1/SV2 storage, backup, or tenant
    business data as part of this work.
 3. Add an independent GitHub Actions worker heartbeat signal; the current latest-run status
    reader is recorded only as worker execution and is not a dedicated heartbeat. Do not dispatch, cancel, rerun, or
    approve workflows.
-4. Add contract tests for provider response validation, tenant/app separation, credential
+4. Expand contract tests for provider response validation, tenant/app separation, credential
    redaction, stale evidence, and provider outage behavior.
 5. Only after adapter evidence is complete should the dashboard display a provider as
    healthy. Unknown must remain visible when permissions or telemetry are unavailable.

@@ -387,3 +387,17 @@ Thực hiện sau khi #635 merge + deploy (§15): kiểm chứng đường giao 
 **Kiểm chứng vòng này (sandbox, trước khi mở PR):** `deno check` index.ts + unit test PASS; `deno test platform_self_heal_slots.test.ts` **17/17 PASS** (gồm 3 test mới: continuation table, reasons/permanent-blocker/failed-adopt, lease); contract Node **14/14 PASS**; web typecheck PASS; web unit **397/397 PASS**; `build:admin` PASS. Chưa merge, chưa deploy Production theo lệnh của vòng này — bằng chứng live trên Production (quét sâu thật đến đủ coverage không cần bấm lại) chỉ có sau khi được duyệt merge + deploy; migration `20270118000000` áp kèm lần deploy đó.
 
 **Phán quyết §17:** Cơ chế tự tiếp tục/quét trùng/phục hồi **PASS ở tầng code + test cục bộ**; trạng thái Production giữ **chưa deploy** chờ phê duyệt riêng.
+
+### 18. Merge + deploy #643, sửa lệch lịch sử migration, nghiệm thu live cron-resume (2026-12-28)
+
+- **Merge #643:** merge commit `5e07310` (2026-12-28T03:29Z) sau khi toàn bộ CI xanh.
+- **Deploy lần 1 (`52217228709`) — FAIL ở bước `supabase db push`:** Production có version `20261228014213` (SA07 áp trực tiếp qua connector lúc 01:42:13Z) không tồn tại file local; repo chỉ có `20270117000000_sa07_...` trùng nội dung. `db push --include-all` fail vì history lệch → migration `20270118000000` chưa áp, Edge chưa lên bản mới (Admin Pages đã lên; UI mới degrade gracefully với backend cũ).
+- **Fix #646:** thêm stub chỉ-comment `20261228014213_sa07_platform_storage_stats_and_tenant_lockdown.sql` để history remote/local khớp (schema SA07 thật giữ nguyên ở file 20270117). Merge commit `b65352d`.
+- **Deploy lần 2 (`52218428788`) — SUCCESS toàn bộ job** (đối chiếu conclusion qua jobs API, không qua exit code của pipe): migration `20270118000000` đã ghi vào `schema_migrations`; hàm adopt trên Production chứa `'failed'`; Edge `platform-self-heal` **ACTIVE v32**; cron heartbeat `ticked`/`last_error=null` bằng code mới; settings giữ nguyên (`enabled=true`, `stop_requested=false`, `manual`, `source_ci`, branches=3, opencode=1, `Asia/Ho_Chi_Minh`).
+- **Nghiệm thu live cơ chế tự tiếp tục (không cần thao tác UI):** gieo một run `deep` ở trạng thái `partial` kèm checkpoint rỗng (đánh dấu `live_test`) trực tiếp vào Production, để cron tự xử lý:
+  - Tick 03:50:03Z → bước 1: resume checkpoint (`resumed=true`), quét **685/867** file trong 47,3 giây, `deadline_reached` → `continue`, ghi `scan_history` lượt 1.
+  - Tick 03:55:21Z → bước 2: quét nốt 182 file (14 giây) → **867/867, `complete=true`**, run `success`, `scan_state=issues_found`; acceptance `coverage_complete=PASS` trong khi `blocking_findings=FAIL` (48 phát hiện có sẵn trong mã nguồn: 5 critical/43 medium) — hoàn tất thật được xác lập đúng, phát hiện chặn không bị che.
+  - Sau kiểm chứng: xóa hai dòng test đã gieo (run + checkpoint cascade); `active_runs=0`, không còn dấu vết vận hành.
+- **Giới hạn:** bằng chứng frontend-loop (trình duyệt tự lặp `action:'scan'`) nằm ở code + contract/E2E CI; đường cron-resume ở trên là bằng chứng live của cùng một `executeScanStep` trên Production.
+
+**Phán quyết §18:** Deep Scan tự tiếp tục theo checkpoint đến đủ coverage **PASS trên Production thật** (tự chạy 2 bước qua cron, không thao tác thủ công sau khi gieo trạng thái partial). Lỗi phát sinh trong deploy (lệch lịch sử migration SA07) đã fix bằng #646 và deploy lại xanh.

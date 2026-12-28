@@ -172,3 +172,21 @@ test('Vexere parser associates a trip-count header that appears before the route
   assert.equal(parsed.items[0].tuyen, 'BX Miền Đông - Đà Lạt');
   assert.deepEqual(parsed.warn, []);
 });
+
+
+test('repeated Vexere route headers cannot reset the trip limit and duplicate the same snapshot', () => {
+  const times = (start: number, count: number) => Array.from({ length: count }, (_, i) => {
+    const n = start + i;
+    return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+  });
+  const parsed = parseVexere([
+    '28/12/2026',
+    'Biên Hòa - Vũng Tàu',
+    '36 Chuyến (0 Hủy)',
+    ...times(300, 36),
+    'Biên Hòa - Vũng Tàu',
+    '36 Chuyến (0 Hủy)',
+    ...times(400, 22),
+  ].join('\\n'));
+  assert.equal(parsed.items.length, 36, 'header lặp không được đặt lại hạn mức 36 chuyến');
+});

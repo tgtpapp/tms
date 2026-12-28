@@ -16,10 +16,11 @@ function workflowCondition(job) {
 const adminBuildCondition = workflowCondition('admin-build');
 const adminE2eCondition = workflowCondition('admin-e2e');
 for (const [name, condition] of [['admin-build', adminBuildCondition], ['admin-e2e', adminE2eCondition]]) {
-  assert.ok(condition.includes("needs.changes.outputs.admin_modules != '[]'"), `${name} must run for scoped SA modules when only shared CI metadata also changes`);
-  assert.ok(condition.includes("needs.changes.outputs.shared_core != 'true'"), `${name} must remain isolated from Shared Core`);
-  assert.ok(condition.includes("needs.changes.outputs.shared_database != 'true'"), `${name} must remain isolated from Shared Database`);
-  assert.ok(condition.includes("needs.changes.outputs.shared_integration != 'true'"), `${name} must remain isolated from Shared Integration`);
+  assert.ok(condition.includes("needs.changes.outputs.admin == 'true'"), `${name} must run whenever Super Admin is in the affected app scope`);
+  assert.ok(!condition.includes("needs.changes.outputs.e2e != 'true'"), `${name} must not be skipped when tenant/shared E2E also runs`);
+  assert.ok(!condition.includes("needs.changes.outputs.shared_core != 'true'"), `${name} must still run independently for Shared Core changes`);
+  assert.ok(!condition.includes("needs.changes.outputs.shared_database != 'true'"), `${name} must still run independently for Shared Database changes`);
+  assert.ok(!condition.includes("needs.changes.outputs.shared_integration != 'true'"), `${name} must still run independently for Shared Integration changes`);
 }
 
 const expectedModules = [
@@ -50,6 +51,14 @@ const adminOnlyE2e = classifyPaths(['web/e2e/admin/super-admin-smoke.spec.ts', '
 assert.deepEqual(adminOnlyE2e.modules, [], 'Super Admin-only E2E must not pull tenant modules');
 assert.deepEqual(adminOnlyE2e.apps, ['super-admin']);
 assert.equal(adminOnlyE2e.scopes.includes('shared-admin-e2e'), true);
+
+const tenantSpecs = execFileSync(process.execPath, [path.resolve(here, 'list-module-e2e.mjs'), JSON.stringify(expectedModules)], {
+  cwd: path.resolve(here, '../..'), encoding: 'utf8'
+  });
+assert.ok(tenantSpecs.includes('dang-nhap-phan-quyen.spec.ts'), 'tenant auth regression must remain in the tenant runner');
+assert.ok(!tenantSpecs.includes('admin/super-admin-smoke.spec.ts'), 'Super Admin E2E must never enter the tenant runner');
+const tenantPlaywright = fs.readFileSync(path.resolve(here, '../../web/playwright.config.ts'), 'utf8');
+assert.ok(tenantPlaywright.includes("testIgnore: ['**/e2e/admin/**']"), 'tenant Playwright config must exclude Super Admin specs');
 
 const sharedAuth = classifyPaths(['web/e2e/dang-nhap-phan-quyen.spec.ts'], manifest);
 assert.deepEqual(sharedAuth.modules, ['M07', 'SA03', 'SA08']);

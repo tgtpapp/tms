@@ -149,5 +149,6 @@ test('Vexere parser never imports more rows than the route trip total', () => {
   ];
   const parsed = parseVexere(lines.join('\n'));
   assert.equal(parsed.items.length, 36, 'không được biến 36 chuyến nguồn thành 58 chuyến nhập');
+  assert.equal(parsed.items[35].lai, '', 'giờ dư không được gán nhầm thành tên lái xe của chuyến cuối');
   assert.deepEqual(parsed.warn, []);
 });

@@ -146,9 +146,11 @@ export async function fetchPlatformHealth(): Promise<PlatformHealth> {
   if (neon?.configured === false || (neon && neon.ok === false)) backup = 'degraded';
   else if (neon?.ok === true && telemetryFresh) backup = 'ok';
   else if (neon) backup = 'degraded';
+  // RPC chỉ trả dữ liệu sau khi request đã tới Supabase, PostgreSQL xử lý thành công
+  // và JWT hiện tại được xác thực là Super Admin. Các dịch vụ không có probe riêng vẫn unknown.
   return {
-    backend: 'unknown', database: 'ok', storage: 'unknown', auth: 'unknown',
-    ai: 'unknown', backup, hosting: 'unknown', updated_at: new Date().toISOString(),
+    backend: 'ok', database: 'ok', storage: 'unknown', auth: 'ok',
+    ai: 'unknown', backup, hosting: 'unknown', updated_at: telemetryUpdatedAt,
   };
 }
 

@@ -65,11 +65,19 @@ function validTimestamp(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+const SOURCES: RuntimeSource[] = ["cloudflare", "supabase", "github-actions", "tms-edge"];
+const COMPONENTS: RuntimeComponent[] = [
+  "super-admin-app", "tenant-app", "edge-functions", "database-control-plane",
+  "worker-heartbeat", "scheduled-jobs", "deployment-status",
+];
+
 function unknown(
   evidence: Pick<RuntimeEvidence, "source" | "component">,
   code: RuntimeFinding["code"],
 ): RuntimeFinding {
-  return { ...evidence, status: "unknown", severity: "warning", code };
+  const source = SOURCES.includes(evidence.source) ? evidence.source : "tms-edge";
+  const component = COMPONENTS.includes(evidence.component) ? evidence.component : "edge-functions";
+  return { source, component, status: "unknown", severity: "warning", code };
 }
 
 /**
@@ -90,7 +98,10 @@ export function evaluateRuntimeEvidence(
       code: "runtime-evidence-missing",
     };
   }
-  if (!evidence.readOnly) return unknown(evidence, "runtime-probe-not-read-only");
+  if (!SOURCES.includes(evidence.source) || !COMPONENTS.includes(evidence.component)) {
+    return unknown(evidence, "runtime-source-unverified");
+  }
+  if (evidence.readOnly !== true) return unknown(evidence, "runtime-probe-not-read-only");
   if (!evidence.sourceVerified) return unknown(evidence, "runtime-source-unverified");
 
   const observedAt = validTimestamp(evidence.observedAt);

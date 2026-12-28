@@ -1097,7 +1097,7 @@ async function readPublicAppRuntimeEvidence(
 
 async function readLatestWorkflowRuntimeEvidence(
   workflowFile: string,
-  component: "worker-heartbeat" | "workflow-status",
+  component: "worker-execution" | "workflow-status",
   expectedEvent: "workflow_dispatch" | "workflow_run",
 ): Promise<RuntimeEvidence | null> {
   if (!GITHUB_TOKEN) return null;
@@ -1911,7 +1911,7 @@ async function handleRequest(req: Request) {
       }]
       : [];
     const [latestWorkerEvidence, latestWorkflowEvidence, tenantAppEvidence, superAdminAppEvidence] = await Promise.all([
-      readLatestWorkflowRuntimeEvidence("tms-self-heal-worker.yml", "worker-heartbeat", "workflow_dispatch"),
+      readLatestWorkflowRuntimeEvidence("tms-self-heal-worker.yml", "worker-execution", "workflow_dispatch"),
       readLatestWorkflowRuntimeEvidence("tms-self-heal-heartbeat.yml", "workflow-status", "workflow_run"),
       readPublicAppRuntimeEvidence(RUNTIME_PUBLIC_APP_TARGETS[0]),
       readPublicAppRuntimeEvidence(RUNTIME_PUBLIC_APP_TARGETS[1]),

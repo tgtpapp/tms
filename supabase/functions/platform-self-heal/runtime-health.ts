@@ -146,12 +146,12 @@ export function summarizeRuntimeHealth(findings: RuntimeFinding[]): RuntimeHealt
   const degraded = findings.filter(item => item.status === "degraded").length;
   const unhealthy = findings.filter(item => item.status === "unhealthy").length;
   const unknownCount = findings.filter(item => item.status === "unknown").length;
-  const status: RuntimeHealthStatus = unhealthy > 0
+  const status: RuntimeHealthStatus = findings.length === 0 || unknownCount > 0
+    ? "unknown"
+    : unhealthy > 0
     ? "unhealthy"
     : degraded > 0
     ? "degraded"
-    : unknownCount > 0
-    ? "unknown"
     : "healthy";
   return {
     status,

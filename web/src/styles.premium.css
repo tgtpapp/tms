@@ -2791,7 +2791,7 @@ html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-p
 html[data-ui='premium'][data-experience='premium'] .side-link .fi,
 html[data-ui='premium'][data-experience='premium'] .side-link .fi[class*='fi-rr-'] {
   color: var(--nav-icon, #cbd5e1);
-  transition: color 180ms ease, transform 180ms ease, filter 180ms ease;
+  transition: color var(--tms-motion-standard, 180ms ease), transform var(--tms-motion-standard, 180ms ease), filter var(--tms-motion-standard, 180ms ease);
 }
 html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi,
 html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi[class*='fi-rr-'] {

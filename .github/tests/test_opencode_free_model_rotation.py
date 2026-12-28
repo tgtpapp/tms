@@ -59,8 +59,8 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[0], calls[0])
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
 
-    def test_default_model_timeout_is_bounded_to_sixty_seconds(self):
-        self.assertEqual(MODULE.DEFAULT_MODEL_TIMEOUT_SECONDS, 60)
+    def test_default_model_timeout_preserves_reasonable_model_runtime(self):
+        self.assertEqual(MODULE.DEFAULT_MODEL_TIMEOUT_SECONDS, 150)
 
     def test_classifies_unavailable_provider_routes(self):
         for message in ("provider.no-route", "No route for model", "model not found",

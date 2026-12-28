@@ -332,6 +332,15 @@ Workflow `opencode-issue-agent.yml` hiện chỉ enforce ownership cho scope **S
 |---|---|
 | Đánh giá PR #574 + head `505c15e` | PASS (bằng chứng compare/conflict ở §13.1) |
 | Ownership file SA05 còn thiếu | PASS (3 path mới trong §13.3) |
-| Giao việc M01–M10 đúng module đã chọn | **BLOCKED có chủ đích** — chờ shared-ci #634; backend fail-closed, không dùng ISSUE_REQUEST |
+| Giao việc M01–M10 đúng module đã chọn | **BLOCKED có chủ đích** — chờ shared-ci #634; backend fail-closed, không dùng ISSUE_REQUEST → đã xử lý ở §14 |
 | Quy trình Scan→…→Draft PR (SA05) | PASS như §12 (không đổi vòng này) |
 | Merge/deploy Production | Không thực hiện theo lệnh vòng này (Draft PR chờ duyệt) |
+
+
+### 14. Shared-ci #634 đã hiện thực trong PR #635 (khi chủ sở hữu chỉ đạo tiếp tục)
+
+- **Workflow** `.github/workflows/opencode-issue-agent.yml`: bỏ trigger `issues` (hết đường `ISSUE_REQUEST` không giới hạn module và hết nguy cơ chạy trùng khi Edge tạo Issue); `workflow_dispatch.inputs.task_scope` mở rộng đúng SA05 + M01–M10 + SYSTEM; job chỉ chạy với actor owner + scope trong allowlist; bước resolve bắt Issue mang marker dispatch SA05 + dòng `TMS_TASK_SCOPE=` khớp scope đã chọn.
+- **Validator** enforce ownership của đúng scope: patterns lấy từ mọi rule có `scope` trùng scope đã chọn trong `.github/module-ownership.json` (SYSTEM = các rule `shared-*`); sửa sai module → workflow fail, không tạo Draft PR. Protected paths giữ nguyên.
+- **Concurrency** xếp hàng theo từng scope (`opencode-dispatch-<scope>`), không hủy run đang chạy.
+- **Edge** `module_task_dispatch`: record run → xác minh token owner → đếm run đang hoạt động (fail-closed) → slot claim nguyên tử theo hash(module+prompt) → tạo Issue (marker + scope) → recheck Emergency Stop trước dispatch → `workflow_dispatch` với `task_scope=<module>` → attach slot → recheck Stop sau dispatch (hủy run + đóng Issue nếu Stop chen). Mọi nhánh lỗi sau khi tạo Issue đều đóng Issue + giải phóng slot; `module_task_status` giải phóng slot ở các chuyển trạng thái cuối. Scope ngoài allowlist vẫn fail-closed `BLOCKED_SCOPE_UNSUPPORTED`.
+- **Phán quyết cập nhật:** Giao việc M01–M10/SYSTEM đúng module = **PASS ở tầng code + CI của PR #635** (chưa merge/deploy theo lệnh; chỉ chạy thật trên Production sau khi PR được duyệt merge + deploy pipeline). Không còn BLOCKED trong phạm vi code SA05/shared-ci của vòng này.

@@ -3,9 +3,9 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
 import { findLatestOpenCodeRun, isValidIssueNumber, mapOpenCodeRunStatus, OPENCODE_STATUS_PAGE_SIZE, type WorkflowRunLite } from "./opencode-task.ts";
-import { decideModuleTaskDedup, findOpenDraftModuleTaskPullRequest, isWorkflowScopeEnforced, mapOpenCodeTaskStatus as mapModuleTaskStatus, MODULE_TASK_KIND, validateModuleTaskInput } from "./module-task.ts";
+import { buildModuleTaskIssue, decideModuleTaskDedup, findOpenDraftModuleTaskPullRequest, isWorkflowScopeEnforced, mapOpenCodeTaskStatus as mapModuleTaskStatus, MODULE_TASK_KIND, validateModuleTaskInput } from "./module-task.ts";
 import { dispatchOpenCodeTaskCore, type OpenCodeDeps } from "./dispatch-core.ts";
-import { decideSlotReleases, SA05_WORKFLOW_FILES, SLOT_TTL_MINUTES, summarizeStopEvidence, type SlotClaimOutcome, type WorkflowActiveState } from "./slots.ts";
+import { decideSlotReleases, normalizeOpenCodeTaskScope, SA05_WORKFLOW_FILES, SLOT_TTL_MINUTES, summarizeStopEvidence, type SlotClaimOutcome, type WorkflowActiveState } from "./slots.ts";
 import { isScheduleModeKnown, isWithinWindow, localScheduleParts, type ScheduleSettings } from "./schedule.ts";
 import { evaluateCronHealth, type CronHealth } from "./reconcile.ts";
 import { canAdoptCheckpoint, finalizeScanOutcome, filterRemainingFiles, mergeCheckpointProgress, shouldPersistProgress, SCAN_DEADLINE_MS, type ScanCheckpointRow } from "./scan-checkpoint.ts";
@@ -799,9 +799,10 @@ async function readOpenCodeTaskStatus(body: { issue_number?: unknown } | null) {
 
 
 // Giao việc OpenCode theo module M01–M10/SYSTEM từ SA05 (Issue #571, port thích ứng từ PR #574).
-// Fail-closed: chỉ ghi nhận task + BLOCKED khi workflow chưa enforce ownership của scope
-// (đầu việc shared-ci #634). TUYỆT ĐỐI không tạo Issue bằng marker cũ — đường đó chạy
-// với scope ISSUE_REQUEST không giới hạn module. Không báo đã giao khi chưa giao được.
+// Cùng kỷ luật với dispatch-core: slot claim nguyên tử trước Issue, Emergency Stop
+// recheck trước/sau dispatch, mọi nhánh lỗi sau khi tạo Issue đều đóng Issue + giải
+// phóng slot. Issue mang marker SA05 dispatch + TMS_TASK_SCOPE=<module>; workflow
+// (shared-ci #634) enforce ownership đúng scope đó. Không báo đã giao khi chưa giao được.
 async function dispatchModuleTask(
   service: ReturnType<typeof createClient<any>>,
   requesterId: string,
@@ -812,13 +813,14 @@ async function dispatchModuleTask(
   const task = validation.value;
 
   const { data: settingsRow, error: settingsError } = await service
-    .from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
+    .from("platform_self_heal_settings").select("stop_requested,max_concurrent_opencode_runs").eq("id", true).maybeSingle();
   if (settingsError || !settingsRow) {
     return json(503, { error: "Không xác minh được trạng thái dừng khẩn cấp; từ chối giao việc fail-closed.", code: "BLOCKED" });
   }
   if (settingsRow.stop_requested) {
     return json(409, { error: "Đang bật dừng khẩn cấp; không giao được việc cho OpenCode.", code: "BLOCKED" });
   }
+  const maxConcurrent = Number(settingsRow.max_concurrent_opencode_runs ?? 1);
 
   const { data: existingRuns, error: existingError } = await service
     .from("platform_self_heal_runs")
@@ -861,8 +863,7 @@ async function dispatchModuleTask(
     module_task_status: "queued",
   };
   // Record the task before touching GitHub so retries/double-clicks dedupe
-  // and blocked attempts stay visible in SA05 history. No GitHub Issue is
-  // created while the workflow cannot enforce this module scope.
+  // and failed attempts stay visible in SA05 history.
   const { data: createdRun, error: insertError } = await service
     .from("platform_self_heal_runs")
     .insert({ requested_by: requesterId, mode: "manual", status: "queued", details: baseDetails })
@@ -873,23 +874,160 @@ async function dispatchModuleTask(
   }
   const runId = createdRun.id as string;
 
-  if (!isWorkflowScopeEnforced(task.moduleCode)) {
-    const message = `Workflow OpenCode chưa enforce ownership cho scope ${task.moduleCode}; task bị chặn fail-closed và CHƯA được giao việc. Đang chờ đầu việc shared-ci #634 mở rộng workflow theo module.`;
+  const markTerminal = async (moduleTaskStatus: "failed" | "blocked", message: string, extra: Record<string, unknown> = {}, runStatus: string = "failure") => {
     await service.from("platform_self_heal_runs").update({
-      status: "failure",
-      details: { ...baseDetails, module_task_status: "blocked", error: message },
+      status: runStatus,
+      details: { ...baseDetails, ...extra, module_task_status: moduleTaskStatus, error: message },
     }).eq("id", runId);
+  };
+
+  // Scope mà workflow chưa enforce ownership → fail-closed, không giao việc (guard cho
+  // các scope tương lai; allowlist hiện tại đều đã được shared-ci #634 enforce).
+  if (!isWorkflowScopeEnforced(task.moduleCode)) {
+    const message = `Workflow OpenCode chưa enforce ownership cho scope ${task.moduleCode}; task bị chặn fail-closed và CHƯA được giao việc.`;
+    await markTerminal("blocked", message);
     return json(409, { error: message, code: "BLOCKED_SCOPE_UNSUPPORTED", run_id: runId, task_id: task.taskId, status: "blocked" });
   }
 
-  // Workflow đã enforce scope này (hiện chỉ SA05, không nằm trong allowlist M01–M10/SYSTEM):
-  // nhánh này chỉ chạy khi allowlist + workflow cùng mở rộng qua shared-ci #634.
-  const message = `Scope ${task.moduleCode} đã được workflow enforce nhưng đường giao việc theo module chưa kích hoạt; task bị chặn để tránh giao nhầm scope.`;
-  await service.from("platform_self_heal_runs").update({
-    status: "failure",
-    details: { ...baseDetails, module_task_status: "blocked", error: message },
+  // Token GitHub phải thuộc owner như đường dispatch SA05 hiện có.
+  const identityResponse = await fetch("https://api.github.com/user", { headers: ghHeaders }).catch(() => null);
+  const tokenLogin = identityResponse?.ok
+    ? ((await identityResponse.json().catch(() => null)) as { login?: string } | null)?.login
+    : undefined;
+  if (tokenLogin !== OPENCODE_OWNER_LOGIN) {
+    const message = "Token GitHub phía máy chủ không phải tài khoản chủ sở hữu nên workflow OpenCode theo issue sẽ không kích hoạt; task bị chặn và chưa được giao.";
+    await markTerminal("blocked", message);
+    return json(409, { error: message, code: "BLOCKED", run_id: runId, task_id: task.taskId, status: "blocked" });
+  }
+
+  const activeRuns = await countActiveOpenCodeRuns();
+  if (activeRuns === null) {
+    const message = "Không đọc được trạng thái workflow OpenCode; từ chối giao việc (fail-closed).";
+    await markTerminal("failed", message);
+    return json(502, { error: message, code: "GITHUB_STATUS_FAILED", run_id: runId, task_id: task.taskId, status: "failed" });
+  }
+
+  // Claim slot nguyên tử TRƯỚC khi tạo Issue (cùng cơ chế với dispatch SA05 ở dispatch-core).
+  const slotScope = await normalizeOpenCodeTaskScope(task.moduleCode, task.prompt);
+  const releaseSlot = async (reason: string) => {
+    await service.rpc("platform_self_heal_slot_release", { p_kind: "opencode", p_scope: slotScope, p_reason: reason });
+  };
+  const { data: claimData, error: claimError } = await service.rpc("platform_self_heal_slot_claim", {
+    p_kind: "opencode", p_scope: slotScope, p_max: maxConcurrent, p_ttl_minutes: SLOT_TTL_MINUTES,
+  });
+  const claim = String(claimData ?? "") as SlotClaimOutcome;
+  if (claimError || !["claimed", "duplicate", "at_capacity", "stopped"].includes(claim)) {
+    const message = "Không đặt chỗ được slot nhiệm vụ (fail-closed); thử lại sau.";
+    await markTerminal("failed", message);
+    return json(503, { error: message, code: "SLOT_UNAVAILABLE", run_id: runId, task_id: task.taskId, status: "failed" });
+  }
+  if (claim !== "claimed") {
+    const message = claim === "stopped"
+      ? "Emergency Stop đang bật; không giao việc OpenCode mới."
+      : claim === "duplicate"
+        ? "Nhiệm vụ trùng: đã có một nhiệm vụ OpenCode cùng nội dung đang chạy; không tạo nhiệm vụ trùng."
+        : `Đã đạt giới hạn ${maxConcurrent} nhiệm vụ OpenCode đồng thời; chờ hoàn tất trước khi giao việc mới.`;
+    await markTerminal("blocked", message);
+    return json(409, { error: message, code: "SLOT_" + claim.toUpperCase(), run_id: runId, task_id: task.taskId, status: "blocked" });
+  }
+
+  const closeIssue = async (issueNumber: number) => {
+    await fetch(`https://api.github.com/repos/${REPO}/issues/${issueNumber}`, {
+      method: "PATCH",
+      headers: { ...ghHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ state: "closed", state_reason: "not_planned" }),
+    }).catch(() => undefined);
+  };
+
+  const issue = buildModuleTaskIssue(task, requesterId, new Date().toISOString());
+  const issueResponse = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
+    method: "POST",
+    headers: { ...ghHeaders, "Content-Type": "application/json" },
+    body: JSON.stringify(issue),
+  }).catch(() => null);
+  if (!issueResponse?.ok) {
+    await releaseSlot("issue_create_failed");
+    const detail = issueResponse ? (await issueResponse.text().catch(() => "")).slice(0, 300) : "network_error";
+    const message = `GitHub không tạo được issue giao việc${issueResponse ? ` (HTTP ${issueResponse.status})` : ""}.`;
+    await markTerminal("failed", message);
+    return json(502, { error: message, detail, code: "GITHUB_CREATE_FAILED", run_id: runId, task_id: task.taskId, status: "failed" });
+  }
+  const issuePayload = await issueResponse.json().catch(() => null) as { number?: number; html_url?: string; user?: { login?: string } } | null;
+  if (!isValidIssueNumber(issuePayload?.number) || issuePayload?.user?.login !== OPENCODE_OWNER_LOGIN) {
+    if (isValidIssueNumber(issuePayload?.number)) await closeIssue(issuePayload.number);
+    await releaseSlot("issue_invalid");
+    const message = "Task Issue không được xác nhận là do owner tgtpapp tạo; đã từ chối dispatch.";
+    await markTerminal("failed", message);
+    return json(502, { error: message, code: "GITHUB_CREATE_FAILED", run_id: runId, task_id: task.taskId, status: "failed" });
+  }
+  const issueNumber = issuePayload.number;
+  const issueExtra = { issue_number: issueNumber, issue_url: issuePayload.html_url ?? null };
+
+  // Re-check Emergency Stop NGAY TRƯỚC workflow_dispatch (fail-closed khi không xác minh được).
+  const { data: preSettings, error: preSettingsError } = await service
+    .from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
+  if (preSettingsError || !preSettings || preSettings.stop_requested) {
+    await closeIssue(issueNumber);
+    await releaseSlot("stopped_before_dispatch");
+    const message = preSettingsError || !preSettings
+      ? "Không xác minh được trạng thái dừng khẩn cấp trước khi giao việc; đã đóng Issue và giải phóng slot."
+      : "Dừng khẩn cấp đã bật trước khi giao việc; đã đóng Issue và giải phóng slot.";
+    await markTerminal("blocked", message, issueExtra);
+    return json(409, { error: message, code: "BLOCKED", run_id: runId, task_id: task.taskId, status: "blocked", issue_number: issueNumber });
+  }
+
+  const dispatchResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/dispatches`, {
+    method: "POST",
+    headers: { ...ghHeaders, "Content-Type": "application/json" },
+    body: JSON.stringify({ ref: "main", inputs: { issue_number: String(issueNumber), task_scope: task.moduleCode } }),
+  }).catch(() => null);
+  if (dispatchResponse?.status !== 204) {
+    await closeIssue(issueNumber);
+    await releaseSlot("dispatch_failed");
+    const detail = dispatchResponse ? (await dispatchResponse.text().catch(() => "")).slice(0, 300) : "network_error";
+    const message = `Chưa kích hoạt được workflow OpenCode${dispatchResponse ? ` (HTTP ${dispatchResponse.status})` : ""}; Issue #${issueNumber} đã được đóng.`;
+    await markTerminal("failed", message, issueExtra);
+    return json(502, { error: message, detail, code: "GITHUB_DISPATCH_FAILED", run_id: runId, task_id: task.taskId, status: "failed", issue_number: issueNumber });
+  }
+  await service.from("platform_self_heal_slots")
+    .update({ issue_number: issueNumber })
+    .eq("kind", "opencode").eq("scope", slotScope).is("released_at", null);
+
+  // Stop chen NGAY SAU dispatch: hủy run vừa kích hoạt thay vì để chạy lậu.
+  const { data: postSettings, error: postSettingsError } = await service
+    .from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
+  if (!postSettingsError && postSettings?.stop_requested) {
+    const deps = openCodeDeps(service);
+    const triggeredRun = await deps.findRunForIssue(issueNumber).catch(() => undefined);
+    if (triggeredRun) await deps.cancelRun(triggeredRun.id).catch(() => undefined);
+    await closeIssue(issueNumber);
+    await releaseSlot("stopped_after_dispatch");
+    const message = "Dừng khẩn cấp đã bật ngay sau khi dispatch; đã hủy run, đóng Issue và giải phóng slot.";
+    await markTerminal("blocked", message, issueExtra, "cancelled");
+    return json(409, { error: message, code: "BLOCKED", run_id: runId, task_id: task.taskId, status: "blocked", issue_number: issueNumber });
+  }
+
+  const { error: updateError } = await service.from("platform_self_heal_runs").update({
+    details: { ...baseDetails, ...issueExtra, module_task_status: "queued" },
   }).eq("id", runId);
-  return json(409, { error: message, code: "BLOCKED", run_id: runId, task_id: task.taskId, status: "blocked" });
+  if (updateError) {
+    return json(502, {
+      error: "Issue giao việc đã được tạo và workflow đã nhận nhưng chưa ghi được liên kết vào SA05; hãy dùng liên kết trong phản hồi này để theo dõi.",
+      code: "RECORDED_PARTIAL",
+      run_id: runId,
+      task_id: task.taskId,
+      issue_number: issueNumber,
+      issue_url: issuePayload.html_url ?? null,
+    });
+  }
+  return json(202, {
+    accepted: true,
+    task_id: task.taskId,
+    run_id: runId,
+    issue_number: issueNumber,
+    issue_url: issuePayload.html_url ?? null,
+    status: "queued",
+  });
 }
 
 // Evidence-based refresh for module tasks: Draft PR branch
@@ -926,6 +1064,16 @@ async function refreshModuleTaskStatus(
   const issueNumber = typeof details.issue_number === "number" ? details.issue_number : null;
   if (!issueNumber) return json(200, { status: currentStatus, run_id: run.id, found: false });
 
+  // Slot đã claim ở dispatchModuleTask (scope = hash(module+prompt)): giải phóng ở
+  // mọi chuyển trạng thái cuối để không giữ chỗ quá hạn mức OpenCode đồng thời.
+  const releaseModuleSlot = async (reason: string) => {
+    const moduleCode = typeof details.module_code === "string" ? details.module_code : "";
+    const prompt = typeof details.prompt === "string" ? details.prompt : "";
+    if (!moduleCode || !prompt) return;
+    const scope = await normalizeOpenCodeTaskScope(moduleCode, prompt);
+    await service.rpc("platform_self_heal_slot_release", { p_kind: "opencode", p_scope: scope, p_reason: reason });
+  };
+
   let sawGitHubEvidence = false;
   const prResponse = await fetch(
     `https://api.github.com/repos/${REPO}/pulls?state=all&head=${encodeURIComponent(`tgtpapp:opencode/task-${issueNumber}`)}&per_page=5`,
@@ -936,11 +1084,13 @@ async function refreshModuleTaskStatus(
     const pulls = await prResponse.json().catch(() => []) as Array<{ html_url?: unknown; state?: unknown; draft?: unknown }>;
     const draftPull = findOpenDraftModuleTaskPullRequest(pulls, issueNumber);
     if (draftPull) {
+      await releaseModuleSlot("draft_pr_ready");
       const nextDetails = { ...details, draft_pr_url: draftPull.html_url, module_task_status: "draft_pr_ready", error: null };
       await service.from("platform_self_heal_runs").update({ status: "success", details: nextDetails }).eq("id", run.id);
       return json(200, { status: "draft_pr_ready", run_id: run.id, draft_pr_url: draftPull.html_url, found: true });
     }
     if (pulls.some((item) => typeof item.html_url === "string")) {
+      await releaseModuleSlot("blocked_not_draft");
       const message = "PR task đã tồn tại nhưng không còn ở trạng thái Open + Draft; cần kiểm tra thủ công trước khi tiếp tục.";
       const nextDetails = { ...details, draft_pr_url: null, module_task_status: "blocked", error: message };
       await service.from("platform_self_heal_runs").update({ status: "failure", details: nextDetails }).eq("id", run.id);
@@ -964,11 +1114,13 @@ async function refreshModuleTaskStatus(
       return json(200, { status: "running", run_id: run.id, workflow_run_url: latest.html_url ?? null, found: true });
     }
     if (runStatus === "completed") {
+      await releaseModuleSlot("blocked_no_draft_pr");
       const message = "Workflow OpenCode đã hoàn tất nhưng chưa tìm thấy Draft PR; task bị chặn vì thiếu bằng chứng kết quả.";
       const nextDetails = { ...details, module_task_status: "blocked", error: message, workflow_run_url: latest.html_url ?? null };
       await service.from("platform_self_heal_runs").update({ status: "failure", details: nextDetails }).eq("id", run.id);
       return json(200, { status: "blocked", run_id: run.id, workflow_run_url: latest.html_url ?? null, found: true });
     }
+    await releaseModuleSlot("failed_workflow");
     const nextDetails = { ...details, module_task_status: "failed", workflow_run_url: latest.html_url ?? null };
     await service.from("platform_self_heal_runs").update({ status: "failure", details: nextDetails }).eq("id", run.id);
     return json(200, { status: "failed", run_id: run.id, workflow_run_url: latest.html_url ?? null, found: true });

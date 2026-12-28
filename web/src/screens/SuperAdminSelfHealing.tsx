@@ -240,7 +240,7 @@ export function SuperAdminSelfHealing() {
     
     <div style={panel}>
       <div style={{display:'flex',gap:10,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
-        <div><b>Khung giao việc OpenCode</b><p className="small muted" style={{margin:'4px 0 0'}}>Chọn module để nạp prompt. SA05 giao trực tiếp qua workflow đã enforce; M01–M10/SYSTEM được ghi nhận và fail-closed BLOCKED đến khi shared-ci #634 hoàn tất.</p></div>
+        <div><b>Khung giao việc OpenCode</b><p className="small muted" style={{margin:'4px 0 0'}}>Chọn module để nạp prompt. SA05 và M01–M10/SYSTEM giao qua workflow theo đúng scope đã chọn (validator enforce ownership); SA01–SA04 và SA06–SA10 hiện chỉ sao chép prompt.</p></div>
         <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
           <button className="btn" type="button" onClick={()=>void copyTaskPrompt()}>Sao chép prompt</button>
           <button className="btn" type="button" disabled={busy||stopBusy} onClick={saveTaskPrompt}>Lưu prompt</button>
@@ -265,7 +265,7 @@ export function SuperAdminSelfHealing() {
       <label style={{display:'block',marginTop:10}}>Nội dung nhiệm vụ
         <textarea aria-label="Prompt giao việc OpenCode" rows={12} value={taskPrompt} onChange={e=>setTaskPrompt(e.target.value)} style={{...field,width:'100%',display:'block',marginTop:5,fontFamily:'ui-monospace, SFMono-Regular, Menlo, monospace',fontSize:12,lineHeight:1.5,resize:'vertical'}} />
       </label>
-      {!canDispatchOpenCodeModule(selectedTaskModule) && moduleDispatchEnabled?<p className="small muted" style={{marginBottom:0}}>Workflow chưa enforce scope này (cần shared-ci #634): nút giao sẽ ghi nhận task, báo BLOCKED rõ ràng và không tạo Issue giao việc.</p>:null}
+      {!canDispatchOpenCodeModule(selectedTaskModule) && moduleDispatchEnabled?<p className="small muted" style={{marginBottom:0}}>Giao việc sẽ tạo Issue riêng cho module đã chọn và kích hoạt workflow với đúng scope đó; agent sửa sai module sẽ bị validator từ chối và không tạo Draft PR.</p>:null}
       {!moduleDispatchEnabled?<p className="small muted" style={{marginBottom:0}}>Module này chỉ sao chép prompt; nút giao thật chỉ mở cho SA05 và M01–M10/SYSTEM.</p>:null}
       {opencodeTask?<div style={{marginTop:10,padding:10,border:'1px solid var(--line)',borderRadius:8}}>
         <b>Nhiệm vụ OpenCode #{opencodeTask.issue_number}</b>

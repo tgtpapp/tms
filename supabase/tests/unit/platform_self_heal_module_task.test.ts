@@ -145,10 +145,14 @@ Deno.test("validation rejects prompts carrying HTML comments / workflow markers"
   );
 });
 
-Deno.test("only SA05 is workflow-enforced today; M01-M10/SYSTEM stay fail-closed until shared-ci #634", () => {
-  assertEquals(WORKFLOW_ENFORCED_SCOPES, ["SA05"]);
-  assertEquals(isWorkflowScopeEnforced("SA05"), true);
-  for (const code of ["M01", "M03", "M10", "SYSTEM"]) {
+Deno.test("shared-ci #634: workflow enforces every allowlisted scope; unknown scopes stay fail-closed", () => {
+  assertEquals(WORKFLOW_ENFORCED_SCOPES, [
+    "SA05", "M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10", "SYSTEM",
+  ]);
+  for (const code of ["SA05", "M01", "M03", "M10", "SYSTEM"]) {
+    assertEquals(isWorkflowScopeEnforced(code), true, code);
+  }
+  for (const code of ["M11", "SA01", "shared-ci", ""]) {
     assertEquals(isWorkflowScopeEnforced(code), false, code);
   }
 });

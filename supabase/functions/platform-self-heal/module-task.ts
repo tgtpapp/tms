@@ -6,8 +6,8 @@
 // - Issue body dùng marker SA05 dispatch riêng + dòng TMS_TASK_SCOPE, KHÔNG dùng
 //   marker cũ (đường ISSUE_REQUEST không giới hạn module của workflow).
 // - Dispatch chỉ thực sự giao việc khi workflow đã enforce ownership của scope;
-//   hiện tại workflow opencode-issue-agent.yml chỉ enforce SA05 (xem
-//   WORKFLOW_ENFORCED_SCOPES) — mở rộng M01–M10/SYSTEM thuộc đầu việc shared-ci #634.
+//   shared-ci #634 đã mở rộng workflow_dispatch + validator theo từng module
+//   (vòng sửa này), nên WORKFLOW_ENFORCED_SCOPES bao phủ toàn bộ allowlist.
 // - draft_pr_ready chỉ được báo khi xác minh live Draft PR khớp đúng issue/branch.
 
 export const MODULE_TASK_KIND = "opencode_module_task";
@@ -16,10 +16,12 @@ export const PROMPT_MIN_LENGTH = 10;
 export const PROMPT_MAX_LENGTH = 12000;
 export const BRANCH_STRATEGY_NEW = "new_branch" as const;
 
-// Các scope mà workflow hiện tại thật sự enforce ownership rule sau khi agent chạy.
-// Chỉ SA05 được phép giao trực tiếp hôm nay; các scope khác fail-closed BLOCKED
-// cho đến khi shared-ci #634 mở rộng workflow_dispatch + validator theo module.
-export const WORKFLOW_ENFORCED_SCOPES: readonly string[] = ["SA05"];
+// Các scope mà workflow hiện tại thật sự enforce ownership rule sau khi agent chạy
+// (shared-ci #634: validator dùng đúng rule của scope đã chọn; SYSTEM dùng shared-*).
+// Scope nằm ngoài danh sách này luôn fail-closed BLOCKED ở tầng dispatch.
+export const WORKFLOW_ENFORCED_SCOPES: readonly string[] = [
+  "SA05", "M01", "M02", "M03", "M04", "M05", "M06", "M07", "M08", "M09", "M10", "SYSTEM",
+];
 
 export function isWorkflowScopeEnforced(moduleCode: string): boolean {
   return WORKFLOW_ENFORCED_SCOPES.includes(moduleCode);

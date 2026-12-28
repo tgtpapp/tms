@@ -24,26 +24,30 @@ function jobIf(text) {
   return text.slice(start, end);
 }
 
-test('Issue tự do chỉ kích hoạt khi KHÔNG phải Issue dispatch SA05 (không chạy trùng, không sai phạm vi)', () => {
+test('workflow không còn trigger issues/đường ISSUE_REQUEST: chỉ workflow_dispatch (shared-ci #634)', () => {
   const condition = jobIf(workflow);
-  assert.ok(condition.includes(`contains(github.event.issue.body, '${FREE_MARKER}')`), 'free-task route marker check missing');
-  assert.ok(condition.includes(`!contains(github.event.issue.body, '${SA05_MARKER}')`),
-    'free-task route must exclude SA05 dispatch issues');
+  const onBlock = workflow.slice(workflow.indexOf('\non:'), workflow.indexOf('\npermissions:'));
+  assert.ok(!/^  issues:/m.test(onBlock), 'issues trigger must be removed (no ISSUE_REQUEST route)');
+  assert.ok(!workflow.includes(FREE_MARKER), 'free-task marker must not appear anywhere in workflow');
+  assert.ok(condition.includes("github.event_name == 'workflow_dispatch'"), 'job must only run on workflow_dispatch');
+  assert.ok(condition.includes('inputs.task_scope'), 'job must gate on the chosen task_scope');
 });
 
-test('workflow_dispatch chỉ chấp nhận task_scope SA05', () => {
-  const condition = jobIf(workflow);
-  assert.match(condition, /github\.event_name == 'workflow_dispatch' &&\s*inputs\.task_scope == 'SA05'/);
-  assert.match(workflow, /options:\s*\n\s*- SA05\s*\n/, 'task_scope choice must only offer SA05');
+test('workflow_dispatch task_scope gồm đúng SA05 + M01–M10 + SYSTEM (validator enforce từng scope)', () => {
+  const match = workflow.match(/options:\n((?: {10}- .+\n)+)/);
+  assert.ok(match, 'task_scope options block missing');
+  const options = match[1].split('\n').map((l) => l.trim().replace(/^- /, '')).filter(Boolean);
+  assert.deepEqual(options, ['SA05', 'M01', 'M02', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'SYSTEM']);
+  assert.ok(workflow.includes('scope violation'), 'validator must reject out-of-scope paths per chosen scope');
 });
 
-test('bước xác thực Issue chọn marker theo loại sự kiện và kiểm tra scope SA05 khi dispatch', () => {
+test('bước xác thực Issue bắt marker dispatch SA05 + dòng TMS_TASK_SCOPE khớp scope đã chọn', () => {
   const block = workflow.slice(workflow.indexOf('Resolve and validate owner task'), workflow.indexOf('Exchange GitHub OIDC'));
-  assert.match(block, /EVENT_NAME: \$\{\{ github\.event_name \}\}/);
   assert.ok(block.includes(`REQUIRED_MARKER='${SA05_MARKER}'`), 'dispatch marker missing in resolver');
-  assert.ok(block.includes(`REQUIRED_MARKER='${FREE_MARKER}'`), 'free-task marker missing in resolver');
-  assert.ok(block.includes(`REQUIRED_SCOPE='SA05'`), 'dispatch scope check missing');
-  assert.ok(block.includes(`contains("TMS_TASK_SCOPE=" + $scope)`), 'scope line check missing');
+  assert.ok(!block.includes(FREE_MARKER), 'resolver must not accept the free-task marker');
+  assert.ok(block.includes('TASK_SCOPE_INPUT'), 'resolver must read the chosen scope input');
+  assert.ok(block.includes('contains("TMS_TASK_SCOPE=" + $scope)'), 'scope line check missing');
+  assert.ok(block.includes('task_scope=$TASK_SCOPE_INPUT'), 'resolver must output the enforced scope');
 });
 
 test('marker SA05 trong workflow khớp đúng marker mà Edge Function ghi vào Issue', () => {
@@ -101,13 +105,12 @@ test('mọi khối run của workflow có cú pháp bash hợp lệ (heredoc đ�
   }
 });
 
-test('mọi lần giao việc SA05 dùng chung một concurrency group (không chạy song song, tránh vượt kiểm tra 409)', () => {
+test('mọi lần dispatch xếp hàng theo từng scope (không chạy song song cùng module)', () => {
   const match = workflow.match(/^concurrency:\n((?:  .*\n?)+)/m);
   assert.ok(match, 'missing top-level concurrency block');
   const block = match[1];
-  assert.ok(block.includes("github.event_name == 'workflow_dispatch' && 'opencode-sa05-dispatch'"),
-    'dispatch route must share one serialized group');
-  assert.ok(block.includes("format('opencode-issue-{0}'"), 'issue route must keep per-issue group');
+  assert.ok(block.includes("format('opencode-dispatch-{0}', inputs.task_scope"),
+    'dispatch route must serialize per chosen scope');
   assert.ok(/cancel-in-progress:\s*false/.test(block), 'must not cancel a running OpenCode task');
 });
 
@@ -122,13 +125,13 @@ test('CLAUDE.md có §20.6 và §20.7 (governance AI worker) và vẫn giữ §1
 const edgeIndex = fs.readFileSync(path.join(root, 'supabase/functions/platform-self-heal/index.ts'), 'utf8');
 const moduleTaskEdge = fs.readFileSync(path.join(root, 'supabase/functions/platform-self-heal/module-task.ts'), 'utf8');
 
-test('module-task (M01–M10/SYSTEM) fail-closed: không phát Issue marker cũ, không tự giao việc khi workflow chưa enforce scope', () => {
-  // Không dùng đường ISSUE_REQUEST không giới hạn module (shared-ci #634 sẽ mở workflow theo scope).
+test('module-task (M01–M10/SYSTEM) giao thật qua workflow theo scope, không phát Issue marker cũ', () => {
+  // Không dùng đường ISSUE_REQUEST không giới hạn module (shared-ci #634 đã mở workflow theo scope).
   assert.ok(!moduleTaskEdge.includes(FREE_MARKER), 'module-task must not emit the free-task marker');
   assert.ok(!edgeIndex.includes(FREE_MARKER), 'platform-self-heal index must not emit the free-task marker');
   assert.ok(moduleTaskEdge.includes('WORKFLOW_ENFORCED_SCOPES'), 'enforced-scope list missing in module-task');
   assert.ok(moduleTaskEdge.includes('isWorkflowScopeEnforced'), 'scope-enforcement gate missing in module-task');
-  assert.ok(edgeIndex.includes('BLOCKED_SCOPE_UNSUPPORTED'), 'dispatch must fail closed with BLOCKED_SCOPE_UNSUPPORTED');
+  assert.ok(edgeIndex.includes('BLOCKED_SCOPE_UNSUPPORTED'), 'dispatch must keep the fail-closed guard for unenforced scopes');
   assert.ok(edgeIndex.includes('"module_task_dispatch"'), 'module_task_dispatch action missing');
   assert.ok(edgeIndex.includes('"module_task_status"'), 'module_task_status action missing');
   const dispatchBlock = edgeIndex.slice(
@@ -136,8 +139,10 @@ test('module-task (M01–M10/SYSTEM) fail-closed: không phát Issue marker cũ,
     edgeIndex.indexOf('async function refreshModuleTaskStatus('),
   );
   assert.ok(dispatchBlock.length > 0, 'dispatchModuleTask block missing');
-  assert.ok(!dispatchBlock.includes('repos/${REPO}/issues'), 'module dispatch must not create GitHub issues directly');
-  assert.ok(!dispatchBlock.includes('opencode-issue-agent.yml/dispatches'), 'module dispatch must not call workflow_dispatch directly');
+  assert.ok(dispatchBlock.includes('buildModuleTaskIssue(task'), 'module dispatch must build the scoped issue payload');
+  assert.ok(dispatchBlock.includes('platform_self_heal_slot_claim'), 'module dispatch must claim a slot before creating the issue');
+  assert.ok(dispatchBlock.includes('${OPENCODE_WORKFLOW_FILE}/dispatches'), 'module dispatch must trigger workflow_dispatch');
+  assert.ok(dispatchBlock.includes('task_scope: task.moduleCode'), 'workflow_dispatch must carry the chosen module scope');
 });
 
 test('module-task status chỉ báo draft_pr_ready sau khi xác minh live Draft PR', () => {

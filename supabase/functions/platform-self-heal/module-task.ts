@@ -73,10 +73,13 @@ const isUuid = (value: string) =>
 // GitHub or stored in task history. This is a safety net, not a secret scanner.
 const SECRET_SHAPES = [
   /gh[pousr]_[A-Za-z0-9]{20,}/,
+  /github_pat_[A-Za-z0-9_]{20,}/,
   /sb_secret_[A-Za-z0-9_-]{10,}/,
   /AIza[0-9A-Za-z_-]{30,}/,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\bsk-[A-Za-z0-9_-]{20,}/,
+  /\bsk_live_[A-Za-z0-9]{20,}\b/,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
 ];
 
 export interface ValidModuleTask {
@@ -234,6 +237,19 @@ export function mapOpenCodeTaskStatus(
     default:
       return "queued";
   }
+}
+
+// Run chỉ được đặt "success" sau khi refresh đã xác minh live Draft PR, nhưng
+// mapOpenCodeTaskStatus cố ý không tin URL đã lưu nên ánh xạ success đó thành
+// "blocked". Refresh vì vậy phải xác minh live lại thay vì early-return theo
+// trạng thái đã ánh xạ — nếu không, trạng thái Draft PR đã xác minh sẽ bị lật
+// thành "blocked" ở lần làm mới kế tiếp. Mọi trạng thái khác giữ nguyên tắc
+// terminal (đặc biệt cancelled do Emergency Stop không bao giờ được hồi sinh).
+export function needsLiveModuleTaskReverification(
+  runStatus: string,
+  details: Record<string, unknown> | null | undefined,
+): boolean {
+  return runStatus === "success" && details?.module_task_status === "draft_pr_ready";
 }
 
 export interface ModuleTaskPullRequestEvidence {

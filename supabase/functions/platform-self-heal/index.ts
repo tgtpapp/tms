@@ -3,7 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
 import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
 import { findLatestOpenCodeRun, isValidIssueNumber, mapOpenCodeRunStatus, OPENCODE_STATUS_PAGE_SIZE, type WorkflowRunLite } from "./opencode-task.ts";
-import { buildModuleTaskIssue, decideModuleTaskDedup, findOpenDraftModuleTaskPullRequest, isWorkflowScopeEnforced, mapOpenCodeTaskStatus as mapModuleTaskStatus, MODULE_TASK_KIND, validateModuleTaskInput } from "./module-task.ts";
+import { buildModuleTaskIssue, decideModuleTaskDedup, findOpenDraftModuleTaskPullRequest, isWorkflowScopeEnforced, mapOpenCodeTaskStatus as mapModuleTaskStatus, MODULE_TASK_KIND, needsLiveModuleTaskReverification, validateModuleTaskInput } from "./module-task.ts";
 import { dispatchOpenCodeTaskCore, type OpenCodeDeps } from "./dispatch-core.ts";
 import { decideSlotReleases, normalizeOpenCodeTaskScope, SA05_WORKFLOW_FILES, SLOT_TTL_MINUTES, summarizeStopEvidence, type SlotClaimOutcome, type WorkflowActiveState } from "./slots.ts";
 import { isScheduleModeKnown, isWithinWindow, localScheduleParts, type ScheduleSettings } from "./schedule.ts";
@@ -412,9 +412,15 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
 
     // Run OpenCode gần đây (một lượt đọc dùng cho mọi slot).
     let opencodeRuns: WorkflowRunLite[] = [];
-    const opencodeRunsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?per_page=100`, { headers: ghHeaders });
-    if (opencodeRunsResponse.ok) {
-      opencodeRuns = ((await opencodeRunsResponse.json()) as { workflow_runs?: WorkflowRunLite[] }).workflow_runs ?? [];
+    // Đọc tối đa 3 trang như đường tra cứu trạng thái: chỉ nhìn trang mới nhất
+    // khiến run của slot cũ hơn 100 run gần nhất bị coi là "không materialize".
+    let opencodeRunsReadable = true;
+    for (let page = 1; page <= 3 && opencodeRunsReadable; page++) {
+      const pageResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
+      if (!pageResponse.ok) { opencodeRunsReadable = false; opencodeRuns = []; break; }
+      const pageRuns = ((await pageResponse.json()) as { workflow_runs?: WorkflowRunLite[] }).workflow_runs ?? [];
+      opencodeRuns.push(...pageRuns);
+      if (pageRuns.length < OPENCODE_STATUS_PAGE_SIZE) break;
     }
 
     // Nhánh đang có worker hoạt động (từ display_title "Self-heal <branch> · <run_id>").
@@ -422,7 +428,7 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
     const activeBranchNames = new Set(activeWorkerRuns === null ? [] : activeWorkerRuns
       .map(workerRun => /^Self-heal (.+) · \d+$/.exec(workerRun.display_title ?? "")?.[1])
       .filter((branch): branch is string => Boolean(branch)));
-    const githubReadable = opencodeRunsResponse.ok && activeWorkerRuns !== null;
+    const githubReadable = opencodeRunsReadable && activeWorkerRuns !== null;
 
     const decisions = decideSlotReleases({
       slots: slots.map(slot => ({
@@ -664,17 +670,22 @@ async function executeScanStep(
     const mainCiBlocking = scan.latest_main_ci.status === "completed" && scan.latest_main_ci.conclusion === "failure";
     const dependencyBlocking = scan.dependency_advisories.status === "available" && (scan.dependency_advisories.critical + scan.dependency_advisories.high) > 0;
     const scanFindingsBlocking = scan.summary.critical + scan.summary.high > 0;
+    // Gate chưa xác minh được (CI chưa completed / Dependabot unavailable) là
+    // FAIL chứ không phải PASS: "không đọc được" không bao giờ là bằng chứng sạch.
+    const mainCiVerified = scan.latest_main_ci.status === "completed"
+      && ["success", "failure"].includes(scan.latest_main_ci.conclusion ?? "");
+    const acceptanceGates = {
+      m07_excluded: "PASS" as const,
+      secrets_redacted: "PASS" as const,
+      coverage_complete: scan.complete ? ("PASS" as const) : ("FAIL" as const),
+      main_ci_healthy: mainCiVerified && !mainCiBlocking ? ("PASS" as const) : ("FAIL" as const),
+      dependency_advisories_clean: scan.dependency_advisories.status === "available" && !dependencyBlocking ? ("PASS" as const) : ("FAIL" as const),
+      blocking_findings: !scanFindingsBlocking ? ("PASS" as const) : ("FAIL" as const),
+    };
     const acceptance = {
       scope: "source_scan_read_only" as const,
-      gates: {
-        m07_excluded: "PASS" as const,
-        secrets_redacted: "PASS" as const,
-        coverage_complete: scan.complete ? ("PASS" as const) : ("FAIL" as const),
-        main_ci_healthy: !mainCiBlocking ? ("PASS" as const) : ("FAIL" as const),
-        dependency_advisories_clean: !dependencyBlocking ? ("PASS" as const) : ("FAIL" as const),
-        blocking_findings: !scanFindingsBlocking ? ("PASS" as const) : ("FAIL" as const),
-      },
-      overall: scan.complete && !scan.blocking ? ("PASS" as const) : ("FAIL" as const),
+      gates: acceptanceGates,
+      overall: scan.complete && !scan.blocking && Object.values(acceptanceGates).every((gate) => gate === "PASS") ? ("PASS" as const) : ("FAIL" as const),
     };
     const scanResult = {
       ...scan, scan_id: runId, comparison, acceptance,
@@ -752,7 +763,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     await service.from("platform_self_heal_runs").update({
       status: "cancelled",
       details: { ...((run.details ?? {}) as Record<string, unknown>), cancel_reason: "emergency_stop", cancel_message: initialStopReason },
-    }).eq("id", runId).eq("status", "queued");
+    }).eq("id", runId).in("status", ["queued", "dispatching"]);
     return json(409, { error: initialStopReason });
   }
 
@@ -761,10 +772,17 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     .from("platform_self_heal_settings")
     .select("max_repair_rounds,max_run_minutes,max_concurrent_branches,repair_scope")
     .eq("id", true).maybeSingle();
-  const maxRepairRounds = Number(cfg?.max_repair_rounds ?? 3);
-  const maxRunMinutes = Number(cfg?.max_run_minutes ?? 30);
-  const maxConcurrentBranches = Number(cfg?.max_concurrent_branches ?? 3);
-  const repairScope = (cfg?.repair_scope as string) ?? "source_ci";
+  // Ép giới hạn an toàn ở server (UI chỉ kiểm tra sớm): giá trị DB hỏng/lớn bất
+  // thường không được nới vòng sửa, thời gian hay số nhánh đồng thời.
+  const clampLimit = (value: unknown, fallback: number, min: number, max: number): number => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.trunc(parsed))) : fallback;
+  };
+  const maxRepairRounds = clampLimit(cfg?.max_repair_rounds ?? 3, 3, 1, 5);
+  const maxRunMinutes = clampLimit(cfg?.max_run_minutes ?? 30, 30, 5, 35);
+  const maxConcurrentBranches = clampLimit(cfg?.max_concurrent_branches ?? 3, 3, 1, 5);
+  const rawRepairScope = String(cfg?.repair_scope ?? "source_ci");
+  const repairScope = ["source_ci", "source_only", "ci_only"].includes(rawRepairScope) ? rawRepairScope : "source_only";
 
   // Scope gate: source_only means diagnostic-only, never dispatch a code-repair worker.
   if (repairScope === "source_only") {
@@ -776,7 +794,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
         scanned_at: new Date().toISOString(),
         note: "Phạm vi chỉ quét mã nguồn (source_only); không giao sửa CI.",
       },
-    }).eq("id", runId).eq("status", "queued");
+    }).eq("id", runId).in("status", ["queued", "dispatching"]);
     return json(200, { accepted: true, dispatched: 0, message: "Phạm vi hiện tại chỉ cho quét mã nguồn (source_only); không giao sửa CI." });
   }
 
@@ -791,7 +809,10 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
         `https://api.github.com/repos/${REPO}/actions/workflows/ci.yml/runs?branch=${encodeURIComponent(branch.name)}&per_page=1`,
         { headers: ghHeaders },
       );
-      if (!runsResponse.ok) continue;
+      // Fail-closed khi không đọc được CI của một nhánh (vd quota/rate-limit của
+      // GitHub): trước đây nhánh bị bỏ qua âm thầm rồi toàn lượt báo "không có
+      // nhánh nào lỗi" thành công — agent không nhận việc mà không có bằng chứng.
+      if (!runsResponse.ok) return json(502, { error: `Không đọc được trạng thái CI của nhánh ${branch.name} (HTTP ${runsResponse.status}); từ chối kết luận không có việc (fail-closed).` });
       const payload = await runsResponse.json() as { workflow_runs?: Array<{ id: number; status: string; conclusion: string | null; head_sha: string }> };
       const latest = payload.workflow_runs?.[0];
       if (latest?.status === "completed" && latest.conclusion === "failure" && latest.head_sha === branch.commit.sha) {
@@ -808,13 +829,13 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
       await service.from("platform_self_heal_runs").update({
         status: "cancelled",
         details: { ...((run.details ?? {}) as Record<string, unknown>), cancel_reason: "emergency_stop", cancel_message: beforeFinishStopReason },
-      }).eq("id", runId).eq("status", "queued");
+      }).eq("id", runId).in("status", ["queued", "dispatching"]);
       return json(409, { error: beforeFinishStopReason });
     }
     await service.from("platform_self_heal_runs").update({
       status: "success",
       details: { ...((run.details ?? {}) as Record<string, unknown>), result: "no_failed_branch_ci", scanned_at: new Date().toISOString() },
-    }).eq("id", runId).eq("status", "queued");
+    }).eq("id", runId).in("status", ["queued", "dispatching"]);
     return json(200, { accepted: true, dispatched: 0, message: "Không tìm thấy nhánh độc lập nào có CI thất bại ở commit mới nhất." });
   }
 
@@ -890,7 +911,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
           cancel_message: dispatchStopReason,
           dispatched,
         },
-      }).eq("id", runId).eq("status", "queued");
+      }).eq("id", runId).in("status", ["queued", "dispatching"]);
       await abortClaimedBranches("emergency_stop_before_dispatch");
       return json(409, { error: dispatchStopReason, dispatched });
     }
@@ -910,7 +931,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
           cancel_message: "Emergency Stop đang bật; không dispatch worker mới.",
           dispatched,
         },
-      }).eq("id", runId).eq("status", "queued");
+      }).eq("id", runId).in("status", ["queued", "dispatching"]);
       await abortClaimedBranches("emergency_stop_before_dispatch");
       return json(409, { error: "Emergency Stop đang bật; không dispatch worker mới.", dispatched });
     }
@@ -974,7 +995,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     await service.from("platform_self_heal_runs").update({
       status: "cancelled",
       details: { ...((run.details ?? {}) as Record<string, unknown>), cancel_reason: "emergency_stop", cancel_message: finalStopReason, branches: dispatched },
-    }).eq("id", runId).eq("status", "queued");
+    }).eq("id", runId).in("status", ["queued", "dispatching"]);
     return json(409, { error: finalStopReason, dispatched });
   }
   await service.from("platform_self_heal_runs").update({
@@ -1142,7 +1163,8 @@ async function dispatchModuleTask(
   if (settingsRow.stop_requested) {
     return json(409, { error: "Đang bật dừng khẩn cấp; không giao được việc cho OpenCode.", code: "BLOCKED" });
   }
-  const maxConcurrent = Number(settingsRow.max_concurrent_opencode_runs ?? 1);
+  const rawMaxConcurrent = Number(settingsRow.max_concurrent_opencode_runs ?? 1);
+  const maxConcurrent = Number.isFinite(rawMaxConcurrent) ? Math.min(3, Math.max(1, Math.trunc(rawMaxConcurrent))) : 1;
 
   const { data: existingRuns, error: existingError } = await service
     .from("platform_self_heal_runs")
@@ -1316,15 +1338,19 @@ async function dispatchModuleTask(
     .eq("kind", "opencode").eq("scope", slotScope).is("released_at", null);
 
   // Stop chen NGAY SAU dispatch: hủy run vừa kích hoạt thay vì để chạy lậu.
+  // Fail-closed cả khi không đọc được settings (lỗi đọc trước đây bị bỏ qua và
+  // task vẫn được xác nhận "queued" dù không xác minh được trạng thái dừng).
   const { data: postSettings, error: postSettingsError } = await service
     .from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
-  if (!postSettingsError && postSettings?.stop_requested) {
+  if (postSettingsError || !postSettings || postSettings.stop_requested) {
     const deps = openCodeDeps(service);
     const triggeredRun = await deps.findRunForIssue(issueNumber).catch(() => undefined);
     if (triggeredRun) await deps.cancelRun(triggeredRun.id).catch(() => undefined);
     await closeIssue(issueNumber);
     await releaseSlot("stopped_after_dispatch");
-    const message = "Dừng khẩn cấp đã bật ngay sau khi dispatch; đã hủy run, đóng Issue và giải phóng slot.";
+    const message = postSettingsError || !postSettings
+      ? "Không xác minh được trạng thái dừng khẩn cấp ngay sau khi dispatch (fail-closed); đã cố hủy run, đóng Issue và giải phóng slot."
+      : "Dừng khẩn cấp đã bật ngay sau khi dispatch; đã hủy run, đóng Issue và giải phóng slot.";
     await markTerminal("blocked", message, issueExtra, "cancelled");
     return json(409, { error: message, code: "BLOCKED", run_id: runId, task_id: task.taskId, status: "blocked", issue_number: issueNumber });
   }
@@ -1380,7 +1406,11 @@ async function refreshModuleTaskStatus(
   const details = ((run.details ?? {}) as Record<string, unknown>);
   if (details.kind !== MODULE_TASK_KIND) return json(404, { error: "Không tìm thấy task OpenCode theo module." });
   const currentStatus = mapModuleTaskStatus(run.status, details);
-  if (currentStatus === "failed" || currentStatus === "blocked") {
+  // Run "success" + draft_pr_ready đã được xác minh live trước đó nhưng map
+  // thành "blocked" (không tin URL lưu trữ): phải xác minh live lại bên dưới
+  // thay vì early-return thành blocked — nếu không Draft PR bị lật trạng thái
+  // oan ở lần làm mới kế tiếp.
+  if ((currentStatus === "failed" || currentStatus === "blocked") && !needsLiveModuleTaskReverification(run.status, details)) {
     return json(200, { status: currentStatus, run_id: run.id, found: true });
   }
   const issueNumber = typeof details.issue_number === "number" ? details.issue_number : null;
@@ -1645,25 +1675,26 @@ async function handleRequest(req: Request) {
       const cancelledRunIds: number[] = [];
       const cancelFailedRunIds: number[] = [];
       let stillActive: number[] = [];
-      const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflow}/runs?per_page=100`, { headers: ghHeaders });
-      if (!runsResponse.ok) {
+      // Chỉ đọc run theo trạng thái hoạt động (requested/waiting/queued/in_progress):
+      // trang 100 run mới nhất không lọc có thể toàn run đã completed trong khi
+      // một run cũ còn treo ngoài trang — bằng chứng "đã dừng" sẽ xanh giả.
+      const active = await readActiveWorkflowRuns(workflow);
+      if (active === null) {
         // Fail-closed: không đọc được trạng thái thì TUYỆT ĐỐI không xác nhận "đã dừng".
         workflowStates.push({ workflow, activeRunIds: [-workflow.length], cancelledRunIds, cancelFailedRunIds });
         continue;
       }
-      const payload = await runsResponse.json() as { workflow_runs?: Array<{ id: number; status?: string }> };
-      const active = (payload.workflow_runs ?? []).filter((item) => item.status !== "completed");
       for (const worker of active) {
         const response = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${worker.id}/cancel`, { method: "POST", headers: ghHeaders });
         if (response.status === 202 || response.status === 409) cancelledRunIds.push(worker.id);
         else cancelFailedRunIds.push(worker.id);
       }
       // 3) Bằng chứng thực trạng: đọc lại ngay sau khi hủy — run vẫn chưa completed là chưa dừng.
-      const verifyResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflow}/runs?per_page=100`, { headers: ghHeaders });
-      if (verifyResponse.ok) {
-        const verifiedStill = ((await verifyResponse.json()) as { workflow_runs?: Array<{ id: number; status?: string }> })
-          .workflow_runs?.filter((item) => item.status !== "completed" && !cancelledRunIds.includes(item.id))
-          .map((item) => item.id) ?? [];
+      const afterCancel = await readActiveWorkflowRuns(workflow);
+      if (afterCancel !== null) {
+        const verifiedStill = afterCancel
+          .map((item) => item.id)
+          .filter((id) => !cancelledRunIds.includes(id));
         stillActive = [...verifiedStill, ...cancelFailedRunIds];
       } else {
         // Không xác minh được sau hủy → mọi run đã gửi lệnh hủy được liệt kê vào "còn treo".
@@ -1700,13 +1731,11 @@ async function handleRequest(req: Request) {
     const { data: stopSettings } = await service.from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
     const workflowStates: WorkflowActiveState[] = [];
     for (const workflow of SA05_WORKFLOW_FILES) {
-      const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflow}/runs?per_page=100`, { headers: ghHeaders });
+      // Đọc theo trạng thái hoạt động thay vì 100 run mới nhất (xem nhánh stop ở trên).
+      const activeRuns = await readActiveWorkflowRuns(workflow);
       // Fail-closed: không đọc được trạng thái → đánh dấu còn treo thay vì báo sạch.
-      const activeRunIds = runsResponse.ok
-        ? ((await runsResponse.json()) as { workflow_runs?: Array<{ id: number; status?: string }> })
-          .workflow_runs?.filter((item) => item.status !== "completed").map((item) => item.id) ?? []
-        : [-workflow.length];
-      workflowStates.push({ workflow, activeRunIds, cancelledRunIds: [], cancelFailedRunIds: runsResponse.ok ? [] : [-workflow.length] });
+      const activeRunIds = activeRuns === null ? [-workflow.length] : activeRuns.map((item) => item.id);
+      workflowStates.push({ workflow, activeRunIds, cancelledRunIds: [], cancelFailedRunIds: activeRuns === null ? [-workflow.length] : [] });
     }
     const branchCount = await service.rpc("platform_self_heal_slot_active_count", { p_kind: "branch" });
     const opencodeCount = await service.rpc("platform_self_heal_slot_active_count", { p_kind: "opencode" });
@@ -1772,10 +1801,18 @@ async function handleRequest(req: Request) {
 
     }
 
-    const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
-    if (!runsResponse.ok) return json(502, { error: `Không đọc được trạng thái worker (HTTP ${runsResponse.status}).` });
-    const payload = await runsResponse.json() as { workflow_runs?: Array<{ id: number; display_title?: string; status?: string; conclusion?: string | null; html_url?: string }> };
-    const matching = (payload.workflow_runs ?? []).filter((item) => item.display_title?.includes(runId));
+    // Tra tối đa 3 trang như đường OpenCode: chỉ trang đầu khiến run của lượt
+    // cũ không bao giờ được cập nhật trạng thái (kẹt "running" tới reconcile).
+    type WorkerRunLite = { id: number; display_title?: string; status?: string; conclusion?: string | null; html_url?: string };
+    const matching: WorkerRunLite[] = [];
+    for (let page = 1; page <= 3; page++) {
+      const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
+      if (!runsResponse.ok) return json(502, { error: `Không đọc được trạng thái worker (HTTP ${runsResponse.status}).` });
+      const payload = await runsResponse.json() as { workflow_runs?: WorkerRunLite[] };
+      const pageRuns = payload.workflow_runs ?? [];
+      matching.push(...pageRuns.filter((item) => item.display_title?.includes(runId)));
+      if (matching.length || pageRuns.length < OPENCODE_STATUS_PAGE_SIZE) break;
+    }
     if (!matching.length) return json(200, { status: existing.status, found: false });
     const existingDetails = (existing.details ?? {}) as Record<string, unknown>;
     if (existing.status === "cancelled" || existingDetails.emergency_stop === true) {

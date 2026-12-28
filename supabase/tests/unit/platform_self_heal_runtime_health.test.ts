@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
+  classifyRuntimeHttpStatus,
   evaluateRuntimeCoverage,
   evaluateRuntimeEvidence,
   summarizeRuntimeHealth,
@@ -83,4 +84,12 @@ Deno.test("runtime summary prioritizes unhealthy then degraded then unknown", ()
 Deno.test("runtime finding contains no raw logs, tokens, URLs or tenant data", () => {
   const result = evaluateRuntimeEvidence(evidence(), now);
   assertEquals(Object.keys(result).sort(), ["code", "component", "severity", "source", "status"]);
+});
+
+Deno.test("runtime HTTP probe classifies only status code without treating redirects as healthy", () => {
+  assertEquals(classifyRuntimeHttpStatus(200), "healthy");
+  assertEquals(classifyRuntimeHttpStatus(206), "healthy");
+  assertEquals(classifyRuntimeHttpStatus(302), "degraded");
+  assertEquals(classifyRuntimeHttpStatus(503), "unhealthy");
+  assertEquals(classifyRuntimeHttpStatus(0), "unknown");
 });

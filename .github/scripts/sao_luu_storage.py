@@ -245,18 +245,19 @@ def main() -> None:
                             pass
                     raise
 
-                old = cur.execute(
-                    "select id, drive_id from public.tenant_backups "
-                    "where tenant_id = %s and kind = 'tay' and left(file_name, 8) = 'storage_' "
-                    "order by created_at desc offset %s",
-                    (tid, KEEP),
-                ).fetchall()
                 removed = 0
-                for backup_id, old_manifest_id in old:
-                    if delete_drive_snapshot(cur, tid, url, key, str(old_manifest_id)):
-                        cur.execute("delete from public.tenant_backups where id = %s", (backup_id,))
-                        removed += 1
-                print(f"Tenant {index}: {len(manifest_objects)} object(s), {archive_size} bytes, {len(chunks)} part(s), pruned {removed}")
+                if os.environ.get("STORAGE_BACKUP_DISABLE_PRUNE", "").lower() not in ("1", "true", "yes"):
+                    old = cur.execute(
+                        "select id, drive_id from public.tenant_backups "
+                        "where tenant_id = %s and kind = 'tay' and left(file_name, 8) = 'storage_' "
+                        "order by created_at desc offset %s",
+                        (tid, KEEP),
+                    ).fetchall()
+                    for backup_id, old_manifest_id in old:
+                        if delete_drive_snapshot(cur, tid, url, key, str(old_manifest_id)):
+                            cur.execute("delete from public.tenant_backups where id = %s", (backup_id,))
+                            removed += 1
+                print(f"Tenant {index}: {len(manifest_objects)} object(s), {archive_size} bytes, pruned {removed}")
                 archive_path.unlink(missing_ok=True)
             except Exception as error:
                 failures += 1

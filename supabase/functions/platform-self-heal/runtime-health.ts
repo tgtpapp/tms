@@ -11,6 +11,7 @@ export type RuntimeComponent =
   | "edge-functions"
   | "database-control-plane"
   | "worker-heartbeat"
+  | "worker-execution"
   | "scheduled-jobs"
   | "deployment-status"
   | "workflow-status";
@@ -77,7 +78,7 @@ function validTimestamp(value: string): number | null {
 const SOURCES: RuntimeSource[] = ["cloudflare", "public-http", "supabase", "github-actions", "tms-edge"];
 const COMPONENTS: RuntimeComponent[] = [
   "super-admin-app", "tenant-app", "edge-functions", "database-control-plane",
-  "worker-heartbeat", "scheduled-jobs", "deployment-status", "workflow-status",
+  "worker-heartbeat", "worker-execution", "scheduled-jobs", "deployment-status", "workflow-status",
 ];
 
 function unknown(

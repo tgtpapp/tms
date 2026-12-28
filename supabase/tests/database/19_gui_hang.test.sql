@@ -113,6 +113,10 @@ select is((public.create_shipment(jsonb_build_object('trip_id', (select v from t
   'sender_phone', '0911 111 111', 'receiver_name', 'Chị Lan', 'receiver_phone', '0922222222', 'description', 'Thùng trái cây',
   'packages', 2, 'fee', 50000, 'fee_payer', 'nguoi_gui', 'cod_amount', 300000), 'tien_mat', '88888888-8888-8888-8888-888888888881') ->> 'repeated'),
   'false', 'Nhận hàng, thu cước 50.000, thu hộ 300.000');
+-- Deferred balance validation must see both debit and credit lines after the RPC returns
+-- to an ordinary seller role, even though RLS hides the revenue counterpart line.
+set constraints ledger_lines_balance immediate;
+set constraints all deferred;
 select is((public.create_shipment('{}', 'tien_mat', '88888888-8888-8888-8888-888888888881') ->> 'repeated'), 'true', 'Bấm 2 lần không tạo trùng');
 select throws_ok($q$ select public.create_shipment(jsonb_build_object('from_stop_id', (select id from public.stops where code = 'HN'),
   'to_stop_id', (select id from public.stops where code = 'VT'), 'sender_phone', '123', 'receiver_phone', '0922222222', 'description', 'X',

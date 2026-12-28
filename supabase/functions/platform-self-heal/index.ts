@@ -1831,8 +1831,8 @@ async function handleRequest(req: Request) {
       runtimeEvidence,
       [
         { source: "tms-edge", component: "scheduled-jobs" },
-        { source: "cloudflare", component: "super-admin-app" },
-        { source: "cloudflare", component: "tenant-app" },
+        { source: "public-http", component: "super-admin-app" },
+        { source: "public-http", component: "tenant-app" },
         { source: "supabase", component: "database-control-plane" },
         { source: "supabase", component: "edge-functions" },
         { source: "github-actions", component: "worker-heartbeat" },
@@ -1847,7 +1847,7 @@ async function handleRequest(req: Request) {
       cron_health: cronHealth,
       runtime_health: runtimeHealth,
       runtime_health_mode: "read_only",
-      runtime_health_note: "Chỉ có heartbeat lịch SA05 được xác minh ở endpoint này; các nguồn Cloudflare/Supabase/GitHub chưa được kết nối sẽ hiển thị unknown, không suy diễn healthy.",
+      runtime_health_note: "Đã kiểm tra heartbeat SA05, trạng thái workflow GitHub gần nhất và khả năng truy cập HTTPS công khai của hai ứng dụng. Metadata triển khai Cloudflare và sức khỏe Supabase vẫn unknown cho tới khi có adapter API chỉ đọc được cấp quyền.",
     });
   }
 

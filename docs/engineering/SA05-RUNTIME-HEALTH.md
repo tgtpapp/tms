@@ -2,9 +2,10 @@
 
 ## Scope and safety boundary
 
-This addition is a read-only evidence evaluator. It does not issue requests to Cloudflare,
-Supabase, GitHub Actions, tenant applications, or production hosts. It does not mutate
-deployments, database state, tenant data, credentials, or runtime configuration.
+This addition is read-only. The `stop_status` request performs bounded HTTPS GET probes
+against the two fixed public app roots, and reads the latest GitHub Actions workflow run.
+It does not call mutating Cloudflare/Supabase/GitHub APIs or change deployments, database
+state, tenant data, credentials, or runtime configuration.
 
 Adapters must be implemented separately for each provider and use read-only credentials.
 They must authenticate and validate the provider response before setting
@@ -21,18 +22,19 @@ evaluator or its findings.
   `unknown`, never healthy.
 - Critical runtime observations are surfaced as `unhealthy`; degraded observations remain
   warnings.
-- `stop_status` currently contributes only the authenticated SA05 scheduled-job heartbeat.
-  The Super Admin UI shows the aggregate and explicitly counts unobserved provider signals
-  as unknown.
-- Cloudflare app/deployment signals, Supabase control-plane/Edge signals, and GitHub
-  worker-heartbeat signals are intentionally unknown until their read-only adapters and
-  provider permissions are implemented and tested.
+- `stop_status` reads the SA05 scheduled-job heartbeat, the latest GitHub Actions worker
+  workflow state, and performs bounded public HTTPS reachability checks for the two fixed
+  domains. Public reachability is labelled `public-http`, not Cloudflare API health.
+- Cloudflare Pages deployment metadata and Supabase control-plane/Edge health remain
+  unknown until their provider-authenticated read-only adapters and contract tests exist.
+- Public probes do not follow redirects, do not read response bodies, use a 5-second timeout,
+  and never include URL, headers, or response content in findings.
 
 ## Next required work
 
 1. Add a Cloudflare Pages deployment-metadata adapter for Super Admin and tenant app release
    status, using read-only permissions and keeping the two apps separate. Public root
-   reachability probes are already implemented.
+   reachability probes are implemented separately and do not prove deployment health.
 2. Implement a Supabase read-only adapter for project/Edge runtime health only after an
    explicit project/scope grant. Do not access or modify SV1/SV2 storage, backup, or tenant
    business data as part of this work.

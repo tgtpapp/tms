@@ -8,7 +8,7 @@ import { dispatchOpenCodeTaskCore, type OpenCodeDeps } from "./dispatch-core.ts"
 import { decideSlotReleases, normalizeOpenCodeTaskScope, SA05_WORKFLOW_FILES, SLOT_TTL_MINUTES, summarizeStopEvidence, type SlotClaimOutcome, type WorkflowActiveState } from "./slots.ts";
 import { isScheduleModeKnown, isWithinWindow, localScheduleParts, type ScheduleSettings } from "./schedule.ts";
 import { evaluateCronHealth, type CronHealth } from "./reconcile.ts";
-import { canAdoptCheckpoint, finalizeScanOutcome, filterRemainingFiles, mergeCheckpointProgress, shouldPersistProgress, SCAN_DEADLINE_MS, type ScanCheckpointRow } from "./scan-checkpoint.ts";
+import { canAdoptCheckpoint, collectIncompleteReasons, decideScanContinuation, finalizeScanOutcome, filterRemainingFiles, hasPermanentCoverageBlocker, mergeCheckpointProgress, shouldPersistProgress, MAX_CONSECUTIVE_SCAN_ERRORS, MAX_SCAN_INVOCATIONS, SCAN_DEADLINE_MS, SCAN_HISTORY_LIMIT, SCAN_LEASE_MS, type ScanCheckpointRow, type ScanCheckpointStatus } from "./scan-checkpoint.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -116,6 +116,8 @@ type ScanContext = {
   runId: string;
   service: ReturnType<typeof createClient<any>>;
   isStopped: () => Promise<boolean>;
+  isPaused?: () => Promise<boolean>;
+  forceFresh?: boolean;
 };
 
 async function persistScanCheckpoint(
@@ -135,6 +137,25 @@ async function persistScanCheckpoint(
     p_planned_files: planned, p_processed: processed, p_failed: failed,
     p_findings: findings, p_error: error,
   });
+}
+
+// Ghi checkpoint "cancelled" nhưng giữ nguyên tiến độ đã lưu (tệp đã quét/phát hiện).
+async function persistCancelledCheckpoint(
+  service: ReturnType<typeof createClient<any>>,
+  runId: string,
+  commitSha: string,
+  depth: ScanDepth,
+) {
+  try {
+    if (!/^[0-9a-f]{40}$/i.test(commitSha)) return;
+    const { data: existing } = await service.from("platform_self_heal_scan_checkpoints")
+      .select("planned_files,processed_paths,failed_paths,findings").eq("run_id", runId).maybeSingle();
+    await persistScanCheckpoint(
+      service, runId, commitSha, depth, "cancelled",
+      existing?.planned_files ?? 0, existing?.processed_paths ?? [],
+      existing?.failed_paths ?? [], existing?.findings ?? [], "cancelled_by_admin",
+    );
+  } catch { /* best-effort */ }
 }
 
 async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
@@ -177,12 +198,12 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
     .select("run_id,commit_sha,depth,status,planned_files,processed_paths,failed_paths,findings,error,updated_at")
     .eq("run_id", ctx.runId).maybeSingle();
   const sameRunRow = sameRun.data as ScanCheckpointRow | null;
-  if (sameRunRow && canAdoptCheckpoint(sameRunRow, commitSha, depth, Date.now())) {
+  if (!ctx.forceFresh && sameRunRow && canAdoptCheckpoint(sameRunRow, commitSha, depth, Date.now())) {
     processedPaths = (sameRunRow.processed_paths ?? []) as string[];
     failedPaths = (sameRunRow.failed_paths ?? []) as string[];
     checkpointFindings = (sameRunRow.findings ?? []) as ScanFinding[];
     resumed = true;
-  } else {
+  } else if (!ctx.forceFresh) {
     const { data: adopted } = await ctx.service.rpc("platform_self_heal_scan_checkpoint_adopt", {
       p_run_id: ctx.runId, p_commit_sha: commitSha, p_depth: depth,
     });
@@ -203,6 +224,7 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
   const findings: ScanFinding[] = [...checkpointFindings];
   let newlyFailed: string[] = [];
   let deadlineReached = false;
+  let pauseRequested = false;
   let cursor = 0;
   const deadlineAt = Date.now() + SCAN_DEADLINE_MS;
   const persistProgress = () => persistScanCheckpoint(
@@ -211,6 +233,7 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
   );
   const workers = Array.from({ length: 6 }, async () => {
     while (cursor < remaining.length) {
+      if (pauseRequested) return;
       if (Date.now() > deadlineAt) { deadlineReached = true; return; }
       const file = remaining[cursor++];
       try {
@@ -224,6 +247,7 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
         processedSet.add(file.path);
         if (shouldPersistProgress(processedSet.size)) {
           await persistProgress();
+          if (!pauseRequested && ctx.isPaused && await ctx.isPaused()) pauseRequested = true;
         }
       } catch {
         newlyFailed.push(file.path);
@@ -231,6 +255,7 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
     }
   });
   await Promise.all(workers);
+  const pausedNow = pauseRequested || Boolean(ctx.isPaused && await ctx.isPaused());
 
   // Hợp nhất tiến độ cũ + mới (retry thành công rời danh sách lỗi; khử trùng lặp theo id).
   failedPaths = [...new Set([...failedPaths, ...newlyFailed])].filter(path => !processedSet.has(path));
@@ -324,6 +349,7 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
       processed_total: processedPaths.length,
       failed_total: failedPaths.length,
       deadline_reached: deadlineReached,
+      paused: pausedNow,
       status: checkpointStatus,
     },
     dependency_advisories: dependencyAdvisories,
@@ -331,15 +357,28 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
     findings: finalFindings,
     summary,
     complete,
+    incomplete_reasons: collectIncompleteReasons({
+      deadlineReached, failedPaths: failedPaths.length,
+      selectionTruncated: selection.truncated, treeTruncated: Boolean(treePayload.truncated),
+      unownedSourceFiles: selection.unownedSourceFiles, oversizedSourceFiles: selection.oversizedSourceFiles,
+      paused: pausedNow, attemptsExhausted: false, stopRequested,
+    }),
     blocking: blockingFindings,
     result: resultValue,
   };
   } catch (error) {
-    // Lỗi cứng giữa chừng: đánh dấu checkpoint failed nếu đã biết commit — tiến độ
-    // đã lưu trước đó vẫn giữ nguyên cho lượt resume sau.
+    // Lỗi cứng giữa chừng: đánh dấu checkpoint failed NHƯNG giữ nguyên tiến độ đã lưu
+    // (tệp đã quét/phát hiện không bị xóa) để lượt sau resume tiếp thay vì làm lại từ đầu.
     try {
       if (/^[0-9a-f]{40}$/i.test(commitSha)) {
-        await persistScanCheckpoint(ctx.service, ctx.runId, commitSha, depth, "failed", 0, [], [], [], error instanceof Error ? error.message : "unknown");
+        const { data: existing } = await ctx.service.from("platform_self_heal_scan_checkpoints")
+          .select("planned_files,processed_paths,failed_paths,findings").eq("run_id", ctx.runId).maybeSingle();
+        await persistScanCheckpoint(
+          ctx.service, ctx.runId, commitSha, depth, "failed",
+          existing?.planned_files ?? 0, existing?.processed_paths ?? [],
+          existing?.failed_paths ?? [], existing?.findings ?? [],
+          error instanceof Error ? error.message : "unknown",
+        );
       }
     } catch { /* best-effort */ }
     throw error;
@@ -422,6 +461,289 @@ async function stopReason(service: ReturnType<typeof createClient<any>>, runId: 
   if (settings?.stop_requested || currentRun.status === "cancelled") return "Dừng khẩn cấp đã được yêu cầu.";
   if (!["queued", "dispatching", "running"].includes(currentRun.status)) return "Yêu cầu không còn ở trạng thái hoạt động.";
   return null;
+}
+
+// ---- Quét tự tiếp tục (antivirus model) ----------------------------------------------
+// Mỗi lần gọi chỉ chạy MỘT bước quét trong ngân sách SCAN_DEADLINE_MS. Chưa đủ coverage
+// mà còn checkpoint hợp lệ → trả `resumable: true` để client/cron tự gọi bước tiếp theo
+// trên CÙNG run đến khi đủ coverage. Lease CAS trên details chống hai tiến trình cùng
+// quét một run; Pause/Cancel của admin được đọc lại trạng thái mới trước khi chốt.
+type ScanStepResult = { status: number; payload: Record<string, unknown> };
+
+function readScanLease(details: Record<string, unknown> | null | undefined): { token: string; expiresAtMs: number } | null {
+  const token = typeof details?.scan_lease_token === "string" ? details.scan_lease_token : "";
+  if (!token) return null;
+  const parsed = Date.parse(String(details?.scan_lease_expires_at ?? ""));
+  return { token, expiresAtMs: Number.isFinite(parsed) ? parsed : 0 };
+}
+
+// Nhận lease quét cho run bằng CAS trên token cũ (compare-and-swap qua filter lồng jsonb):
+// hai tiến trình cùng gọi một lúc chỉ MỘT tiến trình thắng; kẻ thua nhận `busy` + thời gian chờ.
+async function claimScanLease(
+  service: ReturnType<typeof createClient<any>>,
+  runId: string,
+  freshDetails: Record<string, unknown>,
+): Promise<{ token: string } | { busy: true; retryAfterMs: number } | { error: string }> {
+  const now = Date.now();
+  const existing = readScanLease(freshDetails);
+  if (existing && existing.expiresAtMs > now) {
+    return { busy: true, retryAfterMs: Math.max(1000, existing.expiresAtMs - now) };
+  }
+  const token = crypto.randomUUID();
+  const updatedDetails: Record<string, unknown> = {
+    ...freshDetails,
+    scan_lease_token: token,
+    scan_lease_expires_at: new Date(now + SCAN_LEASE_MS).toISOString(),
+  };
+  if (typeof updatedDetails.scan_started_at !== "string") {
+    updatedDetails.scan_started_at = new Date(now).toISOString();
+  }
+  let query = service.from("platform_self_heal_runs")
+    .update({ status: "running", details: updatedDetails })
+    .eq("id", runId).in("status", ["queued", "running"]);
+  query = existing?.token
+    ? query.eq("details->>scan_lease_token", existing.token)
+    : query.is("details->>scan_lease_token", null);
+  const { data, error } = await query.select("id");
+  if (error) return { error: "Không xác minh được lease quét; từ chối fail-closed." };
+  if (!data?.length) return { busy: true, retryAfterMs: 5000 };
+  return { token };
+}
+
+async function releaseScanLease(
+  service: ReturnType<typeof createClient<any>>,
+  runId: string,
+  token: string,
+) {
+  try {
+    const { data } = await service.from("platform_self_heal_runs").select("details").eq("id", runId).maybeSingle();
+    const details = ((data?.details ?? {}) as Record<string, unknown>);
+    if (details.scan_lease_token !== token) return;
+    await service.from("platform_self_heal_runs")
+      .update({ details: { ...details, scan_lease_token: null, scan_lease_expires_at: null } })
+      .eq("id", runId).eq("details->>scan_lease_token", token);
+  } catch { /* best-effort: lease tự hết hạn sau SCAN_LEASE_MS */ }
+}
+
+async function executeScanStep(
+  service: ReturnType<typeof createClient<any>>,
+  runId: string,
+  depth: ScanDepth,
+  opts: { forceFresh?: boolean } = {},
+): Promise<ScanStepResult> {
+  const { data: runRow, error: runError } = await service
+    .from("platform_self_heal_runs").select("id,status,details").eq("id", runId).maybeSingle();
+  if (runError || !runRow) return { status: 404, payload: { error: "Không tìm thấy yêu cầu quét." } };
+  const details = ((runRow.details ?? {}) as Record<string, unknown>);
+  const beforeStop = await stopReason(service, runId);
+  if (beforeStop) return { status: 409, payload: { error: beforeStop } };
+  if (["success", "failure", "cancelled"].includes(String(runRow.status))) {
+    return { status: 409, payload: { error: "Lượt quét đã kết thúc; hãy tạo lượt quét mới (Rescan)." } };
+  }
+  if (details.scan_paused === true && !opts.forceFresh) {
+    return { status: 200, payload: { status: "running", scan_state: "paused", resumable: false, run_id: runId } };
+  }
+  const claim = await claimScanLease(service, runId, details);
+  if ("error" in claim) return { status: 500, payload: { error: claim.error } };
+  if ("busy" in claim) {
+    const { data: latest } = await service.from("platform_self_heal_runs").select("status").eq("id", runId).maybeSingle();
+    if (latest?.status === "cancelled") {
+      return { status: 200, payload: { status: "cancelled", scan_state: "cancelled", resumable: false, run_id: runId } };
+    }
+    return { status: 200, payload: { status: "scan_busy", retry_after_ms: claim.retryAfterMs, run_id: runId } };
+  }
+  const leaseToken = claim.token;
+  const startedAt = Date.now();
+  const invocationsUsed = Number(details.scan_invocations ?? 0) || 0;
+  const appendHistory = (current: Record<string, unknown>, entry: Record<string, unknown>) => {
+    const prev = Array.isArray(current.scan_history) ? current.scan_history as Array<Record<string, unknown>> : [];
+    return [...prev, entry].slice(-SCAN_HISTORY_LIMIT);
+  };
+  try {
+    const scan = await runRepositoryScan(depth, {
+      runId,
+      service,
+      forceFresh: opts.forceFresh === true,
+      isStopped: async () => Boolean(await stopReason(service, runId)),
+      isPaused: async () => {
+        const { data } = await service.from("platform_self_heal_runs").select("details").eq("id", runId).maybeSingle();
+        return ((data?.details ?? {}) as Record<string, unknown>).scan_paused === true;
+      },
+    });
+    const durationMs = Date.now() - startedAt;
+    // Đọc lại trạng thái mới nhất: Cancel/Pause của admin trong lúc quét phải thắng kết quả bước.
+    const { data: freshRow } = await service
+      .from("platform_self_heal_runs").select("status,details").eq("id", runId).maybeSingle();
+    const freshDetails = ((freshRow?.details ?? {}) as Record<string, unknown>);
+    if (freshRow?.status === "cancelled" || freshDetails.emergency_stop === true) {
+      await persistCancelledCheckpoint(service, runId, scan.commit_sha, depth);
+      return { status: 200, payload: { status: "cancelled", scan_state: "cancelled", resumable: false, run_id: runId } };
+    }
+    const coverage = scan.coverage;
+    const pausedNow = scan.checkpoint.paused === true || freshDetails.scan_paused === true;
+    const permanentBlocker = hasPermanentCoverageBlocker({
+      selectionTruncated: Boolean(coverage.selection_truncated),
+      treeTruncated: Boolean(coverage.tree_truncated),
+      unownedSourceFiles: Number(coverage.unowned_source_files ?? 0),
+      oversizedSourceFiles: Number(coverage.oversized_source_files ?? 0),
+    });
+    const decision = decideScanContinuation({
+      complete: scan.complete,
+      checkpointStatus: scan.checkpoint.status as ScanCheckpointStatus,
+      paused: pausedNow,
+      stopped: scan.result === "cancelled",
+      permanentBlocker,
+      invocationsUsed: invocationsUsed + 1,
+    });
+    const reasons = [...scan.incomplete_reasons];
+    if (pausedNow && !reasons.includes("paused")) reasons.push("paused");
+    if (decision.action === "terminal_partial" && invocationsUsed + 1 >= MAX_SCAN_INVOCATIONS && !reasons.includes("attempts_exhausted")) {
+      reasons.push("attempts_exhausted");
+    }
+    const historyEntry = {
+      at: new Date().toISOString(), invocation: invocationsUsed + 1,
+      outcome: decision.action, processed: scan.checkpoint.processed_total,
+      eligible: coverage.source_files_eligible, failed: scan.checkpoint.failed_total,
+      duration_ms: durationMs,
+    };
+    if (decision.action === "continue" || decision.action === "paused") {
+      const scanState = decision.action === "paused" ? "paused" : "partial";
+      const progress = {
+        depth, commit_sha: scan.commit_sha, complete: false,
+        coverage, checkpoint: scan.checkpoint, summary: scan.summary,
+        incomplete_reasons: reasons, resumable: decision.action === "continue",
+        invocations_used: invocationsUsed + 1,
+      };
+      await service.from("platform_self_heal_runs").update({
+        status: "running",
+        details: {
+          ...freshDetails,
+          scan_state: scanState, scan_depth: depth,
+          ...(decision.action === "paused" ? { scan_paused: true } : {}),
+          scan_invocations: invocationsUsed + 1, scan_consecutive_errors: 0,
+          scan_updated_at: new Date().toISOString(),
+          scan_checkpoint: scan.checkpoint, scan_progress: progress,
+          scan_history: appendHistory(freshDetails, historyEntry),
+        },
+      }).eq("id", runId);
+      return { status: 200, payload: { status: "running", scan_state: scanState, resumable: decision.action === "continue", run_id: runId, scan: progress } };
+    }
+    // Terminal (đủ coverage / bị hủy / partial không thể tiếp tục): đối chiếu + acceptance như trước.
+    const { data: previousRuns, error: previousRunsError } = await service
+      .from("platform_self_heal_runs")
+      .select("id,requested_at,details")
+      .neq("id", runId)
+      .order("requested_at", { ascending: false })
+      .limit(100);
+    const previousRun = (previousRuns ?? []).find(candidate => {
+      const candidateDetails = candidate.details as Record<string, unknown> | null;
+      const previousScan = candidateDetails?.scan as {
+        depth?: ScanDepth; source_ref?: string; complete?: boolean; findings?: ScanFinding[];
+      } | undefined;
+      return previousScan?.depth === depth && previousScan.source_ref === scan.source_ref
+        && previousScan.complete === true && Array.isArray(previousScan.findings);
+    });
+    const previousDetails = previousRun?.details as Record<string, unknown> | null;
+    const previousScan = previousDetails?.scan as {
+      commit_sha?: string; scanned_at?: string; findings?: ScanFinding[];
+    } | undefined;
+    const comparison = previousRunsError
+      ? { status: "unavailable" as const }
+      : !scan.complete
+      ? { status: "incomplete_current_scan" as const }
+      : previousRun && previousScan
+      ? {
+          status: "compared" as const,
+          baseline_scan_id: previousRun.id,
+          baseline_commit_sha: previousScan.commit_sha ?? null,
+          baseline_scanned_at: previousScan.scanned_at ?? null,
+          ...compareScanFindings(previousScan.findings ?? [], scan.findings),
+        }
+      : { status: "first_complete_scan" as const };
+    // Structured, per-gate acceptance record (CLAUDE.md §20.6.7).
+    const mainCiBlocking = scan.latest_main_ci.status === "completed" && scan.latest_main_ci.conclusion === "failure";
+    const dependencyBlocking = scan.dependency_advisories.status === "available" && (scan.dependency_advisories.critical + scan.dependency_advisories.high) > 0;
+    const scanFindingsBlocking = scan.summary.critical + scan.summary.high > 0;
+    const acceptance = {
+      scope: "source_scan_read_only" as const,
+      gates: {
+        m07_excluded: "PASS" as const,
+        secrets_redacted: "PASS" as const,
+        coverage_complete: scan.complete ? ("PASS" as const) : ("FAIL" as const),
+        main_ci_healthy: !mainCiBlocking ? ("PASS" as const) : ("FAIL" as const),
+        dependency_advisories_clean: !dependencyBlocking ? ("PASS" as const) : ("FAIL" as const),
+        blocking_findings: !scanFindingsBlocking ? ("PASS" as const) : ("FAIL" as const),
+      },
+      overall: scan.complete && !scan.blocking ? ("PASS" as const) : ("FAIL" as const),
+    };
+    const scanResult = {
+      ...scan, scan_id: runId, comparison, acceptance,
+      incomplete_reasons: reasons, invocations_used: invocationsUsed + 1, resumable: false,
+    };
+    const afterScanStop = await stopReason(service, runId);
+    const cancelledNow = Boolean(afterScanStop) || scan.result === "cancelled";
+    const finalStatus = cancelledNow ? "cancelled" : scan.complete ? "success" : "failure";
+    const scanState = cancelledNow ? "cancelled" : scan.complete ? scan.result : decision.action === "failed" ? "failed" : "partial";
+    await service.from("platform_self_heal_runs").update({
+      status: finalStatus,
+      details: {
+        ...freshDetails,
+        scan: scanResult, acceptance,
+        scan_state: scanState, scan_depth: depth,
+        scan_invocations: invocationsUsed + 1, scan_consecutive_errors: 0,
+        scan_updated_at: new Date().toISOString(), scan_finished_at: new Date().toISOString(),
+        scan_checkpoint: scan.checkpoint,
+        scan_history: appendHistory(freshDetails, { ...historyEntry, outcome: scanState }),
+        ...(afterScanStop ? { cancel_message: afterScanStop } : {}),
+      },
+    }).eq("id", runId);
+    return { status: afterScanStop ? 409 : 200, payload: { status: finalStatus, scan_state: scanState, resumable: false, run_id: runId, scan: scanResult } };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Không thể hoàn tất lượt quét.";
+    const catchStop = await stopReason(service, runId);
+    const { data: freshRow } = await service
+      .from("platform_self_heal_runs").select("status,details").eq("id", runId).maybeSingle();
+    const freshDetails = ((freshRow?.details ?? {}) as Record<string, unknown>);
+    const consecutiveErrors = (Number(freshDetails.scan_consecutive_errors ?? 0) || 0) + 1;
+    const history = appendHistory(freshDetails, {
+      at: new Date().toISOString(), invocation: invocationsUsed + 1,
+      outcome: "error", error: message, duration_ms: Date.now() - startedAt,
+    });
+    const basePatch = {
+      scan_depth: depth, scan_invocations: invocationsUsed + 1,
+      scan_consecutive_errors: consecutiveErrors, scan_history: history,
+      scan_updated_at: new Date().toISOString(),
+    };
+    if (catchStop || freshRow?.status === "cancelled") {
+      await service.from("platform_self_heal_runs").update({
+        status: "cancelled",
+        details: {
+          ...freshDetails, ...basePatch,
+          scan_state: "cancelled", scan_paused: false, scan_finished_at: new Date().toISOString(),
+          cancel_reason: "emergency_stop", cancel_message: catchStop ?? "Đã hủy lượt quét.",
+        },
+      }).eq("id", runId);
+      return { status: 409, payload: { error: catchStop ?? "Đã hủy lượt quét.", status: "cancelled", scan_state: "cancelled", resumable: false } };
+    }
+    if (consecutiveErrors < MAX_CONSECUTIVE_SCAN_ERRORS && invocationsUsed + 1 < MAX_SCAN_INVOCATIONS) {
+      // Lỗi tạm thời: giữ run ở "running" + partial để lượt sau tiếp tục từ checkpoint.
+      await service.from("platform_self_heal_runs").update({
+        status: "running",
+        details: { ...freshDetails, ...basePatch, scan_state: "partial", scan_error: message },
+      }).eq("id", runId);
+      return { status: 200, payload: { status: "running", scan_state: "partial", resumable: true, error: message, run_id: runId } };
+    }
+    await service.from("platform_self_heal_runs").update({
+      status: "failure",
+      details: {
+        ...freshDetails, ...basePatch,
+        scan_state: "failure", scan_error: message, scan_finished_at: new Date().toISOString(),
+      },
+    }).eq("id", runId);
+    return { status: 502, payload: { error: message } };
+  } finally {
+    await releaseScanLease(service, runId, leaseToken);
+  }
 }
 
 async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, runId: string, run: Record<string, unknown>) {
@@ -1157,8 +1479,8 @@ async function handleRequest(req: Request) {
     return json(503, { error: "Thiếu cấu hình Supabase hoặc GITHUB_AGENT_TOKEN trong Edge Function Secrets." });
   }
 
-  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; module?: unknown; prompt?: unknown; issue_number?: unknown; task_id?: unknown; module_code?: unknown; branch_strategy?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "stop_status" ? "stop_status" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : body?.action === "module_task_dispatch" ? "module_task_dispatch" : body?.action === "module_task_status" ? "module_task_status" : "dispatch";
+  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; force_fresh?: unknown; module?: unknown; prompt?: unknown; issue_number?: unknown; task_id?: unknown; module_code?: unknown; branch_strategy?: unknown } | null;
+  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "stop_status" ? "stop_status" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : body?.action === "module_task_dispatch" ? "module_task_dispatch" : body?.action === "module_task_status" ? "module_task_status" : body?.action === "scan_pause" ? "scan_pause" : body?.action === "scan_resume" ? "scan_resume" : body?.action === "scan_cancel" ? "scan_cancel" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === "main_worker_claim" || action === "main_worker_claim_v2") {
@@ -1237,6 +1559,30 @@ async function handleRequest(req: Request) {
     // Mode lạ → fail-closed (không rơi vào nhánh date_range vô chủ như logic cũ).
     if (!isScheduleModeKnown(String(settings.schedule_mode))) {
       return json(200, { skipped: true, reason: "unknown_schedule_mode", reconciled: (reconciled ?? []).length });
+    }
+
+    // Tự tiếp tục lượt quét dở khi trình duyệt đã đóng: mỗi tick đúng MỘT bước của MỘT
+    // run chưa tạm dừng/hủy — gồm cả run còn kẹt ở "running" do tiến trình bị gateway kill
+    // giữa bước (lease đã hết hạn). Tiếp tục bị chặn bởi lease + giới hạn số lượt.
+    const { data: partialRuns } = await service.from("platform_self_heal_runs")
+      .select("id,details").eq("status", "running").in("details->>scan_state", ["partial", "running"]).limit(5);
+    const resumableRun = (partialRuns ?? []).find((row) => {
+      const rowDetails = ((row.details ?? {}) as Record<string, unknown>);
+      if (rowDetails.scan_paused === true) return false;
+      if (rowDetails.scan_state === "partial") return true;
+      const lease = readScanLease(rowDetails);
+      return lease === null || lease.expiresAtMs <= Date.now();
+    });
+    if (resumableRun) {
+      const resumeDetails = ((resumableRun.details ?? {}) as Record<string, unknown>);
+      const resumeDepth: ScanDepth = resumeDetails.scan_depth === "deep" ? "deep" : "quick";
+      const stepResult = await executeScanStep(service, String(resumableRun.id), resumeDepth);
+      return json(200, {
+        skipped: true,
+        reason: stepResult.payload.status === "scan_busy" ? "scan_busy" : "resumed_partial_scan",
+        run_id: resumableRun.id,
+        reconciled: (reconciled ?? []).length,
+      });
     }
 
     const local = localScheduleParts();
@@ -1392,13 +1738,29 @@ async function handleRequest(req: Request) {
         return json(200, { status: "cancelled", found: true, source_scan: true, scan_state: "cancelled" });
       }
       const scanState = String(sourceScanDetails.scan_state ?? existing.status);
-      if (["success", "failure", "cancelled", "partial", "issues_found", "no_blocking_findings"].includes(scanState)) {
+      if (["success", "failure", "cancelled", "partial", "issues_found", "no_blocking_findings", "paused"].includes(scanState)) {
         return json(200, { status: existing.status, found: true, source_scan: true, scan_state: scanState });
       }
       const startedAt = Date.parse(String(sourceScanDetails.scan_started_at ?? ""));
       const staleAfterMs = 3 * 60 * 1000;
-      if (scanState === "running" && Number.isFinite(startedAt) && Date.now() - startedAt > staleAfterMs) {
+      const lease = readScanLease(sourceScanDetails);
+      const leaseActive = lease !== null && lease.expiresAtMs > Date.now();
+      if (scanState === "running" && !leaseActive && Number.isFinite(startedAt) && Date.now() - startedAt > staleAfterMs) {
+        // Tiến trình quét bị gián đoạn (gateway kill) nhưng còn checkpoint có tiến độ:
+        // chuyển sang "partial" để client/cron tiếp tục từ checkpoint, không đánh dấu thất bại.
+        const { data: checkpointRow } = await service.from("platform_self_heal_scan_checkpoints")
+          .select("processed_paths,status").eq("run_id", runId).maybeSingle();
+        const hasProgress = Array.isArray(checkpointRow?.processed_paths)
+          && (checkpointRow.processed_paths as unknown[]).length > 0;
         const finishedAt = new Date().toISOString();
+        if (hasProgress) {
+          const scanError = "Tiến trình quét bị gián đoạn; lượt quét ở trạng thái một phần và có thể tiếp tục từ checkpoint.";
+          const details = { ...sourceScanDetails, scan_state: "partial", scan_updated_at: finishedAt, scan_error: scanError };
+          const { error: updateError } = await service.from("platform_self_heal_runs")
+            .update({ details }).eq("id", runId).eq("status", "running");
+          if (updateError) return json(500, { error: "Không thể cập nhật trạng thái lượt quét quá hạn." });
+          return json(200, { status: "running", found: true, source_scan: true, scan_state: "partial", error: scanError });
+        }
         const scanError = "Quét mã nguồn vượt quá thời hạn xử lý; lượt quét được đánh dấu thất bại để tránh trạng thái running vô thời hạn.";
         const details = { ...sourceScanDetails, scan_state: "failure", scan_finished_at: finishedAt, scan_error: scanError };
         const { error: updateError } = await service.from("platform_self_heal_runs")
@@ -1407,6 +1769,7 @@ async function handleRequest(req: Request) {
         return json(200, { status: "failure", found: true, source_scan: true, scan_state: "failure", error: scanError });
       }
       return json(200, { status: existing.status, found: true, source_scan: true, scan_state: scanState });
+
     }
 
     const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=100`, { headers: ghHeaders });
@@ -1449,107 +1812,70 @@ async function handleRequest(req: Request) {
 
   if (action === "scan") {
     const depth: ScanDepth = body?.depth === "deep" ? "deep" : "quick";
-    const { data: scanRun, error: scanRunError } = await service
+    const step = await executeScanStep(service, runId, depth, { forceFresh: body?.force_fresh === true });
+    return json(step.status, step.payload);
+  }
+
+  if (action === "scan_pause") {
+    const { data: runRow, error: runErr } = await service
       .from("platform_self_heal_runs").select("id,status,details").eq("id", runId).maybeSingle();
-    if (scanRunError || !scanRun) return json(404, { error: "Không tìm thấy yêu cầu quét." });
-    const beforeScanStop = await stopReason(service, runId);
-    if (beforeScanStop) return json(409, { error: beforeScanStop });
-    await service.from("platform_self_heal_runs").update({
-      status: "running",
-      details: { ...((scanRun.details ?? {}) as Record<string, unknown>), scan_state: "running", scan_depth: depth, scan_started_at: new Date().toISOString() },
-    }).eq("id", runId).in("status", ["queued", "running"]);
-    try {
-      const scan = await runRepositoryScan(depth, {
-        runId,
-        service,
-        // Emergency Stop thắng mọi trạng thái quét: kiểm tra stop ngay trước khi chốt kết quả.
-        isStopped: async () => Boolean(await stopReason(service, runId)),
-      });
-      const { data: previousRuns, error: previousRunsError } = await service
-        .from("platform_self_heal_runs")
-        .select("id,requested_at,details")
-        .neq("id", runId)
-        .order("requested_at", { ascending: false })
-        .limit(100);
-      const previousRun = (previousRuns ?? []).find(candidate => {
-        const candidateDetails = candidate.details as Record<string, unknown> | null;
-        const previousScan = candidateDetails?.scan as {
-          depth?: ScanDepth; source_ref?: string; complete?: boolean; findings?: ScanFinding[];
-        } | undefined;
-        return previousScan?.depth === depth && previousScan.source_ref === scan.source_ref
-          && previousScan.complete === true && Array.isArray(previousScan.findings);
-      });
-      const previousDetails = previousRun?.details as Record<string, unknown> | null;
-      const previousScan = previousDetails?.scan as {
-        commit_sha?: string; scanned_at?: string; findings?: ScanFinding[];
-      } | undefined;
-      const comparison = previousRunsError
-        ? { status: "unavailable" as const }
-        : !scan.complete
-        ? { status: "incomplete_current_scan" as const }
-        : previousRun && previousScan
-        ? {
-            status: "compared" as const,
-            baseline_scan_id: previousRun.id,
-            baseline_commit_sha: previousScan.commit_sha ?? null,
-            baseline_scanned_at: previousScan.scanned_at ?? null,
-            ...compareScanFindings(previousScan.findings ?? [], scan.findings),
-          }
-        : { status: "first_complete_scan" as const };
-      // Structured, per-gate acceptance record for this scan (CLAUDE.md §20.6.7).
-      // Gates separate the scan's own findings from external signals (main CI,
-      // Dependabot) so every FAIL is attributable to exactly one source.
-      const mainCiBlocking = scan.latest_main_ci.status === "completed" && scan.latest_main_ci.conclusion === "failure";
-      const dependencyBlocking = scan.dependency_advisories.status === "available" && (scan.dependency_advisories.critical + scan.dependency_advisories.high) > 0;
-      const scanFindingsBlocking = scan.summary.critical + scan.summary.high > 0;
-      const acceptance = {
-        scope: "source_scan_read_only" as const,
-        gates: {
-          m07_excluded: "PASS" as const,
-          secrets_redacted: "PASS" as const,
-          coverage_complete: scan.complete ? ("PASS" as const) : ("FAIL" as const),
-          main_ci_healthy: !mainCiBlocking ? ("PASS" as const) : ("FAIL" as const),
-          dependency_advisories_clean: !dependencyBlocking ? ("PASS" as const) : ("FAIL" as const),
-          blocking_findings: !scanFindingsBlocking ? ("PASS" as const) : ("FAIL" as const),
-        },
-        overall: scan.complete && !scan.blocking ? ("PASS" as const) : ("FAIL" as const),
-      };
-      const scanResult = { ...scan, scan_id: runId, comparison, acceptance };
-      const afterScanStop = await stopReason(service, runId);
-      // A finished scan with full coverage is a successful diagnostic even when it
-      // reports findings — "issues_found" lives in scan_state/acceptance, not in the
-      // run status. Only incomplete coverage makes the scan run itself fail.
-      // Checkpoint cho phép lượt quét sau resume tiếp tiến độ thay vì quét lại từ đầu.
-      const finalStatus = afterScanStop ? "cancelled" : scan.result === "cancelled" ? "cancelled" : scan.complete ? "success" : "failure";
-      const scanState = afterScanStop ? "cancelled" : scan.result;
-      const details = {
-        ...((scanRun.details ?? {}) as Record<string, unknown>),
-        scan: scanResult,
-        acceptance,
-        scan_state: scanState,
-        scan_finished_at: new Date().toISOString(),
-        scan_checkpoint: scan.checkpoint,
-        ...(afterScanStop ? { cancel_message: afterScanStop } : {}),
-      };
-      await service.from("platform_self_heal_runs").update({ status: finalStatus, details }).eq("id", runId);
-      return json(afterScanStop ? 409 : 200, { status: finalStatus, scan: scanResult });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Không thể hoàn tất lượt quét.";
-      // Emergency Stop luôn thắng: nếu dừng khẩn cấp xảy ra trong lúc quét lỗi,
-      // giữ trạng thái cancelled thay vì ghi đè bằng failure.
-      const catchStopReason = await stopReason(service, runId);
-      const cancelled = Boolean(catchStopReason);
-      await service.from("platform_self_heal_runs").update({
-        status: cancelled ? "cancelled" : "failure",
-        details: {
-          ...((scanRun.details ?? {}) as Record<string, unknown>),
-          scan_state: cancelled ? "cancelled" : "failure",
-          ...(cancelled ? { cancel_reason: "emergency_stop", cancel_message: catchStopReason } : { scan_error: message }),
-          scan_finished_at: new Date().toISOString(),
-        },
-      }).eq("id", runId);
-      return json(cancelled ? 409 : 502, cancelled ? { error: catchStopReason } : { error: message });
+    if (runErr || !runRow) return json(404, { error: "Không tìm thấy yêu cầu quét." });
+    if (["success", "failure", "cancelled"].includes(String(runRow.status))) {
+      return json(409, { error: "Lượt quét đã kết thúc; không thể tạm dừng." });
     }
+    const pauseDetails = ((runRow.details ?? {}) as Record<string, unknown>);
+    await service.from("platform_self_heal_runs").update({
+      details: {
+        ...pauseDetails, scan_paused: true,
+        ...(typeof pauseDetails.scan_depth === "string" ? { scan_state: "paused" } : {}),
+        scan_updated_at: new Date().toISOString(),
+      },
+    }).eq("id", runId);
+    return json(200, { status: runRow.status, scan_state: "paused", scan_paused: true, run_id: runId });
+  }
+
+  if (action === "scan_resume") {
+    const { data: runRow, error: runErr } = await service
+      .from("platform_self_heal_runs").select("id,status,details").eq("id", runId).maybeSingle();
+    if (runErr || !runRow) return json(404, { error: "Không tìm thấy yêu cầu quét." });
+    if (["success", "failure", "cancelled"].includes(String(runRow.status))) {
+      return json(409, { error: "Lượt quét đã kết thúc; không có gì để tiếp tục. Hãy dùng Rescan." });
+    }
+    const resumeDetails = ((runRow.details ?? {}) as Record<string, unknown>);
+    await service.from("platform_self_heal_runs").update({
+      details: {
+        ...resumeDetails, scan_paused: false,
+        ...(resumeDetails.scan_state === "paused" ? { scan_state: "partial" } : {}),
+        scan_updated_at: new Date().toISOString(),
+      },
+    }).eq("id", runId);
+    return json(200, { status: runRow.status, scan_state: "partial", scan_paused: false, run_id: runId });
+  }
+
+  if (action === "scan_cancel") {
+    const { data: runRow, error: runErr } = await service
+      .from("platform_self_heal_runs").select("id,status,details").eq("id", runId).maybeSingle();
+    if (runErr || !runRow) return json(404, { error: "Không tìm thấy yêu cầu quét." });
+    if (runRow.status === "cancelled") return json(200, { status: "cancelled", scan_state: "cancelled", run_id: runId });
+    if (["success", "failure"].includes(String(runRow.status))) {
+      return json(409, { error: "Lượt quét đã kết thúc." });
+    }
+    const cancelDetails = ((runRow.details ?? {}) as Record<string, unknown>);
+    const cancelDepth: ScanDepth = cancelDetails.scan_depth === "deep" ? "deep" : "quick";
+    const storedScan = (cancelDetails.scan ?? cancelDetails.scan_progress) as { commit_sha?: unknown } | undefined;
+    const cancelCommitSha = typeof storedScan?.commit_sha === "string" ? storedScan.commit_sha : "";
+    await persistCancelledCheckpoint(service, runId, cancelCommitSha, cancelDepth);
+    await service.from("platform_self_heal_runs").update({
+      status: "cancelled",
+      details: {
+        ...cancelDetails,
+        scan_state: "cancelled", scan_paused: false,
+        scan_lease_token: null, scan_lease_expires_at: null,
+        scan_updated_at: new Date().toISOString(), scan_finished_at: new Date().toISOString(),
+        cancel_reason: "scan_cancel", cancel_message: "Lượt quét đã bị hủy bởi Super Admin.",
+      },
+    }).eq("id", runId);
+    return json(200, { status: "cancelled", scan_state: "cancelled", run_id: runId });
   }
 
   const { data: run, error: runError } = await service

@@ -107,21 +107,102 @@ export function SuperAdminSelfHealing() {
     }
     catch(e){setMessage(formatPlatformError(e));} finally{setScanActivity(null);setBusy(false);}
   }
+  const sleep = (ms:number)=>new Promise(resolve=>window.setTimeout(resolve,ms));
+  // Quét theo checkpoint (mô hình antivirus): mỗi lần gọi action "scan" chỉ chạy một bước
+  // tối đa 45 giây; backend trả `resumable: true` khi chưa đủ coverage. Vòng lặp tự gọi tiếp
+  // trên CÙNG run cho đến khi đủ coverage, tạm dừng, hủy, hoặc chạm giới hạn bảo vệ — admin
+  // không cần bấm Quét lại nhiều lần. Nếu đóng trình duyệt giữa chừng, cron SA05 tự tiếp tục.
+  async function continueSourceScan(id:string, depth:'quick'|'deep', opts?:{forceFresh?:boolean}) {
+    setScanActivity('ĐANG QUÉT MÃ NGUỒN');
+    let scanSteps=0; let busyRetries=0;
+    while (scanSteps<40 && busyRetries<30) {
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'scan',run_id:id,depth,force_fresh:opts?.forceFresh===true}});
+      if(error){
+        // Lỗi mạng/gateway tạm thời (kể cả timeout giữa bước): tiến độ đã lưu trong
+        // checkpoint nên thử lại từ checkpoint thay vì dừng hẳn; quá 3 lần mới báo lỗi.
+        busyRetries++;
+        if(busyRetries<=3){ setMessage('Kết nối tới tiến trình quét bị gián đoạn; đang thử lại từ checkpoint đã lưu…'); await sleep(5000); continue; }
+        throw new Error(error.message);
+      }
+      if(data?.status==='scan_busy'){ busyRetries++; await sleep(Math.min(Math.max(Number(data.retry_after_ms??5000),500),15000)); continue; }
+      scanSteps++;
+      const scan=data?.scan;
+      const scanned=scan?.coverage?.source_files_scanned ?? scan?.checkpoint?.processed_total ?? 0;
+      const eligible=scan?.coverage?.source_files_eligible ?? 0;
+      const summary=scan?.summary;
+      if(scan?.complete){
+        setMessage(`Quét ${depth==='quick'?'nhanh':'sâu'}: ${summary?.total ?? 0} phát hiện (nghiêm trọng: ${summary?.critical ?? 0}, cao: ${summary?.high ?? 0}, trung bình: ${summary?.medium ?? 0}); phạm vi quét hoàn tất (${scanned}/${eligible} tệp).`);
+        break;
+      }
+      if(data?.scan_state==='paused'){
+        setMessage(`Quét ${depth==='quick'?'nhanh':'sâu'} đã tạm dừng ở ${scanned}/${eligible} tệp; tiến độ đã lưu trong checkpoint để tiếp tục bằng nút "Tiếp tục quét".`);
+        break;
+      }
+      if(data?.status==='cancelled'){
+        setMessage(`Quét ${depth==='quick'?'nhanh':'sâu'} đã bị hủy ở ${scanned}/${eligible} tệp.`);
+        break;
+      }
+      if(data?.resumable===true){
+        setMessage(`Đang quét ${depth==='quick'?'nhanh':'sâu'} (tự tiếp tục theo checkpoint): ${scanned}/${eligible} tệp — lượt ${scanSteps}/40.`);
+        await sleep(300);
+        continue;
+      }
+      setMessage(data?.error
+        ? `Quét ${depth==='quick'?'nhanh':'sâu'} chưa hoàn tất: ${String(data.error)}`
+        : `Quét ${depth==='quick'?'nhanh':'sâu'}: ${scanned}/${eligible} tệp; kết quả chưa đầy đủ.`);
+      break;
+    }
+    await load();
+  }
   async function runSourceScan(depth:'quick'|'deep') {
-    setBusy(true);setScanActivity('ĐANG QUÉT MÃ NGUỒN');setMessage('');
+    setBusy(true);setMessage('');
     try {
       const id=await rpc<string>('platform_self_heal_run_now');
-      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'scan',run_id:id,depth}});
+      await continueSourceScan(id,depth);
+    } catch(e) { setMessage(formatPlatformError(e)); await load().catch(()=>undefined); }
+    finally { setScanActivity(null);setBusy(false); }
+  }
+  async function rescanSource(r:Run) {
+    const depth=(r.details?.scan_depth==='quick'?'quick':'deep') as 'quick'|'deep';
+    setBusy(true);setMessage('');
+    try {
+      const id=await rpc<string>('platform_self_heal_run_now');
+      await continueSourceScan(id,depth,{forceFresh:true});
+    } catch(e) { setMessage(formatPlatformError(e)); await load().catch(()=>undefined); }
+    finally { setScanActivity(null);setBusy(false); }
+  }
+  async function pauseSourceScan(runId:string) {
+    setBusy(true);setMessage('');
+    try {
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'scan_pause',run_id:runId}});
       if(error) throw new Error(error.message);
       if(data?.error) throw new Error(String(data.error));
-      const scan=data?.scan;
-      const summary=scan?.summary;
-      setMessage(scan
-        ? `Quét ${depth==='quick'?'nhanh':'sâu'}: ${summary?.total ?? 0} phát hiện (nghiêm trọng: ${summary?.critical ?? 0}, cao: ${summary?.high ?? 0}, trung bình: ${summary?.medium ?? 0}); ${scan.complete?'phạm vi quét hoàn tất':'kết quả chưa đầy đủ'}.`
-        : 'Lượt quét đã kết thúc nhưng chưa có báo cáo chi tiết.');
+      setMessage('Đã yêu cầu tạm dừng lượt quét; bước quét đang chạy sẽ dừng ở điểm lưu checkpoint gần nhất rồi giữ tiến độ để tiếp tục sau.');
       await load();
     } catch(e) { setMessage(formatPlatformError(e)); }
+    finally { setBusy(false); }
+  }
+  async function resumeSourceScan(r:Run) {
+    const depth=(r.details?.scan_depth==='quick'?'quick':'deep') as 'quick'|'deep';
+    setBusy(true);setMessage('');
+    try {
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'scan_resume',run_id:r.id}});
+      if(error) throw new Error(error.message);
+      if(data?.error) throw new Error(String(data.error));
+      await continueSourceScan(r.id,depth);
+    } catch(e) { setMessage(formatPlatformError(e)); await load().catch(()=>undefined); }
     finally { setScanActivity(null);setBusy(false); }
+  }
+  async function cancelSourceScan(runId:string) {
+    setBusy(true);setMessage('');
+    try {
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'scan_cancel',run_id:runId}});
+      if(error) throw new Error(error.message);
+      if(data?.error) throw new Error(String(data.error));
+      setMessage('Đã hủy lượt quét; checkpoint giữ trạng thái "cancelled" và lượt quét không tự tiếp tục.');
+      await load();
+    } catch(e) { setMessage(formatPlatformError(e)); }
+    finally { setBusy(false); }
   }
   async function stop() {
     setStopBusy(true);setMessage('');
@@ -356,6 +437,13 @@ export function SuperAdminSelfHealing() {
     <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu bảo trì</b><button className="btn small" disabled={busy || stopBusy} onClick={()=>void load()}>Làm mới</button></div>
       {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=>{
         const scan=r.details?.scan as {scan_id?:string;commit_sha?:string;depth?:string;complete?:boolean;summary?:{total?:number;critical?:number;high?:number;medium?:number};coverage?:{source_files_scanned?:number;source_files_eligible?:number;dependency_advisories?:string;runtime_health?:string};comparison?:{status?:string;counts?:{new?:number;resolved?:number;persistent?:number};baseline_commit_sha?:string|null};findings?:Array<{id:string;severity:string;path:string;line:number;message:string}>}|undefined;
+        const scanState=String(r.details?.scan_state??'');
+        const scanProgress=(r.details?.scan_progress??r.details?.scan) as {commit_sha?:string;coverage?:{source_files_scanned?:number;source_files_eligible?:number};incomplete_reasons?:string[]}|undefined;
+        const isScanRun=typeof r.details?.scan_depth==='string'||!!scan;
+        const scanStateLabel: Record<string,string>={running:'Đang quét',partial:'Chưa đủ phạm vi — đang tiếp tục tự động',paused:'Đã tạm dừng',issues_found:'Hoàn tất — có phát hiện',no_blocking_findings:'Hoàn tất — không có phát hiện chặn',failure:'Thất bại',cancelled:'Đã hủy'};
+        const reasonLabels: Record<string,string>={deadline_reached:'hết ngân sách thời gian mỗi lượt',file_read_failures:'có tệp đọc lỗi',selection_truncated:'danh sách tệp bị cắt theo giới hạn',tree_truncated:'cây mã nguồn từ GitHub bị cắt cụt',unowned_source_files:'có tệp nguồn ngoài ownership manifest',oversized_source_files:'có tệp nguồn quá lớn',paused:'đang tạm dừng',attempts_exhausted:'đã hết số lượt tiếp tục tối đa',stopped:'đã bị dừng'};
+        const coverageNow=scanProgress?.coverage;
+        const coveragePct=coverageNow&&coverageNow.source_files_eligible?Math.min(100,Math.round((coverageNow.source_files_scanned??0)/coverageNow.source_files_eligible*100)):null;
         const branches=Array.isArray(r.details?.branches)?r.details.branches as Array<{branch:string;ci_run_id:string}>:[];
         const workers=Array.isArray(r.details?.worker_runs)?r.details.worker_runs as Array<{id?:number;title?:string;branch?:string;status?:string;conclusion?:string|null;url?:string}>:[];
         return <div key={r.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}>
@@ -364,17 +452,27 @@ export function SuperAdminSelfHealing() {
           {r.details?.result==='no_failed_branch_ci'?<div className="small muted" style={{marginTop:8}}>Không có nhánh độc lập nào có CI thất bại ở commit mới nhất; không có worker sửa code nào được khởi chạy.</div>:null}
           {branches.length>0?<div className="small" style={{marginTop:8}}>Đã giao xử lý {branches.length} nhánh: {branches.map(x=>x.branch).join(', ')}</div>:null}
           {workers.length>0?<div className="small" style={{marginTop:8}}><b>Worker OpenCode:</b>{workers.map(w=><div key={w.id??w.url??w.title}>{w.branch??w.title??'Nhánh sửa'} · {w.status??'không rõ'}{w.conclusion?` · ${w.conclusion}`:''}{w.url?<> · <a href={w.url} target="_blank" rel="noreferrer">Mở workflow</a></>:null}</div>)}</div>:null}
-          {scan?<div className="small" style={{marginTop:8}}>
-            <div>Quét {scan.depth==='deep'?'sâu':'nhanh'} · {scan.complete?'Đủ phạm vi':'Chưa đủ phạm vi'} · {scan.coverage?.source_files_scanned??0}/{scan.coverage?.source_files_eligible??0} tệp nguồn</div>
-            <div>Phát hiện: {scan.summary?.total??0} · Critical {scan.summary?.critical??0} · High {scan.summary?.high??0} · Medium {scan.summary?.medium??0}</div>
-            {scan.comparison?.status==='compared'&&scan.comparison.counts?<div>Đối chiếu lượt trước: mới {scan.comparison.counts.new??0} · đã hết {scan.comparison.counts.resolved??0} · còn lại {scan.comparison.counts.persistent??0}</div>:null}
-            {scan.comparison?.status==='first_complete_scan'?<div className="muted">Đây là lượt quét đầy đủ đầu tiên; chưa có dữ liệu nền để đối chiếu.</div>:null}
-            {scan.comparison?.status==='incomplete_current_scan'?<div className="muted">Không kết luận phát hiện mới/đã hết vì lượt quét hiện tại chưa đủ phạm vi.</div>:null}
-            {scan.comparison?.status==='unavailable'?<div className="muted">Không đọc được lịch sử để đối chiếu; kết quả quét vẫn được lưu riêng.</div>:null}
-            <div className="muted">Commit: {scan.commit_sha?.slice(0,12)??'không rõ'} · Scan ID: {scan.scan_id??r.id}</div>
-            <div className="muted">Dependabot: {scan.coverage?.dependency_advisories??'không rõ'} · Runtime Production: không quét</div>
-            {scan.findings?.slice(0,5).map(f=><div key={f.id} style={{marginTop:4}}>[{f.severity.toUpperCase()}] {f.path}:{f.line} — {f.message}</div>)}
-            {(scan.findings?.length??0)>5?<div className="muted">Còn {(scan.findings?.length??0)-5} phát hiện khác.</div>:null}
+          {(scan||scanProgress)?<div className="small" style={{marginTop:8}}>
+            <div>Quét {((scan?.depth??String(r.details?.scan_depth??''))==='deep'?'sâu':'nhanh')} · {scan?.complete?'Đủ phạm vi':'Chưa đủ phạm vi'} · {scan?.coverage?.source_files_scanned??scanProgress?.coverage?.source_files_scanned??0}/{scan?.coverage?.source_files_eligible??scanProgress?.coverage?.source_files_eligible??0} tệp nguồn</div>
+            <div>Trạng thái quét: {scanStateLabel[scanState]??(scanState||'—')} · Bắt đầu: {r.details?.scan_started_at?new Date(String(r.details.scan_started_at)).toLocaleString('vi-VN'):'không rõ'} · Cập nhật gần nhất: {new Date(String(r.details?.scan_updated_at??r.details?.scan_finished_at??r.requested_at)).toLocaleString('vi-VN')}{r.details?.scan_error?` · Lỗi gần nhất: ${String(r.details.scan_error)}`:''}</div>
+            {coveragePct!==null?<div style={{height:8,border:'1px solid var(--line)',borderRadius:99,overflow:'hidden',marginTop:4}}><div style={{height:'100%',width:`${coveragePct}%`,background:'#2563eb'}}/></div>:null}
+            {Array.isArray(scanProgress?.incomplete_reasons)&&scanProgress.incomplete_reasons.length>0?<div className="muted">Chưa đủ phạm vi vì: {scanProgress.incomplete_reasons.map(x=>reasonLabels[x]??x).join('; ')}.</div>:null}
+            {typeof r.details?.scan_invocations==='number'?<div className="muted">Số lượt quét đã chạy: {String(r.details.scan_invocations)}/40 (mỗi lượt tối đa 45 giây, tự tiếp tục theo checkpoint).</div>:null}
+            {scan?<div>Phát hiện: {scan.summary?.total??0} · Critical {scan.summary?.critical??0} · High {scan.summary?.high??0} · Medium {scan.summary?.medium??0}</div>:null}
+            {scan?.comparison?.status==='compared'&&scan.comparison?.counts?<div>Đối chiếu lượt trước: mới {scan.comparison?.counts?.new??0} · đã hết {scan.comparison?.counts?.resolved??0} · còn lại {scan.comparison?.counts?.persistent??0}</div>:null}
+            {scan?.comparison?.status==='first_complete_scan'?<div className="muted">Đây là lượt quét đầy đủ đầu tiên; chưa có dữ liệu nền để đối chiếu.</div>:null}
+            {scan?.comparison?.status==='incomplete_current_scan'?<div className="muted">Không kết luận phát hiện mới/đã hết vì lượt quét hiện tại chưa đủ phạm vi.</div>:null}
+            {scan?.comparison?.status==='unavailable'?<div className="muted">Không đọc được lịch sử để đối chiếu; kết quả quét vẫn được lưu riêng.</div>:null}
+            <div className="muted">Commit: {(scan?.commit_sha??scanProgress?.commit_sha)?.slice(0,12)??'không rõ'} · Scan ID: {scan?.scan_id??r.id}</div>
+            <div className="muted">Dependabot: {scan?.coverage?.dependency_advisories??'không rõ'} · Runtime Production: không quét</div>
+            {scan?.findings?.slice(0,5).map(f=><div key={f.id} style={{marginTop:4}}>[{f.severity.toUpperCase()}] {f.path}:{f.line} — {f.message}</div>)}
+            {(scan?.findings?.length??0)>5?<div className="muted">Còn {(scan?.findings?.length??0)-5} phát hiện khác.</div>:null}
+          </div>:null}
+          {isScanRun?<div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}>
+            {(scanState==='running'||scanState==='partial')?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void pauseSourceScan(r.id)}>Tạm dừng quét</button>:null}
+            {(scanState==='paused'||scanState==='partial')?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void resumeSourceScan(r)}>Tiếp tục quét</button>:null}
+            {(scanState==='running'||scanState==='partial'||scanState==='paused')?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void cancelSourceScan(r.id)}>Hủy lượt quét</button>:null}
+            {scanState!=='running'?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void rescanSource(r)}>Quét lại từ đầu</button>:null}
           </div>:null}
         </div>;
       })}</div>}

@@ -13,10 +13,16 @@ import {
 } from "../../functions/platform-self-heal/slots.ts";
 import {
   canAdoptCheckpoint,
+  collectIncompleteReasons,
+  decideScanContinuation,
   finalizeScanOutcome,
   filterRemainingFiles,
+  hasPermanentCoverageBlocker,
   mergeCheckpointProgress,
+  scanLeaseActive,
+  scanLeaseRetryAfterMs,
   shouldPersistProgress,
+  MAX_SCAN_INVOCATIONS,
   SCAN_PERSIST_EVERY,
 } from "../../functions/platform-self-heal/scan-checkpoint.ts";
 
@@ -374,4 +380,60 @@ Deno.test("finalizeScanOutcome: phân biệt hoàn tất / một phần / thất
   assertEquals(failed.checkpointStatus, "failed");
   assertEquals(failed.scanState, "failed");
   assertEquals(failed.runStatus, "failure");
+});
+
+Deno.test("tự tiếp tục quét: chưa đủ coverage thì tiếp tục; rào cản cố định/giới hạn lượt/tạm dừng/hủy thì dừng đúng trạng thái", () => {
+  const base = {
+    complete: false, checkpointStatus: "partial" as const, paused: false,
+    stopped: false, permanentBlocker: false, invocationsUsed: 1,
+  };
+  assertEquals(decideScanContinuation(base), { resumable: true, action: "continue" });
+  assertEquals(decideScanContinuation({ ...base, invocationsUsed: MAX_SCAN_INVOCATIONS }).action, "terminal_partial");
+  assertEquals(decideScanContinuation({ ...base, invocationsUsed: MAX_SCAN_INVOCATIONS }).resumable, false);
+  assertEquals(decideScanContinuation({ ...base, permanentBlocker: true }).action, "terminal_partial");
+  assertEquals(decideScanContinuation({ ...base, paused: true }).action, "paused");
+  assertEquals(decideScanContinuation({ ...base, paused: true }).resumable, false);
+  assertEquals(decideScanContinuation({ ...base, complete: true, checkpointStatus: "complete" }).action, "complete");
+  assertEquals(decideScanContinuation({ ...base, stopped: true }).action, "cancelled");
+  assertEquals(decideScanContinuation({ ...base, checkpointStatus: "cancelled" }).action, "cancelled");
+  assertEquals(decideScanContinuation({ ...base, checkpointStatus: "failed" }).action, "failed");
+});
+
+Deno.test("lý do chưa đủ phạm vi + rào cản cố định + checkpoint failed vẫn adopt được để resume", () => {
+  assertEquals(collectIncompleteReasons({
+    deadlineReached: true, failedPaths: 2, selectionTruncated: false, treeTruncated: false,
+    unownedSourceFiles: 0, oversizedSourceFiles: 0, paused: false, attemptsExhausted: false, stopRequested: false,
+  }), ["deadline_reached", "file_read_failures"]);
+  assertEquals(collectIncompleteReasons({
+    deadlineReached: false, failedPaths: 0, selectionTruncated: true, treeTruncated: true,
+    unownedSourceFiles: 3, oversizedSourceFiles: 1, paused: true, attemptsExhausted: true, stopRequested: true,
+  }), ["selection_truncated", "tree_truncated", "unowned_source_files", "oversized_source_files", "paused", "attempts_exhausted", "stopped"]);
+  assertEquals(collectIncompleteReasons({
+    deadlineReached: false, failedPaths: 0, selectionTruncated: false, treeTruncated: false,
+    unownedSourceFiles: 0, oversizedSourceFiles: 0, paused: false, attemptsExhausted: false, stopRequested: false,
+  }), []);
+  assert(hasPermanentCoverageBlocker({ selectionTruncated: false, treeTruncated: false, unownedSourceFiles: 1, oversizedSourceFiles: 0 }));
+  assert(hasPermanentCoverageBlocker({ selectionTruncated: true, treeTruncated: false, unownedSourceFiles: 0, oversizedSourceFiles: 0 }));
+  assert(!hasPermanentCoverageBlocker({ selectionTruncated: false, treeTruncated: false, unownedSourceFiles: 0, oversizedSourceFiles: 0 }),
+    "lỗi đọc tệp tạm thời không phải rào cản cố định — lượt sau retry được");
+
+  const now = Date.parse("2027-01-15T10:00:00Z");
+  assert(canAdoptCheckpoint(
+    { commit_sha: "a".repeat(40), depth: "deep", status: "failed", updated_at: new Date(now - 60_000).toISOString() },
+    "a".repeat(40), "deep", now,
+  ), "checkpoint failed còn tiến độ phải resume được thay vì quét lại từ đầu");
+  assert(!canAdoptCheckpoint(
+    { commit_sha: "a".repeat(40), depth: "deep", status: "cancelled", updated_at: new Date(now - 60_000).toISOString() },
+    "a".repeat(40), "deep", now,
+  ), "checkpoint cancelled không được hồi sinh");
+});
+
+Deno.test("lease quét: còn hạn thì tiến trình khác phải chờ, hết hạn/mất lease thì nhận quyền", () => {
+  const now = Date.parse("2027-01-15T10:00:00Z");
+  assert(scanLeaseActive({ expiresAtMs: now + 1000 }, now));
+  assert(!scanLeaseActive({ expiresAtMs: now - 1000 }, now), "lease hết hạn không còn chặn lượt sau");
+  assert(!scanLeaseActive(null, now));
+  assertEquals(scanLeaseRetryAfterMs({ expiresAtMs: now + 5000 }, now), 5000);
+  assertEquals(scanLeaseRetryAfterMs({ expiresAtMs: now - 5000 }, now), 0);
+  assertEquals(scanLeaseRetryAfterMs(null, now), 0);
 });

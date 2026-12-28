@@ -23,16 +23,17 @@ evaluator or its findings.
 - Critical runtime observations are surfaced as `unhealthy`; degraded observations remain
   warnings.
 - `stop_status` reads the SA05 scheduled-job heartbeat, a separately validated latest
-  `workflow_dispatch` run of the exact worker workflow as `worker-heartbeat`, the latest
+  `workflow_dispatch` run of the exact worker workflow as `worker-execution`, the latest
   `workflow_run` reporter as `workflow-status`, and bounded public HTTPS reachability for
-  the two fixed domains. The reporter cannot satisfy worker-heartbeat coverage. Public
+  the two fixed domains. Neither a worker execution nor the reporter can satisfy independent worker-heartbeat coverage. Public
   reachability is labelled `public-http`, not Cloudflare API health.
 - Worker evidence is accepted only from the exact `.github/workflows/tms-self-heal-worker.yml`
   path on `main` with the `workflow_dispatch` event; reporter evidence is independently
   accepted only from the exact heartbeat workflow path on `main` with `workflow_run`.
-  Both expire under the evaluator's 15-minute freshness window. A recent worker run is a
-  last-execution signal, not an independent periodic liveness heartbeat; no dedicated
-  periodic heartbeat is active while the worker workflow remains manually dispatched.
+  Both expire under the evaluator's 15-minute freshness window. A recent worker run is recorded only as `worker-execution` (last-execution evidence),
+  never as `worker-heartbeat`. Independent worker-heartbeat coverage therefore remains
+  `unknown`; no dedicated periodic liveness heartbeat is active while the worker workflow
+  remains manually dispatched.
 - Cloudflare Pages deployment metadata and Supabase control-plane/Edge health remain
   unknown until their provider-authenticated read-only adapters and contract tests exist.
 - Public probes do not follow redirects, do not read response bodies, use a 5-second timeout,
@@ -47,7 +48,7 @@ evaluator or its findings.
    explicit project/scope grant. Do not access or modify SV1/SV2 storage, backup, or tenant
    business data as part of this work.
 3. Add an independent GitHub Actions worker heartbeat signal; the current latest-run status
-   reader is not a substitute for a dedicated heartbeat. Do not dispatch, cancel, rerun, or
+   reader is recorded only as worker execution and is not a dedicated heartbeat. Do not dispatch, cancel, rerun, or
    approve workflows.
 4. Add contract tests for provider response validation, tenant/app separation, credential
    redaction, stale evidence, and provider outage behavior.

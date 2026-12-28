@@ -144,8 +144,7 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
 
   // Phase 02.8: seed only tenant-scoped fixtures in the local CI database.
   // Auth, Vault lookup, Worker, RLS, collaboration RPCs and task transitions remain real.
-  const testDb = process.env.TMS_TEST_DB;
-  if (!testDb) throw new Error('Thiếu TMS_TEST_DB cho E2E AI Collaboration.');
+  // testDb đã được xác thực và tenant fixtures đã được tạo ở đầu test.
   const collaborationFixtureSql = String.raw`DO $fixture$
   DECLARE
     v_tenant uuid;

@@ -25,6 +25,7 @@ jobs:
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       STORAGE_BACKUP_KEEP: "100"
+      STORAGE_BACKUP_DISABLE_PRUNE: "true"
     steps:
       - uses: actions/checkout@v4
 
@@ -87,4 +88,4 @@ jobs:
         run: |
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -Atc "select count(*) from public.tenant_backups where kind='tay' and created_at > now() - interval '30 minutes'" | grep -qx '[1-9][0-9]*'
-          echo "PASS: đã tạo Storage backup mới; retention override=100 nên không xóa snapshot cũ."
+          echo "PASS: đã tạo Storage backup mới; cơ chế prune bị tắt, không xóa snapshot cũ."

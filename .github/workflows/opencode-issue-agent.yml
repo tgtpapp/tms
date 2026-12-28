@@ -214,7 +214,7 @@ jobs:
             echo "===== OWNER TASK ====="
             cat task-context.md
           } > full-agent-task.md
-          python .github/scripts/opencode_free_model_rotation.py --task-file full-agent-task.md --agent build --model-timeout 60
+          python .github/scripts/opencode_free_model_rotation.py --task-file full-agent-task.md --agent build --model-timeout 150
 
       - name: Validate patch and block protected paths
         id: patch

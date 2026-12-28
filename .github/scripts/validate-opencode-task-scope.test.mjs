@@ -10,12 +10,12 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, '.github/module-owne
 
 test('M01-M10 chỉ nhận file thuộc ownership rule cùng module', () => {
   for (let i = 1; i <= 10; i += 1) {
-    const scope = `M${String(i).padStart(2, '0')}`;
+    const scope = 'M' + String(i).padStart(2, '0');
     const rules = manifest.rules.filter((rule) => rule.scope === scope);
     const allowed = rules.flatMap((rule) => rule.paths).find((pattern) => !pattern.includes('*'));
-    assert.ok(allowed, `missing concrete ownership path for ${scope}`);
+    assert.ok(allowed, 'missing concrete ownership path for ' + scope);
     assert.equal(validateTaskScope(scope, [allowed], manifest).ok, true, scope);
-    const other = manifest.rules.find((rule) => /^M\\d{2}$/.test(rule.scope) && rule.scope !== scope);
+    const other = manifest.rules.find((rule) => /^M\d{2}$/.test(rule.scope) && rule.scope !== scope);
     const otherPath = other?.paths.find((pattern) => !pattern.includes('*'));
     if (otherPath) assert.equal(validateTaskScope(scope, [otherPath], manifest).ok, false, scope);
   }

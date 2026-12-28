@@ -11,6 +11,21 @@ export type OpenCodeDispatchInput =
   | { ok: true; prompt: string }
   | { ok: false; status: 400; error: string };
 
+// Chặn credential có hình dạng rõ ràng trước khi prompt được tạo thành Issue
+// (đường SA05 trực tiếp trước đây thiếu kiểm tra này, trong khi đường
+// module-task đã chặn secret — dán nhầm token sẽ lộ lên GitHub Issue).
+const SECRET_SHAPES = [
+  /gh[pousr]_[A-Za-z0-9]{20,}/,
+  /github_pat_[A-Za-z0-9_]{20,}/,
+  /sb_secret_[A-Za-z0-9_-]{10,}/,
+  /AIza[0-9A-Za-z_-]{30,}/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /\bsk-[A-Za-z0-9_-]{20,}/,
+  /\bsk_live_[A-Za-z0-9]{20,}\b/,
+  // JWT (vd service_role key của Supabase) gồm phần đầu eyJ... và hai đoạn nữa.
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
+];
+
 // Chỉ SA05 được giao trực tiếp; prompt phải có độ dài hợp lệ và không chứa HTML comment
 // (tránh nhúng marker điều khiển workflow vào nội dung Issue).
 export function validateOpenCodeDispatchInput(
@@ -29,6 +44,9 @@ export function validateOpenCodeDispatchInput(
   }
   if (prompt.includes("<!--") || prompt.includes("-->")) {
     return { ok: false, status: 400, error: "Prompt không được chứa HTML comment hoặc marker điều khiển." };
+  }
+  if (SECRET_SHAPES.some((pattern) => pattern.test(prompt))) {
+    return { ok: false, status: 400, error: "Prompt có vẻ chứa khóa bí mật; hãy loại bỏ trước khi giao việc." };
   }
   return { ok: true, prompt };
 }

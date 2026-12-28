@@ -62,10 +62,13 @@ export type OpenCodeTaskFormValidation =
 
 const SECRET_SHAPES = [
   /gh[pousr]_[A-Za-z0-9]{20,}/,
+  /github_pat_[A-Za-z0-9_]{20,}/,
   /sb_secret_[A-Za-z0-9_-]{10,}/,
   /AIza[0-9A-Za-z_-]{30,}/,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
   /\bsk-[A-Za-z0-9_-]{20,}/,
+  /\bsk_live_[A-Za-z0-9]{20,}\b/,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
 ];
 
 export function validateOpenCodeTaskForm(input: OpenCodeTaskFormInput): OpenCodeTaskFormValidation {

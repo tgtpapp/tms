@@ -61,6 +61,12 @@ export async function dispatchOpenCodeTaskCore(
   const settings = await deps.getSettings();
   if (!settings) return response(503, { error: "Không xác minh được Emergency Stop; từ chối giao việc (fail-closed)." });
   if (settings.stop_requested) return response(409, { error: "Emergency Stop đang bật; không giao việc OpenCode mới." });
+  // Giới hạn đồng thời cấu hình ở DB chỉ là đầu vào: ép về 1–3 ở server để giá
+  // trị hỏng/lớn bất thường (vd 999) không vô hiệu hóa quota agent.
+  const rawMaxConcurrent = Number(settings.max_concurrent_opencode_runs);
+  const maxConcurrent = Number.isFinite(rawMaxConcurrent)
+    ? Math.min(3, Math.max(1, Math.trunc(rawMaxConcurrent)))
+    : 1;
 
   // 2) Danh tính token phải là owner (giữ nguyên ràng buộc cũ).
   const identity = await deps.verifyIdentity();
@@ -75,10 +81,10 @@ export async function dispatchOpenCodeTaskCore(
   //    được xử lý bằng khóa hàng settings FOR UPDATE trong SQL: request thua bị từ chối
   //    rõ ràng (duplicate/at_capacity/stopped), không bao giờ vượt hạn mức.
   const scope = await normalizeOpenCodeTaskScope(module, input.prompt);
-  const claim = await deps.claimSlot(scope, settings.max_concurrent_opencode_runs);
+  const claim = await deps.claimSlot(scope, maxConcurrent);
   if (claim === "stopped") return response(409, { error: "Emergency Stop đang bật; không giao việc OpenCode mới." });
   if (claim === "at_capacity") {
-    return response(409, { error: `Đã đạt giới hạn ${settings.max_concurrent_opencode_runs} nhiệm vụ OpenCode đồng thời; chờ hoàn tất trước khi giao việc mới.` });
+    return response(409, { error: `Đã đạt giới hạn ${maxConcurrent} nhiệm vụ OpenCode đồng thời; chờ hoàn tất trước khi giao việc mới.` });
   }
   if (claim === "duplicate") {
     return response(409, { error: "Nhiệm vụ trùng: đã có một nhiệm vụ OpenCode cùng nội dung đang chạy; không tạo nhiệm vụ trùng." });
@@ -102,11 +108,18 @@ export async function dispatchOpenCodeTaskCore(
   }
 
   // 6) Re-check Emergency Stop NGAY TRƯỚC dispatch (Stop có thể chen sau khi claim).
+  // Fail-closed cả khi không đọc được settings (null): không xác minh được trạng
+  // thái dừng thì tuyệt đối không dispatch — trước đây null bị bỏ qua như "không dừng".
   const preDispatchSettings = await deps.getSettings();
-  if (preDispatchSettings?.stop_requested) {
+  if (preDispatchSettings?.stop_requested !== false) {
     await deps.closeIssue(issue.number, "emergency_stop_before_dispatch");
     await deps.releaseSlot(scope, "stopped_before_dispatch");
-    return response(409, { error: "Emergency Stop được kích hoạt trong lúc chuẩn bị giao việc; đã đóng Issue và giải phóng slot.", issue_number: issue.number });
+    return response(409, {
+      error: preDispatchSettings
+        ? "Emergency Stop được kích hoạt trong lúc chuẩn bị giao việc; đã đóng Issue và giải phóng slot."
+        : "Không xác minh được Emergency Stop trước khi dispatch (fail-closed); đã đóng Issue và giải phóng slot.",
+      issue_number: issue.number,
+    });
   }
 
   const dispatch = await deps.dispatchWorkflow(issue.number);
@@ -124,13 +137,15 @@ export async function dispatchOpenCodeTaskCore(
   // 7) Stop chen NGAY SAU khi GitHub nhận dispatch: hủy run vừa kích hoạt (best-effort),
   //    đóng Issue, giải phóng slot và báo cáo 409 — không để nhiệm vụ chạy tiếp "lậu".
   const postDispatchSettings = await deps.getSettings();
-  if (postDispatchSettings?.stop_requested) {
+  if (postDispatchSettings?.stop_requested !== false) {
     const run = await deps.findRunForIssue(issue.number);
     if (run) await deps.cancelRun(run.id);
     await deps.closeIssue(issue.number, "emergency_stop_after_dispatch");
     await deps.releaseSlot(scope, "stopped_after_dispatch");
     return response(409, {
-      error: "Emergency Stop được kích hoạt ngay sau khi dispatch; đã hủy run và đóng Issue.",
+      error: postDispatchSettings
+        ? "Emergency Stop được kích hoạt ngay sau khi dispatch; đã hủy run và đóng Issue."
+        : "Không xác minh được Emergency Stop ngay sau dispatch (fail-closed); đã cố hủy run và đóng Issue.",
       issue_number: issue.number,
       cancelled_run_id: run?.id ?? null,
     });

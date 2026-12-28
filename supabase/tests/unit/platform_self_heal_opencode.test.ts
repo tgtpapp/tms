@@ -40,6 +40,22 @@ Deno.test("prompt sai độ dài hoặc chứa HTML comment bị từ chối", (
   assertEquals(injected.ok, false, "marker injection must be rejected");
 });
 
+Deno.test("đường SA05 trực tiếp từ chối prompt chứa khóa bí mật (không tạo Issue lộ token)", () => {
+  const secretPrompts = [
+    `Sửa lỗi kèm token ${["ghp_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"].join("")} trong ghi chú`,
+    `Sửa lỗi kèm token ${["github_pat_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890abcd"].join("")} trong ghi chú`,
+    `Sửa lỗi kèm khóa ${["sb_secret_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"].join("")} trong ghi chú`,
+    `Sửa lỗi kèm khóa ${["sk_live_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234"].join("")} trong ghi chú`,
+    `Sửa lỗi kèm khối ${["-----BEGIN RSA ", "PRIVATE KEY-----"].join("")} trong ghi chú giao việc`,
+    // JWT ba đoạn kiểu service_role key của Supabase
+    `Sửa lỗi kèm chuỗi ${["eyJhbGciOiJIUzI1NiJ9", "eyJyb2xlIjoic2VydmljZV9yb2xlIn0", "signaturepart123456"].join(".")} trong ghi chú`,
+  ];
+  for (const prompt of secretPrompts) {
+    const result = validateOpenCodeDispatchInput({ module: "SA05", prompt });
+    assertEquals(result.ok, false, "prompt chứa secret phải bị từ chối trước khi tạo Issue");
+  }
+});
+
 Deno.test("Issue dispatch có marker SA05 riêng và KHÔNG chứa marker của luồng Issue tự do", () => {
   const issue = buildOpenCodeTaskIssue("11111111-2222-3333-4444-555555555555", VALID_PROMPT);
   assert(issue.body.startsWith(OPENCODE_DISPATCH_MARKER), "dispatch marker must lead the body");

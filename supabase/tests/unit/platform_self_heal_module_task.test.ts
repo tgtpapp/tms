@@ -6,6 +6,7 @@ import {
   isWorkflowScopeEnforced,
   mapOpenCodeTaskStatus,
   MODULE_TASK_OPTIONS,
+  needsLiveModuleTaskReverification,
   OPENCODE_DISPATCH_MARKER,
   PROMPT_MAX_LENGTH,
   validateModuleTaskInput,
@@ -71,6 +72,17 @@ Deno.test("validation rejects short, overlong and secret-shaped prompts", () => 
     prompt: `Sửa lỗi đăng nhập sau khi dán token ${token} vào cấu hình`,
   });
   assertEquals(withSecret.ok, false);
+  for (const secret of [
+    ["github_pat_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890abcd"].join(""),
+    ["sk_live_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234"].join(""),
+    ["eyJhbGciOiJIUzI1NiJ9", "eyJyb2xlIjoic2VydmljZV9yb2xlIn0", "signaturepart123456"].join("."),
+  ]) {
+    assertEquals(
+      validateModuleTaskInput({ ...validInput, prompt: `Sửa lỗi đăng nhập sau khi dán ${secret} vào cấu hình` }).ok,
+      false,
+      "secret shape mới phải bị chặn đồng bộ với đường SA05 trực tiếp",
+    );
+  }
 });
 
 Deno.test("issue payload carries marker, module scope, depth and prompt without leaking prompt into title", () => {
@@ -143,6 +155,19 @@ Deno.test("validation rejects prompts carrying HTML comments / workflow markers"
     validateModuleTaskInput({ ...validInput, prompt: "Sửa lỗi này kèm marker cũ tms-opencode-free-task trong comment <!-- x -->" }).ok,
     false,
   );
+});
+
+Deno.test("draft_pr_ready đã xác minh phải được xác minh live lại khi làm mới, không lật thành blocked", () => {
+  // refresh chỉ đặt run="success" sau khi xác minh live Draft PR; map cố ý
+  // không tin URL lưu trữ nên trả "blocked" — early-return theo map đó sẽ làm
+  // mất trạng thái đã xác minh. Helper này là cổng ngoại lệ duy nhất.
+  assertEquals(needsLiveModuleTaskReverification("success", { module_task_status: "draft_pr_ready" }), true);
+  assertEquals(needsLiveModuleTaskReverification("cancelled", { module_task_status: "draft_pr_ready" }), false,
+    "run đã hủy do Emergency Stop không bao giờ hồi sinh");
+  assertEquals(needsLiveModuleTaskReverification("failure", { module_task_status: "draft_pr_ready" }), false);
+  assertEquals(needsLiveModuleTaskReverification("success", { module_task_status: "running" }), false);
+  assertEquals(needsLiveModuleTaskReverification("success", null), false);
+  assertEquals(needsLiveModuleTaskReverification("running", { module_task_status: "draft_pr_ready" }), false);
 });
 
 Deno.test("shared-ci #634: workflow enforces every allowlisted scope; unknown scopes stay fail-closed", () => {

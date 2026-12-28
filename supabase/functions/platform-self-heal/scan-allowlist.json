@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "rule": "env-exfiltration-risk",
+      "path": "supabase/functions/platform-self-heal/index.ts",
+      "reason": "Edge orchestrator đọc biến môi trường cấu hình vận hành và gọi GitHub API tại endpoint cố định trong mã; đã rà soát, không gửi dữ liệu cấu hình ra endpoint ngoài danh sách này.",
+      "expiresAt": "2027-06-30T00:00:00.000Z"
+    }
+  ]
+}

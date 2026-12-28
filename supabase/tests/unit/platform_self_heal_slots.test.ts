@@ -226,6 +226,56 @@ Deno.test("Emergency Stop chen ngay sau dispatch → hủy run vừa kích hoạ
   assert(String(result.body.error).includes("Emergency Stop"));
 });
 
+Deno.test("không đọc được Emergency Stop NGAY TRƯỚC dispatch (null) → fail-closed: không dispatch, đóng Issue, giải phóng slot", async () => {
+  const state = freshState();
+  const deps = fakeDeps(state);
+  let reads = 0;
+  deps.getSettings = async () => {
+    reads++;
+    if (reads === 2) return null; // lần đọc trước dispatch lỗi/không xác minh được
+    return { stop_requested: state.stopRequested, max_concurrent_opencode_runs: state.maxOpenCode };
+  };
+  const result = await dispatchOpenCodeTaskCore({ module: "SA05", prompt: VALID_PROMPT }, deps);
+  assertEquals(result.status, 409);
+  assert(String(result.body.error).includes("Không xác minh được Emergency Stop"), "phải báo fail-closed khi không xác minh được trạng thái dừng");
+  assertEquals(state.dispatched.length, 0, "tuyệt đối không dispatch khi chưa xác minh được Emergency Stop");
+  assertEquals(state.issues[0].open, false, "Issue phải được đóng");
+  assertEquals(state.activeSlots.size, 0, "slot phải được giải phóng");
+});
+
+Deno.test("không đọc được Emergency Stop NGAY SAU dispatch (null) → hủy run vừa kích hoạt + đóng Issue + giải phóng slot", async () => {
+  const state = freshState();
+  const deps = fakeDeps(state);
+  let reads = 0;
+  deps.getSettings = async () => {
+    reads++;
+    if (reads === 3) return null; // lần đọc sau dispatch lỗi/không xác minh được
+    return { stop_requested: state.stopRequested, max_concurrent_opencode_runs: state.maxOpenCode };
+  };
+  const result = await dispatchOpenCodeTaskCore({ module: "SA05", prompt: VALID_PROMPT }, deps);
+  assertEquals(result.status, 409);
+  assert(String(result.body.error).includes("Không xác minh được Emergency Stop"), "phải báo fail-closed khi không xác minh được trạng thái dừng");
+  assertEquals(state.dispatched.length, 1, "dispatch đã được GitHub nhận");
+  assertEquals(state.cancelledRuns.length, 1, "run vừa kích hoạt phải bị hủy thay vì chạy tiếp khi chưa xác minh được trạng thái dừng");
+  assertEquals(state.issues[0].open, false);
+  assertEquals(state.activeSlots.size, 0);
+});
+
+Deno.test("giới hạn đồng thời từ cấu hình bị ép về tối đa 3 ở server (quota không bị nới bởi giá trị DB hỏng)", async () => {
+  const state = freshState({ maxOpenCode: 999 });
+  const deps = fakeDeps(state);
+  const prompts = [
+    "Kiểm tra ép giới hạn đồng thời ở server cho nhiệm vụ SA05 số một.",
+    "Kiểm tra ép giới hạn đồng thời ở server cho nhiệm vụ SA05 số hai.",
+    "Kiểm tra ép giới hạn đồng thời ở server cho nhiệm vụ SA05 số ba.",
+    "Kiểm tra ép giới hạn đồng thời ở server cho nhiệm vụ SA05 số bốn.",
+  ];
+  const results = await Promise.all(prompts.map((prompt) => dispatchOpenCodeTaskCore({ module: "SA05", prompt }, deps)));
+  assertEquals(results.filter((result) => result.status === 202).length, 3, "chỉ đúng 3 dispatch được nhận dù cấu hình ghi 999");
+  assertEquals(results.filter((result) => result.status === 409).length, 1);
+  assertEquals(state.dispatched.length, 3);
+});
+
 Deno.test("không đọc được trạng thái GitHub → fail-closed 502, không tạo Issue, không claim", async () => {
   const state = freshState({ githubReadable: false });
   const deps = fakeDeps(state);

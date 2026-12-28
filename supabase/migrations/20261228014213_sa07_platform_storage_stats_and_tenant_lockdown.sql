@@ -1,0 +1,5 @@
+-- Stub khớp lịch sử migration: SA07 được áp trực tiếp lên Production qua connector
+-- lúc 2026-12-28T01:42:13Z với version tự động 20261228014213. Thân schema SA07 nằm
+-- trong file 20270117000000_sa07_platform_storage_stats_and_tenant_lockdown.sql (đã áp
+-- dụng trên Production). File này KHÔNG chứa SQL thực thi — chỉ tồn tại để
+-- `supabase db push` khớp được lịch sử remote/local thay vì fail vì lệch version.

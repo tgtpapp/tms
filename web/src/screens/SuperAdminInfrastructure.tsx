@@ -14,6 +14,26 @@ import {
   type InfraHealthResult,
 } from '../lib/superAdmin';
 
+const SUPABASE_REGIONS = [
+  { value: 'us-west-1', label: 'West US (North California)' },
+  { value: 'us-west-2', label: 'West US (Oregon)' },
+  { value: 'us-east-1', label: 'East US (North Virginia)' },
+  { value: 'us-east-2', label: 'East US (Ohio)' },
+  { value: 'ca-central-1', label: 'Canada (Central)' },
+  { value: 'eu-west-1', label: 'West EU (Ireland)' },
+  { value: 'eu-west-2', label: 'West Europe (London)' },
+  { value: 'eu-west-3', label: 'West EU (Paris)' },
+  { value: 'eu-central-1', label: 'Central EU (Frankfurt)' },
+  { value: 'eu-central-2', label: 'Central Europe (Zurich)' },
+  { value: 'eu-north-1', label: 'North EU (Stockholm)' },
+  { value: 'ap-south-1', label: 'South Asia (Mumbai)' },
+  { value: 'ap-southeast-1', label: 'Southeast Asia (Singapore) — giống SV1' },
+  { value: 'ap-northeast-1', label: 'Northeast Asia (Tokyo)' },
+  { value: 'ap-northeast-2', label: 'Northeast Asia (Seoul)' },
+  { value: 'ap-southeast-2', label: 'Oceania (Sydney)' },
+  { value: 'sa-east-1', label: 'South America (São Paulo)' },
+] as const;
+
 function infraLabel(value: string | null | undefined): string {
   const key = (value ?? '').toLowerCase().replace(/[ _-]+/g, ' ').trim();
   const labels: Record<string, string> = {
@@ -93,6 +113,7 @@ export function SuperAdminInfrastructure() {
     name: '',
     display_name: '',
     adapter_type: '',
+    region: 'ap-southeast-1',
     component_name: '',
     component_type: '',
     endpoint: '',
@@ -137,7 +158,10 @@ export function SuperAdminInfrastructure() {
         component_name: addForm.component_name.trim(),
         component_type: addForm.component_type.trim(),
         endpoint: addForm.endpoint.trim() || null,
-        config: addForm.config ? JSON.parse(addForm.config) : {},
+        config: {
+          ...(addForm.config ? JSON.parse(addForm.config) : {}),
+          ...(addForm.adapter_type.trim().toLowerCase() === 'supabase' ? { region: addForm.region } : {}),
+        },
         credentials: [],
       });
       await platformWriteAudit({
@@ -153,7 +177,7 @@ export function SuperAdminInfrastructure() {
         },
       });
       toast('ok', 'Đã thêm nhà cung cấp ' + addForm.display_name);
-      setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', component_name: '', component_type: '', endpoint: '', config: '{}', reason: '' });
+      setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', region: 'ap-southeast-1', component_name: '', component_type: '', endpoint: '', config: '{}', reason: '' });
       setOpenAdd(false);
       await load();
     } catch (e2) {
@@ -299,6 +323,17 @@ export function SuperAdminInfrastructure() {
             Loại adapter
             <input value={addForm.adapter_type} onChange={setField('adapter_type')} placeholder="cloudflare, supabase, neon, s3… (mã bộ tích hợp)" required />
           </label>
+          {addForm.adapter_type.trim().toLowerCase() === 'supabase' && (
+            <label>
+              Khu vực máy chủ (Region)
+              <select value={addForm.region} onChange={setField('region')} required>
+                {SUPABASE_REGIONS.map((region) => (
+                  <option key={region.value} value={region.value}>{region.label} · {region.value}</option>
+                ))}
+              </select>
+              <span className="muted small">Mặc định Singapore (ap-southeast-1), cùng khu vực với SV1. Khu vực được lưu trong cấu hình hạ tầng.</span>
+            </label>
+          )}
           <label>
             Tên thành phần cần giám sát
             <input value={addForm.component_name} onChange={setField('component_name')} placeholder="Ví dụ: API môi trường thật / Cơ sở dữ liệu" required />

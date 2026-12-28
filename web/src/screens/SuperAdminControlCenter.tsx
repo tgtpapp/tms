@@ -110,7 +110,7 @@ export function SuperAdminControlCenter() {
             {PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
           </select>
           <select
-            className="sa-theme-select"
+            className="sa-motion-select"
             aria-label="Hiệu ứng chuyển động"
             title="Hiệu ứng chuyển động · giảm hiệu ứng để tiết kiệm pin và hạn chế kích thích thị giác"
             value={ui.motion}

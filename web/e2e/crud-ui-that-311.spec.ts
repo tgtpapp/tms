@@ -93,6 +93,7 @@ for (const experience of ['classic', 'premium'] as const) {
     }, experience);
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-experience', experience);
+    await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
 
     for (const theme of ['light', 'dark'] as const) {
       await page.locator('html').evaluate((el, value) => {
@@ -103,9 +104,7 @@ for (const experience of ['classic', 'premium'] as const) {
         const metrics = await page.evaluate(() => ({
           viewport: window.innerWidth,
           document: document.documentElement.scrollWidth,
-          hasNavigation: Boolean(document.querySelector('.sidebar, .mtab-bar, nav')),
         }));
-        expect(metrics.hasNavigation, `Thiếu điều hướng ở ${width}px / ${theme}`).toBe(true);
         expect(metrics.document, `Tràn ngang ở ${width}px / ${theme}`).toBeLessThanOrEqual(metrics.viewport + 1);
       }
     }

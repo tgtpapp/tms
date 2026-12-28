@@ -6,8 +6,11 @@ on:
       apply:
         description: "false = chỉ dry-run; true = áp migration schema lên SV2"
         required: true
-        type: boolean
-        default: false
+        type: choice
+        options:
+          - "false"
+          - "true"
+        default: "false"
       confirm_project_ref:
         description: "Khi apply=true, nhập chính xác project ref SV2"
         required: false
@@ -31,7 +34,6 @@ jobs:
     timeout-minutes: 45
     env:
       SV2_DATABASE_URL: ${{ secrets.SV2_DATABASE_URL }}
-      APPLY_SCHEMA: ${{ inputs.apply }}
       CONFIRM_PROJECT_REF: ${{ inputs.confirm_project_ref }}
     steps:
       - uses: actions/checkout@v4
@@ -50,14 +52,27 @@ jobs:
           }
           python3 - <<'PY'
           import os
-          from urllib.parse import urlparse, unquote
+          from urllib.parse import unquote
           ref = os.environ["SV2_PROJECT_REF"]
-          parsed = urlparse(os.environ["SV2_DATABASE_URL"])
-          host = (parsed.hostname or "").lower()
-          user = unquote(parsed.username or "")
+          raw = os.environ["SV2_DATABASE_URL"].strip()
+          scheme, sep, remainder = raw.partition("://")
+          if not sep or scheme.lower() not in ("postgres", "postgresql"):
+              raise SystemExit("SV2_DATABASE_URL sai định dạng PostgreSQL; đã chặn trước khi kết nối.")
+          authority = remainder.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+          if "@" not in authority:
+              raise SystemExit("SV2_DATABASE_URL thiếu phần xác thực; đã chặn trước khi kết nối.")
+          userinfo, hostport = authority.rsplit("@", 1)
+          username = unquote(userinfo.split(":", 1)[0])
+          if hostport.startswith("["):
+              closing = hostport.find("]")
+              if closing < 0:
+                  raise SystemExit("SV2_DATABASE_URL có host không hợp lệ; đã chặn.")
+              host = hostport[1:closing].lower()
+          else:
+              host = hostport.split(":", 1)[0].lower()
           direct = host == f"db.{ref}.supabase.co"
-          pooler = host.endswith(".pooler.supabase.com") and ref in user
-          if parsed.scheme not in ("postgres", "postgresql") or not (direct or pooler):
+          pooler = host.endswith(".pooler.supabase.com") and ref in username
+          if not (direct or pooler):
               raise SystemExit("SV2_DATABASE_URL không trỏ đúng project SV2; đã chặn trước khi kết nối.")
           print("Đích kết nối đã khớp project ref SV2.")
           PY
@@ -80,13 +95,13 @@ jobs:
           echo "SV2 chưa có bảng nghiệp vụ; có thể chạy dry-run hoặc bootstrap schema."
 
       - name: Dry-run - xem trước toàn bộ migration
-        if: ${{ inputs.apply != true }}
+        if: ${{ inputs.apply != 'true' }}
         run: |
           set -euo pipefail
           supabase db push --db-url "$SV2_DATABASE_URL" --include-all --dry-run
 
       - name: Chặn nếu chưa xác nhận đúng project ref
-        if: ${{ inputs.apply == true }}
+        if: ${{ inputs.apply == 'true' }}
         run: |
           set -euo pipefail
           [ "$CONFIRM_PROJECT_REF" = "$SV2_PROJECT_REF" ] || {
@@ -95,14 +110,14 @@ jobs:
           }
 
       - name: Áp migration schema lên riêng SV2
-        if: ${{ inputs.apply == true }}
+        if: ${{ inputs.apply == 'true' }}
         run: |
           set -euo pipefail
           echo "Target cố định: SV2 $SV2_PROJECT_REF. Không sử dụng credential SV1."
           supabase db push --db-url "$SV2_DATABASE_URL" --include-all --yes
 
       - name: Đối chiếu migration và RLS sau bootstrap
-        if: ${{ inputs.apply == true }}
+        if: ${{ inputs.apply == 'true' }}
         run: |
           set -euo pipefail
           expected="$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')"

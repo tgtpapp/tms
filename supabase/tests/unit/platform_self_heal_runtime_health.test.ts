@@ -121,3 +121,33 @@ Deno.test("public HTTPS evidence is distinct from authenticated Cloudflare API e
 Deno.test("empty runtime coverage is unknown, never healthy", () => {
   assertEquals(summarizeRuntimeHealth([]).status, "unknown");
 });
+
+Deno.test("workflow reporter evidence cannot satisfy independent worker heartbeat coverage", () => {
+  const reporter = evidence({
+    source: "github-actions",
+    component: "workflow-status",
+    observedAt: "2026-12-28T07:59:00.000Z",
+  });
+  const result = evaluateRuntimeCoverage(
+    [reporter],
+    [
+      { source: "github-actions", component: "worker-heartbeat" },
+      { source: "github-actions", component: "workflow-status" },
+    ],
+    now,
+  );
+  assertEquals([result.healthy, result.unknown], [1, 1]);
+  assertEquals(result.findings[0].code, "runtime-evidence-missing");
+  assertEquals(result.findings[1].status, "healthy");
+});
+
+Deno.test("worker heartbeat from an old worker execution becomes unknown", () => {
+  const worker = evidence({
+    source: "github-actions",
+    component: "worker-heartbeat",
+    observedAt: "2026-12-28T07:00:00.000Z",
+    collectedAt: "2026-12-28T07:00:00.000Z",
+  });
+  const result = evaluateRuntimeEvidence(worker, now, 15 * 60 * 1000);
+  assertEquals([result.status, result.code], ["unknown", "runtime-evidence-stale"]);
+});

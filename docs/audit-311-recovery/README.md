@@ -13,6 +13,14 @@ Khôi phục công việc trên nhánh mới từ main hiện tại, không nh�
 - `web/e2e/crud-ui-that-311.spec.ts`: CRUD UI thật cho Classic/Premium (đăng nhập, tạo, sửa, hủy xóa, xác nhận xóa) cần owner fixture LOCAL/CI qua `TMS_311_OWNER_EMAIL` và `TMS_311_OWNER_PASSWORD`. Responsive 390/820/1366 và Light/Dark được tách thành test độc lập trên trang đăng nhập, không cần fixture; thiếu credential chỉ SKIP CRUD.
 - Báo cáo cũ tại commit `ba39b96fe565fcfbe9848bf2402eeec89e98c5c8` không được sao chép nguyên trạng vì chứa kết luận nghiệm thu quá mức so với test thực tế. Giữ làm nguồn tham khảo lịch sử, không coi là bằng chứng PASS.
 
+## Kết quả rà soát mã nguồn bổ sung
+
+- Các màn nghiệp vụ đã kiểm tra tĩnh: `Routes.tsx`, `Sell.tsx`, `Trips.tsx`, `Vehicles.tsx`, `Driver.tsx`, `Fuel.tsx`, `Repairs.tsx`, `Parcels.tsx`, `Charters.tsx`. Có các nút tác vụ/CRUD trong JSX; đây chỉ là xác nhận mã có khai báo nút, không xác nhận click/runtime thành công.
+- Tìm kiếm `data-experience`, `data-ui`, `getExperienceMode` và `experience-mode` trong `web/src/screens` không thấy nhánh UI riêng theo Classic/Premium. Các màn nghiệp vụ dùng chung JSX; Premium chủ yếu áp phong cách qua `styles.premium.css`.
+- Rà soát `styles.premium.css`: không thấy selector tổng quát ẩn/vô hiệu hóa `.btn` hoặc các nút CRUD. Quy tắc bảng mobile dùng cuộn ngang; cần kiểm tra hit-target/overlay trực tiếp khi có runtime.
+- `DeleteButton.tsx` xác nhận UI xóa có nút “Xóa”, “Xóa hẳn” và “Thôi”; test #311 đã khớp đúng nhãn và nội dung xác nhận của tuyến.
+- Chưa phát hiện lỗi giao diện sản phẩm đủ bằng chứng để sửa an toàn trong lượt rà soát tĩnh này. Không chỉnh CSS hoặc component chỉ dựa trên phỏng đoán.
+
 ## Các thiếu sót đã xác định cần xử lý
 1. CRUD API không thay thế cho thao tác thực qua UI. Phải mở form, thực hiện thêm/sửa/xóa, xác nhận và hủy trên giao diện.
 2. Kịch bản hủy xóa cũ chỉ bỏ qua lời gọi API, chưa thao tác nút Hủy trong hộp thoại xác nhận. Kịch bản UI mới đã thao tác nút “Thôi” và xác minh bản ghi còn.

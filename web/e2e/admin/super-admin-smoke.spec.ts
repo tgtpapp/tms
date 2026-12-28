@@ -100,6 +100,10 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
   await page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).click();
   await expect(page.locator('.sa-page-heading h1')).toHaveText('Quản lý doanh nghiệp');
   await expect(page.getByRole('heading', { name: 'Danh sách doanh nghiệp', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Tài khoản Super Admin', exact: true }).click();
+  await expect(page.locator('.sa-page-heading h1')).toHaveText('Tài khoản Super Admin');
+  await page.getByRole('button', { name: 'Nhật ký kiểm toán', exact: true }).click();
+  await expect(page.locator('.sa-page-heading h1')).toHaveText('Nhật ký kiểm toán – Nền tảng');
 
   await page.getByRole('button', { name: 'Chuyển sang giao diện tối' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');

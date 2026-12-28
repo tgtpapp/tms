@@ -560,3 +560,52 @@ Tenant isolation: RLS bật 6/6 bảng SA05, 0 policy, 0 grant cho `anon`/`authe
 
 ### 25.5 Kết luận theo §8 của lệnh: **SA05 – FAIL / BLOCKED**
 Toàn bộ kiểm tra chạy được tại HEAD đều PASS và SA05-owned defects = 0, nhưng chưa thể kết luận PASS 100% vì các tiêu chí bắt buộc còn thiếu bằng chứng/điều kiện: (1) E2E (I) và pgTAP NOT RUN do thiếu môi trường Docker/Supabase local; (2) sao lưu độc lập NOT VERIFIED (cần quyền Dashboard Supabase); (3) chức năng quét runtime/infrastructure chưa triển khai — cần quyết định phạm vi của chủ đầu tư nếu yêu cầu; (4) PR #650 chưa đồng bộ lên `8c7a26c` (head `opencode/task-648@e134657`) nên chưa có run CI nào cho các commit mới trên branch phiên; (5) 103 finding ngoài SA05 chờ chủ sở hữu tương ứng. Bước xử lý tiếp theo đúng thứ tự: cấp môi trường chạy E2E/pgTAP → xác minh backup ở Dashboard → đồng bộ PR #650 theo quy trình và chờ CI → quyết định phạm vi runtime scanning. Không tự merge, không deploy.
+
+## 26. 2026-12-28 — Vòng Master Prompt: đóng blocker bằng bằng chứng thay thế (pgTAP/PGlite, restore thật, smoke build) + phát hiện gap triển khai và xử lý đồng bộ theo §7
+
+### 26.1 pgTAP bằng môi trường thay thế an toàn — PASS (điều kiện môi trường được ghi rõ)
+
+Sandbox không có Docker/Supabase CLI (`which docker supabase` trống) nên pgTAP không chạy theo đường truyền thống. Phương án thay thế đã dùng: **PGlite** (Postgres 17 dạng WASM, `@electric-sql/pglite` + contrib `pgcrypto`) chạy ngay trong tiến trình Node, với **pgTAP 1.3.4 chính hãng** tải từ repo upstream `theory/pgtap` (đường dẫn cũ `pgTAP/pgTAP` trả 404; tag `v1.3.5` cũng 404) và cài thủ công vào schema `extensions` bằng chính Makefile upstream (thay `MODULE_PATHNAME→pgtap`, `__OS__→Linux`, `__VERSION__→1.3` — lưu ý token `1.3.4` gây `syntax error at or near ".4"`, đúng upstream là `NUMVERSION=1.3`). Stub tối thiểu trong môi trường thay thế: roles `anon/authenticated/service_role`, `auth.users`, `auth.uid()=null`, `app.is_platform_admin()=false`, bảng `public.audit_logs` tối thiểu; cấp `usage` trên schema `extensions` và toàn bộ grant bảng/sequence cho `service_role` tương đương môi trường Supabase native. Áp 5 migration SA05 thật (`20270113/14/15/16/18`) đều OK. Kết quả: **101 → 27 ok / 0 not_ok; 102 → 25 ok / 0 not_ok; tổng 52 assertion PASS, exit 0**. Giới hạn trung thực: đây là bằng chứng pgTAP qua môi trường thay thế, **chưa phải** pgTAP native trên Supabase CLI — ghi rõ để không đánh đồng.
+
+### 26.2 Backup/restore — restore PASS (khớp md5 hai chiều), backup độc lập PARTIAL
+
+Đã xuất read-only từ Production SV1 qua connector (không ghi dữ liệu nào): settings 1 dòng (`enabled=true`, `schedule_mode=manual`, `stop_requested=false`, trần 3 vòng/30 phút/3 nhánh/1 OpenCode); runs 20 dòng; slots 7 dòng (đều đã release); scan checkpoints 0; heartbeat `ticked` lúc 2026-12-28 22:45:03Z. Cách sinh `restore_sql` toàn bộ bằng `format()` phía server bị connector truncate giữa kết quả nên **không** dùng bản chép tay; chuyển sang restore cột lõi + đối chiếu aggregate md5 hai chiều. Nạp dữ liệu vào PGlite sạch (5 migration thật) và tính lại cùng công thức: `runs_core_md5 = 8634076468dfe0dc1dea479c3f8b8277`, `slots_md5 = 499ef757d46ce2d18e9bed635f18c442` — **khớp 100% với Production**, counts 20/7/0, settings đóng gói `true|false|manual|3|1`, heartbeat `ticked`. → **RESTORE PASS** ở phạm vi cột lõi (cột `details` jsonb của runs nằm ngoài phạm vi hash). Về backup độc lập: tìm Google Drive theo tên chứa “backup” → **0 file**; 25 file gần nhất đều là giấy tờ nghiệp vụ. Không có artifact sao lưu độc lập nào xác minh được trong quyền hiện có → mục **backup evidence = PARTIAL** (export + restore thật đã chứng minh trong vòng này; sao lưu theo lịch độc lập vẫn là gap ngoài mã SA05).
+
+### 26.3 Smoke bản build Super Admin — PASS ở mức phục vụ tĩnh (thay thế E2E, ghi rõ giới hạn)
+
+`npm ci` trong sandbox sạch; `npm run build:admin` **PASS** (3.37s); phục vụ tĩnh thư mục `dist-admin`: `GET /` → **HTTP 200**, title đúng “TMS AI – Trung tâm quản trị nền tảng”; mọi asset mà index tham chiếu đều tồn tại thật trong bản build: JS chính 634405B, CSS 305562B, manifest 499B, icon 1469B. Giới hạn trung thực: đây là smoke-test mức build-artifact được phục vụ, **không phải** E2E trình duyệt tương tác (sandbox không có Playwright/browser, không đăng nhập Production). Mục E2E chính thức giữ trạng thái **PARTIAL**.
+
+### 26.4 Runtime SV1 / SV2 / Cloudflare (connector read-only)
+
+- **SV1 — PASS**: project `vnqkmaauqygnckgtshus` ACTIVE_HEALTHY, Postgres 17.12.0; Edge `platform-self-heal` ACTIVE **v33**, deploy lúc 2026-12-28T03:43:56Z bởi CI từ GitHub runner; heartbeat tươi nhất `ticked` 22:45:03Z, `last_error` null; RLS 6/6 bảng SA05, 0 policy/0 grant cho anon/authenticated giữ nguyên theo §24/§25 (không có thay đổi mã/DB nào trong vòng này trước §26).
+- **SV2 — BLOCKED ngoài quyền**: Supabase connector chỉ thấy đúng 1 project (SV1) — SV2 không truy cập được qua kết nối này. PR #644 OPEN (`repair/sv2-daily-readonly-heartbeat@1620490`) thêm duy nhất workflow `sv2-daily-readonly-heartbeat.yml` (chỉ SELECT, 09:00 ICT + chạy tay, bắt buộc secret `SV2_DATABASE_URL` có SSL, không dùng credential SV1); workflow chưa tồn tại trên nhánh mặc định → **0 lần chạy**, không có bằng chứng thực thi. `gh secret list` trả 403 “Resource not accessible by integration” — token hiện tại không đọc được danh sách secret nên **không xác minh được** tiền đề secret (không kết luận vắng mặt). Không tự merge PR #644 vì thuộc Shared Database, ngoài phạm vi SA05.
+- **Cloudflare — NOT PRESENT**: SA05 không có Cloudflare adapter; chuỗi “Cloudflare” duy nhất trong mã là lệnh cấm dùng Cloudflare Workers AI (`opencode-task.ts:71`). Runtime scanner chạy trên Supabase Edge (SV1). Tiêu chí “Cloudflare adapter” không được tuyên bố PASS; tạo adapter mới là thay đổi kiến trúc, ngoài quyền tự quyết trong lệnh này.
+- **Runtime/infrastructure scanning** theo nghĩa quét hạ tầng ngoài source: chưa triển khai — giữ nguyên kết luận §25.4, cần quyết định phạm vi của chủ đầu tư. Phân biệt rõ: runtime của chính SA05 (heartbeat/scan trên SV1) đang chạy thật và được chứng minh ở trên.
+
+### 26.5 Gap triển khai phát hiện được + xử lý đồng bộ theo §7 (merge → CI → deploy → xác minh)
+
+Đối chiếu ancestry sau khi deepen lịch sử shallow trong sandbox: `main` hiện tại (`52d9d98`) **chưa chứa** `aae0f62` (bản sửa §23) lẫn `858f73d` → Edge v33 đang chạy code **trước** §23. Đây là gap triển khai thật (không phải lỗi mã): mã đúng nhưng chưa lên Production. HEAD local = remote = `858f73da4af4d25a6684d00f55c023e3ed521cf2`; CI head `8164053` thấy ở vòng trước được giải thích — đó là merge-base của branch với `main` (commit §18), thời điểm CI cũ chạy. PR #650 vẫn OPEN/Draft tại `opencode/task-648@e134657`; nội dung của nó đã được cherry-pick thành `009d300` trên branch phiên từ vòng trước, nên merge branch phiên vào `main` sẽ đưa nội dung đó vào main và #650 trở thành thừa (đề xuất chủ sở hữu đóng sau khi merge hoàn tất; vòng này không tự đóng PR của luồng khác). Phạm vi diff của branch so với merge-base `8164053`: **19 file, toàn bộ thuộc SA05** (function `platform-self-heal`, test đơn vị của nó, `.github/module-ownership.json`, tài liệu SA05/EVOLUTION-MEMORY, `web/src/lib/opencodeModuleTask.ts` + test). `main` đã tiến 26 commit kể từ merge-base; chỉ **1 file** thay đổi cả hai phía (`.github/module-ownership.json`) — `git merge-tree` dự đoán merge sạch (exit 0), và kết quả auto-merge đã được kiểm chứng ngữ nghĩa: giữ nguyên entry phía main (`web/src/design-tokens.css`, shared-core) và entry phía branch (`platform_self_heal_ai_scanner.test.ts`), JSON hợp lệ. Chưa tồn tại PR nào cho branch phiên (`gh pr list --head` trống) — vòng này mở PR vào `main` theo đúng quy trình §7: merge `main`→branch → chạy lại kiểm tra bị ảnh hưởng → push → CI trên branch → mở PR → merge khi CI PASS → xác minh deploy (version Edge mới + heartbeat) → ghi kết quả ở §27. Không merge/deploy trước khi CI đạt.
+
+### 26.6 Bảng verdict theo §8 của Master Prompt (trung thực từng mục)
+
+| # | Mục | Trạng thái |
+|---|---|---|
+| 1 | Source scanning | **PASS** — Deep Scan complete 871/871, SA05-owned 0 (§25) |
+| 2 | Dependency scanning | **PASS** — `dependency_lockfile_failures=0`, không complete ảo (§23/§25) |
+| 3 | Malware/Backdoor | **PASS phạm vi SA05** — 0 finding thuộc SA05; 4 Critical còn lại là false positive đã phân loại ở module khác (§24) |
+| 4 | Upload | **PASS** — `decideUploadDisposition` + test nằm trong bộ 114/114 (§25) |
+| 5 | Runtime Scanner | **PASS trên SV1** — live-proof complete (§18), heartbeat `ticked` tươi; quét hạ tầng ngoài source chưa triển khai (26.4) |
+| 6 | Tenant Isolation | **PASS** — RLS 6/6, 0 policy/0 grant client; pgTAP thay thế 101 PASS (26.1) |
+| 7 | Authorization | **PASS** — Emergency Stop fail-closed, quota dispatch 1–3 phía server; pgTAP thay thế 102 PASS (26.1) |
+| 8 | Security alert | **PASS** — heartbeat/audit trail đầy đủ, `last_error` null; kênh alert ngoài instance chưa có (giữ nguyên §25.4) |
+| 9 | Backup evidence | **PARTIAL** — export read-only + restore thật PASS (26.2); không artifact sao lưu độc lập nào trên Drive |
+| 10 | Restore evidence | **PASS** — md5 hai chiều khớp Production (26.2) |
+| 11 | E2E | **PARTIAL** — smoke phục vụ tĩnh HTTP 200 PASS (26.3); browser E2E NOT RUN (thiếu môi trường) |
+| 12 | pgTAP | **PASS qua môi trường thay thế** 52/52 (26.1); pgTAP native Supabase CLI NOT RUN |
+| 13 | CI | **PASS tại mốc §25**; CI trên HEAD mới của vòng này: xác minh ở bước push, ghi tại §27 |
+| 14 | Deployment | **PENDING tại thời điểm §26** — main chưa chứa `aae0f62`; đang xử lý theo 26.5, kết quả tại §27 |
+| 15 | Production runtime | **PASS** — SV1 ACTIVE_HEALTHY, Edge ACTIVE, heartbeat tươi (26.4) |
+| 16 | SV1/SV2 | **SV1 PASS; SV2 BLOCKED ngoài quyền** — không truy cập được project, secret không xác minh được (26.4) |
+| 17 | Critical/High chưa xử lý thuộc SA05 | **0 — PASS** (4C/13H còn lại thuộc module khác, đã phân loại §24) |
+
+**Kết luận §26**: phạm vi mã SA05 đạt chuẩn nghiệm thu ở mọi mục kiểm tra được; toàn cục §8 **chưa** được tuyên bố PASS vì còn 5 điểm bằng chứng/điều kiện nằm ngoài mã SA05 (backup độc lập theo lịch, browser E2E, pgTAP native, runtime SV2, Cloudflare adapter không tồn tại) cộng với deployment đang được xử lý trong vòng này (§27 sẽ chốt bằng CI + xác minh Edge/heartbeat sau merge). Không đánh dấu PASS giả; không hạ mức bất kỳ tiêu chí nào.

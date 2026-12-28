@@ -27,12 +27,10 @@ const MENU: [string, [Template, string][]][] = [
   ['Quyết định', [['qd_bo_nhiem', 'Bổ nhiệm người điều hành vận tải'], ['qd_atgt', 'Thành lập Ban An toàn giao thông'],
     ['qd_giam_sat', 'Giao nhiệm vụ giám sát ATGT (kèm hồ sơ theo dõi)'], ['qd_thoi_viec', 'Thôi việc (kèm đơn xin nghỉ việc)'], ['quyet_dinh', 'Quyết định khác']]],
   ['Kế hoạch bảo dưỡng', [['qd_bd_nam', 'Quyết định ban hành kế hoạch năm (HS-01)'], ['ke_hoach_bd', 'Kế hoạch tổng thể năm (HS-02)']]],
-  ['Văn bản hành chính', [['cong_van', 'Công văn'], ['thong_bao', 'Thông báo']]],
-  ['Văn bản kinh doanh', [['thong_bao_gia_ve_tet', 'Thông báo giá vé Tết']]],
-  ['Kê khai giá cước', [['ke_khai_gia_tet', 'Hồ sơ kê khai giá vé Tết']]],
+  ['Văn bản hành chính', [['cong_van', 'Công văn'], ['thong_bao', 'Thông báo'], ['qd_bo_nhiem', 'Quyết định bổ nhiệm'], ['qd_atgt', 'Quyết định ATGT'], ['qd_giam_sat', 'Quyết định giao nhiệm vụ giám sát'], ['quyet_dinh', 'Quyết định khác']]],
+  ['Văn bản kinh doanh', [['thong_bao_gia_ve_tet', 'Thông báo giá vé Tết'], ['ke_khai_gia_tet', 'Hồ sơ kê khai giá vé Tết']]],
+  ['Biểu mẫu / chứng từ', [['giay_xac_nhan', 'Giấy xác nhận + giấy giới thiệu'], ['noi_quy_ld', 'Quyết định ban hành + Nội quy lao động']]],
   ['Hợp đồng', [['hd_bai_xe', 'Thuê bãi đậu xe']]],
-  ['Giấy xác nhận, giới thiệu', [['giay_xac_nhan', 'Người điều khiển xe vi phạm (xác nhận + giới thiệu)']]],
-  ['Nội quy, quy tắc', [['noi_quy_ld', 'Nội quy lao động (QĐ ban hành + Nội quy)']]],
   ['Tự soạn từ file Word / AI', [['word_qd', 'Quyết định'], ['word_cv', 'Công văn'], ['word_tb', 'Thông báo']]],
 ];
 function NewDocMenu({ onPick }: { onPick: (t: Template) => void }) {
@@ -241,6 +239,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   const [staff, setStaff] = useState<Staff[]>([]);
   const [year, setYear] = useState(today().slice(0, 4));
   const [code, setCode] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | OfficialDoc['status']>('all');
   const [q, setQ] = useState('');
   const [f, setF] = useState<Form | null>(null);
   const [conDau, setConDau] = useState(true);   // công tắc chung "In con dấu" (Cấu hình)
@@ -274,6 +273,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
   const years = [...new Set([today().slice(0, 4), ...docs.map((x) => String(x.year))])].sort().reverse();
   const ql = q.trim().toLowerCase();
   const shown = docs.filter((x) => String(x.year) === year && (!code || x.code === code)
+    && (statusFilter === 'all' || x.status === statusFilter)
     && (!ql || [x.number, x.title, staff.find((s) => s.id === x.staff_id)?.full_name].join(' ').toLowerCase().includes(ql)));
   const nameOf = (id: string | null) => (id ? staff.find((s) => s.id === id)?.full_name ?? '' : '');
 
@@ -556,16 +556,19 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
         <h2>Văn bản ({shown.length})</h2>
         {canAdd && <NewDocMenu onPick={startNew} />}
       </div>
-      <div className="grid3 form">
+      <div className="grid2 form">
         <label>Năm<select value={year} onChange={(e) => setYear(e.target.value)}>{years.map((y) => <option key={y}>{y}</option>)}</select></label>
         <label>Loại<select value={code} onChange={(e) => setCode(e.target.value)}><option value="">Tất cả</option>{Object.entries(CODE_NAME).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>Trạng thái<select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | OfficialDoc['status'])}>
+          <option value="all">Tất cả trạng thái</option><option value="hieu_luc">Đang hiệu lực</option><option value="da_huy">Đã hủy</option>
+        </select></label>
         <label>Tìm<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Số, trích yếu, người liên quan" /></label>
       </div>
       {busy && <p className="upload">{busy}</p>}
       {shown.length === 0 ? <p className="muted">Chưa có văn bản năm {year}.</p> : (
         <div className="table-wrap">
           <table className="plist doc-tbl">
-            <thead><tr><th>Số</th><th>Ngày ký</th><th>Loại</th><th>Trích yếu</th><th /></tr></thead>
+            <thead><tr><th>Số</th><th>Ngày ký</th><th>Loại</th><th>Trích yếu</th><th>Trạng thái</th><th /></tr></thead>
             <tbody>{shown.map((d) => (
               <tr key={d.id} className={d.status === 'da_huy' ? 'muted' : ''}>
                 <td className="doc-no">{d.template === 'giay_xac_nhan' ? <><b>{giayNumLabel(d.number, 'xn')}</b><div className="small muted">{giayNumLabel(d.number, 'gt')}</div></> : <b>{d.number}</b>}</td>
@@ -573,6 +576,7 @@ export function DocsScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
                 <td className="doc-tp">{tplOf(d.template).name}</td>
                 <td className="doc-tt">{d.title}{nameOf(d.staff_id) && <div className="small muted">{nameOf(d.staff_id)}</div>}
                   {d.status === 'da_huy' && <div className="small error-text">Đã hủy: {d.cancel_reason}</div>}</td>
+                <td>{d.status === 'da_huy' ? <span className="badge locked">Đã hủy</span> : <span className="badge">Đang hiệu lực</span>}</td>
                 <td className="doc-act"><div className="doc-acts">
                   <button className="btn small" aria-label={`Xem văn bản ${d.number}`} onClick={() => void preview(d.template, d.number, d.signed_on, d.title, d.content, d.staff_id)}>Xem / in</button>
                   {d.status === 'hieu_luc' && <>

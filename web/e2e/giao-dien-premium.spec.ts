@@ -94,7 +94,7 @@ test.describe('Giao diện Premium Enterprise', () => {
 
     // Nền trang tối: độ sáng thấp và chữ sáng — đảm bảo lớp CSS không ghi đè về nền trắng
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    const [, r, g, b] = /rgba?\((\d+), (\d+), (\d+)/.exec(bg) ?? [];
+    const [, r, g, b] = /rgba?\\((\\d+), (\\d+), (\\d+)/.exec(bg) ?? [];
     if (r) expect(Number(r) + Number(g) + Number(b)).toBeLessThan(200);
 
     for (const { w, h, ten } of SIZES) {
@@ -146,4 +146,40 @@ test.describe('Giao diện Premium Enterprise', () => {
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'premium');
   });
 
+  test('tùy chọn chuyển động tôn trọng thiết bị và cho phép ghi đè', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      localStorage.setItem('tms-giao-dien-2', JSON.stringify({ motion: 'system' }));
+    });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
+
+    await page.evaluate(() => {
+      const raw = JSON.parse(localStorage.getItem('tms-giao-dien-2') ?? '{}');
+      localStorage.setItem('tms-giao-dien-2', JSON.stringify({ ...raw, motion: 'full' }));
+    });
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'full');
+
+    await page.evaluate(() => {
+      const raw = JSON.parse(localStorage.getItem('tms-giao-dien-2') ?? '{}');
+      localStorage.setItem('tms-giao-dien-2', JSON.stringify({ ...raw, motion: 'off' }));
+      const probe = document.createElement('div');
+      probe.id = 'motion-off-probe';
+      probe.style.animation = 'pulse 1s infinite';
+      document.body.append(probe);
+    });
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+    await expect.poll(() => page.locator('#motion-off-probe').count()).toBe(0);
+    const animationName = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.animation = 'pulse 1s infinite';
+      document.body.append(probe);
+      const name = getComputedStyle(probe).animationName;
+      probe.remove();
+      return name;
+    });
+    expect(animationName).toBe('none');
+  });
 });

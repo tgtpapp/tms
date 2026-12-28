@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { duplicateKeys, isExplicitVexereUnassignedDriver, isSafeAutoApplyDate, parseVexere, uniqueMatch } from '../../src/lib/scheduleImport.ts';
+import { classifyDuplicateRows, duplicateKeys, isExplicitVexereUnassignedDriver, isSafeAutoApplyDate, parseVexere, uniqueMatch } from '../../src/lib/scheduleImport.ts';
 
 test('uniqueMatch returns the only exact match', () => {
   const rows = [{ id: 'a', key: '06:00' }, { id: 'b', key: '07:00' }];
@@ -126,4 +126,67 @@ test('auto-apply only accepts complete matched rows without protected trip state
   assert.equal(isSafeAutoApplyRow({ ...safe, v: null }, new Set()), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, e: null }, new Set()), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, trip: null }, new Set()), false);
+});
+
+test('identical Vexere source rows are deduplicated but conflicting assignments stay blocked', () => {
+  const key = '2026-12-28|route-1|di|06:00';
+  const exact = classifyDuplicateRows([key, key, 'other'], ['60H12663|pham manh hung', '60H12663|pham manh hung', '60F00458|trieu viet hai']);
+  assert.deepEqual([...exact.repeats], [1]);
+  assert.deepEqual([...exact.conflicts], []);
+  const conflict = classifyDuplicateRows([key, key], ['60H12663|pham manh hung', '60F00458|trieu viet hai']);
+  assert.deepEqual([...conflict.repeats], []);
+  assert.deepEqual([...conflict.conflicts], [0, 1]);
+});
+
+
+test('Vexere parser never imports more rows than the route trip total', () => {
+  const lines = [
+    '25/12/2026',
+    'Biên Hòa - Vũng Tàu',
+    'Chọn loại xe',
+    '36 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
+    ...Array.from({ length: 58 }, (_, i) => `${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`),
+  ];
+  const parsed = parseVexere(lines.join('\n'));
+  assert.equal(parsed.items.length, 36, 'không được biến 36 chuyến nguồn thành 58 chuyến nhập');
+  assert.equal(parsed.items[35].lai, '', 'giờ dư không được gán nhầm thành tên lái xe của chuyến cuối');
+  assert.deepEqual(parsed.warn, []);
+});
+
+
+test('Vexere parser associates a trip-count header that appears before the route name', () => {
+  const parsed = parseVexere([
+    '28/12/2026',
+    '1 Chuyến (0 Hủy)',
+    'BX Miền Đông - Đà Lạt',
+    'Chọn loại xe',
+    '06:00',
+    '60F-004.05',
+    'Nguyễn Văn A',
+    'Ghế ngồi 16 chỗ',
+    '100% (16 vé)',
+  ].join('\n'));
+  assert.equal(parsed.kind, 'vexere');
+  assert.equal(parsed.routes, 1);
+  assert.equal(parsed.items.length, 1);
+  assert.equal(parsed.items[0].tuyen, 'BX Miền Đông - Đà Lạt');
+  assert.deepEqual(parsed.warn, []);
+});
+
+
+test('repeated Vexere route headers cannot reset the trip limit and duplicate the same snapshot', () => {
+  const times = (start: number, count: number) => Array.from({ length: count }, (_, i) => {
+    const n = start + i;
+    return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+  });
+  const parsed = parseVexere([
+    '28/12/2026',
+    'Biên Hòa - Vũng Tàu',
+    '36 Chuyến (0 Hủy)',
+    ...times(300, 36),
+    'Biên Hòa - Vũng Tàu',
+    '36 Chuyến (0 Hủy)',
+    ...times(400, 22),
+  ].join('\n'));
+  assert.equal(parsed.items.length, 36, 'header lặp không được đặt lại hạn mức 36 chuyến');
 });

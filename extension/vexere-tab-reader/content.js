@@ -551,12 +551,13 @@
   // ---------- Bóc chữ ----------
   function readPage() {
     const tables = [...document.querySelectorAll('table')].filter((t) => shown(t) && t.rows.length > 0).length;
-    let raw = String(document.body?.innerText ?? '');
-    if (!raw.trim()) {
-      const parts = [];
-      walk(document.body || document.documentElement, parts);
-      raw = parts.join('');
-    }
+    // Ưu tiên bóc DOM theo cấu trúc: giữ tab giữa các ô bảng và chỉ lấy nội dung đang hiện.
+    // innerText không bảo đảm giữ ranh giới cột giống nhau giữa các kiểu bảng/trình duyệt.
+    const parts = [];
+    walk(document.body || document.documentElement, parts);
+    let raw = parts.join('');
+    // Dự phòng cho trang chỉ render nội dung qua cơ chế mà walker không đọc được.
+    if (!raw.trim()) raw = String(document.body?.innerText ?? '');
     const lines = raw.split('\n').map((l) => l.split('\t').map((x) => x.replace(/\s+/g, ' ').trim()).join('\t').trim());
     const text = lines.filter((l, i) => l || (i > 0 && lines[i - 1])).join('\n').trim();
     return { text: text.slice(0, 200000), rawLength: text.length, truncated: text.length > 200000, tables, title: document.title, url: location.href };

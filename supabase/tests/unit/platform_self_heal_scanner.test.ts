@@ -68,7 +68,7 @@ Deno.test("deep scan adds static security rules while quick scan stays focused",
   assertEquals(scanTextFile("web/src/example.ts", source, "quick").length, 0);
   const findings = scanTextFile("web/src/example.ts", source, "deep");
   assertEquals(findings.map(item => item.rule), ["dynamic-eval", "unsafe-html-write"]);
-  assertEquals(summarizeFindings(findings), { total: 2, critical: 0, high: 0, medium: 2 });
+  assertEquals(summarizeFindings(findings), { total: 2, critical: 0, high: 0, medium: 2, low: 0 });
 });
 
 Deno.test("finding fingerprints remain stable for the same rule, file and evidence", () => {

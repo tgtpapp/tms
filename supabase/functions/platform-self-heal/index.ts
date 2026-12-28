@@ -1,7 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
-import { compareScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summarizeFindings, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
+import { compareScanFindings, parseScanAllowlist, partitionScanFindings, scanFileLimit, scanTextFile, selectScanFiles, summarizeFindings, type ScanAllowlistEntry, type ScanDepth, type ScanFinding, type OwnershipRule } from "./scanner.ts";
+import { isLockfilePath, isPackageJsonPath, scanLockfile, scanPackageJson } from "./dependency-scan.ts";
+import { scanTreeUploadRisks } from "./upload-scan.ts";
 import { findLatestOpenCodeRun, isValidIssueNumber, mapOpenCodeRunStatus, OPENCODE_STATUS_PAGE_SIZE, type WorkflowRunLite } from "./opencode-task.ts";
 import { buildModuleTaskIssue, decideModuleTaskDedup, findOpenDraftModuleTaskPullRequest, isWorkflowScopeEnforced, mapOpenCodeTaskStatus as mapModuleTaskStatus, MODULE_TASK_KIND, needsLiveModuleTaskReverification, validateModuleTaskInput } from "./module-task.ts";
 import { dispatchOpenCodeTaskCore, type OpenCodeDeps } from "./dispatch-core.ts";
@@ -166,11 +168,12 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
   if (!/^[0-9a-f]{40}$/i.test(commitSha)) throw new Error("GitHub trả commit SHA không hợp lệ.");
 
   try {
-  const [treeResponse, ownershipResponse, dependencyResponse, ciResponse] = await Promise.all([
+  const [treeResponse, ownershipResponse, dependencyResponse, ciResponse, allowlistResponse] = await Promise.all([
     fetch(`https://api.github.com/repos/${REPO}/git/trees/${commitSha}?recursive=1`, { headers: ghHeaders }),
     fetch(`https://api.github.com/repos/${REPO}/contents/.github/module-ownership.json?ref=${commitSha}`, { headers: ghHeaders }),
     fetch(`https://api.github.com/repos/${REPO}/dependabot/alerts?state=open&per_page=100`, { headers: ghHeaders }),
     fetch(`https://api.github.com/repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&per_page=1`, { headers: ghHeaders }),
+    fetch(`https://api.github.com/repos/${REPO}/contents/supabase/functions/platform-self-heal/scan-allowlist.json?ref=${commitSha}`, { headers: ghHeaders }),
   ]);
   if (!treeResponse.ok) throw new Error(`Không đọc được Git tree (HTTP ${treeResponse.status}).`);
   if (!ownershipResponse.ok) throw new Error(`Không đọc được ownership manifest (HTTP ${ownershipResponse.status}); từ chối quét khi chưa thể loại trừ M07.`);
@@ -181,6 +184,18 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
   const manifest = JSON.parse(new TextDecoder().decode(manifestBytes)) as { rules?: OwnershipRule[] };
   if (!Array.isArray(manifest.rules) || !manifest.rules.some(rule => rule.scope === "M07")) {
     throw new Error("Không xác minh được quy tắc loại trừ M07; dừng quét fail-closed.");
+  }
+
+  // Allowlist false-positive của SA05 (tùy chọn; thiếu/hỏng → rỗng = không suppress gì).
+  let scanAllowlist: ScanAllowlistEntry[] = [];
+  if (allowlistResponse.ok) {
+    try {
+      const allowlistPayload = await allowlistResponse.json() as { content?: string; encoding?: string };
+      if (allowlistPayload.encoding === "base64" && allowlistPayload.content) {
+        const allowlistBytes = Uint8Array.from(atob(allowlistPayload.content.replace(/\s/g, "")), char => char.charCodeAt(0));
+        scanAllowlist = parseScanAllowlist(new TextDecoder().decode(allowlistBytes));
+      }
+    } catch { scanAllowlist = []; }
   }
 
   const treeFiles = (treePayload.tree ?? []).filter(item => item.type === "blob")
@@ -244,6 +259,7 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
         const bytes = Uint8Array.from(atob(blob.content.replace(/\s/g, "")), char => char.charCodeAt(0));
         const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
         findings.push(...scanTextFile(file.path, source, depth));
+        if (isPackageJsonPath(file.path)) findings.push(...scanPackageJson(file.path, source));
         processedSet.add(file.path);
         if (shouldPersistProgress(processedSet.size)) {
           await persistProgress();
@@ -256,6 +272,24 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
   });
   await Promise.all(workers);
   const pausedNow = pauseRequested || Boolean(ctx.isPaused && await ctx.isPaused());
+
+  // Dependency lockfiles (ngoài coverage mã nguồn) + rủi ro tệp trong cây (archive/executable).
+  let dependencyFilesScanned = 0;
+  const lockfileCandidates = treeFiles
+    .filter(file => isLockfilePath(file.path) && (file.size ?? 0) <= 5_000_000)
+    .sort((a, b) => a.path.localeCompare(b.path)).slice(0, 4);
+  for (const lockfile of lockfileCandidates) {
+    try {
+      const lockResponse = await fetch(`https://api.github.com/repos/${REPO}/git/blobs/${lockfile.sha}`, { headers: ghHeaders });
+      if (!lockResponse.ok) continue;
+      const lockBlob = await lockResponse.json() as { content?: string; encoding?: string };
+      if (lockBlob.encoding !== "base64" || !lockBlob.content) continue;
+      const lockBytes = Uint8Array.from(atob(lockBlob.content.replace(/\s/g, "")), char => char.charCodeAt(0));
+      findings.push(...scanLockfile(lockfile.path, new TextDecoder("utf-8").decode(lockBytes)));
+      dependencyFilesScanned++;
+    } catch { /* lockfile không đọc được: không chặn quét mã nguồn chính */ }
+  }
+  findings.push(...scanTreeUploadRisks(treeFiles));
 
   // Hợp nhất tiến độ cũ + mới (retry thành công rời danh sách lỗi; khử trùng lặp theo id).
   failedPaths = [...new Set([...failedPaths, ...newlyFailed])].filter(path => !processedSet.has(path));
@@ -270,6 +304,9 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
   processedPaths = merged.processed;
   failedPaths = merged.failed;
   const finalFindings = merged.findings as ScanFinding[];
+  // Áp allowlist SA05 (false positive có lý do); critical không bao giờ bị suppress.
+  const partitioned = partitionScanFindings(finalFindings, scanAllowlist, new Date().toISOString());
+  const keptFindings = partitioned.kept;
 
   let dependencyAdvisories: { status: string; total: number; critical: number; high: number; url?: string } = {
     status: "unavailable", total: 0, critical: 0, high: 0,
@@ -292,9 +329,9 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
     if (latest) latestCi = { status: latest.status, conclusion: latest.conclusion, runId: latest.id, url: latest.html_url };
   }
 
-  const severityOrder: Record<ScanFinding["severity"], number> = { critical: 0, high: 1, medium: 2 };
-  finalFindings.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity] || a.path.localeCompare(b.path) || a.line - b.line);
-  const summary = summarizeFindings(finalFindings);
+  const severityOrder: Record<ScanFinding["severity"], number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  keptFindings.sort((a, b) => severityOrder[a.severity] - severityOrder[b.severity] || a.path.localeCompare(b.path) || a.line - b.line);
+  const summary = summarizeFindings(keptFindings);
   const ciResultVerified = latestCi.status === "completed" && ["success", "failure"].includes(latestCi.conclusion ?? "");
   const dependencyBlocking = dependencyAdvisories.status === "available" && (dependencyAdvisories.critical + dependencyAdvisories.high) > 0;
   const ciBlocking = latestCi.status === "completed" && latestCi.conclusion === "failure";
@@ -319,7 +356,7 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
   const checkpointStatus = outcome.checkpointStatus;
   await persistScanCheckpoint(
     ctx.service, ctx.runId, commitSha, depth, checkpointStatus,
-    selection.totalEligible, processedPaths, failedPaths, finalFindings,
+    selection.totalEligible, processedPaths, failedPaths, keptFindings,
   );
 
   const resultValue = outcome.scanState;
@@ -339,6 +376,8 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
       tree_truncated: Boolean(treePayload.truncated),
       selection_truncated: selection.truncated,
       failed_file_reads: failedPaths.length,
+      dependency_files_scanned: dependencyFilesScanned,
+      suppressed_findings: partitioned.suppressed.length,
       dependency_advisories: dependencyAdvisories.status,
       ci_result_verified: ciResultVerified,
       runtime_health: "not_scanned_production_boundary",
@@ -354,7 +393,7 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
     },
     dependency_advisories: dependencyAdvisories,
     latest_main_ci: latestCi,
-    findings: finalFindings,
+    findings: keptFindings,
     summary,
     complete,
     incomplete_reasons: collectIncompleteReasons({
@@ -674,6 +713,8 @@ async function executeScanStep(
     // FAIL chứ không phải PASS: "không đọc được" không bao giờ là bằng chứng sạch.
     const mainCiVerified = scan.latest_main_ci.status === "completed"
       && ["success", "failure"].includes(scan.latest_main_ci.conclusion ?? "");
+    const dependencyFindingsBlocking = scan.findings.some(f => f.rule.startsWith("dep-") && (f.severity === "critical" || f.severity === "high"));
+    const uploadFindingsBlocking = scan.findings.some(f => (f.rule.startsWith("upload-") || f.rule.startsWith("repo-")) && (f.severity === "critical" || f.severity === "high"));
     const acceptanceGates = {
       m07_excluded: "PASS" as const,
       secrets_redacted: "PASS" as const,
@@ -681,6 +722,8 @@ async function executeScanStep(
       main_ci_healthy: mainCiVerified && !mainCiBlocking ? ("PASS" as const) : ("FAIL" as const),
       dependency_advisories_clean: scan.dependency_advisories.status === "available" && !dependencyBlocking ? ("PASS" as const) : ("FAIL" as const),
       blocking_findings: !scanFindingsBlocking ? ("PASS" as const) : ("FAIL" as const),
+      dependency_scan: !dependencyFindingsBlocking ? ("PASS" as const) : ("FAIL" as const),
+      upload_scan: !uploadFindingsBlocking ? ("PASS" as const) : ("FAIL" as const),
     };
     const acceptance = {
       scope: "source_scan_read_only" as const,

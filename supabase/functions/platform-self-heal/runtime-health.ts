@@ -4,7 +4,7 @@
 // normalized metadata here. Raw logs, tokens, URLs, tenant identifiers and payloads
 // must never be forwarded into this module.
 
-export type RuntimeSource = "cloudflare" | "supabase" | "github-actions" | "tms-edge";
+export type RuntimeSource = "cloudflare" | "public-http" | "supabase" | "github-actions" | "tms-edge";
 export type RuntimeComponent =
   | "super-admin-app"
   | "tenant-app"
@@ -26,7 +26,7 @@ export type RuntimeEvidence = {
   collectedAt: string;
   /** Must be true: this evaluator rejects evidence from mutating probes. */
   readOnly: boolean;
-  /** True only when the adapter authenticated the source and validated its response. */
+  /** True only when a trusted provider response or TLS-validated fixed endpoint was validated. */
   sourceVerified: boolean;
 };
 
@@ -74,7 +74,7 @@ function validTimestamp(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-const SOURCES: RuntimeSource[] = ["cloudflare", "supabase", "github-actions", "tms-edge"];
+const SOURCES: RuntimeSource[] = ["cloudflare", "public-http", "supabase", "github-actions", "tms-edge"];
 const COMPONENTS: RuntimeComponent[] = [
   "super-admin-app", "tenant-app", "edge-functions", "database-control-plane",
   "worker-heartbeat", "scheduled-jobs", "deployment-status", "workflow-status",
@@ -146,12 +146,12 @@ export function summarizeRuntimeHealth(findings: RuntimeFinding[]): RuntimeHealt
   const degraded = findings.filter(item => item.status === "degraded").length;
   const unhealthy = findings.filter(item => item.status === "unhealthy").length;
   const unknownCount = findings.filter(item => item.status === "unknown").length;
-  const status: RuntimeHealthStatus = findings.length === 0 || unknownCount > 0
-    ? "unknown"
-    : unhealthy > 0
+  const status: RuntimeHealthStatus = unhealthy > 0
     ? "unhealthy"
     : degraded > 0
     ? "degraded"
+    : findings.length === 0 || unknownCount > 0
+    ? "unknown"
     : "healthy";
   return {
     status,

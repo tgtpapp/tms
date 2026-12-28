@@ -60,6 +60,14 @@ export type RuntimeHealthSummary = {
 const DEFAULT_MAX_AGE_MS = 15 * 60 * 1000;
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
+/** Classify only the HTTP status code; response bodies and headers are never retained. */
+export function classifyRuntimeHttpStatus(status: number): RuntimeObservedStatus {
+  if (!Number.isInteger(status) || status < 100 || status > 599) return "unknown";
+  if (status >= 200 && status < 300) return "healthy";
+  if (status >= 300 && status < 400) return "degraded";
+  return "unhealthy";
+}
+
 function validTimestamp(value: string): number | null {
   if (typeof value !== "string" || value.length > 64) return null;
   const parsed = Date.parse(value);

@@ -179,7 +179,6 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const curE = d1 ? base.staff.find((x) => x.id === d1.staff_id)?.full_name ?? '' : '';
       const r: Row = { ngay, tuyen: it.tuyen, gio: it.gio, rb: it.bks, rl: it.lai, cho: it.cho, route, trip, v, e, addV, addE, curV, curE, same: false, ok: false, st: '', tone: 'bad' };
       const vOk = !!(v || addV), eOk = !!(e || addE);
-      const sourceKey = route && it.gio ? `${ngay}|${route.id ?? routeKey(route.newName ?? it.tuyen)}|${route.dir}|${it.gio}` : '';
       if (duplicateRows.conflicts.has(index)) r.st = 'Trùng ngày/tuyến/chiều/giờ nhưng xe hoặc lái xe khác nhau; cần đối chiếu nguồn';
       else if (duplicateRows.repeats.has(index)) { r.st = 'Dòng lặp giống hệt trong nguồn: đã bỏ qua bản sao'; r.tone = 'muted'; }
       else if (ngay !== day) { r.st = `Khác ngày: lịch ngày ${fmtDate(ngay)}, đang xem ${fmtDate(day)} nên không áp dụng`; r.tone = 'muted'; }

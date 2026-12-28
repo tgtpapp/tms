@@ -111,6 +111,14 @@ jobs:
             echo "::error::Migration count lệch: repository=$expected, SV2=$actual."
             exit 1
           }
+          ext_signature="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select string_agg(extname || ':' || extversion, ',' order by extname) from pg_extension where extname = any(array['btree_gist','pg_cron','pg_net','pg_stat_statements','pgcrypto','plpgsql','supabase_vault','uuid-ossp'])")"
+          expected_ext_signature='btree_gist:1.7,pg_cron:1.6.4,pg_net:0.20.4,pg_stat_statements:1.11,pgcrypto:1.3,plpgsql:1.0,supabase_vault:0.3.2,uuid-ossp:1.1'
+          [ "$ext_signature" = "$expected_ext_signature" ] || {
+            echo "::error::Extension/version lệch baseline SV1: $ext_signature"
+            exit 1
+          }
+          net_available="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null")"
+          [ "$net_available" = "t" ] || { echo "::error::pg_net net.http_post chưa sẵn sàng."; exit 1; }
           tables="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p')")"
           rls_off="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select coalesce(string_agg(format('%I.%I', n.nspname, c.relname), ',' order by n.nspname, c.relname), '') from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p') and not c.relrowsecurity")"
           [ "$tables" -gt 0 ] || { echo "::error::Không tìm thấy bảng nghiệp vụ sau migration."; exit 1; }
@@ -125,11 +133,12 @@ jobs:
           }
           bucket_count="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from storage.buckets")"
           private_bucket_count="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from storage.buckets where id = any(array['banner-designs','banner-kho','company-photos','daily-ai-banners','giay-to','gioi-thieu']) and not public")"
-          [ "$bucket_count" = "6" ] && [ "$private_bucket_count" = "6" ] || {
-            echo "::error::Storage buckets lệch baseline: tổng=$bucket_count, private_expected=$private_bucket_count."
+          bucket_config_count="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from storage.buckets where (id='banner-designs' and file_size_limit=10485760 and allowed_mime_types=array['image/png']::text[]) or (id='banner-kho' and file_size_limit=5242880 and allowed_mime_types=array['image/webp','image/png','image/jpeg']::text[]) or (id='company-photos' and file_size_limit=12582912 and allowed_mime_types=array['image/jpeg','image/png','image/webp']::text[]) or (id='daily-ai-banners' and file_size_limit=8388608 and allowed_mime_types=array['image/jpeg']::text[]) or (id='giay-to' and file_size_limit=10485760 and allowed_mime_types=array['image/jpeg','image/png','image/webp','application/pdf','text/plain','text/markdown','application/vnd.openxmlformats-officedocument.wordprocessingml.document']::text[]) or (id='gioi-thieu' and file_size_limit=104857600 and allowed_mime_types=array['video/mp4']::text[])")"
+          [ "$bucket_count" = "6" ] && [ "$private_bucket_count" = "6" ] && [ "$bucket_config_count" = "6" ] || {
+            echo "::error::Storage buckets lệch baseline: tổng=$bucket_count, private=$private_bucket_count, cấu hình khớp=$bucket_config_count."
             exit 1
           }
-          echo "PASS: $actual/$expected migrations; $tables bảng; RLS đúng baseline (ngoại lệ app.backup_secret không có grants); đủ 6 bucket private."
+          echo "PASS: $actual/$expected migrations; $tables bảng; extensions khớp; RLS đúng baseline (ngoại lệ app.backup_secret không có grants); đủ 6 bucket private đúng cấu hình."
 
       - name: Phạm vi chưa được triển khai
         if: always()

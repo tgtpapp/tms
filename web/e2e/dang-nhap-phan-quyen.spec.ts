@@ -1546,7 +1546,7 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
                   cccd: '012345678901', cccdTruoc: `data:image/png;base64,${px}`, bangHang: 'D', bangSo: '790123456789', bangHetHan: '2030-01-01' }],
     vehicles: [{ id: 'v1', bks: '60B-999.99', loai: 'Hyundai', soCho: 6, kdSo: 'KD001', hhDangKiem: ngay(300), dangKiem: 'nxdrv:abc' }],
   })), name: 'Sao luu.json', mimeType: 'application/json' };
-  await page.getByRole('tab', { name: 'Dữ liệu', exact: true }).click();
+  await page.getByRole('tab', { name: 'Sao lưu & lưu trữ', exact: true }).click();
   await page.getByLabel('File sao lưu app cũ').setInputFiles(backup);
   await expect(page.getByText(/Nhân viên: 1 mới, 0 đã có · 2 giấy tờ/)).toBeVisible();
   await page.getByLabel('Loại xe cho Hyundai 6 chỗ').selectOption({ label: 'Giường nằm 6 chỗ' });

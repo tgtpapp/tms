@@ -79,14 +79,27 @@ for (const experience of ['classic', 'premium'] as const) {
     await row.getByRole('button', { name: 'Xóa hẳn', exact: true }).click();
     await expect(page.locator('li.item').filter({ hasText: code })).toHaveCount(0, { timeout: 30_000 });
 
-    // Responsive + Light/Dark sau khi thao tác CRUD, trên cùng tài khoản/experience.
+  });
+}
+
+
+// Kiểm tra giao diện độc lập, không cần tài khoản Supabase.
+// Thiếu fixture chỉ bỏ qua CRUD; responsive/theme vẫn được kiểm tra ở màn hình đăng nhập.
+for (const experience of ['classic', 'premium'] as const) {
+  test(`#311 giao diện ${experience}: responsive 390/820/1366 và Light/Dark không cần đăng nhập`, async ({ page }) => {
+    await page.addInitScript((mode) => {
+      localStorage.setItem('tms.experience-mode', mode);
+      localStorage.setItem('tms.premium-default-v1', '1');
+    }, experience);
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-experience', experience);
+
     for (const theme of ['light', 'dark'] as const) {
       await page.locator('html').evaluate((el, value) => {
         (el as HTMLElement).dataset.mode = value;
       }, theme);
       for (const width of [390, 820, 1366]) {
         await page.setViewportSize({ width, height: 900 });
-        await expect(page.locator('html')).toHaveAttribute('data-experience', experience);
         const metrics = await page.evaluate(() => ({
           viewport: window.innerWidth,
           document: document.documentElement.scrollWidth,

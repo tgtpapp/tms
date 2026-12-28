@@ -30,12 +30,15 @@ evaluator or its findings.
 
 ## Next required work
 
-1. Implement a Cloudflare read-only adapter for Super Admin and tenant app deployment/runtime
-   metadata, with app-domain separation and no write scopes.
-2. Implement a Supabase read-only adapter for project/Edge runtime health. Do not access or
-   modify SV1/SV2 storage, backup, or tenant business data as part of this work.
-3. Implement GitHub Actions worker heartbeat/status collection using read-only workflow
-   permissions; do not dispatch, cancel, rerun, or approve workflows.
+1. Add a Cloudflare Pages deployment-metadata adapter for Super Admin and tenant app release
+   status, using read-only permissions and keeping the two apps separate. Public root
+   reachability probes are already implemented.
+2. Implement a Supabase read-only adapter for project/Edge runtime health only after an
+   explicit project/scope grant. Do not access or modify SV1/SV2 storage, backup, or tenant
+   business data as part of this work.
+3. Add an independent GitHub Actions worker heartbeat signal; the current latest-run status
+   reader is not a substitute for a dedicated heartbeat. Do not dispatch, cancel, rerun, or
+   approve workflows.
 4. Add contract tests for provider response validation, tenant/app separation, credential
    redaction, stale evidence, and provider outage behavior.
 5. Only after adapter evidence is complete should the dashboard display a provider as

@@ -137,3 +137,17 @@ test('identical Vexere source rows are deduplicated but conflicting assignments 
   assert.deepEqual([...conflict.repeats], []);
   assert.deepEqual([...conflict.conflicts], [0, 1]);
 });
+
+
+test('Vexere parser never imports more rows than the route trip total', () => {
+  const lines = [
+    '25/12/2026',
+    'Biên Hòa - Vũng Tàu',
+    'Chọn loại xe',
+    '36 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
+    ...Array.from({ length: 58 }, (_, i) => `${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`),
+  ];
+  const parsed = parseVexere(lines.join('\\n'));
+  assert.equal(parsed.items.length, 36, 'không được biến 36 chuyến nguồn thành 58 chuyến nhập');
+  assert.deepEqual(parsed.warn, []);
+});

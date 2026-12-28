@@ -45,7 +45,7 @@ async function mo(page: Page, name: string) {
 async function login(page: Page, phone: string, password: string, tenantCode = 'thinh-phat') {
   await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
   const tenantCodeField = page.getByLabel('Mã nhà xe', { exact: true });
-  if (await tenantCodeField.count()) await tenantCodeField.fill(tenantCode);
+  if (await tenantCodeField.count() && !(await tenantCodeField.inputValue()).trim()) await tenantCodeField.fill(tenantCode);
   await page.getByLabel('Số điện thoại', { exact: true }).fill(phone);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();

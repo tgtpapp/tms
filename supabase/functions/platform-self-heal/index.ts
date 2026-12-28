@@ -989,6 +989,50 @@ const OPENCODE_WORKFLOW_FILE = "opencode-issue-agent.yml";
 const OPENCODE_OWNER_LOGIN = "tgtpapp";
 
 // Đọc các run đang hoạt động (pre-queue → in_progress) của một workflow; null nếu không đọc được (fail-closed).
+async function readLatestWorkflowRuntimeEvidence(workflowFile: string): Promise<RuntimeEvidence | null> {
+  if (!GITHUB_TOKEN) return null;
+  try {
+    const response = await fetch(
+      `https://api.github.com/repos/${REPO}/actions/workflows/${workflowFile}/runs?per_page=1`,
+      { headers: ghHeaders },
+    );
+    if (!response.ok) return null;
+    const payload = await response.json() as {
+      workflow_runs?: Array<{
+        id?: number;
+        status?: string;
+        conclusion?: string | null;
+        created_at?: string;
+        updated_at?: string;
+      }>;
+    };
+    const latest = payload.workflow_runs?.[0];
+    if (!latest || typeof latest.id !== "number") return null;
+    const observedAt = latest.updated_at ?? latest.created_at ?? "";
+    if (!observedAt) return null;
+    const status = latest.status === "completed"
+      ? latest.conclusion === "success"
+        ? "healthy"
+        : latest.conclusion === "cancelled" || latest.conclusion === "skipped"
+        ? "degraded"
+        : "unhealthy"
+      : ["queued", "in_progress", "waiting", "requested"].includes(latest.status ?? "")
+      ? "degraded"
+      : "unknown";
+    return {
+      source: "github-actions",
+      component: "workflow-status",
+      status,
+      observedAt,
+      collectedAt: new Date().toISOString(),
+      readOnly: true,
+      sourceVerified: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function readActiveWorkflowRuns(workflowFile: string): Promise<Array<{ id: number; display_title?: string }> | null> {
   const runs: Array<{ id: number; display_title?: string }> = [];
   // "requested"/"waiting" are pre-queue states GitHub reports while a run holds a
@@ -1734,6 +1778,8 @@ async function handleRequest(req: Request) {
         sourceVerified: true,
       }]
       : [];
+    const latestWorkerEvidence = await readLatestWorkflowRuntimeEvidence(WORKFLOW);
+    if (latestWorkerEvidence) runtimeEvidence.push(latestWorkerEvidence);
     const runtimeHealth = evaluateRuntimeCoverage(
       runtimeEvidence,
       [
@@ -1743,6 +1789,7 @@ async function handleRequest(req: Request) {
         { source: "supabase", component: "database-control-plane" },
         { source: "supabase", component: "edge-functions" },
         { source: "github-actions", component: "worker-heartbeat" },
+        { source: "github-actions", component: "workflow-status" },
         { source: "cloudflare", component: "deployment-status" },
       ],
       Date.now(),

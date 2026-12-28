@@ -187,6 +187,6 @@ test('repeated Vexere route headers cannot reset the trip limit and duplicate th
     'Biên Hòa - Vũng Tàu',
     '36 Chuyến (0 Hủy)',
     ...times(400, 22),
-  ].join('\\n'));
+  ].join('\n'));
   assert.equal(parsed.items.length, 36, 'header lặp không được đặt lại hạn mức 36 chuyến');
 });

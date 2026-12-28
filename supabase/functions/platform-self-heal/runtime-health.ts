@@ -12,7 +12,8 @@ export type RuntimeComponent =
   | "database-control-plane"
   | "worker-heartbeat"
   | "scheduled-jobs"
-  | "deployment-status";
+  | "deployment-status"
+  | "workflow-status";
 export type RuntimeObservedStatus = "healthy" | "degraded" | "unhealthy" | "unknown";
 export type RuntimeHealthStatus = "healthy" | "degraded" | "unhealthy" | "unknown";
 export type RuntimeSeverity = "info" | "warning" | "high" | "critical";
@@ -68,7 +69,7 @@ function validTimestamp(value: string): number | null {
 const SOURCES: RuntimeSource[] = ["cloudflare", "supabase", "github-actions", "tms-edge"];
 const COMPONENTS: RuntimeComponent[] = [
   "super-admin-app", "tenant-app", "edge-functions", "database-control-plane",
-  "worker-heartbeat", "scheduled-jobs", "deployment-status",
+  "worker-heartbeat", "scheduled-jobs", "deployment-status", "workflow-status",
 ];
 
 function unknown(

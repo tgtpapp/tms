@@ -147,7 +147,7 @@ test('Vexere parser never imports more rows than the route trip total', () => {
     '36 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
     ...Array.from({ length: 58 }, (_, i) => `${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`),
   ];
-  const parsed = parseVexere(lines.join('\\n'));
+  const parsed = parseVexere(lines.join('\n'));
   assert.equal(parsed.items.length, 36, 'không được biến 36 chuyến nguồn thành 58 chuyến nhập');
   assert.deepEqual(parsed.warn, []);
 });

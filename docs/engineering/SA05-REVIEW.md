@@ -356,3 +356,14 @@ Workflow `opencode-issue-agent.yml` hiện chỉ enforce ownership cho scope **S
 - **PR #574** đã đóng dạng superseded bởi #635 (branch diverged + cơ chế ISSUE_REQUEST bị loại bỏ); phần giá trị đã port trong #635 như §13.
 
 **Phán quyết §15:** Dispatch theo module M01–M10/SYSTEM/SA05 đã có mặt trên Production ở tầng workflow + Edge + UI. Việc giao việc thật tiếp theo do Super Admin khởi tạo từ màn hình SA05; hệ thống không tự chạy thử giao việc để nghiệm thu.
+
+### 16. Nghiệm thu live dispatch theo module trên Production (2026-12-28)
+
+Thực hiện sau khi #635 merge + deploy (§15): kiểm chứng đường giao việc thật bằng GitHub API/workflow_dispatch đúng payload Edge Function gửi (`issue_number` + `task_scope`), không dùng phiên UI Super Admin trong sandbox.
+
+- **Test âm tính — ràng buộc scope:** Issue #637 khai `TMS_TASK_SCOPE=M03` nhưng dispatch `task_scope=M04` → run `52201407631` **FAILURE tại bước "Resolve and validate owner task"**, mọi bước agent/validator đều skipped. Chứng minh scope bị ràng buộc cứng, không còn đường ISSUE_REQUEST.
+- **Test dương tính — giao việc M03 thật:** Issue #638 (marker dispatch + `TMS_TASK_SCOPE=M03`, prompt giới hạn một thay đổi duy nhất) → dispatch `task_scope=M03` → run `52201517115` **SUCCESS toàn bộ bước**: resolve ✓ → OIDC OpenCode ✓ → agent ✓ → validator M03 ✓ → frontend checks ✓ → Publish Draft PR ✓.
+- **Draft PR #639:** Open + Draft, base `main`, head `opencode/task-638`, diff đúng 1 dòng comment trong `web/src/lib/csgtUnits.ts` (file thuộc M03) — không sửa logic, không lan module. Đã đóng không hợp nhất + xoá branch sau kiểm chứng; 2 issue test #637/#638 đã đóng kèm bình luận kết quả.
+- **Giới hạn của đợt kiểm chứng này:** test chạy qua GitHub workflow trực tiếp (đúng inputs Edge gửi) chứ không qua phiên đăng nhập Super Admin trên UI; tầng Edge (slot claim/dedup/record run) đã deploy ở §15 và được khóa bằng unit/contract test trong #635. Người dùng cuối dùng UI SA05 sẽ đi qua cả hai tầng.
+
+**Phán quyết §16:** Dispatch theo module end-to-end (workflow + validator + agent + Draft PR) **PASS trên môi trường thật**. Issue #571 được đóng kèm bình luận dẫn chiếu các bằng chứng §13–§16, PR #635/#636 và các run trên.

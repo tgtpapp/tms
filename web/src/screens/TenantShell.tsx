@@ -57,6 +57,18 @@ const LiveMapScreen = lazy(() => import('./LiveMap').then((m) => ({ default: m.L
 
 type Tab = 'dash' | 'ai-center' | 'menu' | 'gioithieu' | 'scan' | 'driver' | 'vitri' | 'parcels' | 'charters' | 'archive' | 'docs' | 'labor' | 'timesheet' | 'safety' | 'repairs' | 'fuel' | 'km' | 'reports' | 'users' | 'sell' | 'trips' | 'routes' | 'vehicles' | 'staff' | 'branches' | 'roles' | 'settings' | 'audit' | 'account' | 'support' | 'giaitri';
 
+/** Màu icon theo đúng nghiệp vụ để nhận diện nhanh; dùng chung Classic/Premium. */
+const NAV_ICON_COLORS: Record<Tab, string> = {
+  dash: '#38bdf8', 'ai-center': '#a78bfa', menu: '#94a3b8', gioithieu: '#2dd4bf',
+  scan: '#22c55e', driver: '#f59e0b', vitri: '#06b6d4', parcels: '#f97316',
+  charters: '#8b5cf6', archive: '#a3a3a3', docs: '#60a5fa', labor: '#ec4899',
+  timesheet: '#14b8a6', safety: '#ef4444', repairs: '#fb923c', fuel: '#eab308',
+  km: '#84cc16', reports: '#38bdf8', users: '#818cf8', sell: '#f472b6',
+  trips: '#22c55e', routes: '#2dd4bf', vehicles: '#0ea5e9', staff: '#c084fc',
+  branches: '#fbbf24', roles: '#f87171', settings: '#94a3b8', audit: '#a1a1aa',
+  account: '#60a5fa', support: '#34d399', giaitri: '#e879f9',
+};
+
 /** Khung trang của nhân viên nhà xe: thanh trên + các mục theo quyền. */
 /** Màu ô biểu tượng menu (như app cũ): mỗi mục 1 màu cố định theo mã mục */
 /** Gợn sóng màu khi bấm mục menu */
@@ -295,8 +307,8 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
               {shown.filter((t) => t.group === g).map((t) => (
                 <button key={t.key} className={[tab === t.key ? 'side-link on' : 'side-link', t.key === 'fuel' && fuelWait > 0 && 'nav-alert'].filter(Boolean).join(' ')}
                         aria-current={tab === t.key ? 'page' : undefined} data-ten={t.label}
-                        title={t.key === 'fuel' && fuelWait > 0 ? `${fuelWait} phiếu đổ dầu chờ duyệt` : undefined}
-                        style={{ ['--ic' as string]: GROUP_COLORS[t.group] ?? NEUTRAL_ICON, ...glassyVars(t.group) }}
+                        title={t.key === 'fuel' && fuelWait > 0 ? `${fuelWait} phiếu đổ dầu chờ duyệt` : t.label}
+                        style={{ ['--ic' as string]: GROUP_COLORS[t.group] ?? NEUTRAL_ICON, ['--nav-icon' as string]: NAV_ICON_COLORS[t.key], ...glassyVars(t.group) }}
                         onClick={(e) => { ripple(e); if (t.key === 'support' && tab !== 'support') setLastScreen(tab ?? ''); bumpUsage(ctx.user_id ?? '', t.key); setTab(t.key); window.scrollTo({ top: 0 }); }}>
                   <i className={`fi fi-rr-${t.icon}`} aria-hidden="true" />
                   <span>{t.label}</span>

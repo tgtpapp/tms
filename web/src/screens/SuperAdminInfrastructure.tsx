@@ -14,6 +14,26 @@ import {
   type InfraHealthResult,
 } from '../lib/superAdmin';
 
+const SUPABASE_REGIONS = [
+  { value: 'us-west-1', label: 'West US (North California)' },
+  { value: 'us-west-2', label: 'West US (Oregon)' },
+  { value: 'us-east-1', label: 'East US (North Virginia)' },
+  { value: 'us-east-2', label: 'East US (Ohio)' },
+  { value: 'ca-central-1', label: 'Canada (Central)' },
+  { value: 'eu-west-1', label: 'West EU (Ireland)' },
+  { value: 'eu-west-2', label: 'West Europe (London)' },
+  { value: 'eu-west-3', label: 'West EU (Paris)' },
+  { value: 'eu-central-1', label: 'Central EU (Frankfurt)' },
+  { value: 'eu-central-2', label: 'Central Europe (Zurich)' },
+  { value: 'eu-north-1', label: 'North EU (Stockholm)' },
+  { value: 'ap-south-1', label: 'South Asia (Mumbai)' },
+  { value: 'ap-southeast-1', label: 'Southeast Asia (Singapore) — giống SV1' },
+  { value: 'ap-northeast-1', label: 'Northeast Asia (Tokyo)' },
+  { value: 'ap-northeast-2', label: 'Northeast Asia (Seoul)' },
+  { value: 'ap-southeast-2', label: 'Oceania (Sydney)' },
+  { value: 'sa-east-1', label: 'South America (São Paulo)' },
+] as const;
+
 function infraLabel(value: string | null | undefined): string {
   const key = (value ?? '').toLowerCase().replace(/[ _-]+/g, ' ').trim();
   const labels: Record<string, string> = {
@@ -83,6 +103,7 @@ function formatBytes(bytes: number): string {
 
 export function SuperAdminInfrastructure() {
   const toast = useToast();
+  const [serverTab, setServerTab] = useState<'sv1' | 'sv2'>('sv1');
   const [storageStats, setStorageStats] = useState<PlatformStorageStats | null>(null);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [rows, setRows] = useState<InfraRow[]>([]);
@@ -93,6 +114,7 @@ export function SuperAdminInfrastructure() {
     name: '',
     display_name: '',
     adapter_type: '',
+    region: 'ap-southeast-1',
     component_name: '',
     component_type: '',
     endpoint: '',
@@ -110,6 +132,14 @@ export function SuperAdminInfrastructure() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const sv2Rows = rows.filter((r) =>
+    [r.provider_name, r.provider_display_name, r.component_name, r.endpoint]
+      .filter(Boolean)
+      .join(' ')
+      .toLocaleLowerCase('vi')
+      .match(/\bsv2\b|máy chủ dự phòng|server 2/) !== null
+  );
 
   // Nhóm theo category → provider → component
   const categories = new Map<string, { id: string; code: string; name: string; providers: Map<string, { id: string; name: string; display: string; adapter: string; endpoint: string | null; components: InfraRow[] }> }>();
@@ -137,7 +167,10 @@ export function SuperAdminInfrastructure() {
         component_name: addForm.component_name.trim(),
         component_type: addForm.component_type.trim(),
         endpoint: addForm.endpoint.trim() || null,
-        config: addForm.config ? JSON.parse(addForm.config) : {},
+        config: {
+          ...(addForm.config ? JSON.parse(addForm.config) : {}),
+          ...(addForm.adapter_type.trim().toLowerCase() === 'supabase' ? { region: addForm.region } : {}),
+        },
         credentials: [],
       });
       await platformWriteAudit({
@@ -153,7 +186,7 @@ export function SuperAdminInfrastructure() {
         },
       });
       toast('ok', 'Đã thêm nhà cung cấp ' + addForm.display_name);
-      setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', component_name: '', component_type: '', endpoint: '', config: '{}', reason: '' });
+      setAddForm({ category_id: '', name: '', display_name: '', adapter_type: '', region: 'ap-southeast-1', component_name: '', component_type: '', endpoint: '', config: '{}', reason: '' });
       setOpenAdd(false);
       await load();
     } catch (e2) {
@@ -188,7 +221,48 @@ export function SuperAdminInfrastructure() {
         <button className="btn small" onClick={() => setOpenAdd(true)}>+ Thêm nhà cung cấp</button>
       </div>
       <p className="muted small">Không phụ thuộc nhà cung cấp: Cloudflare, Supabase, Neon, AWS S3… mỗi nhà cung cấp được kết nối qua bộ tích hợp tương ứng. Bí mật chỉ được gửi qua máy chủ, không đọc trực tiếp từ trình duyệt.</p>
-      <section className="card" aria-label="Dung lượng dữ liệu toàn nền tảng">
+      <div
+        role="tablist"
+        aria-label="Theo dõi máy chủ"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
+          width: '100%',
+          minWidth: 0,
+          boxSizing: 'border-box',
+          margin: '14px 0 18px',
+          borderBottom: '1px solid var(--border, #d8dee8)',
+          paddingBottom: 8,
+        }}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={serverTab === 'sv1'}
+          className={`btn small ${serverTab === 'sv1' ? 'primary' : ''}`}
+          style={{ flex: '1 1 220px', minWidth: 0, maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'center', lineHeight: 1.35 }}
+          onClick={() => setServerTab('sv1')}
+        >
+          SV chính
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={serverTab === 'sv2'}
+          className={`btn small ${serverTab === 'sv2' ? 'primary' : ''}`}
+          style={{ flex: '1 1 220px', minWidth: 0, maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'center', lineHeight: 1.35 }}
+          onClick={() => setServerTab('sv2')}
+        >
+          SV phụ
+        </button>
+      </div>
+      {serverTab === 'sv1' && <>
+      <section className="card" aria-label="Theo dõi máy chủ SV1">
+        <div className="item-head"><h3>SV chính · SV1</h3>{statusBadge('ok')}</div>
+        <p className="muted small">Số liệu lấy từ kết nối Super Admin hiện tại. Đây là máy chủ đang phục vụ dữ liệu chính.</p>
+      </section>
+      <section className="card" aria-label="Dung lượng dữ liệu SV1">
         <div className="item-head">
           <h3>Dung lượng dữ liệu toàn nền tảng</h3>
           <button className="btn small link" type="button" onClick={() => void load()} disabled={busy}>Làm mới</button>
@@ -211,8 +285,61 @@ export function SuperAdminInfrastructure() {
           <p className="muted small">Cập nhật: {new Date(storageStats.updated_at).toLocaleString("vi-VN")}</p>
         </>}
       </section>
-      {rows.length === 0 && <p className="muted">Chưa có nhà cung cấp hạ tầng nào.</p>}
-      <ul className="list">
+      </>}
+      {serverTab === 'sv2' && (
+        <section className="card" aria-label="Theo dõi máy chủ SV2">
+          <div className="item-head">
+            <h3>SV phụ · SV2</h3>
+            <span className="infra-status muted">Chờ kết nối giám sát</span>
+          </div>
+          <p className="muted small">Tab này chỉ hiển thị trạng thái từ adapter SV2 đã đăng ký trong danh mục hạ tầng. Không đọc hoặc hiển thị dữ liệu nghiệp vụ của nhà xe.</p>
+          <div className="use-gauges">
+            <div className="use-gauge">
+              <b>Dung lượng Database</b>
+              <b className="g-pct">Chưa có số liệu</b>
+              <span className="muted small">Chưa kết nối bộ đo dung lượng SV2</span>
+            </div>
+            <div className="use-gauge">
+              <b>Dung lượng Storage</b>
+              <b className="g-pct">Chưa có số liệu</b>
+              <span className="muted small">Chưa kết nối bộ đo Storage SV2</span>
+            </div>
+          </div>
+          {sv2Rows.length === 0 ? (
+            <div className="notice notice-warn" role="status">
+              <b>SV2 chưa được khai báo trong danh mục giám sát.</b>
+              <p>Hãy thêm nhà cung cấp có mã hoặc tên hiển thị chứa “SV2”, adapter Supabase và thành phần Database/Storage có endpoint HTTPS health-check. Không nhập khóa bí mật vào giao diện này.</p>
+            </div>
+          ) : (
+            <ul className="list">
+              {sv2Rows.map((item) => (
+                <li className="item" key={item.component_id ?? item.id}>
+                  <div className="item-head">
+                    <div>
+                      <b>{item.provider_display_name || item.provider_name || 'SV2'}</b>
+                      <div className="muted small">{item.component_name || infraLabel(item.component_type)} · {infraLabel(item.component_type)}</div>
+                      {item.endpoint && <div className="muted small">{item.endpoint}</div>}
+                      {item.last_checked && <div className="muted small">Kiểm tra cuối: {new Date(item.last_checked).toLocaleString('vi-VN')}</div>}
+                    </div>
+                    <div className="actions" style={{ gap: 6 }}>
+                      {statusBadge(item.status)}
+                      <button type="button" className="btn small" disabled={busy || !item.component_id} onClick={() => item.component_id && void checkHealth(item.component_id)}>
+                        Kiểm tra kết nối
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="notice notice-warn" role="note">
+            <b>Chưa xác nhận đồng bộ dữ liệu hoặc khả năng nhận ghi.</b>
+            <p>Health-check endpoint chỉ xác nhận endpoint phản hồi; không chứng minh schema, migration, dữ liệu hay cơ chế failover đã sẵn sàng.</p>
+          </div>
+        </section>
+      )}
+      {serverTab === 'sv1' && rows.length === 0 && <p className="muted">Chưa có nhà cung cấp hạ tầng nào.</p>}
+      {serverTab === 'sv1' && <ul className="list">
         {[...categories.values()].map((cat) => (
           <li key={cat.code} className="item infra-category">
             <div className="item-head">
@@ -274,8 +401,8 @@ export function SuperAdminInfrastructure() {
             </ul>
           </li>
         ))}
-      </ul>
-      {openAdd && (
+      </ul>}
+      {serverTab === 'sv1' && openAdd && (
         <form className="form" onSubmit={submitAdd}>
           <h3>Thêm nhà cung cấp hạ tầng</h3>
           <label>
@@ -299,6 +426,17 @@ export function SuperAdminInfrastructure() {
             Loại adapter
             <input value={addForm.adapter_type} onChange={setField('adapter_type')} placeholder="cloudflare, supabase, neon, s3… (mã bộ tích hợp)" required />
           </label>
+          {addForm.adapter_type.trim().toLowerCase() === 'supabase' && (
+            <label>
+              Khu vực máy chủ (Region)
+              <select value={addForm.region} onChange={setField('region')} required>
+                {SUPABASE_REGIONS.map((region) => (
+                  <option key={region.value} value={region.value}>{region.label} · {region.value}</option>
+                ))}
+              </select>
+              <span className="muted small">Mặc định Singapore (ap-southeast-1), cùng khu vực với SV1. Khu vực được lưu trong cấu hình hạ tầng.</span>
+            </label>
+          )}
           <label>
             Tên thành phần cần giám sát
             <input value={addForm.component_name} onChange={setField('component_name')} placeholder="Ví dụ: API môi trường thật / Cơ sở dữ liệu" required />

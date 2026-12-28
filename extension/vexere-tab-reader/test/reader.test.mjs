@@ -61,4 +61,11 @@ const readerSource = await readFile(new URL('../content.js', import.meta.url), '
 assert.match(readerSource, /không xác minh được dữ liệu mới đã tải; không đồng bộ snapshot có thể thiếu/);
 assert.doesNotMatch(readerSource, /if \(afterState\.loadMore\) return problem\('incomplete'[\s\S]{0,240}snapshot = after;[\s\S]{0,100}break;/);
 
-console.log('Đạt 5/5 ca (đọc tab)');
+// 6. Đảm bảo readPage ưu tiên walker DOM để giữ tab phân cách các ô bảng.
+const readPageStart = readerSource.indexOf('  function readPage() {');
+const readPageEnd = readerSource.indexOf('\n  const paginationDisabled', readPageStart);
+const readPageSource = readerSource.slice(readPageStart, readPageEnd);
+assert.match(readPageSource, /walk\(document\.body \|\| document\.documentElement, parts\)/);
+assert.ok(readPageSource.indexOf('walk(document.body') < readPageSource.indexOf('document.body?.innerText'),
+  'DOM walker phải chạy trước innerText');
+console.log('Đạt 6/6 ca (đọc tab)');

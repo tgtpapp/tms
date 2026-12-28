@@ -1,5 +1,12 @@
 # TMS - Đọc lịch từ tab khác (Chrome Extension)
 
+## Phiên bản 1.2.44 – giữ nguyên ranh giới cột khi đọc DOM Vexere
+
+- Ưu tiên bóc DOM đang hiển thị thay vì `document.body.innerText`; các ô bảng được nối bằng tab, hạn chế mất cấu trúc cột khi đưa dữ liệu sang bộ phân tích.
+- Chỉ dùng `innerText` làm dự phòng khi bộ bóc DOM không thu được nội dung.
+- TMS yêu cầu tối thiểu tiện ích `1.2.44`. Cài/làm mới tiện ích để dùng bản mới.
+
+
 Đọc bảng lịch / vé trên tab Vexere đang mở và đưa vào TMS, không cần Ctrl+A / Ctrl+C. Có hai cách dùng:
 
 1. **Tại chỗ**: trong TMS, Điều hành → **Nhập lịch Vexere / Excel** → **Lấy từ tab Vexere đang mở**. Nội dung đi vào ô dán như dán tay.

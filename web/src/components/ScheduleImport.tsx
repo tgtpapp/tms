@@ -11,7 +11,7 @@ import { dirName, reverseName, type Dir } from '../lib/routes';
 import { parseVxLayoutPayload, parseVxPayload, type VxLayout, type VxPayload } from '../lib/vexereTickets';
 import { VexereSeatSync } from './VexereSeatSync';
 import { VexereTicketSync } from './VexereTicketSync';
-import { duplicateKeys, isSafeAutoApplyDate, isSafeAutoApplyRow, isExplicitVexereUnassignedDriver, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
+import { classifyDuplicateRows, isSafeAutoApplyDate, isSafeAutoApplyRow, isExplicitVexereUnassignedDriver, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
 
 interface Route { id: string; code: string; name: string; name_ve: string | null; is_active: boolean }
 interface Trip { id: string; route_id: string; direction: Dir; service_date: string; depart_at: string; arrive_at: string; vehicle_id: string | null; status: string;
@@ -157,8 +157,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const route = resolveRoute(it.tuyen);
       return route && it.gio ? `${it.ngay || day}|${route.id ?? routeKey(route.newName ?? it.tuyen)}|${route.dir}|${it.gio}` : '';
     });
-    const duplicateSourceKeys = duplicateKeys(sourceKeys.filter(Boolean), (key) => key);
-    const out: Row[] = P.items.map((it): Row => {
+    // Chỉ coi là xung đột khi cùng khóa chuyến nhưng xe/lái khác nhau.
+    // Dòng trùng hoàn toàn do copy/DOM lặp chỉ giữ một bản, không khóa cả lịch.
+    const duplicateRows = classifyDuplicateRows(sourceKeys, P.items.map((it) => `${plateKey(it.bks)}|${norm(it.lai)}`));
+    const out: Row[] = P.items.map((it, index): Row => {
       const ngay = it.ngay || day;
       const route = resolveRoute(it.tuyen);
       const v = findVeh(it.bks), e = findEmp(it.lai);
@@ -177,8 +179,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const curE = d1 ? base.staff.find((x) => x.id === d1.staff_id)?.full_name ?? '' : '';
       const r: Row = { ngay, tuyen: it.tuyen, gio: it.gio, rb: it.bks, rl: it.lai, cho: it.cho, route, trip, v, e, addV, addE, curV, curE, same: false, ok: false, st: '', tone: 'bad' };
       const vOk = !!(v || addV), eOk = !!(e || addE);
-      const sourceKey = route && it.gio ? `${ngay}|${route.id ?? routeKey(route.newName ?? it.tuyen)}|${route.dir}|${it.gio}` : '';
-      if (sourceKey && duplicateSourceKeys.has(sourceKey)) r.st = 'Nguồn nhập có nhiều dòng trùng ngày/tuyến/chiều/giờ; cần loại dòng trùng';
+      if (duplicateRows.conflicts.has(index)) r.st = 'Trùng ngày/tuyến/chiều/giờ nhưng xe hoặc lái xe khác nhau; cần đối chiếu nguồn';
+      else if (duplicateRows.repeats.has(index)) { r.st = 'Dòng lặp giống hệt trong nguồn: đã bỏ qua bản sao'; r.tone = 'muted'; }
       else if (ngay !== day) { r.st = `Khác ngày: lịch ngày ${fmtDate(ngay)}, đang xem ${fmtDate(day)} nên không áp dụng`; r.tone = 'muted'; }
       else if (ambiguousRoutes.has(routeKey(it.tuyen))) r.st = 'Tên tuyến khớp nhiều tuyến/chiều trong TMS; cần sửa ánh xạ trước khi nhập';
       else if (inactiveRoutes.has(routeKey(it.tuyen))) r.st = 'Tuyến đã ngừng hoạt động; không tự tạo tuyến trùng';

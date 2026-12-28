@@ -1,0 +1,91 @@
+name: Sao lưu Storage SV1 lên Google Drive (không xóa bản cũ)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sv1-storage-backup
+  cancel-in-progress: false
+
+env:
+  SUPABASE_CLI_VERSION: 3.2.0
+  SUPABASE_PROJECT_REF: vnqkmaauqygnckgtshus
+  SUPABASE_REGION: ap-southeast-1
+
+jobs:
+  storage-backup:
+    name: Sao lưu 5 bucket theo tenant
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      STORAGE_BACKUP_KEEP: "100"
+      STORAGE_BACKUP_DISABLE_PRUNE: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
+      - name: Cài công cụ PostgreSQL và Python
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          python3 -m pip install --quiet 'psycopg[binary]'
+
+      - name: Kiểm tra quyền và kết nối nguồn SV1
+        run: |
+          set -euo pipefail
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error::Thiếu SUPABASE_ACCESS_TOKEN"; exit 1; }
+          [ -n "$SUPABASE_DB_PASSWORD" ] || { echo "::error::Thiếu SUPABASE_DB_PASSWORD"; exit 1; }
+          export PGUSER="postgres.$SUPABASE_PROJECT_REF" PGDATABASE=postgres PGPORT=5432
+          for host in "aws-1-$SUPABASE_REGION.pooler.supabase.com" "aws-0-$SUPABASE_REGION.pooler.supabase.com"; do
+            if PGHOST="$host" psql -v ON_ERROR_STOP=1 -tAc 'select 1' >/dev/null 2>&1; then
+              echo "PGHOST=$host" >> "$GITHUB_ENV"
+              echo "PGUSER=$PGUSER" >> "$GITHUB_ENV"
+              echo "PGDATABASE=postgres" >> "$GITHUB_ENV"
+              echo "PGPORT=5432" >> "$GITHUB_ENV"
+              echo "Kết nối nguồn SV1 thành công qua Session pooler."
+              exit 0
+            fi
+          done
+          echo "::error::Không kết nối được SV1 qua Session pooler."
+          exit 1
+
+      - name: Snapshot metadata và tải Storage từ 5 bucket tenant
+        run: |
+          set -euo pipefail
+          export STORAGE_BACKUP_DIR="$RUNNER_TEMP/tms-storage"
+          export STORAGE_BACKUP_METADATA_FILE="$RUNNER_TEMP/storage-metadata-before.json"
+          mkdir -p "$STORAGE_BACKUP_DIR"
+          daily_ai_objects="$(psql -v ON_ERROR_STOP=1 -tAc "select count(*) from storage.objects where bucket_id='daily-ai-banners'" | tr -d '[:space:]')"
+          if [ "${daily_ai_objects:-0}" -gt 0 ]; then
+            echo "::error::daily-ai-banners có object dùng chung nền tảng; cần thiết lập platform-level backup riêng."
+            exit 1
+          fi
+          psql -X -qAt -v ON_ERROR_STOP=1 -c "select coalesce(json_agg(json_build_object('bucket', bucket_id, 'name', name, 'updated_at', updated_at, 'size', metadata->>'size') order by bucket_id, name), '[]'::json)::text from storage.objects where bucket_id = any(array['banner-designs','banner-kho','company-photos','giay-to','gioi-thieu'])" > "$STORAGE_BACKUP_METADATA_FILE"
+          for bucket in banner-designs banner-kho company-photos giay-to gioi-thieu; do
+            count="$(psql -v ON_ERROR_STOP=1 -tAc "select count(*) from storage.objects where bucket_id='$bucket'" | tr -d '[:space:]')"
+            mkdir -p "$STORAGE_BACKUP_DIR/$bucket"
+            if [ "${count:-0}" -gt 0 ]; then
+              echo "Đang tải $bucket: $count object"
+              supabase storage cp -r "ss://$bucket" "$STORAGE_BACKUP_DIR/$bucket" --experimental --remote="$SUPABASE_PROJECT_REF"
+            fi
+          done
+          echo "STORAGE_BACKUP_DIR=$STORAGE_BACKUP_DIR" >> "$GITHUB_ENV"
+          echo "STORAGE_BACKUP_METADATA_FILE=$STORAGE_BACKUP_METADATA_FILE" >> "$GITHUB_ENV"
+
+      - name: Đóng gói, kiểm SHA-256 và lưu từng tenant Drive
+        run: python3 .github/scripts/sao_luu_storage.py
+
+      - name: Xác minh snapshot mới và không xóa bản cũ
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -Atc "select count(*) from public.tenant_backups where kind='tay' and left(file_name, 8)='storage_' and created_at > now() - interval '30 minutes'" | grep -qx '[1-9][0-9]*'
+          echo "PASS: đã tạo Storage backup mới; cơ chế prune bị tắt, không xóa snapshot cũ."

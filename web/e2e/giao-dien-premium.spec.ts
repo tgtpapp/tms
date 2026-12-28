@@ -57,6 +57,29 @@ test.describe('Giao diện Premium Enterprise', () => {
     }
   });
 
+  test('sidebar dùng màu icon theo nghiệp vụ và giữ kích thước phù hợp trên mobile/tablet/desktop', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => {
+      const shell = document.createElement('div');
+      shell.className = 'shell';
+      shell.innerHTML = '<aside class="sidebar"><nav class="side-nav"><button class="side-link" style="--nav-icon:#22c55e" title="Bán vé"><i class="fi fi-rr-ticket"></i><span>Bán vé</span></button></nav></aside>';
+      document.body.append(shell);
+    });
+
+    for (const mode of ['classic', 'premium'] as const) {
+      await page.locator('html').evaluate((el, value) => { (el as HTMLElement).dataset.experience = value; }, mode);
+      for (const { w, h, ten } of SIZES.slice(0, 3)) {
+        await page.setViewportSize({ width: w, height: h });
+        const icon = page.locator('.shell .side-link .fi');
+        await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(34, 197, 94)');
+        const minHeight = await page.locator('.shell .side-link').evaluate((el) => getComputedStyle(el).minHeight);
+        if (w <= 480) expect(minHeight, ten).toBe('50px');
+        else if (w <= 899) expect(minHeight, ten).toBe('62px');
+        else expect(minHeight, ten).toBe('42px');
+      }
+    }
+  });
+
   test('chế độ tối giữ nguyên cơ chế theme hiện có và vẫn đọc được', async ({ page }) => {
     await page.addInitScript(() => { localStorage.setItem('tms.experience-mode', 'premium'); localStorage.setItem('tms.premium-default-v1', '1'); });
     await page.goto('/');

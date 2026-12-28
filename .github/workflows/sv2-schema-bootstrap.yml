@@ -1,0 +1,163 @@
+name: SV2 - Khởi tạo schema từ migration chuẩn
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "false = chỉ dry-run; true = áp migration schema lên SV2"
+        required: true
+        type: choice
+        options:
+          - "false"
+          - "true"
+        default: "false"
+      confirm_project_ref:
+        description: "Khi apply=true, nhập chính xác project ref SV2"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sv2-schema-bootstrap
+  cancel-in-progress: false
+
+env:
+  SUPABASE_CLI_VERSION: 3.2.0
+  SV2_PROJECT_REF: lczdfvxxjrzlqdtiepti
+
+jobs:
+  bootstrap-schema:
+    name: Kiểm tra và dựng schema SV2
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SV2_DATABASE_URL: ${{ secrets.SV2_DATABASE_URL }}
+      CONFIRM_PROJECT_REF: ${{ inputs.confirm_project_ref }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+
+      - name: Kiểm tra CLI và secret đích
+        run: |
+          set -euo pipefail
+          supabase --version
+          [ -n "$SV2_DATABASE_URL" ] || {
+            echo "::error::Thiếu GitHub Actions secret SV2_DATABASE_URL. Chỉ thêm connection string của SV2; tuyệt đối không dùng URL SV1."
+            exit 1
+          }
+          python3 - <<'PY'
+          import os
+          from urllib.parse import unquote
+          ref = os.environ["SV2_PROJECT_REF"]
+          raw = os.environ["SV2_DATABASE_URL"].strip()
+          scheme, sep, remainder = raw.partition("://")
+          if not sep or scheme.lower() not in ("postgres", "postgresql"):
+              raise SystemExit("SV2_DATABASE_URL sai định dạng PostgreSQL; đã chặn trước khi kết nối.")
+          authority = remainder.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+          if "@" not in authority:
+              raise SystemExit("SV2_DATABASE_URL thiếu phần xác thực; đã chặn trước khi kết nối.")
+          userinfo, hostport = authority.rsplit("@", 1)
+          username = unquote(userinfo.split(":", 1)[0])
+          if hostport.startswith("["):
+              closing = hostport.find("]")
+              if closing < 0:
+                  raise SystemExit("SV2_DATABASE_URL có host không hợp lệ; đã chặn.")
+              host = hostport[1:closing].lower()
+          else:
+              host = hostport.split(":", 1)[0].lower()
+          direct = host == f"db.{ref}.supabase.co"
+          pooler = host.endswith(".pooler.supabase.com") and ref in username
+          if not (direct or pooler):
+              raise SystemExit("SV2_DATABASE_URL không trỏ đúng project SV2; đã chặn trước khi kết nối.")
+          print("Đích kết nối đã khớp project ref SV2.")
+          PY
+
+      - name: Cài PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+
+      - name: Xác minh kết nối và database đích còn trống
+        run: |
+          set -euo pipefail
+          identity="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select current_database() || '|' || current_user")"
+          echo "Đã kết nối database SV2: ${identity%%|*}; role đã được xác thực."
+          table_count="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p','v','m','S','f')")"
+          if [ "$table_count" != "0" ]; then
+            echo "::error::SV2 không còn trống (public/app có $table_count relation). Dừng fail-closed, không ghi đè."
+            exit 1
+          fi
+          echo "SV2 chưa có bảng nghiệp vụ; có thể chạy dry-run hoặc bootstrap schema."
+
+      - name: Dry-run - xem trước toàn bộ migration
+        if: ${{ inputs.apply != 'true' }}
+        run: |
+          set -euo pipefail
+          supabase db push --db-url "$SV2_DATABASE_URL" --include-all --dry-run
+
+      - name: Chặn nếu chưa xác nhận đúng project ref
+        if: ${{ inputs.apply == 'true' }}
+        run: |
+          set -euo pipefail
+          [ "$CONFIRM_PROJECT_REF" = "$SV2_PROJECT_REF" ] || {
+            echo "::error::Muốn áp schema phải nhập chính xác project ref SV2."
+            exit 1
+          }
+
+      - name: Áp migration schema lên riêng SV2
+        if: ${{ inputs.apply == 'true' }}
+        run: |
+          set -euo pipefail
+          echo "Target cố định: SV2 $SV2_PROJECT_REF. Không sử dụng credential SV1."
+          supabase db push --db-url "$SV2_DATABASE_URL" --include-all --yes
+
+      - name: Đối chiếu migration và RLS sau bootstrap
+        if: ${{ inputs.apply == 'true' }}
+        run: |
+          set -euo pipefail
+          expected="$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d ' ')"
+          actual="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from supabase_migrations.schema_migrations")"
+          [ "$actual" = "$expected" ] || {
+            echo "::error::Migration count lệch: repository=$expected, SV2=$actual."
+            exit 1
+          }
+          ext_signature="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select string_agg(extname || ':' || extversion, ',' order by extname) from pg_extension where extname = any(array['btree_gist','pg_cron','pg_net','pg_stat_statements','pgcrypto','plpgsql','supabase_vault','uuid-ossp'])")"
+          expected_ext_signature='btree_gist:1.7,pg_cron:1.6.4,pg_net:0.20.4,pg_stat_statements:1.11,pgcrypto:1.3,plpgsql:1.0,supabase_vault:0.3.2,uuid-ossp:1.1'
+          [ "$ext_signature" = "$expected_ext_signature" ] || {
+            echo "::error::Extension/version lệch baseline SV1: $ext_signature"
+            exit 1
+          }
+          net_available="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null")"
+          [ "$net_available" = "t" ] || { echo "::error::pg_net net.http_post chưa sẵn sàng."; exit 1; }
+          tables="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p')")"
+          rls_off="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select coalesce(string_agg(format('%I.%I', n.nspname, c.relname), ',' order by n.nspname, c.relname), '') from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p') and not c.relrowsecurity")"
+          [ "$tables" -gt 0 ] || { echo "::error::Không tìm thấy bảng nghiệp vụ sau migration."; exit 1; }
+          [ "$rls_off" = "app.backup_secret" ] || {
+            echo "::error::Danh sách bảng chưa bật RLS lệch baseline an toàn SV1: $rls_off"
+            exit 1
+          }
+          backup_secret_grants="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from (values ('anon'),('authenticated'),('service_role')) as r(role_name) where has_table_privilege(role_name, 'app.backup_secret', 'SELECT') or has_table_privilege(role_name, 'app.backup_secret', 'INSERT') or has_table_privilege(role_name, 'app.backup_secret', 'UPDATE') or has_table_privilege(role_name, 'app.backup_secret', 'DELETE')")"
+          [ "$backup_secret_grants" = "0" ] || {
+            echo "::error::app.backup_secret có quyền truy cập ngoài ý muốn; không nghiệm thu SV2."
+            exit 1
+          }
+          bucket_count="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from storage.buckets")"
+          private_bucket_count="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from storage.buckets where id = any(array['banner-designs','banner-kho','company-photos','daily-ai-banners','giay-to','gioi-thieu']) and not public")"
+          bucket_config_count="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from storage.buckets where (id='banner-designs' and file_size_limit=10485760 and allowed_mime_types=array['image/png']::text[]) or (id='banner-kho' and file_size_limit=5242880 and allowed_mime_types=array['image/webp','image/png','image/jpeg']::text[]) or (id='company-photos' and file_size_limit=12582912 and allowed_mime_types=array['image/jpeg','image/png','image/webp']::text[]) or (id='daily-ai-banners' and file_size_limit=8388608 and allowed_mime_types=array['image/jpeg']::text[]) or (id='giay-to' and file_size_limit=10485760 and allowed_mime_types=array['image/jpeg','image/png','image/webp','application/pdf','text/plain','text/markdown','application/vnd.openxmlformats-officedocument.wordprocessingml.document']::text[]) or (id='gioi-thieu' and file_size_limit=104857600 and allowed_mime_types=array['video/mp4']::text[])")"
+          [ "$bucket_count" = "6" ] && [ "$private_bucket_count" = "6" ] && [ "$bucket_config_count" = "6" ] || {
+            echo "::error::Storage buckets lệch baseline: tổng=$bucket_count, private=$private_bucket_count, cấu hình khớp=$bucket_config_count."
+            exit 1
+          }
+          echo "PASS: $actual/$expected migrations; $tables bảng; extensions khớp; RLS đúng baseline (ngoại lệ app.backup_secret không có grants); đủ 6 bucket private đúng cấu hình."
+
+      - name: Phạm vi chưa được triển khai
+        if: always()
+        run: |
+          echo "Workflow này chỉ dựng schema/migration trên SV2."
+          echo "Không sao chép dữ liệu tenant, Auth users, Storage objects, Edge Function secrets hoặc chuyển write-primary."
+          echo "Các hạng mục đó phải được chuyển và đối soát riêng trước khi SV2 được phép failover."

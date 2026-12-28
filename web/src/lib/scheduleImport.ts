@@ -33,6 +33,26 @@ export function duplicateKeys<T>(items: readonly T[], keyOf: (item: T) => string
   return new Set([...counts].filter(([, count]) => count > 1).map(([key]) => key));
 }
 
+/** Phân biệt dòng nguồn lặp y hệt (có thể bỏ bản sao) với cùng chuyến nhưng dữ liệu xe/lái mâu thuẫn (phải chặn). */
+export function classifyDuplicateRows(keys: readonly string[], fingerprints: readonly string[]): { repeats: Set<number>; conflicts: Set<number> } {
+  const groups = new Map<string, { first: number; fingerprints: Set<string>; indexes: number[] }>();
+  keys.forEach((key, index) => {
+    if (!key) return;
+    const group = groups.get(key) ?? { first: index, fingerprints: new Set<string>(), indexes: [] };
+    group.fingerprints.add(fingerprints[index] ?? '');
+    group.indexes.push(index);
+    groups.set(key, group);
+  });
+  const repeats = new Set<number>();
+  const conflicts = new Set<number>();
+  for (const group of groups.values()) {
+    if (group.indexes.length < 2) continue;
+    if (group.fingerprints.size > 1) group.indexes.forEach((i) => conflicts.add(i));
+    else group.indexes.filter((i) => i !== group.first).forEach((i) => repeats.add(i));
+  }
+  return { repeats, conflicts };
+}
+
 /** Ô lái trống chỉ được coi là lệnh hủy khi snapshot Vexere xác nhận rõ trạng thái chưa xếp lái. */
 export function isExplicitVexereUnassignedDriver(source: string, item: Pick<ImportItem, 'lai' | 'xacNhanChuaLai'>): boolean {
   return source === 'lịch Vexere' && !item.lai.trim() && item.xacNhanChuaLai === true;
@@ -140,6 +160,9 @@ export function parseVexere(txt: string): Parsed {
   const warn: string[] = [];
   const hdr: Record<string, { n: number; h: number }> = {};
   const cnt: Record<string, number> = {};
+  // Giới hạn số dòng giờ theo tổng chuyến Vexere công bố cho từng tuyến;
+  // không nhận giờ rời rạc ở footer hoặc vùng DOM phụ sau khi đã đủ chuyến.
+  const remaining: Record<string, number> = {};
   const dm = T.match(/(\d{2})\/(\d{2})\/(\d{4})/) ?? T.match(/(\d{2})-(\d{2})-(\d{4})/);
   const ngay = dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : '';
   const plateRe = /^\d{2}[A-ZĐ]{1,2}-\d{3,4}\.\d{2}$/i;
@@ -149,30 +172,76 @@ export function parseVexere(txt: string): Parsed {
   type Cur = { tuyen: string; gio: string; bks: string; lai: string; fin: boolean; huy: boolean; cho: number; xacNhanChuaXe: boolean; xacNhanChuaLai: boolean };
   const out: Cur[] = [];
   let route = '';
-  let cand = '';   // tên tuyến dạng "X - Y" gần nhất (giao diện mới: tên nằm cách dòng "N Chuyến (...)" vài dòng)
+  let pendingHeader: { n: number; h: number } | null = null;
+  let cand = ''   // tên tuyến dạng "X - Y" gần nhất (giao diện mới: tên nằm cách dòng "N Chuyến (...)" vài dòng)
   let cur: Cur | null = null;
   const isRouteName = (x: string) => !NOISE.test(x) && x.length <= 80 && !/\d/.test(x) && x.split(' - ').length === 2;
   const nextNon = (i: number) => { let k = i + 1; while (k < L.length && !L[k]) k++; return k < L.length ? L[k] : ''; };
+  const setHeader = (name: string, header: { n: number; h: number }) => {
+    const existing = hdr[name];
+    if (existing) {
+      if (existing.n !== header.n || existing.h !== header.h) {
+        warn.push(`Tuyến ${name}: Vexere lặp header nhưng tổng chuyến không nhất quán; cần kiểm tra nguồn.`);
+      }
+      return; // header lặp không được đặt lại hạn mức và làm nhập nhân đôi
+    }
+    hdr[name] = header;
+    remaining[name] = header.n;
+  };
   for (let i = 0; i < L.length; i++) {
     const s = L[i];
     if (!s) continue;
     if (chon.test(s)) { cur = null; continue; }
     // dòng ngay trước "Chọn loại xe" (giao diện cũ) hoặc ngay trước dòng "N Chuyến (...)" (giao diện mới, ô chọn không có chữ) là tên tuyến
-    if (chon.test(nextNon(i))) { route = s; cand = s; cur = null; continue; }
-    if (isRouteName(s)) cand = s;
+    if (chon.test(nextNon(i))) {
+      route = s;
+      cand = s;
+      if (pendingHeader) {
+        setHeader(route, pendingHeader);
+        pendingHeader = null;
+      }
+      cur = null;
+      continue;
+    }
+    if (isRouteName(s)) {
+      cand = s;
+      if (pendingHeader) {
+        route = s;
+        setHeader(route, pendingHeader);
+        pendingHeader = null;
+      }
+    }
     const h = s.match(/^(\d+)\s+Chuyến\s*\(([^)]*)\)/i);
     if (h) {
       // Tên tuyến: dòng "X - Y" gần nhất; nếu không có thì dòng không trống ngay trước (giao diện cũ)
       const prev = L.slice(0, i).reverse().find((x) => x) ?? '';
+      const header = { n: +h[1], h: +((h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1]) };
       if (cand) route = cand;
       else if (prev && !NOISE.test(prev) && !/\d/.test(prev) && !chon.test(prev)) route = prev;
+      else route = '';
       cand = '';
-      if (route) hdr[route] = { n: +h[1], h: +((h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1]) };
+      if (route) {
+        setHeader(route, header);
+      } else {
+        // Một số màn Vexere hiển thị tổng chuyến trước tên tuyến.
+        // Giữ header chờ đến khi gặp tên tuyến thay vì gán nhầm tuyến trước.
+        pendingHeader = header;
+      }
       cur = null;
       continue;
     }
     const t = s.match(tmRe);
-    if (t && route) { cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: '', lai: '', fin: false, huy: false, cho: 0, xacNhanChuaXe: false, xacNhanChuaLai: false }; out.push(cur); cnt[route] = (cnt[route] ?? 0) + 1; continue; }
+    if (t) {
+      // Mọi dòng giờ là ranh giới bản ghi; sau đủ số chuyến nguồn thì bỏ qua,
+      // tuyệt đối không để giờ thừa bị gán nhầm thành tên lái xe của chuyến cuối.
+      if (route && (remaining[route] ?? 0) > 0) {
+        cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: '', lai: '', fin: false, huy: false, cho: 0, xacNhanChuaXe: false, xacNhanChuaLai: false };
+        out.push(cur);
+        cnt[route] = (cnt[route] ?? 0) + 1;
+        remaining[route]--;
+      }
+      continue;
+    }
     if (!cur) continue;
     // Trạng thái chuyến có thể nằm sau dòng thống kê vé (dòng này đã đặt fin=true).
     // Phải đọc Hủy trước khi bỏ qua phần còn lại của một chuyến đã kết thúc.

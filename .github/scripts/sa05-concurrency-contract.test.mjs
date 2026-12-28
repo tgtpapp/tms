@@ -159,3 +159,26 @@ test("stop_status phải trả cron_health (bằng chứng cron chạy/chết)",
   assert.match(block, /evaluateCronHealth/, "stop_status phải đánh giá health theo ngưỡng");
   assert.match(block, /cron_health/, "response phải có cron_health");
 });
+
+test("Deep Scan tự tiếp tục: lease chống quét trùng, vòng lặp resumable, cron resume, Pause/Resume/Cancel/Rescan thật", () => {
+  const selfHealing = readFileSync(`${root}web/src/screens/SuperAdminSelfHealing.tsx`, "utf8");
+  const resumeMigration = readFileSync(`${root}supabase/migrations/20270118000000_sa05_scan_checkpoint_resume_failed.sql`, "utf8");
+  assert.match(resumeMigration, /status in \('running', 'partial', 'failed'\)/, "adopt SQL phải gồm checkpoint failed còn tiến độ");
+  assert.match(edgeFunction, /scan_lease_token/, "phải có lease chống hai tiến trình quét cùng run");
+  assert.match(edgeFunction, /details->>scan_lease_token/, "claim lease phải CAS trên token cũ");
+  assert.match(edgeFunction, /async function executeScanStep/, "mỗi lần gọi quét phải là một bước có lease");
+  assert.match(edgeFunction, /resumable: true/, "bước chưa đủ coverage phải trả resumable để tự tiếp tục");
+  assert.match(edgeFunction, /action === "scan_pause"/, "phải có Pause thật ở backend");
+  assert.match(edgeFunction, /action === "scan_resume"/, "phải có Resume thật ở backend");
+  assert.match(edgeFunction, /action === "scan_cancel"/, "phải có Cancel thật ở backend");
+  assert.match(edgeFunction, /details->>scan_state", \["partial", "running"\]/, "cron phải tìm lượt quét partial/running dở để tiếp tục khi trình duyệt đã đóng");
+  assert.match(edgeFunction, /scan_history/, "phải ghi lịch sử từng lượt quét");
+  assert.match(edgeFunction, /existing\?\.processed_paths \?\? \[\]/, "checkpoint failed phải giữ tiến độ đã lưu, không xóa về rỗng");
+  assert.match(scanCheckpoint, /MAX_SCAN_INVOCATIONS = 40/, "giới hạn lượt tiếp tục chống lặp vô hạn");
+  assert.match(scanCheckpoint, /export function decideScanContinuation/, "quyết định tiếp tục/dừng phải là logic thuần có kiểm thử");
+  assert.match(selfHealing, /while \(scanSteps<40/, "frontend phải tự lặp gọi scan đến đủ coverage thay vì một lần duy nhất");
+  assert.match(selfHealing, /action:'scan_pause'/, "UI phải gọi được Pause thật");
+  assert.match(selfHealing, /action:'scan_resume'/, "UI phải gọi được Resume thật");
+  assert.match(selfHealing, /action:'scan_cancel'/, "UI phải gọi được Cancel thật");
+  assert.match(selfHealing, /force_fresh:opts\?\.forceFresh===true/, "Rescan phải ép quét tươi không adopt checkpoint cũ");
+});

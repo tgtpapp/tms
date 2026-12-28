@@ -36,7 +36,9 @@ export function canAdoptCheckpoint(
   nowMs: number,
 ): boolean {
   if (checkpoint.commit_sha !== commitSha || checkpoint.depth !== depth) return false;
-  if (checkpoint.status !== "partial" && checkpoint.status !== "running") return false;
+  // "failed" vẫn giữ tiến độ đã lưu (lỗi cứng giữa chừng) nên được resume; "complete" và
+  // "cancelled" là trạng thái cuối của checkpoint, không adopt lại.
+  if (checkpoint.status !== "partial" && checkpoint.status !== "running" && checkpoint.status !== "failed") return false;
   const updated = Date.parse(checkpoint.updated_at);
   if (!Number.isFinite(updated)) return false;
   return nowMs - updated <= SCAN_CHECKPOINT_ADOPT_WINDOW_MS;
@@ -121,4 +123,96 @@ export function finalizeScanOutcome(input: ScanFinalizeInput): ScanFinalizeOutco
 // Khi complete, scan_state phân biệt có phát hiện chặn hay không (giữ hành vi cũ cho UI).
 export function completeScanState(blockingFindings: boolean): "issues_found" | "no_blocking_findings" {
   return blockingFindings ? "issues_found" : "no_blocking_findings";
+}
+
+// ---- Tự tiếp tục theo checkpoint (mô hình quét antivirus) ------------------------------
+// Một lần gọi Edge Function chỉ quét trong ngân sách SCAN_DEADLINE_MS. Khi hết ngân sách
+// mà chưa đủ coverage, lượt quét kết thúc ở "partial" kèm checkpoint còn hiệu lực; client
+// (hoặc cron khi trình duyệt đã đóng) tự gọi bước tiếp theo trên CÙNG run cho đến khi đủ
+// coverage, chạm giới hạn bảo vệ, bị tạm dừng/hủy, hoặc gặp rào cản cố định không thể hoàn
+// tất bằng cách quét tiếp (file ngoài ownership, file quá lớn, tree/selection bị cắt cụt).
+// `complete` vẫn chỉ được xác lập qua finalizeScanOutcome — bước tiếp tục không tự tuyên bố PASS.
+export const MAX_SCAN_INVOCATIONS = 40;
+export const MAX_CONSECUTIVE_SCAN_ERRORS = 3;
+export const SCAN_LEASE_MS = 90_000;
+export const SCAN_HISTORY_LIMIT = 60;
+
+export type ScanIncompleteReason =
+  | "deadline_reached"
+  | "file_read_failures"
+  | "selection_truncated"
+  | "tree_truncated"
+  | "unowned_source_files"
+  | "oversized_source_files"
+  | "paused"
+  | "attempts_exhausted"
+  | "stopped";
+
+export function collectIncompleteReasons(input: {
+  deadlineReached: boolean;
+  failedPaths: number;
+  selectionTruncated: boolean;
+  treeTruncated: boolean;
+  unownedSourceFiles: number;
+  oversizedSourceFiles: number;
+  paused: boolean;
+  attemptsExhausted: boolean;
+  stopRequested: boolean;
+}): ScanIncompleteReason[] {
+  const reasons: ScanIncompleteReason[] = [];
+  if (input.deadlineReached) reasons.push("deadline_reached");
+  if (input.failedPaths > 0) reasons.push("file_read_failures");
+  if (input.selectionTruncated) reasons.push("selection_truncated");
+  if (input.treeTruncated) reasons.push("tree_truncated");
+  if (input.unownedSourceFiles > 0) reasons.push("unowned_source_files");
+  if (input.oversizedSourceFiles > 0) reasons.push("oversized_source_files");
+  if (input.paused) reasons.push("paused");
+  if (input.attemptsExhausted) reasons.push("attempts_exhausted");
+  if (input.stopRequested) reasons.push("stopped");
+  return reasons;
+}
+
+// Rào cản cố định: quét tiếp không bao giờ đủ coverage vì thiếu phạm vi vĩnh viễn.
+export function hasPermanentCoverageBlocker(input: {
+  selectionTruncated: boolean;
+  treeTruncated: boolean;
+  unownedSourceFiles: number;
+  oversizedSourceFiles: number;
+}): boolean {
+  return input.selectionTruncated || input.treeTruncated
+    || input.unownedSourceFiles > 0 || input.oversizedSourceFiles > 0;
+}
+
+export type ScanContinuationAction = "continue" | "complete" | "paused" | "terminal_partial" | "failed" | "cancelled";
+
+// Quyết định sau MỘT bước quét: tiếp tục tự động, đã hoàn tất, tạm dừng, kết thúc một phần
+// không thể tiếp tục, thất bại cứng, hay đã hủy. Giới hạn lượt chống lặp vô hạn.
+export function decideScanContinuation(input: {
+  complete: boolean;
+  checkpointStatus: ScanCheckpointStatus;
+  paused: boolean;
+  stopped: boolean;
+  permanentBlocker: boolean;
+  invocationsUsed: number;
+  maxInvocations?: number;
+}): { resumable: boolean; action: ScanContinuationAction } {
+  const maxInvocations = input.maxInvocations ?? MAX_SCAN_INVOCATIONS;
+  if (input.stopped || input.checkpointStatus === "cancelled") return { resumable: false, action: "cancelled" };
+  if (input.complete) return { resumable: false, action: "complete" };
+  if (input.checkpointStatus === "failed") return { resumable: false, action: "failed" };
+  if (input.paused) return { resumable: false, action: "paused" };
+  if (input.permanentBlocker) return { resumable: false, action: "terminal_partial" };
+  if (input.invocationsUsed >= maxInvocations) return { resumable: false, action: "terminal_partial" };
+  return { resumable: true, action: "continue" };
+}
+
+// Lease một tiến trình quét cho mỗi run: chỉ tiến trình giữ lease mới được ghi tiến độ.
+// Lease tự hết hạn nếu tiến trình chết giữa chừng để lượt sau nhận quyền tiếp tục.
+export function scanLeaseActive(lease: { expiresAtMs: number } | null | undefined, nowMs: number): boolean {
+  return Boolean(lease && lease.expiresAtMs > nowMs);
+}
+
+export function scanLeaseRetryAfterMs(lease: { expiresAtMs: number } | null | undefined, nowMs: number): number {
+  if (!lease) return 0;
+  return Math.max(0, lease.expiresAtMs - nowMs);
 }

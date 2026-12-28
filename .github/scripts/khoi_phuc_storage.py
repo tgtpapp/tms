@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 import psycopg
 
-ALLOWED_BUCKETS = {"banner-designs", "banner-kho", "giay-to", "gioi-thieu"}
+ALLOWED_BUCKETS = {"banner-designs", "banner-kho", "company-photos", "giay-to", "gioi-thieu"}
 
 
 def gas(url: str, key: str, body: dict, timeout: int = 300) -> dict:

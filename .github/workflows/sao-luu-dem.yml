@@ -56,8 +56,13 @@ jobs:
           mkdir -p "$STORAGE_BACKUP_DIR"
           # Snapshot danh sách object trước khi tải để phát hiện thay đổi đồng thời,
           # kể cả trường hợp tệp mới có cùng dung lượng với bản cũ.
-          psql -X -qAt -v ON_ERROR_STOP=1 -c "select coalesce(json_agg(json_build_object('bucket', bucket_id, 'name', name, 'updated_at', updated_at, 'size', metadata->>'size') order by bucket_id, name), '[]'::json)::text from storage.objects where bucket_id = any(array['banner-designs','banner-kho','giay-to','gioi-thieu'])" > "$STORAGE_BACKUP_METADATA_FILE"
-          for bucket in banner-designs banner-kho giay-to gioi-thieu; do
+          psql -X -qAt -v ON_ERROR_STOP=1 -c "select coalesce(json_agg(json_build_object('bucket', bucket_id, 'name', name, 'updated_at', updated_at, 'size', metadata->>'size') order by bucket_id, name), '[]'::json)::text from storage.objects where bucket_id = any(array['banner-designs','banner-kho','company-photos','giay-to','gioi-thieu'])" > "$STORAGE_BACKUP_METADATA_FILE"
+          daily_ai_objects=$(psql -tAc "select count(*) from storage.objects where bucket_id = 'daily-ai-banners'" | tr -d '[:space:]')
+          if [ "${daily_ai_objects:-0}" -gt 0 ]; then
+            echo "::error::daily-ai-banners có ${daily_ai_objects} object dùng chung nền tảng; cần backup platform-level riêng, không đưa nhầm vào Drive của một tenant."
+            exit 1
+          fi
+          for bucket in banner-designs banner-kho company-photos giay-to gioi-thieu; do
             count=$(psql -tAc "select count(*) from storage.objects where bucket_id = '$bucket'" | tr -d '[:space:]')
             mkdir -p "$STORAGE_BACKUP_DIR/$bucket"
             if [ "${count:-0}" -gt 0 ]; then

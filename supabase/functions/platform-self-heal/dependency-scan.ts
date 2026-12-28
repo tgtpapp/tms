@@ -73,7 +73,7 @@ function push(findings: ScanFinding[], rule: string, severity: ScanSeverity, pat
   findings.push({ id, rule, severity, path, line, message, evidence: EVIDENCE });
 }
 
-const NON_REGISTRY_SPEC = /^(?:git\+|git:|git@|https?:\/\/|file:|link:|github:|gitlab:|bitbucket:)/i;
+const NON_REGISTRY_SPEC = /^(?:git\+|git:|git@|ssh:\/\/|https?:\/\/|file:|link:|github:|gitlab:|bitbucket:)/i;
 
 export function scanPackageJson(path: string, content: string): ScanFinding[] {
   const findings: ScanFinding[] = [];
@@ -85,19 +85,25 @@ export function scanPackageJson(path: string, content: string): ScanFinding[] {
     return findings;
   }
   // overrides (npm) / resolutions (yarn) cũng ghim được nguồn ngoài registry nên
-  // phải kiểm tra như dependency thường; dạng lồng một cấp được trải phẳng.
+  // phải kiểm tra như dependency thường. overrides lồng nhau nhiều cấp (hợp lệ
+  // trong npm để ghim dependency gián tiếp) được trải phẳng đệ quy — trải đúng
+  // một cấp như trước sẽ âm thầm bỏ qua spec từ cấp hai trở đi.
   const depSections = ["dependencies", "devDependencies", "optionalDependencies", "overrides", "resolutions"] as const;
+  const collectSpecs = (record: Record<string, unknown>, depth: number, out: Array<[string, unknown]>): void => {
+    if (depth > 8) return;
+    for (const [name, rawSpec] of Object.entries(record)) {
+      if (typeof rawSpec === "object" && rawSpec !== null && !Array.isArray(rawSpec)) {
+        collectSpecs(rawSpec as Record<string, unknown>, depth + 1, out);
+      } else {
+        out.push([name, rawSpec]);
+      }
+    }
+  };
   for (const section of depSections) {
     const deps = parsed[section];
     if (typeof deps !== "object" || deps === null || Array.isArray(deps)) continue;
     const flattened: Array<[string, unknown]> = [];
-    for (const [name, rawSpec] of Object.entries(deps as Record<string, unknown>)) {
-      if (typeof rawSpec === "object" && rawSpec !== null && !Array.isArray(rawSpec)) {
-        flattened.push(...Object.entries(rawSpec as Record<string, unknown>));
-      } else {
-        flattened.push([name, rawSpec]);
-      }
-    }
+    collectSpecs(deps as Record<string, unknown>, 0, flattened);
     for (const [name, rawSpec] of flattened) {
       if (typeof rawSpec !== "string") continue;
       const line = lineOf(content, `"${name}"`);

@@ -823,3 +823,23 @@ Deno.test("ownership glob: question mark is a literal character, not a regex qua
   assertEquals(isExcludedM07Path("web/src/a.ts", rules), false);
   assertEquals(isExcludedM07Path("web/src/ab.ts", rules), false);
 });
+
+Deno.test("dependency scan: deeply nested overrides are flattened recursively (regression §28)", () => {
+  // npm cho phép overrides lồng nhiều cấp để ghim dependency gián tiếp; bản
+  // trải phẳng đúng một cấp trước đây âm thầm bỏ qua spec từ cấp hai trở đi.
+  const manifest = JSON.stringify({
+    overrides: {
+      parentpkg: { childpkg: { leafpkg: "git+https://example.invalid/leaf.git" } },
+      "@scope/parent": { "@scope/child": "ssh://git@example.invalid/@scope/child.git" },
+    },
+  });
+  const found = scanPackageJson("package.json", manifest);
+  assertEquals(byRule(found, "dep-nonregistry-source").length, 2);
+});
+
+Deno.test("dependency scan: ssh:// spec is a non-registry source (regression §28)", () => {
+  const found = scanPackageJson("package.json", JSON.stringify({
+    dependencies: { "ssh-lib": "ssh://git@github.com/example/ssh-lib.git" },
+  }));
+  assertEquals(byRule(found, "dep-nonregistry-source").length, 1);
+});

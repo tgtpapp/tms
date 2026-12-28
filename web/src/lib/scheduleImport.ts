@@ -160,6 +160,9 @@ export function parseVexere(txt: string): Parsed {
   const warn: string[] = [];
   const hdr: Record<string, { n: number; h: number }> = {};
   const cnt: Record<string, number> = {};
+  // Giới hạn số dòng giờ theo tổng chuyến Vexere công bố cho từng tuyến;
+  // không nhận giờ rời rạc ở footer hoặc vùng DOM phụ sau khi đã đủ chuyến.
+  const remaining: Record<string, number> = {};
   const dm = T.match(/(\d{2})\/(\d{2})\/(\d{4})/) ?? T.match(/(\d{2})-(\d{2})-(\d{4})/);
   const ngay = dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : '';
   const plateRe = /^\d{2}[A-ZĐ]{1,2}-\d{3,4}\.\d{2}$/i;
@@ -187,12 +190,21 @@ export function parseVexere(txt: string): Parsed {
       if (cand) route = cand;
       else if (prev && !NOISE.test(prev) && !/\d/.test(prev) && !chon.test(prev)) route = prev;
       cand = '';
-      if (route) hdr[route] = { n: +h[1], h: +((h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1]) };
+      if (route) {
+        hdr[route] = { n: +h[1], h: +((h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1]) };
+        remaining[route] = +h[1];
+      }
       cur = null;
       continue;
     }
     const t = s.match(tmRe);
-    if (t && route) { cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: '', lai: '', fin: false, huy: false, cho: 0, xacNhanChuaXe: false, xacNhanChuaLai: false }; out.push(cur); cnt[route] = (cnt[route] ?? 0) + 1; continue; }
+    if (t && route && (remaining[route] ?? 0) > 0) {
+      cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: '', lai: '', fin: false, huy: false, cho: 0, xacNhanChuaXe: false, xacNhanChuaLai: false };
+      out.push(cur);
+      cnt[route] = (cnt[route] ?? 0) + 1;
+      remaining[route]--;
+      continue;
+    }
     if (!cur) continue;
     // Trạng thái chuyến có thể nằm sau dòng thống kê vé (dòng này đã đặt fin=true).
     // Phải đọc Hủy trước khi bỏ qua phần còn lại của một chuyến đã kết thúc.

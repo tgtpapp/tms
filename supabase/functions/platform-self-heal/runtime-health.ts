@@ -180,3 +180,57 @@ export function evaluateRuntimeCoverage(
   });
   return summarizeRuntimeHealth(findings);
 }
+
+/**
+ * Validate Cloudflare Pages deployment metadata for both TMS applications.
+ * Only the latest production deployment for each exact allowlisted project is
+ * considered. Provider failures, missing projects, malformed payloads and
+ * unknown stage states fail closed (null => runtime coverage remains unknown).
+ */
+export function classifyCloudflarePagesDeployments(
+  projects: Array<{ project: string; success: boolean; deployments: unknown }>,
+  collectedAt = new Date().toISOString(),
+): RuntimeEvidence | null {
+  const expectedProjects = ["thinhphat", "tmsadmin"] as const;
+  if (projects.length !== expectedProjects.length) return null;
+  const statuses: RuntimeObservedStatus[] = [];
+
+  for (const projectName of expectedProjects) {
+    const project = projects.find(item => item.project === projectName);
+    if (!project || project.success !== true || !Array.isArray(project.deployments)) return null;
+
+    const production = project.deployments.filter((item): item is Record<string, unknown> =>
+      typeof item === "object" && item !== null &&
+      (item as Record<string, unknown>).environment === "production"
+    );
+    const valid = production
+      .filter(item =>
+        typeof item.id === "string" && item.id.length > 0 &&
+        typeof item.created_on === "string" && Number.isFinite(Date.parse(item.created_on)) &&
+        typeof item.latest_stage === "object" && item.latest_stage !== null &&
+        typeof (item.latest_stage as Record<string, unknown>).status === "string"
+      )
+      .sort((a, b) => Date.parse(String(b.created_on)) - Date.parse(String(a.created_on)));
+    const latest = valid[0];
+    if (!latest) return null;
+
+    const stage = String((latest.latest_stage as Record<string, unknown>).status).toLowerCase();
+    if (stage === "success") statuses.push("healthy");
+    else if (["failure", "failed", "error", "active", "idle", "queued"].includes(stage)) {
+      // A failed/new deployment attempt does not prove the currently-serving
+      // production site is down; public HTTPS reachability is checked separately.
+      statuses.push("degraded");
+    } else return null;
+  }
+
+  const status: RuntimeObservedStatus = statuses.includes("degraded") ? "degraded" : "healthy";
+  return {
+    source: "cloudflare",
+    component: "deployment-status",
+    status,
+    observedAt: collectedAt,
+    collectedAt,
+    readOnly: true,
+    sourceVerified: true,
+  };
+}

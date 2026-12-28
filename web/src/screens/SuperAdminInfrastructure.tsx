@@ -138,7 +138,7 @@ export function SuperAdminInfrastructure() {
       .filter(Boolean)
       .join(' ')
       .toLocaleLowerCase('vi')
-      .match(/\\bsv2\\b|máy chủ dự phòng|server 2/) !== null
+      .match(/\bsv2\b|máy chủ dự phòng|server 2/) !== null
   );
 
   // Nhóm theo category → provider → component
@@ -221,12 +221,27 @@ export function SuperAdminInfrastructure() {
         <button className="btn small" onClick={() => setOpenAdd(true)}>+ Thêm nhà cung cấp</button>
       </div>
       <p className="muted small">Không phụ thuộc nhà cung cấp: Cloudflare, Supabase, Neon, AWS S3… mỗi nhà cung cấp được kết nối qua bộ tích hợp tương ứng. Bí mật chỉ được gửi qua máy chủ, không đọc trực tiếp từ trình duyệt.</p>
-      <div role="tablist" aria-label="Theo dõi máy chủ" style={{ display: 'flex', gap: 8, margin: '14px 0 18px', borderBottom: '1px solid var(--border, #d8dee8)' }}>
+      <div
+        role="tablist"
+        aria-label="Theo dõi máy chủ"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
+          width: '100%',
+          minWidth: 0,
+          boxSizing: 'border-box',
+          margin: '14px 0 18px',
+          borderBottom: '1px solid var(--border, #d8dee8)',
+          paddingBottom: 8,
+        }}
+      >
         <button
           type="button"
           role="tab"
           aria-selected={serverTab === 'sv1'}
           className={`btn small ${serverTab === 'sv1' ? 'primary' : ''}`}
+          style={{ flex: '1 1 220px', minWidth: 0, maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'center', lineHeight: 1.35 }}
           onClick={() => setServerTab('sv1')}
         >
           SV1 – Máy chủ chính
@@ -236,6 +251,7 @@ export function SuperAdminInfrastructure() {
           role="tab"
           aria-selected={serverTab === 'sv2'}
           className={`btn small ${serverTab === 'sv2' ? 'primary' : ''}`}
+          style={{ flex: '1 1 220px', minWidth: 0, maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'center', lineHeight: 1.35 }}
           onClick={() => setServerTab('sv2')}
         >
           SV2 – Máy chủ dự phòng

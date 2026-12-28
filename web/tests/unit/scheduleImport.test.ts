@@ -165,7 +165,7 @@ test('Vexere parser associates a trip-count header that appears before the route
     'Nguyễn Văn A',
     'Ghế ngồi 16 chỗ',
     '100% (16 vé)',
-  ].join('\\n'));
+  ].join('\n'));
   assert.equal(parsed.kind, 'vexere');
   assert.equal(parsed.routes, 1);
   assert.equal(parsed.items.length, 1);

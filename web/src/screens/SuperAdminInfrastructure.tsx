@@ -244,7 +244,7 @@ export function SuperAdminInfrastructure() {
           style={{ flex: '1 1 220px', minWidth: 0, maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'center', lineHeight: 1.35 }}
           onClick={() => setServerTab('sv1')}
         >
-          SV1 – Máy chủ chính
+          SV chính
         </button>
         <button
           type="button"
@@ -254,12 +254,12 @@ export function SuperAdminInfrastructure() {
           style={{ flex: '1 1 220px', minWidth: 0, maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'center', lineHeight: 1.35 }}
           onClick={() => setServerTab('sv2')}
         >
-          SV2 – Máy chủ dự phòng
+          SV phụ
         </button>
       </div>
       {serverTab === 'sv1' && <>
       <section className="card" aria-label="Theo dõi máy chủ SV1">
-        <div className="item-head"><h3>SV1 · Máy chủ chính</h3>{statusBadge('ok')}</div>
+        <div className="item-head"><h3>SV chính · SV1</h3>{statusBadge('ok')}</div>
         <p className="muted small">Số liệu lấy từ kết nối Super Admin hiện tại. Đây là máy chủ đang phục vụ dữ liệu chính.</p>
       </section>
       <section className="card" aria-label="Dung lượng dữ liệu SV1">
@@ -289,7 +289,7 @@ export function SuperAdminInfrastructure() {
       {serverTab === 'sv2' && (
         <section className="card" aria-label="Theo dõi máy chủ SV2">
           <div className="item-head">
-            <h3>SV2 · Máy chủ dự phòng</h3>
+            <h3>SV phụ · SV2</h3>
             <span className="infra-status muted">Chờ kết nối giám sát</span>
           </div>
           <p className="muted small">Tab này chỉ hiển thị trạng thái từ adapter SV2 đã đăng ký trong danh mục hạ tầng. Không đọc hoặc hiển thị dữ liệu nghiệp vụ của nhà xe.</p>

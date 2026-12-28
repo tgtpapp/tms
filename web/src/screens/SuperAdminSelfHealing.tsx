@@ -232,7 +232,7 @@ export function SuperAdminSelfHealing() {
       const cron = data?.cron_health as {healthy?:boolean;last_tick_at?:string|null;age_minutes?:number|null}|undefined;
       const runtime = data?.runtime_health as {status?:string;checked?:number;healthy?:number;degraded?:number;unhealthy?:number;unknown?:number}|undefined;
       setRuntimeHealthNote(runtime
-        ? 'Giám sát runtime chỉ đọc: '+(runtime.status ?? 'unknown')+' — '+(runtime.healthy ?? 0)+' khỏe, '+(runtime.degraded ?? 0)+' suy giảm, '+(runtime.unhealthy ?? 0)+' lỗi, '+(runtime.unknown ?? 0)+' chưa có bằng chứng. Cloudflare/Supabase/GitHub chưa kết nối sẽ giữ unknown.'
+        ? 'Giám sát runtime chỉ đọc: '+(runtime.status ?? 'unknown')+' — '+(runtime.healthy ?? 0)+' khỏe, '+(runtime.degraded ?? 0)+' suy giảm, '+(runtime.unhealthy ?? 0)+' lỗi, '+(runtime.unknown ?? 0)+' chưa có bằng chứng. Metadata Cloudflare và sức khỏe Supabase chưa có adapter API chỉ đọc nên vẫn unknown.'
         : 'Chưa nhận được bằng chứng runtime; không thể kết luận hệ thống khỏe.');
       const cronNote = !cron ? '' : cron.healthy
         ? ' Cron đang khỏe (tick cuối cách '+ (cron.age_minutes ?? '?') +' phút).'

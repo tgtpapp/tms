@@ -24,7 +24,7 @@ FREE_MODEL_PRIORITY = (
     "opencode/subq-savant-1.4-free",
     "opencode/nemotron-3.5-super-vl-free",
 )
-DEFAULT_MODEL_TIMEOUT_SECONDS = 60
+DEFAULT_MODEL_TIMEOUT_SECONDS = 150
 IGNORED_UNTRACKED = {
     "opencode.json", "agent-instructions.md", "task-context.md",
     "full-agent-task.md", "changed-files.txt", "pr-body.md",

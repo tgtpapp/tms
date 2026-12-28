@@ -126,12 +126,30 @@ export async function setTenantStatus(
   });
 }
 
-/** Lấy sức khỏe hệ thống từ Edge Function platform-health (service_role đọc app.platform_stats). */
+/** Lấy sức khỏe nền tảng trực tiếp qua RPC đã kiểm tra is_platform_admin trong database.
+ * Không phụ thuộc Edge Function platform-health (tránh lỗi gateway/WORKER_RESOURCE_LIMIT).
+ */
 export async function fetchPlatformHealth(): Promise<PlatformHealth> {
-  const { data, error } = await supabase.functions.invoke('platform-health', { body: {} });
-  if (error) throw new Error(error.message || 'Không lấy được dữ liệu sức khỏe nền tảng');
-  if (!data || typeof data !== 'object') throw new Error('Dữ liệu sức khỏe nền tảng không hợp lệ');
-  return data as PlatformHealth;
+  const rows = await rpc<Array<{ key: string; value: unknown; updated_at: string }>>('platform_health_stats');
+  const stats: Record<string, unknown> = {};
+  let telemetryUpdatedAt: string | null = null;
+  for (const row of rows ?? []) {
+    stats[row.key] = row.value;
+    if (!telemetryUpdatedAt || new Date(row.updated_at).getTime() > new Date(telemetryUpdatedAt).getTime()) {
+      telemetryUpdatedAt = row.updated_at;
+    }
+  }
+  const neon = stats.neon as { ok?: boolean; configured?: boolean } | undefined;
+  const telemetryAge = telemetryUpdatedAt ? Date.now() - new Date(telemetryUpdatedAt).getTime() : Number.POSITIVE_INFINITY;
+  const telemetryFresh = Number.isFinite(telemetryAge) && telemetryAge >= 0 && telemetryAge <= 30 * 60 * 60 * 1000;
+  let backup: PlatformHealth['backup'] = 'unknown';
+  if (neon?.configured === false || (neon && neon.ok === false)) backup = 'degraded';
+  else if (neon?.ok === true && telemetryFresh) backup = 'ok';
+  else if (neon) backup = 'degraded';
+  return {
+    backend: 'unknown', database: 'ok', storage: 'unknown', auth: 'unknown',
+    ai: 'unknown', backup, hosting: 'unknown', updated_at: new Date().toISOString(),
+  };
 }
 
 

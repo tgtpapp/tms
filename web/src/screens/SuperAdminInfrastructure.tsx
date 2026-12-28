@@ -229,7 +229,7 @@ export function SuperAdminInfrastructure() {
           className={`btn small ${serverTab === 'sv1' ? 'primary' : ''}`}
           onClick={() => setServerTab('sv1')}
         >
-          Tab 1 · SV1 – Máy chủ chính
+          SV1 – Máy chủ chính
         </button>
         <button
           type="button"
@@ -238,7 +238,7 @@ export function SuperAdminInfrastructure() {
           className={`btn small ${serverTab === 'sv2' ? 'primary' : ''}`}
           onClick={() => setServerTab('sv2')}
         >
-          Tab 2 · SV2 – Máy chủ dự phòng
+          SV2 – Máy chủ dự phòng
         </button>
       </div>
       {serverTab === 'sv1' && <>

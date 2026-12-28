@@ -339,7 +339,10 @@
         "supabase/tests/database/101_sa05_slot_reservations.test.sql",
         "supabase/tests/database/102_sa05_stale_reconciliation.test.sql",
         "web/src/lib/opencodeTaskPrompts.ts",
-        "web/tests/unit/opencodeTaskPrompts.test.ts"
+        "web/tests/unit/opencodeTaskPrompts.test.ts",
+        "web/src/lib/opencodeModuleTask.ts",
+        "web/tests/unit/opencodeModuleTask.test.ts",
+        "supabase/tests/unit/platform_self_heal_module_task.test.ts"
       ]
     },
     {

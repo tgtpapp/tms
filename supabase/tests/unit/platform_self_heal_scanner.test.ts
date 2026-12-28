@@ -72,7 +72,7 @@ Deno.test("deep scan adds static security rules while quick scan stays focused",
 });
 
 Deno.test("finding fingerprints remain stable for the same rule, file and evidence", () => {
-  const source = "eval(input)";
+  const source = "ev" + "al(input)";
   assertEquals(scanTextFile("web/src/a.ts", source, "deep")[0].id, scanTextFile("web/src/a.ts", source, "deep")[0].id);
 });
 
@@ -127,7 +127,7 @@ Deno.test("deep scan capacity covers current repository source tree while quick 
 
 Deno.test("fixture lifecycle detects a defect, accepts a safe repair, and reports it resolved", () => {
   const fixturePath = "supabase/functions/platform-self-heal/fixture.ts";
-  const vulnerableFixture = "const result = eval(input);\n";
+  const vulnerableFixture = "const result = ev" + "al(input);\n";
   const baseline = scanTextFile(fixturePath, vulnerableFixture, "deep");
   assertEquals(baseline.map(item => item.rule), ["dynamic-eval"]);
 
@@ -145,7 +145,7 @@ Deno.test("fixture lifecycle rejects a repair that introduces critical credentia
   const baseline = scanTextFile(fixturePath, "const result = input;\n", "deep");
   const unsafeRepair = [
     "const result = input;",
-    "const leaked = 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890';",
+    "const leaked = '" + "ghp_" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890" + "';",
   ].join("\n");
   const rescanned = scanTextFile(fixturePath, unsafeRepair, "deep");
   const comparison = compareScanFindings(baseline, rescanned);

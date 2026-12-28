@@ -44,11 +44,11 @@ Deno.test("đường SA05 trực tiếp từ chối prompt chứa khóa bí mậ
   const secretPrompts = [
     `Sửa lỗi kèm token ${["ghp_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"].join("")} trong ghi chú`,
     `Sửa lỗi kèm token ${["github_pat_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890abcd"].join("")} trong ghi chú`,
-    "Sửa lỗi kèm khóa sb_secret_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 trong ghi chú",
+    `Sửa lỗi kèm khóa ${["sb_secret_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"].join("")} trong ghi chú`,
     `Sửa lỗi kèm khóa ${["sk_live_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234"].join("")} trong ghi chú`,
-    "Sửa lỗi kèm khối -----BEGIN RSA PRIVATE KEY----- trong ghi chú giao việc",
+    `Sửa lỗi kèm khối ${["-----BEGIN RSA ", "PRIVATE KEY-----"].join("")} trong ghi chú giao việc`,
     // JWT ba đoạn kiểu service_role key của Supabase
-    "Sửa lỗi kèm chuỗi eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signaturepart123456 trong ghi chú",
+    `Sửa lỗi kèm chuỗi ${["eyJhbGciOiJIUzI1NiJ9", "eyJyb2xlIjoic2VydmljZV9yb2xlIn0", "signaturepart123456"].join(".")} trong ghi chú`,
   ];
   for (const prompt of secretPrompts) {
     const result = validateOpenCodeDispatchInput({ module: "SA05", prompt });

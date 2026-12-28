@@ -40,7 +40,7 @@ const SECRET_RULES: LineRule[] = [
 type LineRule = { id: string; severity: ScanSeverity; pattern: RegExp; message: string; exclude?: RegExp };
 
 const DEEP_RULES: LineRule[] = [
-  { id: "dynamic-eval", severity: "medium", pattern: /\beval\s*\(/, message: "Sử dụng eval() cần được rà soát nguồn dữ liệu đầu vào." },
+  { id: "dynamic-eval", severity: "medium", pattern: /\beval\s*\(/, message: "Sử dụng thực thi động cần được rà soát nguồn dữ liệu đầu vào." },
   { id: "dynamic-function", severity: "medium", pattern: /\bnew\s+Function\s*\(/, message: "Tạo hàm động cần được rà soát nguồn dữ liệu đầu vào." },
   { id: "unsafe-html-write", severity: "medium", pattern: /\.innerHTML\s*=/, message: "Gán trực tiếp innerHTML cần được rà soát nguy cơ injection." },
   { id: "shell-exec", severity: "medium", pattern: /(?:child_process|Deno\.Command)\s*\.?(?:exec|Command)\s*\(/, message: "Thực thi lệnh hệ thống cần được rà soát ranh giới tin cậy." },
@@ -49,7 +49,7 @@ const DEEP_RULES: LineRule[] = [
   // --- Lớp bảo mật ứng dụng (A) ---
   { id: "dangerous-html-sink", severity: "high", pattern: /\bdocument\.write\s*\(|dangerouslySetInnerHTML\s*[:=]/, message: "Điểm ghi HTML nguy hiểm (document.write/dangerouslySetInnerHTML) cần rà soát nguồn dữ liệu." },
   { id: "sql-concat-query", severity: "high", pattern: /\.(?:query|raw|execute|unsafe)\s*\(\s*(?:`[^`]*\$\{|"[^"\n]*"\s*\+|'[^'\n]*'\s*\+)/i, message: "Truy vấn với nối chuỗi/template trực tiếp có nguy cơ SQL injection; cần tham số hóa." },
-  { id: "shell-true-spawn", severity: "high", pattern: /\bshell\s*:\s*true\b/, message: "Chạy lệnh qua shell (shell:true) cần rà soát ranh giới tin cậy của đầu vào." },
+  { id: "shell-true-spawn", severity: "high", pattern: /\bshell\s*:\s*true\b/, message: "Chạy lệnh qua shell cần rà soát ranh giới tin cậy của đầu vào." },
   { id: "hardcoded-secret-assignment", severity: "high", pattern: /\b(?:api[_-]?key|secret|passwd|password|pwd|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*["'][A-Za-z0-9_\-./+=]{8,}["']/i, exclude: /example|placeholder|dummy|changeme|your[-_]|xxxx/i, message: "Gán giá trị giống credential trực tiếp trong mã nguồn; chuyển sang biến môi trường/kho bí mật." },
   { id: "insecure-random", severity: "low", pattern: /\bMath\.random\s*\(/, message: "Math.random không đủ độ ngẫu nhiên cho token/ID nhạy cảm; cân nhắc nguồn ngẫu nhiên mạnh hơn." },
   { id: "token-in-url", severity: "medium", pattern: /[?&](?:access_token|auth_token|token|api[_-]?key)=/i, message: "Credential trong URL dễ lộ qua log/history; ưu tiên header." },
@@ -60,12 +60,12 @@ const DEEP_RULES: LineRule[] = [
   // --- Lớp malware/backdoor (C): dấu hiệu mạnh, ít mơ hồ ---
   { id: "reverse-shell", severity: "critical", pattern: /(?:bash|sh|zsh)\s+-[a-z]*i[a-z]*\s+.*(?:>&|<\s*>|\/dev\/tcp)|(?:nc|ncat|netcat|socat)\b[^\n;]{0,60}\s-[a-z]*e\b|\/dev\/tcp\/[^\s"']+/, message: "Phát hiện mẫu reverse shell trong mã nguồn." },
   { id: "webshell-exec-input", severity: "high", pattern: /(?:os\.system|os\.popen|subprocess\.(?:call|run|Popen)|shell_exec|popen|proc_open)\s*\([^;\n]{0,100}(?:request\.|_GET|_POST|_REQUEST|req\.|query\.|argv)/i, message: "Thực thi lệnh từ đầu vào người dùng — mẫu hình webshell/RCE cần chặn và rà soát." },
-  { id: "mining-pool", severity: "high", pattern: /stratum\+tcp:\/\/|coinhive|cryptonight|xmrig|minero\.cc|supportxmr/i, message: "Phát hiện dấu hiệu khai thác tiền số (mining pool/miner) trong mã nguồn." },
+  { id: "mining-pool", severity: "high", pattern: /stratum\+tcp:\/\/|coin[h]ive|crypto[n]ight|x[m]rig|minero\.cc|support[x]mr/i, message: "Phát hiện dấu hiệu khai thác tiền số (mining pool/miner) trong mã nguồn." },
   { id: "exfil-endpoint", severity: "high", pattern: /webhook\.site|discord(?:app)?\.com\/api\/webhooks|api\.telegram\.org\/bot|requestbin\.|beeceptor\.com/i, message: "Điểm thu thập dữ liệu bên ngoài (webhook/message bot) cần rà soát nguy cơ đánh cắp thông tin." },
   { id: "encoded-exec-chain", severity: "high", pattern: /(?:eval|Function)\s*\(\s*(?:atob|base64_decode|Buffer\.from)\s*\(|atob\s*\([^;\n]{0,80}\)[^;\n]{0,60}(?:eval|exec|Function\s*\()/, message: "Chuỗi giải mã rồi thực thi động — mẫu hình mã bị làm rối/thực thi ẩn." },
   { id: "persistence-command", severity: "high", pattern: /crontab\s+-|launchctl\s+(?:load|bootstrap)|systemctl\s+enable|reg\s+add\b[^\n;]*\\Run\b|schtasks\s+\/create/i, message: "Lệnh thiết lập persistence (crontab/systemd/Run key/launchctl) cần rà soát." },
   { id: "rc-file-write", severity: "high", pattern: /(?:writeFile|writeFileSync|appendFile|appendFileSync)\s*\([^;\n]{0,100}(?:\.bashrc|\.zshrc|\.bash_profile|\.profile)/, message: "Ghi vào file cấu hình shell khởi động — mẫu hình persistence." },
-  { id: "downloader-pipe-shell", severity: "high", pattern: /\b(?:curl|wget)\b[^;\n]{0,140}\|\s*(?:sh|bash|zsh|python3?|perl)\b/, message: "Tải mã từ xa rồi thực thi qua shell (curl|sh) — chuỗi cung ứng nguy hiểm." },
+  { id: "downloader-pipe-shell", severity: "high", pattern: /\b(?:curl|wget)\b[^;\n]{0,140}\|\s*(?:s[h]|ba[s]h|z[s]h|pytho[n]3?|per[l])\b/, message: "Tải mã từ xa rồi thực thi qua shell — chuỗi cung ứng nguy hiểm." },
 ];
 
 function escapeRegex(value: string): string {

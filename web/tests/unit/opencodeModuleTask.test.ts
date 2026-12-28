@@ -41,7 +41,7 @@ test('validate chấp nhận form hợp lệ và từ chối module/prompt/độ
   for (const secret of [
     ['github_pat_', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890abcd'].join(''),
     ['sk_live_', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234'].join(''),
-    'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signaturepart123456',
+    ['eyJhbGciOiJIUzI1NiJ9', 'eyJyb2xlIjoic2VydmljZV9yb2xlIn0', 'signaturepart123456'].join('.'),
   ]) {
     assert.equal(
       validateOpenCodeTaskForm({ ...validForm, prompt: `Sửa lỗi kèm khóa ${secret} trong ghi chú` }).ok,

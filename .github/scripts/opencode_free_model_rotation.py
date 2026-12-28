@@ -64,6 +64,14 @@ class QuotaExhaustedError(RuntimeError):
     """Every allowed free model was blocked by a quota/rate limit."""
 
 
+def _is_no_route_error(output: str) -> bool:
+    lowered = output.casefold().replace("_", "-")
+    return any(marker in lowered for marker in (
+        "provider.no-route", "no route", "no available route",
+        "model not found", "model unavailable", "model does not exist",
+    ))
+
+
 def _is_non_retryable_provider_error(output: str) -> bool:
     lowered = output.casefold()
     retryable = ("429", "rate limit", "quota exceeded", "resource exhausted", "too many requests")
@@ -169,6 +177,7 @@ def run_rotation(task_file: Path, agent: str = "build",
 
     attempts: list[dict[str, object]] = []
     quota_failures = 0
+    no_route_failures = 0
     for index, model in enumerate(FREE_MODEL_PRIORITY, start=1):
         started = time.monotonic()
         print(
@@ -203,9 +212,12 @@ def run_rotation(task_file: Path, agent: str = "build",
                     "OpenCode gặp lỗi xác thực/quyền/cấu hình; dừng xoay model để không che lỗi gốc."
                 )
             is_quota = return_code != 0 and _is_quota_error(output)
+            is_no_route = return_code != 0 and _is_no_route_error(output)
             if is_quota:
                 quota_failures += 1
-            result = ("BLOCKED_QUOTA" if is_quota else "Lỗi tiến trình") if return_code else "Đã chạy; đang xác minh patch"
+            if is_no_route:
+                no_route_failures += 1
+            result = ("BLOCKED_QUOTA" if is_quota else "BLOCKED_NO_ROUTE" if is_no_route else "Lỗi tiến trình") if return_code else "Đã chạy; đang xác minh patch"
             attempt = {"priority": index, "model": model, "result": result, "elapsed": elapsed}
             attempts.append(attempt)
             if return_code == 0:
@@ -224,7 +236,7 @@ def run_rotation(task_file: Path, agent: str = "build",
                     return 0
                 attempt["result"] = "Không tạo thay đổi mới"
             else:
-                attempt["result"] = "BLOCKED_QUOTA" if is_quota else f"Thất bại (exit {return_code})"
+                attempt["result"] = "BLOCKED_QUOTA" if is_quota else "BLOCKED_NO_ROUTE" if is_no_route else f"Thất bại (exit {return_code})"
             print(
                 f"[OpenCode rotation] {model}: {attempt['result']}; "
                 "giữ patch trước đó và chuyển model tiếp theo.",
@@ -267,6 +279,11 @@ def run_rotation(task_file: Path, agent: str = "build",
             )
 
     _write_summary(attempts, None)
+    if no_route_failures == len(attempts) and no_route_failures > 0:
+        raise RuntimeError(
+            f"BLOCKED_NO_ROUTE: cả {no_route_failures} lượt model đều không có route khả dụng. "
+            "Kiểm tra catalog/quyền truy cập model OpenCode; không chuyển sang provider trả phí."
+        )
     if quota_failures == len(attempts) and quota_failures > 0:
         raise QuotaExhaustedError(
             f"BLOCKED_QUOTA: cả {quota_failures} lượt model miễn phí đều bị giới hạn quota/rate limit. "

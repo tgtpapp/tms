@@ -59,6 +59,15 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[0], calls[0])
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
 
+    def test_default_model_timeout_preserves_reasonable_model_runtime(self):
+        self.assertEqual(MODULE.DEFAULT_MODEL_TIMEOUT_SECONDS, 150)
+
+    def test_classifies_unavailable_provider_routes(self):
+        for message in ("provider.no-route", "No route for model", "model not found",
+                        "model unavailable", "no available route"):
+            self.assertTrue(MODULE._is_no_route_error(message), message)
+        self.assertFalse(MODULE._is_no_route_error("429 quota exceeded"))
+
     def test_classifies_quota_and_rate_limit_errors(self):
         for message in ("429 Too Many Requests", "quota exceeded", "resource exhausted",
                         "insufficient quota", "usage limit exceeded"):

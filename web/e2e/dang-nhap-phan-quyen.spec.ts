@@ -1075,10 +1075,10 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   await page.locator('details.cc-pay > summary').click();
   await expect(page.getByLabel('Lương chuyển khoản Nguyễn Văn Tài')).toHaveValue('7.000.000');
   await expect(page.getByLabel('Đóng BHXH Nguyễn Văn Tài')).toBeChecked();
-  // Xác nhận tab Lương độc lập đã được gỡ khỏi Cấu hình, giữ nguyên Dữ liệu (sao lưu & khôi phục)
+  // Xác nhận tab Lương độc lập đã được gỡ khỏi Cấu hình; sao lưu nằm trong tab riêng.
   await mo(page, 'Cấu hình');
   await expect(page.getByRole('tab', { name: 'Lương', exact: true })).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Dữ liệu', exact: true }).click();
+  await page.getByRole('tab', { name: 'Sao lưu & lưu trữ', exact: true }).click();
   // Sao lưu & khôi phục (Chủ nhà xe): tải file .json.gz rồi khôi phục lại từ chính file đó (dữ liệu đủ: không thêm dòng nào)
   const slDl = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Tải bản sao lưu về máy' }).click();

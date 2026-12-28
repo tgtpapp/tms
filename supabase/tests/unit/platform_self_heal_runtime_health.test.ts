@@ -1,6 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
   classifyRuntimeHttpStatus,
+  classifyCloudflarePagesDeployments,
   evaluateRuntimeCoverage,
   evaluateRuntimeEvidence,
   summarizeRuntimeHealth,
@@ -168,4 +169,43 @@ Deno.test("a recent successful worker execution never proves worker heartbeat li
   assertEquals([result.healthy, result.unknown], [1, 1]);
   assertEquals(result.findings[0].status, "healthy");
   assertEquals([result.findings[1].status, result.findings[1].code], ["unknown", "runtime-evidence-missing"]);
+});
+
+const cloudflareDeployment = (stage: string, createdOn = "2026-12-28T07:59:00.000Z") => ({
+  id: "deployment-id",
+  environment: "production",
+  created_on: createdOn,
+  latest_stage: { status: stage },
+});
+const cloudflareProjects = (stageA = "success", stageB = "success") => [
+  { project: "thinhphat", success: true, deployments: [cloudflareDeployment(stageA)] },
+  { project: "tmsadmin", success: true, deployments: [cloudflareDeployment(stageB)] },
+];
+
+Deno.test("Cloudflare Pages evidence requires both exact TMS projects and production metadata", () => {
+  const evidence = classifyCloudflarePagesDeployments(cloudflareProjects(), "2026-12-28T08:00:00.000Z");
+  assertEquals([evidence?.source, evidence?.component, evidence?.status, evidence?.readOnly, evidence?.sourceVerified],
+    ["cloudflare", "deployment-status", "healthy", true, true]);
+  assertEquals(classifyCloudflarePagesDeployments(cloudflareProjects().slice(0, 1)), null);
+});
+
+Deno.test("Cloudflare Pages deployment failures degrade metadata without asserting app outage", () => {
+  const evidence = classifyCloudflarePagesDeployments(cloudflareProjects("failure", "success"));
+  assertEquals(evidence?.status, "degraded");
+});
+
+Deno.test("Cloudflare Pages evidence fails closed on unverified, malformed, or missing production deployment", () => {
+  const unverified = cloudflareProjects();
+  unverified[0].success = false;
+  assertEquals(classifyCloudflarePagesDeployments(unverified), null);
+  const missingProduction = cloudflareProjects();
+  missingProduction[1].deployments = [{ ...cloudflareDeployment("success"), environment: "preview" }];
+  assertEquals(classifyCloudflarePagesDeployments(missingProduction), null);
+  const malformed = cloudflareProjects();
+  malformed[0].deployments = [{ environment: "production", latest_stage: { status: "success" } }];
+  assertEquals(classifyCloudflarePagesDeployments(malformed), null);
+});
+
+Deno.test("Cloudflare Pages evidence rejects unknown stage states", () => {
+  assertEquals(classifyCloudflarePagesDeployments(cloudflareProjects("mystery", "success")), null);
 });

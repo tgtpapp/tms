@@ -61,7 +61,7 @@ for (const experience of ['classic', 'premium'] as const) {
 
     // UPDATE qua modal UI.
     await row.getByRole('button', { name: 'Sửa', exact: true }).click();
-    const editDialog = page.getByRole('dialog', { name: new RegExp(`Sửa tuyến.*${code}`) });
+    const editDialog = page.getByRole('dialog', { name: `Sửa tuyến ${initialName}` });
     await expect(editDialog).toBeVisible();
     await editDialog.getByLabel('Tên tuyến chiều đi', { exact: true }).fill(editedName);
     await editDialog.getByRole('button', { name: 'Lưu tuyến', exact: true }).click();
@@ -69,7 +69,7 @@ for (const experience of ['classic', 'premium'] as const) {
 
     // CANCEL DELETE: mở xác nhận thật, bấm Thôi và xác nhận bản ghi vẫn còn.
     await row.getByRole('button', { name: 'Xóa', exact: true }).click();
-    await expect(row.getByText(new RegExp(`Xóa tuyến.*${editedName.replace(/[.*+?^${}()|[\]\\\\]/g, '\\\\$&')}\\?`))).toBeVisible();
+    await expect(row.getByText(`Xóa tuyến ${editedName}? Giờ chạy và các chuyến chưa có vé / hàng của tuyến cũng bị xóa.`)).toBeVisible();
     await row.getByRole('button', { name: 'Thôi', exact: true }).click();
     await expect(row).toContainText(editedName);
     await expect(row.getByRole('button', { name: 'Xóa', exact: true })).toBeVisible();

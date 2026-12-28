@@ -5032,7 +5032,8 @@ table td.actions { display: table-cell; vertical-align: middle; }
   .doc-tbl tbody td.doc-dt { grid-column: 2; grid-row: 1; text-align: right; color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
   .doc-tbl tbody td.doc-tp { grid-column: 1 / 3; grid-row: 2; font-weight: 600; color: var(--text); }
   .doc-tbl tbody td.doc-tt { grid-column: 1 / 3; grid-row: 3; color: var(--muted); font-size: 0.92rem; }
-  .doc-tbl tbody td.doc-act { grid-column: 1 / 3; grid-row: 4; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+  .doc-tbl tbody td.doc-status { grid-column: 1 / 3; grid-row: 4; }
+  .doc-tbl tbody td.doc-act { grid-column: 1 / 3; grid-row: 5; padding-top: 8px; border-top: 1px solid var(--line-soft); }
   .doc-acts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

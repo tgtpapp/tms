@@ -177,6 +177,17 @@ export function parseVexere(txt: string): Parsed {
   let cur: Cur | null = null;
   const isRouteName = (x: string) => !NOISE.test(x) && x.length <= 80 && !/\d/.test(x) && x.split(' - ').length === 2;
   const nextNon = (i: number) => { let k = i + 1; while (k < L.length && !L[k]) k++; return k < L.length ? L[k] : ''; };
+  const setHeader = (name: string, header: { n: number; h: number }) => {
+    const existing = hdr[name];
+    if (existing) {
+      if (existing.n !== header.n || existing.h !== header.h) {
+        warn.push(`Tuyến ${name}: Vexere lặp header nhưng tổng chuyến không nhất quán; cần kiểm tra nguồn.`);
+      }
+      return; // header lặp không được đặt lại hạn mức và làm nhập nhân đôi
+    }
+    hdr[name] = header;
+    remaining[name] = header.n;
+  };
   for (let i = 0; i < L.length; i++) {
     const s = L[i];
     if (!s) continue;
@@ -186,8 +197,7 @@ export function parseVexere(txt: string): Parsed {
       route = s;
       cand = s;
       if (pendingHeader) {
-        hdr[route] = pendingHeader;
-        remaining[route] = pendingHeader.n;
+        setHeader(route, pendingHeader);
         pendingHeader = null;
       }
       cur = null;
@@ -197,8 +207,7 @@ export function parseVexere(txt: string): Parsed {
       cand = s;
       if (pendingHeader) {
         route = s;
-        hdr[route] = pendingHeader;
-        remaining[route] = pendingHeader.n;
+        setHeader(route, pendingHeader);
         pendingHeader = null;
       }
     }
@@ -212,8 +221,7 @@ export function parseVexere(txt: string): Parsed {
       else route = '';
       cand = '';
       if (route) {
-        hdr[route] = header;
-        remaining[route] = header.n;
+        setHeader(route, header);
       } else {
         // Một số màn Vexere hiển thị tổng chuyến trước tên tuyến.
         // Giữ header chờ đến khi gặp tên tuyến thay vì gán nhầm tuyến trước.

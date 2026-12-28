@@ -108,7 +108,9 @@ select lives_ok($$ select public.platform_infrastructure_health_record(
   'ok',7,'HTTP 200') $$,'Ghi kết quả health check');
 select is((select status from public.platform_infrastructure_list() where provider_display_name='Test Provider' limit 1),
   'ok','Trạng thái health được cập nhật vào component');
-select lives_ok($$ select * from public.platform_health_stats() $$,'Đọc telemetry nền tảng qua RPC có kiểm tra quyền');
+select lives_ok($ select * from public.platform_health_stats() $,'Đọc telemetry nền tảng qua RPC có kiểm tra quyền');
+select ok((public.platform_storage_stats() ->> 'database_bytes')::bigint > 0,'Super Admin xem được tổng dung lượng database nền tảng');
+select ok(jsonb_typeof(public.platform_storage_stats() -> 'buckets') = 'array','Thống kê Storage trả tổng hợp theo bucket');
 
 reset role;
 set local role authenticated;
@@ -124,8 +126,10 @@ select throws_ok($$ select public.platform_migration_create_job('platform','a','
   'Tài khoản thường không tạo được job migration');
 select throws_ok($$ select * from public.platform_infrastructure_list() $$,'42501',null,
   'Tài khoản thường không đọc được hạ tầng nền tảng');
-select throws_ok($$ select * from public.platform_health_stats() $$,'42501',null,
+select throws_ok($ select * from public.platform_health_stats() $,'42501',null,
   'Tài khoản thường không đọc được telemetry nền tảng');
+select throws_ok($ select public.platform_storage_stats() $,'42501',null,
+  'Tài khoản thường không xem được dung lượng toàn nền tảng');
 reset role;
 
 select * from finish();

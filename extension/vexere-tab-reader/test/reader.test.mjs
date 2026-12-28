@@ -62,7 +62,9 @@ assert.match(readerSource, /không xác minh được dữ liệu mới đã t�
 assert.doesNotMatch(readerSource, /if \(afterState\.loadMore\) return problem\('incomplete'[\s\S]{0,240}snapshot = after;[\s\S]{0,100}break;/);
 
 // 6. Đảm bảo readPage ưu tiên walker DOM để giữ tab phân cách các ô bảng.
-const readPageSource = readerSource.match(/function readPage\\(\\) \\{[\\s\\S]*?\\n  \\}/)?.[0] ?? '';
+const readPageStart = readerSource.indexOf('  function readPage() {');
+const readPageEnd = readerSource.indexOf('\\n  const paginationDisabled', readPageStart);
+const readPageSource = readerSource.slice(readPageStart, readPageEnd);
 assert.match(readPageSource, /walk\\(document\\.body \\|\\| document\\.documentElement, parts\\)/);
 assert.ok(readPageSource.indexOf('walk(document.body') < readPageSource.indexOf('document.body?.innerText'),
   'DOM walker phải chạy trước innerText');

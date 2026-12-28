@@ -41,3 +41,11 @@ Khôi phục công việc trên nhánh mới từ main hiện tại, không nh�
 
 ## Trạng thái hiện tại (2026-12-28)
 `IN PROGRESS — NOT ACCEPTED`. Đã tách test CRUD UI (cần owner fixture) khỏi test responsive/theme (không cần đăng nhập); thiếu credential chỉ SKIP CRUD. Test chưa được chạy vì phiên này không có checkout/local Supabase/owner fixture; GitHub không trả workflow run cho HEAD hiện tại. Chưa có bằng chứng PASS cho runtime CRUD, responsive thực tế, Classic/Premium parity hoặc toàn bộ issue.
+
+
+## Rà soát nhanh bổ sung — 2026-12-28
+- Đọc cây repository tại đúng HEAD: có 57 file màn hình trong `web/src/screens`; danh sách gồm màn nghiệp vụ tenant và màn Super Admin. Phạm vi #311 chỉ đánh giá app tenant; màn Super Admin được loại khỏi parity Classic/Premium của tenant để tránh kiểm tra chéo ứng dụng.
+- Quét toàn bộ 2.813 dòng `styles.premium.css` theo các thuộc tính có thể làm mất khả năng thao tác (`display:none`, `visibility:hidden`, `pointer-events:none`, `opacity:0`): chỉ có 2 kết quả. Một kết quả ẩn scrollbar của tab ngang (vẫn cuộn được); một kết quả ẩn tiêu đề nhóm sidebar khi thu gọn (không phải nút tác vụ). Không phát hiện rule Premium ẩn hoặc vô hiệu hóa nút CRUD theo các mẫu này.
+- Xác nhận lần nữa: GitHub Actions không có workflow run gắn với HEAD `0f85b826d008534312f516d8c79f8c80b8cda9d4` cho event push.
+- Không có lỗi UI cụ thể đủ bằng chứng để sửa trong CSS. Không thêm override phỏng đoán vì có thể gây hồi quy; không thay đổi code sản phẩm.
+- Kết luận nhanh: không thấy lỗi mất nút CRUD ở tầng CSS Premium theo kiểm tra tĩnh. Còn thiếu runtime/hit-testing và đối chiếu cùng tài khoản; vẫn `NOT VERIFIED`, không nghiệm thu.

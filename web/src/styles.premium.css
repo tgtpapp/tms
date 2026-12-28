@@ -2785,3 +2785,22 @@ html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-p
     border-top: 1px solid var(--line-soft);
   }
 }
+
+
+/* Shared navigation tokens: giữ màu nhận diện nghiệp vụ trong cả hai experience. */
+html[data-ui='premium'][data-experience='premium'] .side-link .fi,
+html[data-ui='premium'][data-experience='premium'] .side-link .fi[class*='fi-rr-'] {
+  color: var(--nav-icon, #cbd5e1);
+  transition: color 180ms ease, transform 180ms ease, filter 180ms ease;
+}
+html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi,
+html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi[class*='fi-rr-'] {
+  color: var(--nav-icon, #fff);
+  transform: translateY(-1px) scale(1.06);
+}
+html[data-ui='premium'][data-experience='premium'] .side-link.on .fi,
+html[data-ui='premium'][data-experience='premium'] .side-link.on .fi[class*='fi-rr-'] { color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .side-link .fi { transition: none !important; }
+  .side-link:hover .fi { transform: none !important; filter: none !important; }
+}

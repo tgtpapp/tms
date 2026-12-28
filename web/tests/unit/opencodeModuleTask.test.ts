@@ -38,6 +38,17 @@ test('validate chấp nhận form hợp lệ và từ chối module/prompt/độ
   const token = ['ghp_', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890'].join('');
   const withSecret = validateOpenCodeTaskForm({ ...validForm, prompt: `Sửa lỗi kèm token ${token} trong ghi chú` });
   assert.equal(withSecret.ok, false);
+  for (const secret of [
+    ['github_pat_', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890abcd'].join(''),
+    ['sk_live_', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ1234'].join(''),
+    'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.signaturepart123456',
+  ]) {
+    assert.equal(
+      validateOpenCodeTaskForm({ ...validForm, prompt: `Sửa lỗi kèm khóa ${secret} trong ghi chú` }).ok,
+      false,
+      'secret shape phải bị chặn ở lớp kiểm tra sớm của trình duyệt',
+    );
+  }
 });
 
 test('map trạng thái task và nhãn tiếng Việt không suy diễn Draft PR khi thiếu bằng chứng', () => {

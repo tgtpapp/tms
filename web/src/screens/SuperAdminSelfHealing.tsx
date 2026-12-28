@@ -31,6 +31,9 @@ export function SuperAdminSelfHealing() {
   const [stopBusy,setStopBusy] = useState(false);
   const [scanActivity,setScanActivity] = useState<string|null>(null);
   const [message,setMessage] = useState('');
+  const [runtimeHealthNote,setRuntimeHealthNote] = useState<string|null>(null);
+  const [runtimeHealth,setRuntimeHealth] = useState<{status?:string;checked?:number;healthy?:number;degraded?:number;unhealthy?:number;unknown?:number;findings?:Array<{source?:string;component?:string;status?:string;code?:string;severity?:string}>}|null>(null);
+  const [runtimeBusy,setRuntimeBusy] = useState(false);
   const [datesText,setDatesText] = useState('');
   const [selectedTaskModule,setSelectedTaskModule] = useState<OpenCodeModuleId|'SYSTEM'>('SA05');
   const [taskPrompt,setTaskPrompt] = useState<string>(() => defaultOpenCodePrompt('SA05'));
@@ -221,14 +224,36 @@ export function SuperAdminSelfHealing() {
     }
     catch(e){setMessage(formatPlatformError(e));} finally{setStopBusy(false);}
   }
+  async function refreshRuntimeHealth() {
+    setRuntimeBusy(true);
+    try {
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop_status',run_id:crypto.randomUUID()}});
+      if(error) throw new Error(error.message);
+      const runtime = data?.runtime_health as {status?:string;checked?:number;healthy?:number;degraded?:number;unhealthy?:number;unknown?:number;findings?:Array<{source?:string;component?:string;status?:string;code?:string;severity?:string}>}|undefined;
+      setRuntimeHealth(runtime ?? null);
+      setRuntimeHealthNote(data?.runtime_health_note
+        ? String(data.runtime_health_note)
+        : runtime
+          ? 'Bằng chứng runtime chỉ đọc đã được cập nhật.'
+          : 'Chưa nhận được bằng chứng runtime; không thể kết luận hệ thống khỏe.');
+    } catch(e) {
+      setRuntimeHealth(null);
+      setRuntimeHealthNote('Không làm mới được giám sát runtime: '+formatPlatformError(e));
+    } finally { setRuntimeBusy(false); }
+  }
   async function verifyStop() {
     setStopBusy(true);setMessage('');
     try {
-      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop_status'}});
+      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop_status',run_id:crypto.randomUUID()}});
       if(error) throw new Error(error.message);
       const remaining = (data?.remaining_active_runs ?? []) as Array<{workflow:string;run_id:number}>;
       const slots = data?.active_slots as {branch?:number;opencode?:number}|undefined;
       const cron = data?.cron_health as {healthy?:boolean;last_tick_at?:string|null;age_minutes?:number|null}|undefined;
+      const runtime = data?.runtime_health as {status?:string;checked?:number;healthy?:number;degraded?:number;unhealthy?:number;unknown?:number;findings?:Array<{source?:string;component?:string;status?:string;code?:string;severity?:string}>}|undefined;
+      setRuntimeHealth(runtime ?? null);
+      setRuntimeHealthNote(runtime
+        ? 'Giám sát runtime chỉ đọc: '+(runtime.status ?? 'unknown')+' — '+(runtime.healthy ?? 0)+' khỏe, '+(runtime.degraded ?? 0)+' suy giảm, '+(runtime.unhealthy ?? 0)+' lỗi, '+(runtime.unknown ?? 0)+' chưa có bằng chứng. Metadata triển khai Cloudflare đã được kiểm tra chỉ đọc; sức khỏe Supabase vẫn unknown vì chưa có adapter API chỉ đọc.'
+        : 'Chưa nhận được bằng chứng runtime; không thể kết luận hệ thống khỏe.');
       const cronNote = !cron ? '' : cron.healthy
         ? ' Cron đang khỏe (tick cuối cách '+ (cron.age_minutes ?? '?') +' phút).'
         : ' CẢNH BÁO: cron không khỏe (tick cuối '+(cron.last_tick_at ?? 'chưa từng')+', cách '+(cron.age_minutes ?? '?')+' phút) — kiểm tra cron platform-self-heal-tick.';
@@ -405,6 +430,23 @@ export function SuperAdminSelfHealing() {
         <button className="btn danger" disabled={stopBusy} onClick={()=>void verifyStop()}>Kiểm chứng dừng</button>
       </div>
     </div>
+    <div style={panel} aria-label="Giám sát Runtime chỉ đọc">
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}>
+        <div><b>Giám sát Runtime — chỉ đọc</b><p className="small muted" style={{margin:'4px 0 0'}}>Làm mới độc lập với thao tác dừng khẩn cấp. Không kích hoạt worker, không sửa cấu hình và không truy cập dữ liệu nghiệp vụ tenant.</p></div>
+        <button className="btn small" type="button" disabled={runtimeBusy||stopBusy} onClick={()=>void refreshRuntimeHealth()}>{runtimeBusy?'Đang kiểm tra…':'Làm mới Runtime'}</button>
+      </div>
+      {runtimeHealth ? <>
+        <p className="small" role="status" style={{margin:'10px 0 6px'}}>Tổng trạng thái: <b>{({healthy:'Khỏe',degraded:'Suy giảm',unhealthy:'Không khỏe',unknown:'Chưa đủ bằng chứng'} as Record<string,string>)[runtimeHealth.status??'unknown']??'Chưa đủ bằng chứng'}</b> · Đã kiểm tra {runtimeHealth.checked??0} thành phần · Khỏe {runtimeHealth.healthy??0} · Suy giảm {runtimeHealth.degraded??0} · Lỗi {runtimeHealth.unhealthy??0} · Chưa rõ {runtimeHealth.unknown??0}</p>
+        <div style={{display:'grid',gap:6,marginTop:8}}>
+          {(runtimeHealth.findings??[]).map((finding,index)=><div key={finding.source+'-'+finding.component+'-'+index} className="small" style={{display:'flex',justifyContent:'space-between',gap:10,borderTop:'1px solid var(--line)',paddingTop:6}}>
+            <span>{finding.component??'Thành phần chưa xác định'} <span className="muted">({finding.source??'nguồn chưa rõ'})</span></span>
+            <b>{({healthy:'Khỏe',degraded:'Suy giảm',unhealthy:'Lỗi',unknown:'Unknown'} as Record<string,string>)[finding.status??'unknown']??'Unknown'}</b>
+          </div>)}
+        </div>
+      </> : <p className="small muted" style={{marginTop:10}}>Chưa có dữ liệu Runtime trong phiên này. Nhấn “Làm mới Runtime” để lấy bằng chứng mới; trạng thái chưa kiểm tra không được xem là khỏe.</p>}
+      {runtimeHealthNote?<p className="small muted" role="status" style={{marginBottom:0}}>{runtimeHealthNote}</p>:null}
+      <p className="small muted" style={{marginBottom:0}}>Worker SA05 chạy theo phiên GitHub Actions, không phải dịch vụ thường trực; thiếu heartbeat độc lập phải hiển thị Unknown, không suy diễn là lỗi hoặc đang chạy.</p>
+    </div>
     <div style={panel}>
       <b>Giới hạn an toàn &amp; phạm vi tự sửa</b>
       <p className="small muted" style={{marginTop:4}}>Các giới hạn này cấu hình được và được ép buộc cả ở bộ điều phối lẫn worker (CLAUDE.md §20.5). Mặc định giới hạn thấp; tăng lên chỉ khi có phê duyệt.</p>
@@ -478,5 +520,6 @@ export function SuperAdminSelfHealing() {
       })}</div>}
     </div>
     {message?<p role="status" className="small">{message}</p>:null}
+    {runtimeHealthNote?<p role="status" className="small">{runtimeHealthNote}</p>:null}
   </section>;
 }

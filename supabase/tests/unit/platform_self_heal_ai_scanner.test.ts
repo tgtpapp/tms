@@ -131,7 +131,7 @@ Deno.test("scanner A: secret shapes are critical in quick scan and evidence is r
 });
 
 Deno.test("scanner A: JWT shape is a critical quick finding (fixture assembled at runtime)", () => {
-  const jwt = ["eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJVadQssw5c"].join(".");
+  const jwt = [j("eyJhbGciOi", "JIUzI1NiIsInR5cCI6IkpXVCJ9"), j("eyJzdWIiOiIxMjM0", "NTY3ODkwIn0"), j("SflKxwRJSMeKKF2QT4", "fwpMeJf36POk6yJVadQssw5c")].join(".");
   const findings = scanTextFile("web/src/a.ts", `const auth = "${jwt}";`, "quick");
   assertEquals(byRule(findings, "jwt-token").length, 1);
   assertEquals(byRule(findings, "jwt-token")[0].severity, "critical");

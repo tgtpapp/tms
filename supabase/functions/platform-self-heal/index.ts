@@ -10,12 +10,16 @@ import { dispatchOpenCodeTaskCore, type OpenCodeDeps } from "./dispatch-core.ts"
 import { decideSlotReleases, normalizeOpenCodeTaskScope, SA05_WORKFLOW_FILES, SLOT_TTL_MINUTES, summarizeStopEvidence, type SlotClaimOutcome, type WorkflowActiveState } from "./slots.ts";
 import { isScheduleModeKnown, isWithinWindow, localScheduleParts, type ScheduleSettings } from "./schedule.ts";
 import { evaluateCronHealth, type CronHealth } from "./reconcile.ts";
+import { classifyRuntimeHttpStatus, classifyCloudflarePagesDeployments, evaluateRuntimeCoverage, type RuntimeEvidence } from "./runtime-health.ts";
 import { canAdoptCheckpoint, collectIncompleteReasons, decideScanContinuation, finalizeScanOutcome, filterRemainingFiles, hasPermanentCoverageBlocker, mergeCheckpointProgress, shouldPersistProgress, MAX_CONSECUTIVE_SCAN_ERRORS, MAX_SCAN_INVOCATIONS, SCAN_DEADLINE_MS, SCAN_HISTORY_LIMIT, SCAN_LEASE_MS, type ScanCheckpointRow, type ScanCheckpointStatus } from "./scan-checkpoint.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const GITHUB_TOKEN = Deno.env.get("GITHUB_AGENT_TOKEN") ?? Deno.env.get("GITHUB_TOKEN") ?? "";
+const CLOUDFLARE_API_TOKEN = Deno.env.get("CLOUDFLARE_API_TOKEN") ?? "";
+// Public Cloudflare account identifier; API token itself remains secret-only.
+const CLOUDFLARE_ACCOUNT_ID = "3651ecbe15f9368534fdb005f612d46a";
 const REPO = "tgtpapp/tms";
 const WORKFLOW = "tms-self-heal-worker.yml";
 const TIME_ZONE = "Asia/Ho_Chi_Minh"; // dùng cho scheduled_slot; logic lịch ở ./schedule.ts
@@ -1055,6 +1059,144 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
 const OPENCODE_WORKFLOW_FILE = "opencode-issue-agent.yml";
 const OPENCODE_OWNER_LOGIN = "tgtpapp";
 
+const RUNTIME_PUBLIC_APP_TARGETS = [
+  { host: "thinhphat.pages.dev", component: "tenant-app" as const },
+  { host: "tmsadmin.pages.dev", component: "super-admin-app" as const },
+];
+
+/**
+ * Public HTTPS reachability probe for the two explicitly separated Pages apps.
+ * Sends only a GET to the fixed root path, never follows redirects, never reads
+ * response content, and emits no URL/body/header data into the audit finding.
+ */
+async function readPublicAppRuntimeEvidence(
+  target: typeof RUNTIME_PUBLIC_APP_TARGETS[number],
+): Promise<RuntimeEvidence | null> {
+  const observedAt = new Date().toISOString();
+  try {
+    const response = await fetch(`https://${target.host}/`, {
+      method: "GET",
+      redirect: "manual",
+      cache: "no-store",
+      headers: { "Range": "bytes=0-0", "Cache-Control": "no-cache" },
+      signal: AbortSignal.timeout(5000),
+    });
+    await response.body?.cancel();
+    const status = classifyRuntimeHttpStatus(response.status);
+    return {
+      source: "public-http",
+      component: target.component,
+      status,
+      observedAt,
+      collectedAt: new Date().toISOString(),
+      readOnly: true,
+      sourceVerified: true,
+    };
+  } catch {
+    // Timeout/DNS/TLS/network failures are not converted into healthy or a guessed diagnosis.
+    return null;
+  }
+}
+
+/**
+ * Read-only Cloudflare Pages metadata for the two fixed TMS projects.
+ * No deployment mutation endpoints are called; only the latest production
+ * deployment metadata is retained and normalized by runtime-health.ts.
+ */
+async function readCloudflarePagesRuntimeEvidence(): Promise<RuntimeEvidence | null> {
+  if (!CLOUDFLARE_API_TOKEN) return null;
+  const projects = ["thinhphat", "tmsadmin"] as const;
+  const observations = await Promise.all(projects.map(async project => {
+    try {
+      const response = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/${project}/deployments?per_page=10`,
+        {
+          method: "GET",
+          redirect: "error",
+          cache: "no-store",
+          headers: {
+            Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
+            Accept: "application/json",
+          },
+          signal: AbortSignal.timeout(5000),
+        },
+      );
+      if (!response.ok) return null;
+      const payload = await response.json() as { success?: boolean; result?: unknown };
+      if (payload.success !== true || !Array.isArray(payload.result)) return null;
+      return { project, success: true, deployments: payload.result };
+    } catch {
+      // Never expose provider errors, response bodies, request URLs or token data.
+      return null;
+    }
+  }));
+  if (observations.some(item => item === null)) return null;
+  return classifyCloudflarePagesDeployments(
+    observations as Array<{ project: string; success: boolean; deployments: unknown }>,
+    new Date().toISOString(),
+  );
+}
+
+async function readLatestWorkflowRuntimeEvidence(
+  workflowFile: string,
+  component: "worker-execution" | "workflow-status",
+  expectedEvent: "workflow_dispatch" | "workflow_run",
+): Promise<RuntimeEvidence | null> {
+  if (!GITHUB_TOKEN) return null;
+  try {
+    const response = await fetch(
+      `https://api.github.com/repos/${REPO}/actions/workflows/${workflowFile}/runs?branch=main&per_page=1`,
+      { headers: ghHeaders },
+    );
+    if (!response.ok) return null;
+    const payload = await response.json() as {
+      workflow_runs?: Array<{
+        id?: number;
+        path?: string;
+        event?: string;
+        head_branch?: string;
+        status?: string;
+        conclusion?: string | null;
+        created_at?: string;
+        updated_at?: string;
+      }>;
+    };
+    const latest = payload.workflow_runs?.[0];
+    // Component evidence is accepted only from the exact mainline workflow and
+    // expected trigger. A reporter run cannot impersonate a worker execution.
+    if (
+      !latest || typeof latest.id !== "number" ||
+      latest.path !== `.github/workflows/${workflowFile}` ||
+      latest.event !== expectedEvent ||
+      latest.head_branch !== "main"
+    ) return null;
+    const observedAt = latest.updated_at ?? latest.created_at ?? "";
+    if (!observedAt) return null;
+    const status = latest.status === "completed"
+      ? latest.conclusion === "success"
+        ? "healthy"
+        : ["cancelled", "skipped", "neutral", "action_required", "stale"].includes(latest.conclusion ?? "")
+        ? "degraded"
+        : ["failure", "timed_out", "startup_failure"].includes(latest.conclusion ?? "")
+        ? "unhealthy"
+        : "unknown"
+      : ["queued", "in_progress", "waiting", "requested"].includes(latest.status ?? "")
+      ? "degraded"
+      : "unknown";
+    return {
+      source: "github-actions",
+      component,
+      status,
+      observedAt,
+      collectedAt: new Date().toISOString(),
+      readOnly: true,
+      sourceVerified: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
 // Đọc các run đang hoạt động (pre-queue → in_progress) của một workflow; null nếu không đọc được (fail-closed).
 async function readActiveWorkflowRuns(workflowFile: string): Promise<Array<{ id: number; status: string; display_title?: string }> | null> {
   const runs: Array<{ id: number; status: string; display_title?: string }> = [];
@@ -1798,7 +1940,52 @@ async function handleRequest(req: Request) {
       (heartbeat ?? { last_tick_at: null, last_result: null, last_error: null }) as { last_tick_at: string | null; last_result: string | null; last_error: string | null },
       Date.now(),
     );
-    return json(200, { ...evidence, workflows: workflowStates, cron_health: cronHealth });
+    const collectedAt = new Date().toISOString();
+    const runtimeEvidence: RuntimeEvidence[] = heartbeat?.last_tick_at
+      ? [{
+        source: "tms-edge",
+        component: "scheduled-jobs",
+        status: cronHealth.healthy ? "healthy" : "unhealthy",
+        observedAt: heartbeat.last_tick_at,
+        collectedAt,
+        readOnly: true,
+        sourceVerified: true,
+      }]
+      : [];
+    const [latestWorkerEvidence, latestWorkflowEvidence, tenantAppEvidence, superAdminAppEvidence, cloudflareEvidence] = await Promise.all([
+      readLatestWorkflowRuntimeEvidence("tms-self-heal-worker.yml", "worker-execution", "workflow_dispatch"),
+      readLatestWorkflowRuntimeEvidence("tms-self-heal-heartbeat.yml", "workflow-status", "workflow_run"),
+      readPublicAppRuntimeEvidence(RUNTIME_PUBLIC_APP_TARGETS[0]),
+      readPublicAppRuntimeEvidence(RUNTIME_PUBLIC_APP_TARGETS[1]),
+      readCloudflarePagesRuntimeEvidence(),
+    ]);
+    if (latestWorkerEvidence) runtimeEvidence.push(latestWorkerEvidence);
+    if (latestWorkflowEvidence) runtimeEvidence.push(latestWorkflowEvidence);
+    if (tenantAppEvidence) runtimeEvidence.push(tenantAppEvidence);
+    if (superAdminAppEvidence) runtimeEvidence.push(superAdminAppEvidence);
+    if (cloudflareEvidence) runtimeEvidence.push(cloudflareEvidence);
+    const runtimeHealth = evaluateRuntimeCoverage(
+      runtimeEvidence,
+      [
+        { source: "tms-edge", component: "scheduled-jobs" },
+        { source: "public-http", component: "super-admin-app" },
+        { source: "public-http", component: "tenant-app" },
+        { source: "supabase", component: "database-control-plane" },
+        { source: "supabase", component: "edge-functions" },
+        { source: "github-actions", component: "worker-heartbeat" },
+        { source: "github-actions", component: "workflow-status" },
+        { source: "cloudflare", component: "deployment-status" },
+      ],
+      Date.now(),
+    );
+    return json(200, {
+      ...evidence,
+      workflows: workflowStates,
+      cron_health: cronHealth,
+      runtime_health: runtimeHealth,
+      runtime_health_mode: "read_only",
+      runtime_health_note: "Đã kiểm tra heartbeat SA05, trạng thái workflow GitHub gần nhất và khả năng truy cập HTTPS công khai của hai ứng dụng. Metadata triển khai Cloudflare Pages được kiểm tra chỉ đọc cho cả hai ứng dụng; sức khỏe Supabase vẫn unknown vì chưa có adapter API chỉ đọc.",
+    });
   }
 
   if (action === "status") {

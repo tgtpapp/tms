@@ -34,6 +34,12 @@ Deno.test("runtime evidence fails closed when source is not verified", () => {
   assertEquals([result.status, result.code], ["unknown", "runtime-source-unverified"]);
 });
 
+Deno.test("runtime evidence rejects malformed truthy source verification", () => {
+  const malformed = evidence({ sourceVerified: "yes" as unknown as boolean });
+  const result = evaluateRuntimeEvidence(malformed, now);
+  assertEquals([result.status, result.code], ["unknown", "runtime-source-unverified"]);
+});
+
 Deno.test("runtime evidence rejects stale observations", () => {
   const result = evaluateRuntimeEvidence(evidence({
     observedAt: "2026-12-28T07:00:00.000Z",

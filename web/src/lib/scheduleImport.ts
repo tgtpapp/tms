@@ -172,7 +172,8 @@ export function parseVexere(txt: string): Parsed {
   type Cur = { tuyen: string; gio: string; bks: string; lai: string; fin: boolean; huy: boolean; cho: number; xacNhanChuaXe: boolean; xacNhanChuaLai: boolean };
   const out: Cur[] = [];
   let route = '';
-  let cand = '';   // tên tuyến dạng "X - Y" gần nhất (giao diện mới: tên nằm cách dòng "N Chuyến (...)" vài dòng)
+  let pendingHeader: { n: number; h: number } | null = null;
+  let cand = ''   // tên tuyến dạng "X - Y" gần nhất (giao diện mới: tên nằm cách dòng "N Chuyến (...)" vài dòng)
   let cur: Cur | null = null;
   const isRouteName = (x: string) => !NOISE.test(x) && x.length <= 80 && !/\d/.test(x) && x.split(' - ').length === 2;
   const nextNon = (i: number) => { let k = i + 1; while (k < L.length && !L[k]) k++; return k < L.length ? L[k] : ''; };
@@ -181,18 +182,42 @@ export function parseVexere(txt: string): Parsed {
     if (!s) continue;
     if (chon.test(s)) { cur = null; continue; }
     // dòng ngay trước "Chọn loại xe" (giao diện cũ) hoặc ngay trước dòng "N Chuyến (...)" (giao diện mới, ô chọn không có chữ) là tên tuyến
-    if (chon.test(nextNon(i))) { route = s; cand = s; cur = null; continue; }
-    if (isRouteName(s)) cand = s;
+    if (chon.test(nextNon(i))) {
+      route = s;
+      cand = s;
+      if (pendingHeader) {
+        hdr[route] = pendingHeader;
+        remaining[route] = pendingHeader.n;
+        pendingHeader = null;
+      }
+      cur = null;
+      continue;
+    }
+    if (isRouteName(s)) {
+      cand = s;
+      if (pendingHeader) {
+        route = s;
+        hdr[route] = pendingHeader;
+        remaining[route] = pendingHeader.n;
+        pendingHeader = null;
+      }
+    }
     const h = s.match(/^(\d+)\s+Chuyến\s*\(([^)]*)\)/i);
     if (h) {
       // Tên tuyến: dòng "X - Y" gần nhất; nếu không có thì dòng không trống ngay trước (giao diện cũ)
       const prev = L.slice(0, i).reverse().find((x) => x) ?? '';
+      const header = { n: +h[1], h: +((h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1]) };
       if (cand) route = cand;
       else if (prev && !NOISE.test(prev) && !/\d/.test(prev) && !chon.test(prev)) route = prev;
+      else route = '';
       cand = '';
       if (route) {
-        hdr[route] = { n: +h[1], h: +((h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1]) };
-        remaining[route] = +h[1];
+        hdr[route] = header;
+        remaining[route] = header.n;
+      } else {
+        // Một số màn Vexere hiển thị tổng chuyến trước tên tuyến.
+        // Giữ header chờ đến khi gặp tên tuyến thay vì gán nhầm tuyến trước.
+        pendingHeader = header;
       }
       cur = null;
       continue;

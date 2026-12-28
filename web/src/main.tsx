@@ -13,6 +13,7 @@ import { installErrorLog } from './lib/support';
 import './lib/push';   // gửi thông báo đẩy đang chờ sau mỗi thao tác bán vé, xếp chuyến…
 // Biểu tượng Flaticon (Uicons) dạng SVG cho 4 bộ (Tài khoản → Tùy chỉnh icon); sinh bởi scripts/gen-icon-svgs.py
 import './iconPacks.css';
+import './design-tokens.css';
 import './styles.css';
 // Lớp hoàn thiện giao diện Premium Enterprise: chỉ CSS, nạp sau styles.css để tinh chỉnh màu – khoảng cách – bảng – biểu mẫu.
 // Tắt nhanh bằng VITE_UI_PREMIUM=0 (không đổi cấu trúc DOM, không đổi nghiệp vụ).

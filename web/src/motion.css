@@ -1,4 +1,8 @@
 /* Global motion preference: preserve layout, content, focus order and business behavior. */
+/* Premium styles must keep explicit per-item navigation colors supplied through --nav-icon. */
+html[data-ui='premium'][data-experience='premium'] .side-link .fi {
+  color: var(--nav-icon, var(--muted)) !important;
+}
 html[data-motion='reduced'] *,
 html[data-motion='reduced'] *::before,
 html[data-motion='reduced'] *::after,

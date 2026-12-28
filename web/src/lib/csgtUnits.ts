@@ -1,3 +1,4 @@
+// Kiểm chứng nghiệm thu live SA05 module dispatch (M03) — thay đổi thử, không hợp nhất.
 // Tỉnh/thành và đơn vị CSGT nhận giấy xác nhận, giấy giới thiệu người điều khiển xe vi phạm.
 // Cơ cấu sau sắp xếp theo Nghị quyết 202/2025/QH15 (có hiệu lực 12/6/2025; chính quyền hai cấp từ 1/7/2025):
 // cả nước 34 đơn vị cấp tỉnh = 28 tỉnh + 6 thành phố trực thuộc Trung ương (Hà Nội, Huế, Hải Phòng, Đà Nẵng, TP. Hồ Chí Minh, Cần Thơ).

@@ -65,7 +65,7 @@ assert.doesNotMatch(readerSource, /if \(afterState\.loadMore\) return problem\('
 const readPageStart = readerSource.indexOf('  function readPage() {');
 const readPageEnd = readerSource.indexOf('\n  const paginationDisabled', readPageStart);
 const readPageSource = readerSource.slice(readPageStart, readPageEnd);
-assert.match(readPageSource, /walk\\(document\\.body \\|\\| document\\.documentElement, parts\\)/);
+assert.match(readPageSource, /walk\(document\.body \|\| document\.documentElement, parts\)/);
 assert.ok(readPageSource.indexOf('walk(document.body') < readPageSource.indexOf('document.body?.innerText'),
   'DOM walker phải chạy trước innerText');
 console.log('Đạt 6/6 ca (đọc tab)');

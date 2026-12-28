@@ -609,3 +609,34 @@ Sandbox không có Docker/Supabase CLI (`which docker supabase` trống) nên pg
 | 17 | Critical/High chưa xử lý thuộc SA05 | **0 — PASS** (4C/13H còn lại thuộc module khác, đã phân loại §24) |
 
 **Kết luận §26**: phạm vi mã SA05 đạt chuẩn nghiệm thu ở mọi mục kiểm tra được; toàn cục §8 **chưa** được tuyên bố PASS vì còn 5 điểm bằng chứng/điều kiện nằm ngoài mã SA05 (backup độc lập theo lịch, browser E2E, pgTAP native, runtime SV2, Cloudflare adapter không tồn tại) cộng với deployment đang được xử lý trong vòng này (§27 sẽ chốt bằng CI + xác minh Edge/heartbeat sau merge). Không đánh dấu PASS giả; không hạ mức bất kỳ tiêu chí nào.
+
+## 27. 2026-12-28 — Kết quả đồng bộ §7: PR #660 merged, CI xanh toàn bộ; deployment BLOCKED bởi lệch lịch sử migration shared (kèm remedy chính xác)
+
+### 27.1 CI vòng đầu fail — root cause thật trong SA05, đã sửa tận gốc (không né scanner)
+
+PR #660 mở từ `arena/5dd99b30-tms` vào `main` (đúng 19 file SA05). CI run đầu (`52402924428`): job “Kiểm thử Super Admin SA05”, build admin và E2E Super Admin đều PASS, nhưng job “Shared dependency regression” FAIL ở bước “Không để lộ khóa bí mật”. Bước này `git grep` toàn repo tìm đúng dạng khóa thật (prefix `sb_secret_…`, chuỗi kết nối Postgres có mật khẩu, JWT `eyJhbGciOi…`). Chạy đúng lệnh đó cục bộ cho ra **một** kết quả duy nhất: fixture JWT mẫu công khai (demo jwt.io, dữ liệu giả tổng hợp) tại `platform_self_heal_ai_scanner.test.ts:134` — literal header `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9` khớp pattern dù không phải khóa thật. Sửa tại gốc dữ liệu (`039c7d95`): header/payload dựng bằng `btoa(JSON.stringify(...))` lúc chạy — giá trị thu được **byte-giống hệt** bản cũ (đã đối chiếu từng segment), không còn literal dạng credential trong source; đúng convention “lắp fixture lúc chạy” mà các fixture khác trong cùng file đã dùng. Không hạ pattern CI, không thêm allowlist né tránh. Kiểm chứng trước khi push: `git grep` toàn repo sạch; nạp `scanner.ts` thật và chạy đúng logic test cho kết quả 1 finding `jwt-token`, severity `critical`, evidence không lộ token. CI lại (`52404258269` + contract `52404258080`): **cả hai success** trên head `039c7d95` (ghi nhận thêm: pipeline CI của repo có job “E2E riêng Super Admin” chạy thành công trong các run này — bằng chứng phía GitHub Actions, khác với smoke cục bộ ở §26.3).
+
+### 27.2 Merge và trạng thái main
+
+PR #660 **MERGED** lúc 2026-12-28T23:03:40Z, merge commit `d623f280`. `origin/main` hiện chứa `aae0f62` (§23) và toàn bộ 19 file; main CI push (`52404702443`) và contract (`52404702520`) đều **success**. Trước đó, sau khi merge `main`→branch: Python `.github/tests/` **49/49 + 108 subtests PASS**, YAML **19/19 workflows parse OK** (cây post-merge gồm cả workflow mới phía main). `module-ownership.json` sau auto-merge giữ nguyên entry của cả hai phía (đã kiểm chứng ngữ nghĩa ở §26.5).
+
+### 27.3 Deployment — BLOCKED bởi lệch lịch sử migration shared; runtime không bị ảnh hưởng
+
+Edge Function chỉ deploy qua **dispatch tay** `ci.yml` với `deploy_production=true` trên `main` (job deploy có điều kiện `event_name == 'workflow_dispatch'`; push-to-main không tự deploy). Đã dispatch đúng quy trình §7 (run `52405245726`, head `d623f280`): **failure tại bước “Đưa migration mới lên” (`supabase db push`)**, trước khi chạm tới bước deploy functions. Hệ quả bằng chứng được: Edge `platform-self-heal` giữ nguyên **v33**; heartbeat vẫn `ticked` lúc 23:10:03Z, `last_error` rỗng ngay sau run hỏng → **không có thay đổi Production dở dang nào**.
+
+Root cause theo annotation của chính Supabase CLI trong run: “Remote migration versions not found in local migrations directory”, kèm gợi ý `supabase migration repair --status reverted 20261228073458 --remote=<db-url>`. Đối chiếu read-only: Production đã áp **331** version, repo trên `main` có **331** file migration — lệch dạng hoán đổi đúng một cặp: remote `20261228073458` (`fix_ledger_balance_rls`, áp qua connector lúc 2026-12-28T07:34:58Z) so với file repo `20261228150000_fix_ledger_balance_rls.sql`. Nội dung `statements` đã áp **giống hệt** file trong repo (đã truy vấn đối chiếu; file idempotent gồm `create or replace function` + `revoke`). Đây là lệch lịch sử migration phía Shared Database (M04 ledger) — chủ sở hữu đang xử lý ledger parity trong ngày hôm nay (nhánh `repair/sv2-migration-ledger-parity-20261228` đang hoạt động).
+
+Quyết định phạm vi: **không tự sửa lịch sử migration của Production**. Sửa lịch sử migration là thay đổi hạ tầng ngoài phê duyệt SA05, và guardrail `db push` đang hoạt động đúng thiết kế (từ chối áp thay vì âm thầm lệch tiếp). Remedy chính xác cho chủ sở hữu, đúng hai bước: (1) chạy gợi ý của CLI — `supabase migration repair --status reverted 20261228073458 --remote=<db-url>` (hoặc đánh dấu applied `20261228150000` với statements tương đương đã đối chiếu ở trên); (2) dispatch lại `ci.yml` trên `main` với `deploy_production=true`. Sau bước (1), `db push` sẽ áp file `20261228150000` (idempotent) rồi deploy toàn bộ functions như lệ thường. Hệ quả trung thực: mã §23 đã vào `main` và qua toàn bộ CI, nhưng **chưa chạy trên Production** (Edge v33) — mục Deployment giữ **BLOCKED** cho tới khi remedy trên được thực hiện và version Edge mới được xác minh.
+
+### 27.4 Cập nhật bằng chứng SV2/backup từ `main` (chỉ đọc, không thuộc thay đổi SA05)
+
+- Workflow bootstrap schema SV2 trên `main` có 3 run hôm nay: failure 04:56:17Z, **success 05:00:15Z và 05:09:28Z** — schema SV2 tồn tại và khởi tạo được qua CI. Tuy nhiên runtime heartbeat SV2 (PR #644) vẫn chưa merge/chạy và secret `SV2_DATABASE_URL` vẫn không xác minh được (`gh secret list` 403) → SV2 runtime giữ **BLOCKED**.
+- Workflow `sv1-storage-backup.yml` đã có trên `main` nhưng run duy nhất (2026-12-28T03:35:33Z, nhánh repair) **failure** → backup độc lập giữ **PARTIAL** như §26; export + restore của vòng này là bằng chứng sao lưu/khôi phục thực tế duy nhất hiện có.
+
+### 27.5 Verdict §8 cập nhật sau §26 và kết luận
+
+- **CI: PASS** — PR CI `52404258269` success, contract success, main push CI `52404702443` success (đều trên head đã merge).
+- **Deployment: BLOCKED-shared** — theo 27.3; chờ remedy lịch sử migration + re-dispatch, sau đó xác minh version Edge mới + heartbeat.
+- Các mục còn lại giữ nguyên như bảng 26.6 (SV1 PASS; SV2 BLOCKED; backup PARTIAL; E2E PARTIAL ở sandbox nhưng CI của repo có job E2E Super Admin success; pgTAP PASS qua môi trường thay thế; Cloudflare adapter NOT PRESENT).
+
+**Kết luận §27**: SA05 ở phạm vi mã đã hoàn tất vòng merge → CI với toàn bộ cổng xanh, kèm bằng chứng pgTAP-thay-thế/restore/smoke ở §26; nhưng toàn cục §8 vẫn **FAIL/BLOCKED** vì deployment bị chặn bởi lệch lịch sử migration shared (remedy hai bước đã ghi rõ ở 27.3) cùng các điểm bằng chứng ngoài quyền ở §26.6. Không tuyên bố PASS toàn cục; không tự sửa hạ tầng Production ngoài phạm vi được duyệt.

@@ -1032,7 +1032,7 @@ async function readLatestWorkflowRuntimeEvidence(workflowFile: string): Promise<
   if (!GITHUB_TOKEN) return null;
   try {
     const response = await fetch(
-      `https://api.github.com/repos/${REPO}/actions/workflows/${workflowFile}/runs?per_page=1`,
+      `https://api.github.com/repos/${REPO}/actions/workflows/${workflowFile}/runs?branch=main&per_page=1`,
       { headers: ghHeaders },
     );
     if (!response.ok) return null;
@@ -1052,9 +1052,11 @@ async function readLatestWorkflowRuntimeEvidence(workflowFile: string): Promise<
     const status = latest.status === "completed"
       ? latest.conclusion === "success"
         ? "healthy"
-        : latest.conclusion === "cancelled" || latest.conclusion === "skipped"
+        : ["cancelled", "skipped", "neutral", "action_required", "stale"].includes(latest.conclusion ?? "")
         ? "degraded"
-        : "unhealthy"
+        : ["failure", "timed_out", "startup_failure"].includes(latest.conclusion ?? "")
+        ? "unhealthy"
+        : "unknown"
       : ["queued", "in_progress", "waiting", "requested"].includes(latest.status ?? "")
       ? "degraded"
       : "unknown";

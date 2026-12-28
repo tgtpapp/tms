@@ -1016,7 +1016,9 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   await expect(vb.getByText('NGUYỄN VĂN TÀI', { exact: true })).toBeVisible();
   await vb.getByRole('button', { name: 'Đóng', exact: true }).click();
   // Văn bản tự soạn: mở file Word, ô {…} tự điền theo người được chọn, cấp số chung dãy Quyết định
-  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click(); await page.locator('[data-tpl="word_qd"]').click();
+  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click();
+  await page.getByRole('tab', { name: 'Tự soạn từ file Word / AI', exact: true }).click();
+  await page.locator('[data-tpl="word_qd"]').click();
   await page.getByLabel('Mở file Word').setInputFiles('e2e/fixtures/van-ban-mau.docx');
   await expect(page.getByRole('textbox', { name: 'Nội dung văn bản' })).toContainText('Về việc khen thưởng {Ông/Bà} {Họ tên}');
   await page.getByLabel('Trích yếu (Về việc …)').fill('Về việc khen thưởng');
@@ -1029,7 +1031,9 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   await expect(vb.getByText(/Số: 002\/\d{4}\/QĐ/)).toBeVisible();
   await vb.getByRole('button', { name: 'Đóng', exact: true }).click();
   // QĐ giao nhiệm vụ giám sát ATGT: tự điền người được giao, số chung dãy QĐ, kèm phụ lục
-  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click(); await page.locator('[data-tpl="qd_giam_sat"]').click();
+  await page.getByRole('button', { name: 'Soạn văn bản mới' }).click();
+  await page.getByRole('tab', { name: 'Văn bản hành chính', exact: true }).click();
+  await page.locator('[data-tpl="qd_giam_sat"]').click();
   await page.getByLabel('Người được giao nhiệm vụ').selectOption({ label: 'Nguyễn Văn Tài' });
   await page.getByLabel('Lưu PDF vào Lưu trữ hồ sơ').uncheck();
   await page.getByRole('button', { name: 'Lưu & cấp số' }).click();

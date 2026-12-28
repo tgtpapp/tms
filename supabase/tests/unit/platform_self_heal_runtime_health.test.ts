@@ -93,3 +93,7 @@ Deno.test("runtime HTTP probe classifies only status code without treating redir
   assertEquals(classifyRuntimeHttpStatus(503), "unhealthy");
   assertEquals(classifyRuntimeHttpStatus(0), "unknown");
 });
+
+Deno.test("empty runtime coverage is unknown, never healthy", () => {
+  assertEquals(summarizeRuntimeHealth([]).status, "unknown");
+});

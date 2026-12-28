@@ -1,9 +1,0 @@
--- ⚠️ TỆP RỖNG CÓ CHỦ ĐÍCH — giữ lịch sử migration Production khớp với repository.
---
--- SV1 ghi nhận phiên bản 20261228014213 với tên sa07_platform_storage_stats_and_tenant_lockdown,
--- nhưng phiên bản này không có tệp SQL trong lịch sử Git hiện tại. Migration chuẩn đang được quản lý
--- trong repository là 20270117000000_sa07_platform_storage_stats_and_tenant_lockdown.sql.
---
--- Đây chỉ là placeholder để CLI không từ chối db push vì remote-only migration version.
--- Không chạy lại SQL, không sửa migration ledger Production và không thay đổi schema.
--- Khi dựng SV2 mới, placeholder này là no-op; migration chuẩn 20270117000000 tạo trạng thái cuối.

@@ -344,3 +344,15 @@ Workflow `opencode-issue-agent.yml` hiện chỉ enforce ownership cho scope **S
 - **Concurrency** xếp hàng theo từng scope (`opencode-dispatch-<scope>`), không hủy run đang chạy.
 - **Edge** `module_task_dispatch`: record run → xác minh token owner → đếm run đang hoạt động (fail-closed) → slot claim nguyên tử theo hash(module+prompt) → tạo Issue (marker + scope) → recheck Emergency Stop trước dispatch → `workflow_dispatch` với `task_scope=<module>` → attach slot → recheck Stop sau dispatch (hủy run + đóng Issue nếu Stop chen). Mọi nhánh lỗi sau khi tạo Issue đều đóng Issue + giải phóng slot; `module_task_status` giải phóng slot ở các chuyển trạng thái cuối. Scope ngoài allowlist vẫn fail-closed `BLOCKED_SCOPE_UNSUPPORTED`.
 - **Phán quyết cập nhật:** Giao việc M01–M10/SYSTEM đúng module = **PASS ở tầng code + CI của PR #635** (chưa merge/deploy theo lệnh; chỉ chạy thật trên Production sau khi PR được duyệt merge + deploy pipeline). Không còn BLOCKED trong phạm vi code SA05/shared-ci của vòng này.
+
+### 15. Merge + deploy #635 trên Production (phê duyệt 2026-12-28)
+
+- **Merge:** PR #635 merged 2026-12-28T01:07:57Z — merge commit `8eb1f5c9a7269e306644bf4a61d823d31de5c1a5`; `Closes #634` tự đóng issue shared-ci khi merge.
+- **Deploy:** CI run `52199948815` (workflow_dispatch `deploy_production=true`, head `8eb1f5c…`) **SUCCESS** — các job "Đưa database + Edge Function lên Supabase (bản chạy thật)", "Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin, nhánh main)" và "Đưa giao diện lên Cloudflare Pages (sau database)" đều success (không skipped). https://github.com/tgtpapp/tms/actions/runs/52199948815
+- **Edge Function:** `platform-self-heal` ACTIVE version 28 (vừa deploy trong run trên).
+- **Workflow trên main:** `opencode-issue-agent.yml` đã có `task_scope` SA05/M01–M10/SYSTEM (xác minh từ nội dung file trên `main`).
+- **Cron heartbeat bằng code mới:** tick 2026-12-28 01:15:05Z `last_result=ticked`, `last_error=null` (sau deploy).
+- **Cấu hình Production giữ nguyên:** `enabled=true`, `stop_requested=false`, `schedule_mode=manual`, `repair_scope=source_ci`, branches=3, opencode=1, `Asia/Ho_Chi_Minh`; `still_active=0`.
+- **PR #574** đã đóng dạng superseded bởi #635 (branch diverged + cơ chế ISSUE_REQUEST bị loại bỏ); phần giá trị đã port trong #635 như §13.
+
+**Phán quyết §15:** Dispatch theo module M01–M10/SYSTEM/SA05 đã có mặt trên Production ở tầng workflow + Edge + UI. Việc giao việc thật tiếp theo do Super Admin khởi tạo từ màn hình SA05; hệ thống không tự chạy thử giao việc để nghiệm thu.

@@ -154,6 +154,27 @@ export function SuperAdminInfrastructure() {
         <button className="btn small" onClick={() => setOpenAdd(true)}>+ Thêm nhà cung cấp</button>
       </div>
       <p className="muted small">Không phụ thuộc nhà cung cấp: Cloudflare, Supabase, Neon, AWS S3… mỗi nhà cung cấp được kết nối qua bộ tích hợp tương ứng. Bí mật chỉ được gửi qua máy chủ, không đọc trực tiếp từ trình duyệt.</p>
+      <section className="card" aria-label="Dung lượng dữ liệu toàn nền tảng">
+        <div className="item-head">
+          <h3>Dung lượng dữ liệu toàn nền tảng</h3>
+          <button className="btn small link" type="button" onClick={() => void load()} disabled={busy}>Làm mới</button>
+        </div>
+        <p className="muted small">Chỉ Super Admin được xem số liệu tổng hợp của database và Storage. Không hiển thị nội dung tệp hoặc dữ liệu nghiệp vụ của từng nhà xe.</p>
+        {storageError && <p className="muted small" role="alert">Không tải được số liệu: {storageError}</p>}
+        {!storageStats && !storageError && <p className="muted small">Đang tải thống kê dung lượng…</p>}
+        {storageStats && <>
+          <div className="item-head"><span>Database</span><strong>{formatBytes(storageStats.database_bytes)}</strong></div>
+          <div className="item-head"><span>Storage</span><strong>{formatBytes(storageStats.storage_bytes)}</strong></div>
+          <div className="item-head"><span>Tổng đối tượng lưu trữ</span><strong>{storageStats.storage_objects.toLocaleString("vi-VN")}</strong></div>
+          {storageStats.buckets.map((bucket) => (
+            <div className="item-head" key={bucket.bucket_id}>
+              <span>{bucket.bucket_id} · {bucket.object_count.toLocaleString("vi-VN")} tệp</span>
+              <strong>{formatBytes(bucket.bytes)}</strong>
+            </div>
+          ))}
+          <p className="muted small">Cập nhật: {new Date(storageStats.updated_at).toLocaleString("vi-VN")}</p>
+        </>}
+      </section>
       {rows.length === 0 && <p className="muted">Chưa có nhà cung cấp hạ tầng nào.</p>}
       <ul className="list">
         {[...categories.values()].map((cat) => (

@@ -87,5 +87,5 @@ jobs:
       - name: Xác minh snapshot mới và không xóa bản cũ
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -Atc "select count(*) from public.tenant_backups where kind='tay' and created_at > now() - interval '30 minutes'" | grep -qx '[1-9][0-9]*'
+          psql -v ON_ERROR_STOP=1 -Atc "select count(*) from public.tenant_backups where kind='tay' and left(file_name, 8)='storage_' and created_at > now() - interval '30 minutes'" | grep -qx '[1-9][0-9]*'
           echo "PASS: đã tạo Storage backup mới; cơ chế prune bị tắt, không xóa snapshot cũ."

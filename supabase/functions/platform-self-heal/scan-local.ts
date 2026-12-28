@@ -103,7 +103,9 @@ async function main() {
   }
   // Dependency lockfiles trên đĩa (cùng giới hạn như Edge) + rủi ro tệp trong cây.
   let dependencyFilesScanned = 0;
-  let lockfileReadFailures = 0;
+  // Lockfile vượt hạn mức đọc cũng tính là chưa quét được (không âm thầm loại
+  // khỏi candidates): còn lockfile chưa quét thì lượt quét không bao giờ complete.
+  let lockfileReadFailures = treeFiles.filter(file => isLockfilePath(file.path) && (file.size ?? 0) > 5_000_000).length;
   const lockfileCandidates = treeFiles
     .filter(file => isLockfilePath(file.path) && (file.size ?? 0) <= 5_000_000)
     .sort((a, b) => a.path.localeCompare(b.path));

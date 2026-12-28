@@ -112,13 +112,24 @@ jobs:
             exit 1
           }
           tables="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p')")"
-          rls_off="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p') and not c.relrowsecurity")"
+          rls_off="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select coalesce(string_agg(format('%I.%I', n.nspname, c.relname), ',' order by n.nspname, c.relname), '') from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p') and not c.relrowsecurity")"
           [ "$tables" -gt 0 ] || { echo "::error::Không tìm thấy bảng nghiệp vụ sau migration."; exit 1; }
-          [ "$rls_off" = "0" ] || {
-            echo "::error::Có $rls_off bảng public/app chưa bật RLS; không nghiệm thu SV2."
+          [ "$rls_off" = "app.backup_secret" ] || {
+            echo "::error::Danh sách bảng chưa bật RLS lệch baseline an toàn SV1: $rls_off"
             exit 1
           }
-          echo "PASS: $actual/$expected migrations; $tables bảng; toàn bộ bảng public/app bật RLS."
+          backup_secret_grants="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from (values ('anon'),('authenticated'),('service_role')) as r(role_name) where has_table_privilege(role_name, 'app.backup_secret', 'SELECT') or has_table_privilege(role_name, 'app.backup_secret', 'INSERT') or has_table_privilege(role_name, 'app.backup_secret', 'UPDATE') or has_table_privilege(role_name, 'app.backup_secret', 'DELETE')")"
+          [ "$backup_secret_grants" = "0" ] || {
+            echo "::error::app.backup_secret có quyền truy cập ngoài ý muốn; không nghiệm thu SV2."
+            exit 1
+          }
+          bucket_count="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from storage.buckets")"
+          private_bucket_count="$(psql "$SV2_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select count(*) from storage.buckets where id = any(array['banner-designs','banner-kho','company-photos','daily-ai-banners','giay-to','gioi-thieu']) and not public")"
+          [ "$bucket_count" = "6" ] && [ "$private_bucket_count" = "6" ] || {
+            echo "::error::Storage buckets lệch baseline: tổng=$bucket_count, private_expected=$private_bucket_count."
+            exit 1
+          }
+          echo "PASS: $actual/$expected migrations; $tables bảng; RLS đúng baseline (ngoại lệ app.backup_secret không có grants); đủ 6 bucket private."
 
       - name: Phạm vi chưa được triển khai
         if: always()

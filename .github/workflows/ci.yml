@@ -291,7 +291,7 @@ jobs:
   admin-build:
     name: Build riêng Super Admin app
     needs: [changes, scope-validation]
-    if: (github.event_name == 'pull_request' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'ai/self-heal-')))) && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && (needs.changes.outputs.shared_ci != 'true' || needs.changes.outputs.admin_modules != '[]') && needs.changes.outputs.e2e != 'true'
+    if: (github.event_name == 'pull_request' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'ai/self-heal-')))) && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -322,7 +322,7 @@ jobs:
   admin-e2e:
     name: E2E riêng Super Admin (không khởi động TMS tenant)
     needs: [changes, scope-validation, admin-build]
-    if: (github.event_name == 'pull_request' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'ai/self-heal-')))) && needs.changes.outputs.admin == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && (needs.changes.outputs.shared_ci != 'true' || needs.changes.outputs.admin_modules != '[]') && needs.changes.outputs.e2e != 'true'
+    if: (github.event_name == 'pull_request' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'ai/self-heal-')))) && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -411,10 +411,8 @@ jobs:
           else
             [ "$TEST_RESULT" = skipped ] || [ "$TEST_RESULT" = success ] || fail "Super Admin test gate không hợp lệ: $TEST_RESULT"
           fi
-          if [ "$SHARED_CORE" != true ] && [ "$SHARED_DATABASE" != true ] && [ "$SHARED_INTEGRATION" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ]; then
-            [ "$BUILD_RESULT" = success ] || fail "Super Admin build không PASS: $BUILD_RESULT"
-            [ "$E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $E2E_RESULT"
-          fi
+          [ "$BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $BUILD_RESULT"
+          [ "$E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $E2E_RESULT"
 
   shared-ci-gate:
     name: Gate Shared CI
@@ -560,10 +558,10 @@ jobs:
           fi
           if [ "$SHARED_CORE" != true ] && [ "$SHARED_DATABASE" != true ] && [ "$SHARED_INTEGRATION" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ] && [ "$UNKNOWN" != true ]; then
             if [ "$TENANT" = true ]; then [ "$TENANT_BUILD_RESULT" = success ] || fail "Tenant app build không PASS: $TENANT_BUILD_RESULT"; fi
-            if [ "$ADMIN" = true ]; then
-              [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $ADMIN_BUILD_RESULT"
-              [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
-            fi
+          fi
+          if [ "$ADMIN" = true ]; then
+            [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $ADMIN_BUILD_RESULT"
+            [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
           fi
           [ "$TENANT_GATE_RESULT" = success ] || [ "$TENANT_GATE_RESULT" = skipped ] || fail "Tenant app gate thất bại: $TENANT_GATE_RESULT"
           [ "$ADMIN_GATE_RESULT" = success ] || [ "$ADMIN_GATE_RESULT" = skipped ] || fail "Admin app gate thất bại: $ADMIN_GATE_RESULT"
@@ -670,11 +668,6 @@ jobs:
             extension/vexere-tab-reader/lib/tabImport.js
             web/public/tms-doc-lich-tab.zip
           if-no-files-found: error
-      - name: Dựng cổng Super Admin (npm run build:admin)
-        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true'
-        # Xây dựng độc lập vào thư mục dist-admin, không chạm đến dist của TMS nhà xe.
-        working-directory: web
-        run: npm run build:admin
       - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
         if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_ci == 'true'
         working-directory: web
@@ -871,18 +864,9 @@ jobs:
           export VITE_TENANT_CODE=thinh-phat
           export VITE_SUPABASE_URL="$API_URL"
           export VITE_SUPABASE_PUBLISHABLE_KEY="$ANON_KEY"
-          # TMS tenant là webServer của Playwright; Super Admin chỉ dựng khi spec đăng nhập liên ứng dụng cần.
+          # Chỉ build TMS tenant tại job này; Super Admin có build + E2E độc lập.
           npm run typecheck
           npx vite build --mode ci
-          specs="$(node ../.github/scripts/list-module-e2e.mjs '${{ needs.changes.outputs.modules }}')"
-          if printf '%s\n' "$specs" | grep -q 'dang-nhap-phan-quyen'; then
-            npm run build:admin
-            test -s dist-admin/admin.html
-            test -d dist-admin/admin-assets
-            grep -q 'TMS AI – Trung tâm quản trị nền tảng' dist-admin/admin.html
-            cp dist-admin/admin.html dist/admin.html
-            cp -R dist-admin/admin-assets dist/admin-assets
-          fi
       - name: Chạy kiểm thử giao diện theo spec module
         if: needs.changes.outputs.e2e == 'true'
         working-directory: web

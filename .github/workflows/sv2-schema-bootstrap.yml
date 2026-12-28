@@ -83,7 +83,7 @@ jobs:
         if: ${{ inputs.apply != true }}
         run: |
           set -euo pipefail
-          supabase db push --remote="$SV2_DATABASE_URL" --include-all --dry-run
+          supabase db push --db-url "$SV2_DATABASE_URL" --include-all --dry-run
 
       - name: Chặn nếu chưa xác nhận đúng project ref
         if: ${{ inputs.apply == true }}
@@ -99,7 +99,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "Target cố định: SV2 $SV2_PROJECT_REF. Không sử dụng credential SV1."
-          supabase db push --remote="$SV2_DATABASE_URL" --include-all --yes
+          supabase db push --db-url "$SV2_DATABASE_URL" --include-all --yes
 
       - name: Đối chiếu migration và RLS sau bootstrap
         if: ${{ inputs.apply == true }}

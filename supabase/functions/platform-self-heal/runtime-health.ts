@@ -111,7 +111,7 @@ export function evaluateRuntimeEvidence(
     return unknown(evidence, "runtime-source-unverified");
   }
   if (evidence.readOnly !== true) return unknown(evidence, "runtime-probe-not-read-only");
-  if (!evidence.sourceVerified) return unknown(evidence, "runtime-source-unverified");
+  if (evidence.sourceVerified !== true) return unknown(evidence, "runtime-source-unverified");
 
   const observedAt = validTimestamp(evidence.observedAt);
   const collectedAt = validTimestamp(evidence.collectedAt);

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { supabase } from '../../src/lib/supabase.ts';
 import assert from 'node:assert/strict';
 import { ICON_PACKS, ICON_PACK_DEF, ICON_PACK_CHANGED_EVENT, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail } from '../../src/lib/iconPack.ts';
 
@@ -77,5 +78,52 @@ test('icon pack: giữ Material Symbols làm mặc định và đủ 10 bộ pre
   } finally {
     if (original) Object.defineProperty(globalThis, 'localStorage', original);
     else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
+
+test('icon pack: persist and restore selection through authenticated account metadata', async () => {
+  const auth = supabase.auth as unknown as {
+    getUser: () => Promise<{ data: { user: { id: string; user_metadata: Record<string, unknown> } | null }; error: null }>;
+    updateUser: (args: { data: Record<string, unknown> }) => Promise<{ data: { user: { id: string; user_metadata: Record<string, unknown> } }; error: null }>;
+  };
+  const originalGetUser = auth.getUser;
+  const originalUpdateUser = auth.updateUser;
+  const originalGlobals = new Map<string, PropertyDescriptor | undefined>();
+  for (const key of ['localStorage', 'document', 'window']) originalGlobals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+  const values = new Map<string, string>();
+  const attrs = new Map<string, string>();
+  const user = { id: 'account-a', user_metadata: { display_name: 'Test user' } };
+  const eventTarget = new EventTarget();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); },
+  }});
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: { setAttribute: (key: string, value: string) => attrs.set(key, value) } } });
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: eventTarget });
+  auth.getUser = async () => ({ data: { user }, error: null });
+  auth.updateUser = async ({ data }) => { user.user_metadata = data; return { data: { user }, error: null }; };
+  try {
+    const { loadIconPackForAccount, saveIconPackForAccount } = await import('../../src/lib/iconPack.ts');
+    await saveIconPackForAccount('account-a', 'ai-chrome-3d');
+    assert.equal(user.user_metadata.tms_icon_pack, 'ai-chrome-3d');
+    assert.equal(getIconPack('account-a'), 'ai-chrome-3d');
+
+    user.user_metadata.tms_icon_pack = 'ai-liquid-glass';
+    values.clear();
+    assert.equal(await loadIconPackForAccount('account-a'), 'ai-liquid-glass');
+    assert.equal(getIconPack('account-a'), 'ai-liquid-glass');
+
+    await saveIconPackForAccount('account-a', ICON_PACK_DEF);
+    assert.equal(user.user_metadata.tms_icon_pack, ICON_PACK_DEF);
+    assert.equal(getIconPack('account-a'), ICON_PACK_DEF);
+  } finally {
+    auth.getUser = originalGetUser;
+    auth.updateUser = originalUpdateUser;
+    for (const [key, descriptor] of originalGlobals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
   }
 });

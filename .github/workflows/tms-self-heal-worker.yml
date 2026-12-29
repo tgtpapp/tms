@@ -597,8 +597,18 @@ jobs:
                 "effect": "deny"
               },
               {
+                "action": "read",
+                "resource": "supabase/tests/database/50_qr_start_rate_limit.test.sql",
+                "effect": "deny"
+              },
+              {
                 "action": "edit",
                 "resource": "supabase/tests/database/49_may_tinh_chi_qr.test.sql",
+                "effect": "deny"
+              },
+              {
+                "action": "edit",
+                "resource": "supabase/tests/database/50_qr_start_rate_limit.test.sql",
                 "effect": "deny"
               },
               {

@@ -1,4 +1,5 @@
 import { InstallApp } from '../components/InstallApp';
+import { AppIcon } from '../components/MenuIcon';
 import { NotifySettings } from '../components/NotifySettings';
 import { Avatar, StaffAvatar } from '../components/StaffAvatar';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -166,7 +167,7 @@ export function AccountScreen({ ctx, canManage = false }: { ctx: AccountContext;
             <InstallApp name={ctx.tenant_name ?? ''} className="btn small" />
           </div>
           <button className="btn" onClick={() => void supabase.auth.signOut()}>
-            <i className="fi fi-rr-sign-out-alt" aria-hidden="true" /> Đăng xuất
+            <AppIcon name="sign-out-alt" /> Đăng xuất
           </button>
         </div>
         {ctx.tenant_id && staffId && <StaffAvatar tenantId={ctx.tenant_id} staffId={staffId} name={ctx.full_name ?? ''} canEdit={canManage} />}

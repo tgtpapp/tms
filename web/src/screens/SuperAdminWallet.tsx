@@ -191,7 +191,22 @@ export function SuperAdminWallet() {
       {section === 'deposits' && (
         <div style={panelStyle}>
           <h3 style={{ marginTop: 0 }}>Tạo yêu cầu nạp tiền</h3>
-          <p>Yêu cầu nạp chỉ tạo mã tham chiếu chờ xác nhận. Chưa cấu hình tài khoản ngân hàng hoặc nguồn xác thực giao dịch nên chưa hiển thị QR nhận tiền.</p>
+          <p>Chuyển khoản vào tài khoản SHB bên dưới bằng QR có sẵn số tiền và mã tham chiếu. Tiền chỉ được cộng vào ví sau khi hệ thống nhận được xác nhận giao dịch đáng tin cậy từ ngân hàng/đối tác đối soát.</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 16 }}>
+            <div style={{ padding: 14, borderRadius: 12, background: 'var(--sa-muted, #f3f5f8)' }}>
+              <div style={{ fontSize: 12, opacity: .65 }}>NGÂN HÀNG NHẬN</div><strong>SHB · 970443</strong>
+              <div style={{ marginTop: 8, fontSize: 12, opacity: .65 }}>SỐ TÀI KHOẢN</div><strong>0937745245</strong>
+              <div style={{ marginTop: 8, fontSize: 12, opacity: .65 }}>CHỦ TÀI KHOẢN</div><strong>TRUONG VAN HUNG</strong>
+            </div>
+            <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--sa-border, #d9dee7)' }}>
+              <strong>Quy trình nạp tự động</strong>
+              <ol style={{ marginBottom: 0, paddingLeft: 20 }}>
+                <li>Tạo yêu cầu nạp để cấp mã tham chiếu riêng.</li>
+                <li>Quét QR và chuyển đúng số tiền.</li>
+                <li>Chờ xác minh giao dịch ngân hàng rồi ví mới được cộng tiền.</li>
+              </ol>
+            </div>
+          </div>
           <label htmlFor="sa11-deposit-amount" style={{ display: 'block', marginBottom: 6, fontWeight: 650 }}>Số tiền (VND)</label>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <input id="sa11-deposit-amount" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value)}
@@ -205,9 +220,21 @@ export function SuperAdminWallet() {
             <strong>Yêu cầu nạp đang chờ</strong>
             <div>Mã tham chiếu: {deposit.reference ?? deposit.id ?? 'Đã tạo'}</div>
             <div>Số tiền: {money(deposit.amount_vnd ?? Number(amount))}</div>
-            <div>Trạng thái: {deposit.status ?? 'pending'}</div>
+            <div>Trạng thái: {deposit.status ?? 'pending'} · Chưa ghi có</div>
+            {(() => {
+              const reference = deposit.reference ?? deposit.id;
+              const depositAmount = deposit.amount_vnd ?? Number(amount);
+              if (!reference || !Number.isSafeInteger(depositAmount)) return null;
+              const qrUrl = `https://img.vietqr.io/image/970443-0937745245-compact2.png?amount=${depositAmount}&addInfo=${encodeURIComponent(String(reference))}&accountName=${encodeURIComponent('TRUONG VAN HUNG')}`;
+              return <div style={{ marginTop: 14, display: 'grid', justifyItems: 'start', gap: 8 }}>
+                <img src={qrUrl} alt="Mã QR chuyển khoản SHB nạp ví TMS" width={260} height={260}
+                  style={{ maxWidth: '100%', height: 'auto', borderRadius: 12, border: '1px solid var(--sa-border, #d9dee7)' }} />
+                <a href={qrUrl} target="_blank" rel="noreferrer">Mở mã QR kích thước lớn</a>
+                <small>Quét bằng ứng dụng ngân hàng. Nội dung chuyển khoản phải giữ nguyên mã tham chiếu.</small>
+              </div>;
+            })()}
           </div>}
-          <p style={{ marginBottom: 0, marginTop: 14, fontWeight: 650 }}>Quét QR, ảnh chuyển khoản hoặc nội dung do người dùng nhập không làm tăng số dư. Chỉ webhook/ngân hàng xác thực mới được ghi có.</p>
+          <p style={{ marginBottom: 0, marginTop: 14, fontWeight: 650 }}>Không xác nhận nạp tiền bằng ảnh biên lai hoặc thao tác quét QR. Hiện QR đã gắn tài khoản SHB và mã tham chiếu, nhưng chức năng tự động cộng số dư chỉ hoạt động sau khi kết nối webhook/API biến động số dư có xác thực.</p>
         </div>
       )}
 

@@ -89,10 +89,10 @@ html[data-ui='premium'][data-experience='premium'] .side-link {
 }
 /* Material Symbols Rounded glyphs inherit the navigation foreground color. */
 html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon {
-  color: currentColor !important;
+  color: var(--ic, currentColor) !important;
 }
 html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon {
-  color: #fff !important;
+  color: var(--ic, #fff) !important;
 }
 html[data-ui='premium'][data-experience='premium'] .side-link:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 html[data-ui='premium'][data-experience='premium'] .side-link.on {
@@ -2795,12 +2795,12 @@ html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-p
 /* Shared navigation tokens: giữ màu nhận diện nghiệp vụ trong cả hai experience. */
 html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon,
 html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon {
-  color: var(--nav-icon, #cbd5e1);
+  color: var(--ic, var(--nav-icon, #cbd5e1));
   transition: color var(--tms-motion-standard, 180ms ease), transform var(--tms-motion-standard, 180ms ease), filter var(--tms-motion-standard, 180ms ease);
 }
 html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-icon,
 html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-icon {
-  color: var(--nav-icon, #fff);
+  color: var(--ic, var(--nav-icon, #fff));
   transform: translateY(-1px) scale(1.06);
 }
 html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon { color: #fff; }
@@ -2819,7 +2819,7 @@ html[data-ui='premium'][data-experience='premium'] {
 /* Glassy active navigation icon must keep the selected theme accent in Premium too.
    This rule is intentionally after Premium's legacy white active-icon rule. */
 html[data-ui='premium'][data-experience='premium'][data-icon-pack='modern'] .side-link.on .tms-menu-icon {
-  color: var(--primary) !important;
+  color: var(--ic, var(--primary)) !important;
 }
 
 

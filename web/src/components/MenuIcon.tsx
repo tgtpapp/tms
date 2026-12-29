@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ICON_PACK_CHANGED_EVENT, type IconPackId } from '../lib/iconPack';
-import { PreviewIcon } from './IconPackSettings';
+import { PreviewIcon } from './IconPackArtwork';
 
 const ICONS: Record<string, string> = {
   'calendar-day': 'calendar_month', 'location-arrow': 'location_on', 'steering-wheel': 'directions_car',
@@ -15,37 +15,59 @@ const ICONS: Record<string, string> = {
   refresh: 'refresh', exclamation: 'error', plus: 'add', copy: 'content_copy', eye: 'visibility',
   'stop-circle': 'stop_circle', clock: 'schedule', 'wifi-slash': 'wifi_off', 'volume-mute': 'volume_off',
   volume: 'volume_up', mobile: 'smartphone', 'mobile-notch': 'smartphone', 'sign-out-alt': 'logout',
-  download: 'download', search: 'search',
+  download: 'download', search: 'search', bell: 'notifications', printer: 'print', pin: 'push_pin', unlock: 'lock_open', 'more-vertical': 'more_vert', 'more-horizontal': 'more_horiz', close: 'close', 'new-chat': 'note_add', 'thumb-up': 'thumb_up', 'thumb-down': 'thumb_down', mic: 'mic', 'arrow-up': 'arrow_upward',
 };
 const readAppliedPack = () => (typeof document !== 'undefined' ? (document.documentElement.getAttribute('data-icon-pack') as IconPackId | null) : null) ?? 'material-rounded';
 const AI_SHAPE: Record<string, string> = {
-  'calendar-day': 'calendar', 'location-arrow': 'location', 'steering-wheel': 'bus',
-  ticket: 'ticket', 'file-signature': 'document', 'shield-exclamation': 'shield',
+  'calendar-day': 'calendar', 'location-arrow': 'location', 'steering-wheel': 'steering',
+  ticket: 'ticket', 'file-signature': 'signature', 'shield-exclamation': 'shieldWarning',
   'gas-pump': 'fuel', road: 'road', tools: 'tools', 'chart-histogram': 'chart',
-  bus: 'bus', route: 'route', 'id-badge': 'users', 'clipboard-list': 'document',
-  'calendar-check': 'calendar', sitemap: 'building', building: 'building',
+  bus: 'bus', route: 'route', 'id-badge': 'badge', 'clipboard-list': 'clipboard',
+  'calendar-check': 'timesheet', sitemap: 'network', building: 'building',
   'document-signed': 'document', folder: 'folder', camera: 'camera', users: 'users',
-  'shield-check': 'shield', settings: 'settings', 'time-past': 'clock',
-  user: 'users', headset: 'headset', play: 'play',
+  'shield-check': 'shieldCheck', settings: 'settings', 'time-past': 'history',
+  user: 'user', headset: 'headset', play: 'play', qrcode: 'qr', computer: 'computer',
+  'grid': 'grid', 'video-camera': 'video', compress: 'compress', expand: 'expand',
+  info: 'info', lock: 'lock', refresh: 'refresh', exclamation: 'warning', plus: 'plus',
+  copy: 'copy', eye: 'eye', 'stop-circle': 'stop', 'wifi-slash': 'wifiOff',
+  'volume-mute': 'mute', volume: 'volume', mobile: 'mobile', 'mobile-notch': 'mobile',
+  'sign-out-alt': 'logout', download: 'download', search: 'search', clock: 'clock', bell: 'bell', printer: 'printer', pin: 'pin', unlock: 'unlock', 'more-vertical': 'more-vertical', 'more-horizontal': 'more-horizontal', close: 'close', 'new-chat': 'new-chat', 'thumb-up': 'thumb-up', 'thumb-down': 'thumb-down', mic: 'mic', 'arrow-up': 'arrow-up',
 };
-export function MenuIcon({ name }: { name: string }) {
+
+const LEGACY_ICON_NAMES: Record<string, string> = {
+  'sign-out-alt': 'sign-out-alt', camera: 'camera', eye: 'eye', download: 'download',
+  'mobile-notch': 'mobile-notch', computer: 'computer', 'video-camera': 'video-camera',
+  compress: 'compress', expand: 'expand', search: 'search', info: 'info',
+  qrcode: 'qrcode', settings: 'settings', plus: 'plus',
+};
+export function AppIcon({ name, size = 20, className = '', ariaLabel }: { name: string; size?: number; className?: string; ariaLabel?: string }) {
   const [pack, setPack] = useState(readAppliedPack);
   useEffect(() => {
     const sync = () => setPack(readAppliedPack());
     window.addEventListener(ICON_PACK_CHANGED_EVENT, sync);
-    const onStorage = () => setPack(readAppliedPack());
-    window.addEventListener('storage', onStorage);
-    // TenantShell applies the active account's saved pack to the root attribute.
+    window.addEventListener('storage', sync);
     sync();
     return () => {
       window.removeEventListener(ICON_PACK_CHANGED_EVENT, sync);
-      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('storage', sync);
     };
   }, []);
-  const shape = AI_SHAPE[name];
-  if (pack !== 'material-rounded' && shape) return <span className="tms-menu-icon tms-ai-menu-icon" aria-hidden="true"><PreviewIcon pack={pack} name={shape} size={24}/></span>;
-  return <span className="material-symbols-rounded tms-menu-icon" aria-hidden="true">{ICONS[name] ?? 'help'}</span>;
+  const raw = name.replace(/^fi(?:-rr)?-/, '').replace(/^fi-rr-/, '');
+  const semantic = LEGACY_ICON_NAMES[raw] ?? raw;
+  const shape = AI_SHAPE[semantic];
+  if (pack !== 'material-rounded' && shape) {
+    return <span className={['tms-menu-icon tms-ai-menu-icon', className].filter(Boolean).join(' ')} aria-label={ariaLabel} role={ariaLabel ? 'img' : undefined} aria-hidden={ariaLabel ? undefined : true}><PreviewIcon pack={pack} name={shape} size={size} /></span>;
+  }
+  const symbol = ICONS[semantic] ?? ({
+    camera: 'photo_camera', eye: 'visibility', download: 'download', 'mobile-notch': 'smartphone',
+    computer: 'computer', 'video-camera': 'videocam', compress: 'compress', expand: 'open_in_full',
+    search: 'search', info: 'info', qrcode: 'qr_code_2', 'sign-out-alt': 'logout',
+    plus: 'add', settings: 'settings',
+  } as Record<string, string>)[semantic] ?? 'help';
+  return <span className={['material-symbols-rounded tms-menu-icon', className].filter(Boolean).join(' ')} aria-label={ariaLabel} role={ariaLabel ? 'img' : undefined} aria-hidden={ariaLabel ? undefined : true}>{symbol}</span>;
 }
+
+export function MenuIcon({ name }: { name: string }) { return <AppIcon name={name} size={24} />; }
 export function Chevron() {
-  return <span className="material-symbols-rounded adm-chev" aria-hidden="true">chevron_right</span>;
+  return <span className="adm-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg></span>;
 }

@@ -3,6 +3,13 @@
   "description": "Explicit ownership map for selective CI. Unmatched paths must never be skipped; they set unknown=true.",
   "rules": [
     {
+      "scope": "app-shell",
+      "app": "tms-tenant",
+      "paths": [
+        "web/scripts/check-icons.mjs"
+      ]
+    },
+    {
       "scope": "M01",
       "app": "tms-tenant",
       "paths": [
@@ -524,6 +531,7 @@
         "web/src/components/DeleteButton.tsx",
         "web/src/components/InstallApp.tsx",
         "web/src/components/MenuIcon.tsx",
+        "web/src/components/IconPackArtwork.tsx",
         "web/src/components/MiniCal.tsx",
         "web/src/components/MobileTabBar.tsx",
         "web/src/components/MonthPicker.tsx",
@@ -685,7 +693,8 @@
         "supabase/tests/database/26_don_nhat_ky.test.sql",
         "supabase/tests/database/49_may_tinh_chi_qr.test.sql",
         "supabase/tests/database/58_may_tinh_mat_khau.test.sql",
-        "supabase/tests/database/99_bao_mat.test.sql"
+        "supabase/tests/database/99_bao_mat.test.sql",
+        "supabase/tests/database/50_qr_start_rate_limit.test.sql"
       ]
     },
     {
@@ -1243,7 +1252,6 @@
       "scope": "shared-ci",
       "app": "shared-ci",
       "paths": [
-        "web/scripts/check-icons.mjs",
         "web/scripts/gen-icon-svgs.py"
       ]
     },

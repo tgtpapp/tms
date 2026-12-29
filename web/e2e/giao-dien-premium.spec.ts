@@ -146,4 +146,41 @@ test.describe('Giao diện Premium Enterprise', () => {
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'premium');
   });
 
+  test('tùy chọn chuyển động tôn trọng thiết bị và cho phép ghi đè', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('tms.motion-seeded')) return;
+      localStorage.setItem('tms-giao-dien-2', JSON.stringify({ motion: 'system' }));
+      sessionStorage.setItem('tms.motion-seeded', '1');
+    });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');
+
+    await page.evaluate(() => {
+      const raw = JSON.parse(localStorage.getItem('tms-giao-dien-2') ?? '{}');
+      localStorage.setItem('tms-giao-dien-2', JSON.stringify({ ...raw, motion: 'full' }));
+    });
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'full');
+
+    await page.evaluate(() => {
+      const raw = JSON.parse(localStorage.getItem('tms-giao-dien-2') ?? '{}');
+      localStorage.setItem('tms-giao-dien-2', JSON.stringify({ ...raw, motion: 'off' }));
+      const probe = document.createElement('div');
+      probe.id = 'motion-off-probe';
+      probe.style.animation = 'pulse 1s infinite';
+      document.body.append(probe);
+    });
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+    const animationName = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      probe.style.animation = 'pulse 1s infinite';
+      document.body.append(probe);
+      const name = getComputedStyle(probe).animationName;
+      probe.remove();
+      return name;
+    });
+    expect(animationName).toBe('none');
+  });
 });

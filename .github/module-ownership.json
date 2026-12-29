@@ -407,6 +407,7 @@
         "web/src/lib/offline.ts",
         "web/src/styles.css",
         "web/src/styles.premium.css",
+        "web/src/motion.css",
         "web/vite.config.ts"
       ]
     },

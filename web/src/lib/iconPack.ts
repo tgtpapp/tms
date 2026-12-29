@@ -1,24 +1,20 @@
 import type { CSSProperties } from 'react';
 // Bộ icon theo từng tài khoản: lưu trên máy này theo khóa tms_icon_pack_<userId>, áp dụng ngay lên toàn giao diện
-// (thuộc tính data-icon-pack trên <html>; luật ánh xạ nằm trong iconPacks.css, sinh bởi scripts/gen-icon-packs.mjs).
+// (thuộc tính data-icon-pack trên <html>; luật ánh xạ nằm trong iconPacks.css, sinh bởi scripts/gen-icon-svgs.py).
 export const ICON_PACKS = [
-  { id: 'outline', name: 'Nét mảnh hiện đại', desc: 'Nét thanh mảnh đều nhau, đơn sắc trung tính, dễ nhìn lâu. Mặc định.' },
-  { id: 'solid', name: 'Đổ đầy rõ nét', desc: 'Biểu tượng đặc ruột, tương phản cao, dễ nhận diện nhanh.' },
-  { id: 'rounded', name: 'Bo tròn thân thiện', desc: 'Nét bo góc mềm mại, hiện đại.' },
-  { id: 'colored', name: 'Đa sắc phân nhóm', desc: 'Mỗi nhóm mục menu một màu riêng, dễ nhớ theo màu.' },
-  { id: 'glassy', name: 'Kính mờ Pastel hiện đại (Glassy Gradient)', desc: 'Icon đặt trong khung vuông bo góc nền gradient pastel, hiệu ứng kính mờ (glassmorphism) và đổ bóng nổi khối nhẹ.' },
+  { id: 'glassy', name: 'Kính mờ Pastel', desc: 'Bộ nhận diện icon duy nhất của TMS: nền kính mờ trong suốt, gradient pastel lavender–mint, viền sáng và bóng nổi nhẹ.' },
 ] as const;
 export type IconPackId = typeof ICON_PACKS[number]['id'];
 export const ICON_PACK_CHANGED_EVENT = 'tms-icon-pack-changed';
-export interface IconPackChangeDetail { userId: string; pack: IconPackId }
 
-/** Màu theo nhóm chức năng của thanh bên — chỉ bộ "Đa sắc phân nhóm" dùng; các bộ khác dùng một tông trung tính */
+/** Màu nền phụ cho nhóm menu; không phải lựa chọn bộ icon. */
 export const GROUP_COLORS: Record<string, string> = {
   'Bán vé & điều hành': '#2563eb',
   'Danh mục': '#0d9488',
   'Quản trị': '#7c3aed',
 };
 export const NEUTRAL_ICON = '#334155';
+export interface IconPackChangeDetail { userId: string; pack: IconPackId }
 
 /** Bộ "Kính mờ Pastel": cặp gradient pastel và màu nét theo nhóm chức năng; mục ngoài nhóm dùng cặp mặc định (tím lavender → xanh mint) */
 const GLASSY_TONES: Record<string, { a: string; b: string; ink: string }> = {
@@ -32,15 +28,23 @@ export function glassyVars(group?: string): CSSProperties {
   const t = (group && GLASSY_TONES[group]) || GLASSY_DEF;
   return { '--gl-a': t.a, '--gl-b': t.b, '--gl-ink': t.ink } as CSSProperties;
 }
-export const ICON_PACK_DEF: IconPackId = 'outline';
+export const ICON_PACK_DEF: IconPackId = 'glassy';
 
-const isPack = (v: string | null): v is IconPackId => ICON_PACKS.some((p) => p.id === v);
 const keyOf = (uid: string) => `tms_icon_pack_${uid}`;
 
-/** Bộ icon đã chọn của tài khoản (chưa chọn: mặc định Nét mảnh) */
+/** Bộ icon đã chọn của tài khoản (chưa chọn: mặc định Kính mờ Pastel) */
 export function getIconPack(uid: string | null | undefined): IconPackId {
   if (!uid) return ICON_PACK_DEF;
-  try { const v = localStorage.getItem(keyOf(uid)); return isPack(v) ? v : ICON_PACK_DEF; } catch { return ICON_PACK_DEF; }
+  try {
+    const key = keyOf(uid);
+    const v = localStorage.getItem(key);
+    // TMS chỉ còn một bộ icon Pastel kính mờ; mọi lựa chọn cũ được chuẩn hóa về bộ duy nhất.
+    if (v !== 'glassy') {
+      if (v !== null) localStorage.setItem(key, 'glassy');
+      return ICON_PACK_DEF;
+    }
+    return 'glassy';
+  } catch { return ICON_PACK_DEF; }
 }
 
 /** Áp dụng bộ icon lên toàn giao diện ngay lập tức */
@@ -61,7 +65,7 @@ export function setIconPack(uid: string, id: IconPackId): void {
   emitIconPackChange(uid, id);
 }
 
-/** Khôi phục mặc định (Nét mảnh hiện đại) cho tài khoản này */
+/** Khôi phục mặc định (Kính mờ Pastel) cho tài khoản này */
 export function resetIconPack(uid: string): void {
   try { localStorage.removeItem(keyOf(uid)); } catch { /* bỏ qua */ }
   applyIconPack(ICON_PACK_DEF);

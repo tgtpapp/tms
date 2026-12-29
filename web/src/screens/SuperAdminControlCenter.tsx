@@ -109,6 +109,18 @@ export function SuperAdminControlCenter() {
           >
             {PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
           </select>
+          <select
+            className="sa-motion-select"
+            aria-label="Hiệu ứng chuyển động"
+            title="Hiệu ứng chuyển động · giảm hiệu ứng để tiết kiệm pin và hạn chế kích thích thị giác"
+            value={ui.motion}
+            onChange={(event) => setUi({ ...ui, motion: event.target.value as typeof ui.motion })}
+          >
+            <option value="system">Chuyển động: Theo thiết bị</option>
+            <option value="full">Chuyển động: Đầy đủ</option>
+            <option value="reduced">Chuyển động: Giảm</option>
+            <option value="off">Chuyển động: Tắt</option>
+          </select>
           <button
             type="button"
             className="sa-mode-toggle"

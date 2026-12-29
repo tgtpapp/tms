@@ -142,11 +142,11 @@ html[data-mode='dark'] .super-admin.saas-shell {
   .saas-shell .sa-content .super-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 
-.saas-shell .sa-theme-select,.saas-shell .sa-mode-toggle { min-height:36px; border:1px solid var(--sa-line); border-radius:8px; background:var(--sa-surface); color:var(--sa-text); font:inherit; font-size:10px; cursor:pointer; }
-.saas-shell .sa-theme-select { max-width:138px; padding:0 8px; }
+.saas-shell .sa-theme-select,.saas-shell .sa-motion-select,.saas-shell .sa-mode-toggle { min-height:36px; border:1px solid var(--sa-line); border-radius:8px; background:var(--sa-surface); color:var(--sa-text); font:inherit; font-size:10px; cursor:pointer; }
+.saas-shell .sa-theme-select,.saas-shell .sa-motion-select { max-width:138px; padding:0 8px; }
 .saas-shell .sa-mode-toggle { width:36px; padding:0; font-size:17px; }
-.saas-shell .sa-theme-select:focus-visible,.saas-shell .sa-mode-toggle:focus-visible,.saas-shell .sa-signout:focus-visible,.saas-shell .sa-nav-item:focus-visible { outline:3px solid color-mix(in srgb,var(--sa-accent) 55%,transparent); outline-offset:2px; }
+.saas-shell .sa-theme-select:focus-visible,.saas-shell .sa-motion-select:focus-visible,.saas-shell .sa-mode-toggle:focus-visible,.saas-shell .sa-signout:focus-visible,.saas-shell .sa-nav-item:focus-visible { outline:3px solid color-mix(in srgb,var(--sa-accent) 55%,transparent); outline-offset:2px; }
 @media(max-width:640px) {
- .saas-shell .sa-theme-select { max-width:94px; min-height:32px; padding:0 5px; font-size:9px; }
+ .saas-shell .sa-theme-select,.saas-shell .sa-motion-select { max-width:94px; min-height:32px; padding:0 5px; font-size:9px; }
  .saas-shell .sa-mode-toggle { width:32px; min-height:32px; }
 }

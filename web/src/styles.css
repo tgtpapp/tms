@@ -500,9 +500,12 @@ button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
   .side-nav { display: flex; overflow-x: auto; overflow-y: hidden; padding: 6px 8px; gap: 4px; scrollbar-width: none; }
   .side-nav::-webkit-scrollbar { display: none; }
   .side-group { display: contents; }
-  .side-link { width: auto; flex: none; flex-direction: column; gap: 3px; min-height: 52px; padding: 6px 10px; font-size: 0.72rem; white-space: nowrap; }
+  .side-link { width: auto; flex: none; flex-direction: column; gap: 3px; min-height: 50px; padding: 6px 10px; font-size: 0.72rem; white-space: nowrap; }
   .side-link .fi { font-size: 19px; }
   .topbar-title h1 { font-size: 1.05rem; }
+}
+@media (min-width: 481px) and (max-width: 899px) {
+  .side-link { min-height: 62px; }
 }
 
 /* Cắt ảnh chữ ký / con dấu */
@@ -1717,7 +1720,7 @@ html:not([data-mode='dark']) .side-foot, html:not([data-mode='dark']) .side-foot
 html:not([data-mode='dark']) .side-pin { border-color: color-mix(in srgb, var(--primary) 35%, #fff); background: #fff; color: var(--primary-d); }
 .side-link.on { box-shadow: 0 6px 14px color-mix(in srgb, var(--primary) 35%, transparent); }
 .side-link { position: relative; overflow: hidden; }
-.side-link .fi { flex: none; width: 32px; height: 32px; justify-content: center; align-items: center; font-size: 15px; border-radius: 10px; background: var(--ic, #0ea5e9); color: #fff; opacity: 1;
+.side-link .fi { flex: none; width: 32px; height: 32px; justify-content: center; align-items: center; font-size: 15px; border-radius: 10px; background: var(--ic, #0ea5e9); color: var(--nav-icon, #fff); opacity: 1;
   box-shadow: 0 4px 10px rgba(15, 23, 42, .18), inset 0 1px 0 rgba(255, 255, 255, .35); transition: transform .25s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s; }
 .side-link:hover .fi { transform: translateY(-1px) scale(1.08) rotate(-4deg); }
 .side-link:active { transform: scale(.98); }
@@ -2596,13 +2599,10 @@ body.has-music-big .content { padding-bottom: 270px; }
 .ip-prev { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; align-items: center; justify-items: center; width: 100%; box-sizing: border-box; padding: 10px 6px; border-radius: var(--radius-s); background: var(--surface-2, #f1f5f9); }
 .ip-prev i { font-size: 22px; color: #334155; line-height: 1; }
 html[data-mode='dark'] .ip-prev i { color: #e2e8f0; }
-/* Bộ đa sắc: mỗi nhóm chức năng một màu (màu gán sẵn trong style của từng mẫu) */
-[data-ip-prev='colored'] i { color: var(--ic, #334155); }
-
-/* Thanh bên: 3 bộ không đa sắc dùng cùng một tông trung tính; chỉ mục đang chọn nổi bật */
-html:not([data-icon-pack='colored']) .side-link .fi { background: #334155; color: #fff; }
-html:not([data-icon-pack='colored']) .side-link.on .fi { background: #fff; color: var(--primary); }
-html:not([data-icon-pack='colored']) .nav-rip { background: #475569; }
+/* Bộ icon duy nhất: Glassy Pastel; giữ màu điều hướng theo nhóm, không còn selector của pack cũ. */
+html .side-link .fi { background: #334155; color: var(--nav-icon, #fff); }
+html .side-link.on .fi { background: #fff; color: var(--primary); }
+html .nav-rip { background: #475569; }
 
 /* ===== Nút nổi & khung trợ lý "Hỏi AI" (trình duyệt & PWA) ===== */
 body.has-ai-fab .content { padding-bottom: 72px; }
@@ -3317,16 +3317,15 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .bb-upload { border-color:
 .adm-row .nav-badge { position: static; }
 .adm-ver { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 24px; }
 
-/* Chừa chỗ cho nút nổi "Hỏi AI" (và khung nhạc) để mục cuối cùng không bị che.
-   Dùng padding trên chính khung cuộn, không dùng phần tử đệm rỗng trong DOM. */
-/* Mức chừa đặt theo chỗ nút nổi thực chiếm, không cộng dồn vô ích với padding của .content:
-   điện thoại nút nổi nằm trên thanh tab (~72px), tablet / máy tính nằm sát đáy khung nội dung. */
+/* Chừa vùng cuộn đủ lớn cho nút nổi, khung nhạc và thanh tab cố định trên mobile.
+   E2E 29/12 ghi nhận mục "Giải trí" còn giao với mtab-bar 19px ở scroll bottom;
+   tăng inset thêm 40px để mọi hàng menu có thể cuộn hoàn toàn lên trên thanh điều hướng. */
 .adm { padding-bottom: 4px; }                                                  /* mặc định: không có lớp nổi */
-body.has-ai-fab .adm { padding-bottom: 72px; }                                /* nút nổi + thanh tab dưới đáy: hàng cuối và mũi tên ">" không bị che */
-body.has-music .adm { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-body.has-music-big .adm { padding-bottom: calc(280px + env(safe-area-inset-bottom)); }
-body.has-ai-fab.has-music .adm { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
-body.has-ai-fab.has-music-big .adm { padding-bottom: calc(300px + env(safe-area-inset-bottom)); }
+body.has-ai-fab .adm { padding-bottom: 112px; }                               /* Hỏi AI + thanh tab mobile */
+body.has-music .adm { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+body.has-music-big .adm { padding-bottom: calc(320px + env(safe-area-inset-bottom)); }
+body.has-ai-fab.has-music .adm { padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
+body.has-ai-fab.has-music-big .adm { padding-bottom: calc(340px + env(safe-area-inset-bottom)); }
 @media (min-width: 720px) {
   body.has-ai-fab .adm { padding-bottom: 56px; }                              /* nút nổi sát đáy khung nội dung rộng */
   body.has-music .adm { padding-bottom: calc(52px + env(safe-area-inset-bottom)); }
@@ -3339,7 +3338,9 @@ body.has-ai-fab.has-music-big .adm { padding-bottom: calc(300px + env(safe-area-
 /* --- ĐIỆN THOẠI (< 720px): một cột, thanh tab dưới đáy cố định --- */
 @media (max-width: 719px) {
   .sidebar { display: none; }
-  .main { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  /* Thanh tab mobile cao ~64px và có thể che hàng cuối khi trang cuộn tới đáy.
+     Chừa thêm vùng cuộn để mọi mục menu vẫn nằm hoàn toàn phía trên thanh tab. */
+  .main { padding-bottom: calc(144px + env(safe-area-inset-bottom)); }
 
   .mtab-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 55;
@@ -3585,8 +3586,8 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background:
   .hd-tools > *, .hs-tools > *, .scn-tools > *, .nsx-pf-chips > *, .nl-chips > *, .gt-chips > *, .chips-rail > * { flex: 0 0 auto; }
   /* Chuỗi dài không khoảng trắng (địa chỉ máy chủ, mã) được ngắt dòng, không đẩy ngang màn hình */
   .main code { overflow-wrap: anywhere; word-break: break-word; }
-  /* Chừa đệm đáy đủ để nội dung cuối trang không bị thanh tab dưới che (thanh tab + khoảng hở) */
-  .main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  /* Giữ thống nhất với vùng đệm mobile phía trên; tránh rule cuối file ghi đè 144px và làm menu cuối bị mtab-bar che. */
+  .main { padding-bottom: calc(144px + env(safe-area-inset-bottom)); }
 }
 
 /* Vừa mở để sửa: viền nhấn nhẹ 2 giây rồi tự tắt (chỉ viền, không phủ màn hình) */
@@ -3957,7 +3958,7 @@ html[data-experience='premium'] .card {
   border-color: color-mix(in srgb, var(--line) 82%, #cbd5e1);
   box-shadow: var(--shadow);
 }
-html[data-experience='premium'] .side-link { border-radius: 11px; min-height: 44px; }
+html[data-experience='premium'] .side-link { border-radius: 11px; }
 html[data-experience='premium'] .side-link.on { box-shadow: inset 3px 0 0 rgba(255,255,255,.72), 0 4px 12px rgba(0,0,0,.12); }
 html[data-experience='premium'] .btn,
 html[data-experience='premium'] button { transition-duration: 180ms; }
@@ -5811,4 +5812,35 @@ html[data-experience='premium'] .badge { font-weight: 600; }
   .docs-pick-tabs [role='tab']:last-child { grid-column: 1 / -1; }
   .docs-pick-templates { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .docs-pick-templates [role='menuitem'] { min-height: 48px; }
+}
+
+
+/* Preserve explicit per-item navigation colors across Classic and Premium styles. */
+html .side-link:not(.on):not(.nav-alert) .fi {
+  color: var(--nav-icon, currentColor) !important;
+}
+
+/* Active Glassy navigation icon follows the selected theme accent in Classic and Premium. */
+html[data-icon-pack='glassy'] .side-link.on .fi {
+  color: var(--primary) !important;
+}
+
+
+
+
+/* Mobile menu must reserve space in the actual scrolling menu, not only .main (Premium uses display:contents). */
+@media (max-width: 719px) {
+  .adm {
+    /* The fixed .mtab-bar overlays the document. Keep every final menu row
+       scrollable above it even when body.has-ai-fab is absent. */
+    padding-bottom: calc(160px + env(safe-area-inset-bottom)) !important;
+    scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .adm-row {
+    scroll-margin-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  body.has-music .adm { padding-bottom: calc(240px + env(safe-area-inset-bottom)) !important; }
+  body.has-music-big .adm { padding-bottom: calc(380px + env(safe-area-inset-bottom)) !important; }
+  body.has-ai-fab.has-music .adm { padding-bottom: calc(260px + env(safe-area-inset-bottom)) !important; }
+  body.has-ai-fab.has-music-big .adm { padding-bottom: calc(400px + env(safe-area-inset-bottom)) !important; }
 }

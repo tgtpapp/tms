@@ -18,6 +18,7 @@ import { AdminLogin } from './screens/AdminLogin';
 import { initTheme } from './lib/theme';
 import { SuperAdminControlCenter } from './screens/SuperAdminControlCenter';
 import './styles.css';
+import './motion.css';
 initTheme();
 if (config.uiPremium) {
   document.documentElement.dataset.ui = 'premium';

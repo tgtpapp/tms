@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 export type Mode = 'light' | 'dark' | 'auto';
 export interface UiCfg {
   mode: Mode; preset: string; acc: string; custom: string; font: string; size: number;
-  den: 'compact' | 'std' | 'roomy'; rad: 'sm' | 'md' | 'lg'; menu: 'pin' | 'auto'; out: boolean; anim: boolean;
+  den: 'compact' | 'std' | 'roomy'; rad: 'sm' | 'md' | 'lg'; menu: 'pin' | 'auto'; out: boolean; anim: boolean; motion: 'system' | 'full' | 'reduced' | 'off';
 }
 export const ACC = [
   { id: 'goc', name: 'Mặc định', c: '#635bff' }, { id: 'sky', name: 'Xanh biển', c: '#0ea5e9' }, { id: 'blue', name: 'Xanh dương', c: '#2563eb' },
@@ -32,7 +32,7 @@ export const PRESETS: { id: string; name: string; d: string; v: Partial<UiCfg> }
   { id: 'sunset', name: 'Hoàng hôn', d: 'Cam ấm áp', v: { acc: 'amber', font: 'nunito', rad: 'lg', den: 'roomy' } },
   { id: 'nhansu', name: 'Xanh đậm', d: 'Xanh đậm như mẫu Nhân Sự Pro', v: { acc: 'nhansu', font: 'bvp', rad: 'lg', den: 'std' } },
 ];
-export const DEF: UiCfg = { mode: 'light', preset: 'saas', acc: 'goc', custom: '', font: 'bvp', size: 100, den: 'std', rad: 'md', menu: 'pin', out: false, anim: false };
+export const DEF: UiCfg = { mode: 'light', preset: 'saas', acc: 'goc', custom: '', font: 'bvp', size: 100, den: 'std', rad: 'md', menu: 'pin', out: false, anim: false, motion: 'system' };
 
 const KEY = 'tms-giao-dien-2';   // không dùng tiền tố "tms:" (bị xóa khi đăng xuất)
 const OLD = 'tms-giao-dien';
@@ -91,6 +91,10 @@ export function applyUi(c: UiCfg) {
   h.dataset.mode = dark ? 'dark' : 'light';
   h.dataset.den = c.den;
   h.dataset.out = c.out ? '1' : '0';
+  const motionPreference = c.motion === 'system'
+    ? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full')
+    : c.motion;
+  h.dataset.motion = motionPreference;
   // Gắn mẫu giao diện lên <html>: CSS dùng để giữ đặc trưng riêng của mẫu (vd Nhân Sự Pro nền xanh đậm)
   h.dataset.preset = c.preset;
   h.style.colorScheme = dark ? 'dark' : 'light';
@@ -132,6 +136,12 @@ export function useUi(): [UiCfg, (c: UiCfg) => void] {
 export function initTheme() {
   applyUi(loadUi());
   darkQuery()?.addEventListener?.('change', () => applyUi(loadUi()));
+  if (typeof matchMedia === 'function') {
+    matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', () => {
+      const cfg = loadUi();
+      if (cfg.motion === 'system') applyUi(cfg);
+    });
+  }
 }
 
 /** Tên nhà xe ngắn in trên thân xe trong hoạt cảnh đón khách (bỏ chữ "Nhà xe" đầu tên) */

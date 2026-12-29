@@ -49,6 +49,8 @@ Deno.test("đường SA05 trực tiếp từ chối prompt chứa khóa bí mậ
     `Sửa lỗi kèm khối ${["-----BEGIN RSA ", "PRIVATE KEY-----"].join("")} trong ghi chú giao việc`,
     // JWT ba đoạn kiểu service_role key của Supabase
     `Sửa lỗi kèm chuỗi ${["eyJhbGciOiJIUzI1NiJ9", "eyJyb2xlIjoic2VydmljZV9yb2xlIn0", "signaturepart123456"].join(".")} trong ghi chú`,
+    `Sửa lỗi kèm khóa ${["AKIA", "ABCDEFGHIJKLMNOP"].join("")} trong ghi chú`,
+    `Sửa lỗi kèm token ${["xoxb-", "1234567890-abcdefghij"].join("")} trong ghi chú`,
   ];
   for (const prompt of secretPrompts) {
     const result = validateOpenCodeDispatchInput({ module: "SA05", prompt });
@@ -126,4 +128,18 @@ Deno.test("trạng thái SA05 dừng sau tối đa số trang cho phép và báo
 Deno.test("lỗi đọc một trang làm toàn bộ tra cứu thất bại (fail-closed)", async () => {
   const result = await findLatestOpenCodeRun(async () => ({ ok: false }), 6);
   assertEquals(result.ok, false);
+});
+
+Deno.test("chọn run: ngày tạo không hợp lệ xếp cuối thay vì phá vỡ thứ tự (NaN guard)", () => {
+  const runs = [
+    { id: 10, display_title: "TMS AI Code Agent · 7", created_at: "không-phải-ngày" },
+    { id: 11, display_title: "TMS AI Code Agent · 7", created_at: "2026-12-26T10:00:00Z" },
+    { id: 12, display_title: "TMS AI Code Agent · 7" },
+  ];
+  assertEquals(selectOpenCodeRunForIssue(runs, 7)?.id, 11, "run có ngày hợp lệ phải thắng các ngày hỏng");
+  const allBad = [
+    { id: 20, display_title: "TMS AI Code Agent · 8", created_at: "" },
+    { id: 21, display_title: "TMS AI Code Agent · 8" },
+  ];
+  assertEquals(selectOpenCodeRunForIssue(allBad, 8)?.id, 20, "mọi ngày đều hỏng → giữ thứ tự đầu vào ổn định");
 });

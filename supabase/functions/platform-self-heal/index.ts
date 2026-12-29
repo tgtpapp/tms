@@ -669,7 +669,7 @@ async function executeScanStep(
         incomplete_reasons: reasons, resumable: decision.action === "continue",
         invocations_used: invocationsUsed + 1,
       };
-      await service.from("platform_self_heal_runs").update({
+      const { error: progressWriteError } = await service.from("platform_self_heal_runs").update({
         status: "running",
         details: {
           ...freshDetails,
@@ -681,6 +681,8 @@ async function executeScanStep(
           scan_history: appendHistory(freshDetails, historyEntry),
         },
       }).eq("id", runId);
+      // Ghi tiến độ lỗi → ném vào nhánh lỗi (partial/resumable) thay vì báo chạy tiếp giả (§33).
+      if (progressWriteError) throw new Error("Không ghi được tiến độ lượt quét.");
       return { status: 200, payload: { status: "running", scan_state: scanState, resumable: decision.action === "continue", run_id: runId, scan: progress } };
     }
     // Terminal (đủ coverage / bị hủy / partial không thể tiếp tục): đối chiếu + acceptance như trước.
@@ -748,7 +750,7 @@ async function executeScanStep(
     const cancelledNow = Boolean(afterScanStop) || scan.result === "cancelled";
     const finalStatus = cancelledNow ? "cancelled" : scan.complete ? "success" : "failure";
     const scanState = cancelledNow ? "cancelled" : scan.complete ? scan.result : decision.action === "failed" ? "failed" : "partial";
-    await service.from("platform_self_heal_runs").update({
+    const { error: terminalWriteError } = await service.from("platform_self_heal_runs").update({
       status: finalStatus,
       details: {
         ...freshDetails,
@@ -761,6 +763,8 @@ async function executeScanStep(
         ...(afterScanStop ? { cancel_message: afterScanStop } : {}),
       },
     }).eq("id", runId);
+    // Ghi kết quả terminal lỗi → ném vào nhánh lỗi; không báo thành công trên DB chưa ghi (§33).
+    if (terminalWriteError) throw new Error("Không ghi được kết quả lượt quét.");
     return { status: afterScanStop ? 409 : 200, payload: { status: finalStatus, scan_state: scanState, resumable: false, run_id: runId, scan: scanResult } };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Không thể hoàn tất lượt quét.";
@@ -1937,13 +1941,15 @@ async function handleRequest(req: Request) {
       return json(409, { error: "Lượt quét đã kết thúc; không thể tạm dừng." });
     }
     const pauseDetails = ((runRow.details ?? {}) as Record<string, unknown>);
-    await service.from("platform_self_heal_runs").update({
+    const { error: pauseWriteError } = await service.from("platform_self_heal_runs").update({
       details: {
         ...pauseDetails, scan_paused: true,
         ...(typeof pauseDetails.scan_depth === "string" ? { scan_state: "paused" } : {}),
         scan_updated_at: new Date().toISOString(),
       },
     }).eq("id", runId);
+    // Không xác nhận đã tạm dừng khi chưa ghi được (xác nhận giả với admin, §33).
+    if (pauseWriteError) return json(500, { error: "Không ghi được trạng thái tạm dừng; hãy thử lại." });
     return json(200, { status: runRow.status, scan_state: "paused", scan_paused: true, run_id: runId });
   }
 
@@ -1955,13 +1961,14 @@ async function handleRequest(req: Request) {
       return json(409, { error: "Lượt quét đã kết thúc; không có gì để tiếp tục. Hãy dùng Rescan." });
     }
     const resumeDetails = ((runRow.details ?? {}) as Record<string, unknown>);
-    await service.from("platform_self_heal_runs").update({
+    const { error: resumeWriteError } = await service.from("platform_self_heal_runs").update({
       details: {
         ...resumeDetails, scan_paused: false,
         ...(resumeDetails.scan_state === "paused" ? { scan_state: "partial" } : {}),
         scan_updated_at: new Date().toISOString(),
       },
     }).eq("id", runId);
+    if (resumeWriteError) return json(500, { error: "Không ghi được trạng thái tiếp tục quét; hãy thử lại." });
     return json(200, { status: runRow.status, scan_state: "partial", scan_paused: false, run_id: runId });
   }
 
@@ -1978,7 +1985,7 @@ async function handleRequest(req: Request) {
     const storedScan = (cancelDetails.scan ?? cancelDetails.scan_progress) as { commit_sha?: unknown } | undefined;
     const cancelCommitSha = typeof storedScan?.commit_sha === "string" ? storedScan.commit_sha : "";
     await persistCancelledCheckpoint(service, runId, cancelCommitSha, cancelDepth);
-    await service.from("platform_self_heal_runs").update({
+    const { error: cancelWriteError } = await service.from("platform_self_heal_runs").update({
       status: "cancelled",
       details: {
         ...cancelDetails,
@@ -1988,6 +1995,7 @@ async function handleRequest(req: Request) {
         cancel_reason: "scan_cancel", cancel_message: "Lượt quét đã bị hủy bởi Super Admin.",
       },
     }).eq("id", runId);
+    if (cancelWriteError) return json(500, { error: "Không ghi được trạng thái hủy lượt quét; hãy thử lại." });
     return json(200, { status: "cancelled", scan_state: "cancelled", run_id: runId });
   }
 

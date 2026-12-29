@@ -48,6 +48,10 @@ const EXTRA_ICON_SHAPES = {
   download: { body: 'M4 18h16v3H4z', detail: ['M12 3v12','M7 10l5 5 5-5'] },
   search: { body: 'M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15z', detail: ['M16 16l5 5'] },
   clock: { body: 'M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19z', detail: ['M12 6v6l4 2'] },
+  compress: { body: 'M9 3H3v6 M15 3h6v6 M3 15v6h6 M21 15v6h-6', detail: ['M3 3l7 7','M21 3l-7 7','M3 21l7-7','M21 21l-7-7'] },
+  wifiOff: { body: 'M2 8a15 15 0 0 1 20 0', detail: ['M5 12a10 10 0 0 1 14 0','M8.5 15.5a5 5 0 0 1 7 0','M3 3l18 18'] },
+  mute: { body: 'M3 9h4l5-4v14l-5-4H3z', detail: ['M16 10l5 5','M21 10l-5 5'] },
+  shieldWarning: { body: 'M12 2.5 20 5v6c0 5-3.4 8.4-8 10.5C7.4 19.4 4 16 4 11V5z', detail: ['M12 8v5','M12 16v.2'] },
   headset: { body: 'M4 13V11a8 8 0 0 1 16 0v2', detail: ['M4 12h3v7H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2z','M20 12h-3v7h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2z'] },
 };
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);

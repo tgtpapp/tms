@@ -78,7 +78,7 @@ jobs:
           if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             git fetch --no-tags origin "$BASE"
           fi
-          echo "TMS_SECURITY_BASE_SHA=$BASE" >> "$GITHUB_ENV"
+          export TMS_SECURITY_BASE_SHA="$BASE"
           node .github/scripts/security-quick-gate.mjs
       - name: Xác định phần có thay đổi và phân loại theo manifest
         id: chg

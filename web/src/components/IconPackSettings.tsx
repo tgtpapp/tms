@@ -1,6 +1,6 @@
 // Preview vector SVG riêng cho 10 bộ icon AI theo ảnh tham chiếu. Không phụ thuộc font icon.
 import { useLayoutEffect, useState } from 'react';
-import { PreviewIcon } from './IconPackArtwork';
+import { PACK, PreviewIcon } from './IconPackArtwork';
 import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
 
 const ITEMS = [{id:'home',label:'Trang chủ'},{id:'ticket',label:'Vé'},{id:'bus',label:'Xe'},{id:'chart',label:'Báo cáo'},{id:'settings',label:'Cài đặt'},{id:'calendar',label:'Lịch'},{id:'location',label:'Vị trí'},{id:'route',label:'Tuyến'},{id:'shield',label:'An toàn'},{id:'building',label:'Chi nhánh'},{id:'tools',label:'Sửa chữa'},{id:'fuel',label:'Nhiên liệu'},{id:'road',label:'Km xe'},{id:'users',label:'Nhân sự'},{id:'document',label:'Văn bản'},{id:'folder',label:'Lưu trữ'},{id:'camera',label:'Quét tài liệu'},{id:'clock',label:'Nhật ký'},{id:'headset',label:'Hỗ trợ'},{id:'badge',label:'Hồ sơ nhân sự'}];

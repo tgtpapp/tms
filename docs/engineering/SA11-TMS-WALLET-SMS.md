@@ -35,13 +35,15 @@ Không chọn hoặc khóa cứng nhà cung cấp SMS/ngân hàng ở giai đo�
 - `POST /functions/v1/platform-sms-otp` — yêu cầu gửi OTP; xác thực caller, chuẩn hóa E.164, kiểm tra rate limit và số dư, giữ phí nguyên tử, gọi adapter, finalize/rollback giữ phí.
 - `POST /functions/v1/platform-sms-status` — nhận webhook trạng thái SMS đã xác thực; cập nhật trạng thái gửi, đối soát phí và hoàn chênh lệch.
 - `POST /functions/v1/platform-wallet-deposit-webhook` — nhận sự kiện ngân hàng; xác minh chữ ký, giao dịch, mã tham chiếu, số tiền, tiền tệ và chống replay trước khi ghi có.
-- `GET /functions/v1/platform-wallet-summary` — chỉ Super Admin; trả số dư, số dư đang giữ, tổng nạp/chi và cảnh báo.
+- `POST /functions/v1/platform-wallet` action `summary` / `ledger` / `sms_pricing` — chỉ Super Admin; trả số dư, sổ cái và đơn giá.
+- `POST /functions/v1/platform-wallet` action `sms_pricing_update` — chỉ Super Admin; tạo phiên bản đơn giá mới và ghi audit qua RPC; không sửa giá đã áp dụng cho giao dịch cũ.
 - `POST /functions/v1/platform-wallet-deposit-intent` — chỉ Super Admin; tạo QR và mã tham chiếu nạp tiền, trạng thái pending.
 
 ### Phần đã triển khai trong mã nguồn
 
 - Super Admin có màn hình SA11 riêng với các khu vực tổng quan, yêu cầu nạp, cước SMS và sổ cái; tenant app không có giao diện ví.
-- Edge Function `platform-wallet` kiểm tra Bearer session và `is_platform_admin` từ `my_account_context`, sau đó chỉ gọi các RPC backend; không sử dụng service-role key.
+- Edge Function `platform-wallet` kiểm tra Bearer session và `is_platform_admin` từ `my_account_context`, sau đó chỉ gọi các RPC backend; không sử dụng service-role key. API có thao tác cập nhật đơn giá OTP qua RPC riêng.
+- CI có mapping deploy cho `platform-wallet` nhưng mặc định giữ deploy ở trạng thái chặn; chỉ bật khi biến GitHub `SA11_BACKEND_READY=true` sau khi migration/RPC đã được xác minh.
 - API hiện định nghĩa các RPC contract `platform_wallet_summary`, `platform_wallet_ledger_list`, `platform_wallet_deposit_intent_create` và `platform_wallet_sms_pricing_get`. Các RPC phải được tạo bằng migration trước khi bật endpoint.
 - UI không tự tạo số dư; yêu cầu nạp có idempotency key, giới hạn số tiền, trạng thái pending và thông báo rõ số dư chưa thay đổi.
 - Unit tests kiểm tra số nguyên VND, giữ/settle/hoàn hold, chống chi vượt số dư và khóa idempotency OTP.

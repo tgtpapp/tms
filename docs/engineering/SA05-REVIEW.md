@@ -798,7 +798,7 @@ Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `202612
 
 ---
 
-## §35 — Rà soát sâu vòng 8: vá NaN-sort bản sao ở `slots.ts`, lockfile YAML lọt 후보 quân oversized (2026-12-29)
+## §35 — Rà soát sâu vòng 8: vá NaN-sort bản sao ở `slots.ts`, lockfile YAML lọt ứng viên nguồn oversized (2026-12-29)
 
 ### 35.1 Phạm vi rà vòng này
 Đọc trọn `scanner.ts` (304 dòng: `globMatches`, `selectScanFiles`, `scanTextFile` theo occurrence, `scanContentSignals`, `partitionScanFindings`/`parseScanAllowlist`), trọn `scan-checkpoint.ts` (218 dòng), trọn `slots.ts` (158 dòng: `normalizeOpenCodeTaskScope`, `decideSlotReleases`, `summarizeStopEvidence`), và đầu vào + mẫu claim của ba workflow worker (`tms-self-heal-worker.yml`, `tms-main-self-heal.yml`, `tms-ai-auto-repair.yml`).

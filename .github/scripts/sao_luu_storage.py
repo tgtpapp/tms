@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 import sys
 import tempfile
@@ -262,9 +263,22 @@ def main() -> None:
             except Exception as error:
                 failures += 1
                 print(f"Tenant {index}: STORAGE BACKUP ERROR ({type(error).__name__})")
+                # Phát lỗi dạng annotation ::error:: (đọc được qua GitHub API kể cả khi không tải được raw log).
+                # Chỉ giữ loại lỗi + thông điệp đã lược: bỏ URL, khóa, chữ số dài, byte dữ liệu.
+                safe = re.sub(r"https?://\S+", "[url]", str(error))
+                safe = re.sub(r"(?i)(key|token|secret|password)\s*[:=]\s*\S+", r"\1=[redacted]", safe)
+                safe = re.sub(r"\b[A-Za-z0-9_+/=-]{80,}\b", "[redacted]", safe)
+                print(f"::error file=.github/scripts/sao_luu_storage.py::Sao lưu Storage tenant {index} thất bại: {type(error).__name__}: {safe[:300]}")
     if failures:
         sys.exit(1)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as error:
+        # Lỗi trước vòng lặp tenant (thiếu cấu hình Drive, snapshot lệch, DB) cũng cần annotation.
+        safe = re.sub(r"https?://\S+", "[url]", str(error))
+        safe = re.sub(r"(?i)(key|token|secret|password)\s*[:=]\s*\S+", r"\1=[redacted]", safe)
+        print(f"::error file=.github/scripts/sao_luu_storage.py::Sao lưu Storage thất bại: {type(error).__name__}: {safe[:300]}")
+        raise

@@ -1,0 +1,169 @@
+name: SV1-SV2 Drift Monitor
+
+# Đối chiếu định kỳ SV1 (chuẩn) và SV2 (standby): migration, bảng, RLS, hàm, extension.
+# HOÀN TOÀN READ-ONLY: chỉ SELECT trên cả hai máy chủ; không migration, không ghi, không failover.
+# Lệch cấu hình ảnh hưởng bảo mật/toàn vẹn → job đỏ + issue cảnh báo (chặn đánh giá failover).
+
+on:
+  schedule:
+    - cron: '30 19 * * *'   # 02:30 giờ Việt Nam, sau sao lưu đêm 01:00
+  workflow_dispatch:
+
+concurrency:
+  group: sv1-sv2-drift
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  SUPABASE_PROJECT_REF: vnqkmaauqygnckgtshus
+  SUPABASE_REGION: ap-southeast-1
+  SV2_PROJECT_REF: lczdfvxxjrzlqdtiepti
+
+jobs:
+  drift:
+    name: Đối chiếu cấu hình SV1 và SV2 (read-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SV2_DATABASE_URL: ${{ secrets.SV2_DATABASE_URL }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Công cụ PostgreSQL
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+
+      - name: Kiểm tra secret
+        run: |
+          set -euo pipefail
+          [ -n "$SUPABASE_DB_PASSWORD" ] || { echo "::error::Thiếu secret SUPABASE_DB_PASSWORD (SV1)."; exit 1; }
+          [ -n "$SV2_DATABASE_URL" ] || { echo "::error::Thiếu secret SV2_DATABASE_URL. SV2 chưa được cấp thì ghi BLOCKED, không được báo PASS."; exit 1; }
+
+      - name: "Chặn nhầm đích: SV2_DATABASE_URL phải trỏ đúng project SV2"
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from urllib.parse import unquote
+          ref = os.environ["SV2_PROJECT_REF"]
+          raw = os.environ["SV2_DATABASE_URL"].strip()
+          scheme, sep, remainder = raw.partition("://")
+          if not sep or scheme.lower() not in ("postgres", "postgresql"):
+              raise SystemExit("SV2_DATABASE_URL sai định dạng PostgreSQL; đã chặn trước khi kết nối.")
+          authority = remainder.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+          if "@" not in authority:
+              raise SystemExit("SV2_DATABASE_URL thiếu phần xác thực; đã chặn trước khi kết nối.")
+          userinfo, hostport = authority.rsplit("@", 1)
+          username = unquote(userinfo.split(":", 1)[0])
+          if hostport.startswith("["):
+              closing = hostport.find("]")
+              if closing < 0:
+                  raise SystemExit("SV2_DATABASE_URL có host không hợp lệ; đã chặn.")
+              host = hostport[1:closing].lower()
+          else:
+              host = hostport.split(":", 1)[0].lower()
+          direct = host == f"db.{ref}.supabase.co"
+          pooler = host.endswith(".pooler.supabase.com") and ref in username
+          if not (direct or pooler):
+              raise SystemExit("SV2_DATABASE_URL không trỏ đúng project SV2; đã chặn trước khi kết nối.")
+          print("Đích kết nối đã khớp project ref SV2.")
+          PY
+
+      - name: Kết nối SV1 qua Session pooler
+        run: |
+          set -euo pipefail
+          export PGUSER="postgres.$SUPABASE_PROJECT_REF" PGPASSWORD="$SUPABASE_DB_PASSWORD" PGDATABASE=postgres PGPORT=5432
+          for host in "aws-1-$SUPABASE_REGION.pooler.supabase.com" "aws-0-$SUPABASE_REGION.pooler.supabase.com"; do
+            if PGHOST="$host" psql -v ON_ERROR_STOP=1 -tAc 'select 1' >/dev/null 2>&1; then
+              { echo "SV1_HOST=$host"; echo "SV1_USER=$PGUSER"; } >> "$GITHUB_ENV"
+              echo "Kết nối SV1 qua $host."
+              exit 0
+            fi
+          done
+          echo "::error::Không kết nối được SV1 (Session pooler)."
+          exit 1
+
+      - name: Đối chiếu migration, bảng, RLS, hàm, extension
+        run: |
+          set -euo pipefail
+          export PGPASSWORD="$SUPABASE_DB_PASSWORD"
+          sv1() { psql -X -qAt -v ON_ERROR_STOP=1 -h "$SV1_HOST" -U "$SV1_USER" -d postgres -c "$1"; }
+          sv2() { psql -X -qAt -v ON_ERROR_STOP=1 "$SV2_DATABASE_URL" -c "$1"; }
+          fail=0
+
+          echo "== 1. Danh sách migration (supabase_migrations.schema_migrations)"
+          sv1_mig="$(sv1 "select version from supabase_migrations.schema_migrations order by version")"
+          sv2_mig="$(sv2 "select version from supabase_migrations.schema_migrations order by version" 2>/dev/null || echo "__NO_TABLE__")"
+          if [ "$sv2_mig" = "__NO_TABLE__" ]; then
+            echo "::error::SV2 chưa có bảng supabase_migrations.schema_migrations (schema chưa bootstrap)."
+            fail=1
+          else
+            only1="$(comm -23 <(printf '%s\n' "$sv1_mig") <(printf '%s\n' "$sv2_mig") | head -10)"
+            only2="$(comm -13 <(printf '%s\n' "$sv1_mig") <(printf '%s\n' "$sv2_mig") | head -10)"
+            if [ -n "$only1" ]; then echo "::error::SV2 THIẾU migration (SV1 có, SV2 không): $(printf '%s, ' $only1)"; fail=1; fi
+            if [ -n "$only2" ]; then echo "::error::SV2 THỪA migration (SV2 có, SV1 không): $(printf '%s, ' $only2)"; fail=1; fi
+            [ -n "$only1$only2" ] || echo "PASS: $(printf '%s\n' "$sv1_mig" | wc -l) migration giống hệt hai bên."
+          fi
+
+          echo "== 2. Bảng và RLS trong public/app"
+          rls_off_SV1="$(sv1 "select string_agg(format('%I.%I', n.nspname, c.relname), ',' order by n.nspname, c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p') and not c.relrowsecurity")"
+          rls_off_SV2="$(sv2 "select string_agg(format('%I.%I', n.nspname, c.relname), ',' order by n.nspname, c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p') and not c.relrowsecurity")"
+          tables_SV1="$(sv1 "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p')")"
+          tables_SV2="$(sv2 "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','app') and c.relkind in ('r','p')")"
+          if [ "$rls_off_SV1" != "$rls_off_SV2" ]; then
+            echo "::error::Danh sách bảng CHƯA bật RLS lệch nhau. SV1: ${rls_off_SV1:-không có} | SV2: ${rls_off_SV2:-không có}"
+            fail=1
+          else
+            echo "PASS: bảng chưa bật RLS giống hệt: ${rls_off_SV1:-không có}"
+          fi
+          if [ "$tables_SV1" != "$tables_SV2" ]; then
+            echo "::error::Số bảng public/app lệch: SV1=$tables_SV1, SV2=$tables_SV2."
+            fail=1
+          else
+            echo "PASS: $tables_SV1 bảng public/app hai bên."
+          fi
+
+          echo "== 3. Số hàm public/app"
+          f1="$(sv1 "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','app')")"
+          f2="$(sv2 "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','app')")"
+          if [ "$f1" != "$f2" ]; then
+            echo "::error::Số hàm public/app lệch: SV1=$f1, SV2=$f2."
+            fail=1
+          else
+            echo "PASS: $f1 hàm public/app hai bên."
+          fi
+
+          echo "== 4. Extension và phiên bản"
+          e1="$(sv1 "select string_agg(extname || ':' || extversion, ',' order by extname) from pg_extension")"
+          e2="$(sv2 "select string_agg(extname || ':' || extversion, ',' order by extname) from pg_extension")"
+          if [ "$e1" != "$e2" ]; then
+            echo "::error::Extension lệch: SV1=[$e1] | SV2=[$e2]"
+            fail=1
+          else
+            echo "PASS: extension giống hệt."
+          fi
+
+          if [ "$fail" = "1" ]; then
+            echo "::error::SV1/SV2 DRIFT PHÁT HIỆN — chặn mọi đánh giá failover cho đến khi sửa từ nguồn chuẩn."
+            exit 1
+          fi
+          echo "PASS: SV1 và SV2 không lệch cấu hình ở các hạng mục kiểm tra (migration, bảng, RLS, hàm, extension)."
+
+      - name: Mở cảnh báo khi phát hiện drift
+        if: failure()
+        run: |
+          set -euo pipefail
+          title="Cảnh báo: SV1/SV2 drift cấu hình"
+          num="$(gh issue list --state open --search "in:title $title" --json number --jq '.[0].number // empty' || true)"
+          body="Phát hiện sai lệch cấu hình SV1/SV2. Chi tiết annotation lỗi trên run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Không tự failover; phải sửa từ nguồn chuẩn (migration repo) rồi đồng bộ lại SV2."
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body "Vẫn còn drift (run $GITHUB_RUN_ID): https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          else
+            gh issue create --title "$title" --body "$body" || true
+          fi

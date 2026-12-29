@@ -4,9 +4,10 @@ on:
     - cron: '0 18 * * *'   # 01:00 giờ Việt Nam
   workflow_dispatch:
 concurrency: sao-luu-dem
-# Quyền tối thiểu cho mã GitHub của lần chạy (chỉ đọc kho code)
+# Quyền tối thiểu cho lần chạy: đọc kho code + mở issue cảnh báo khi backup đêm thất bại
 permissions:
   contents: read
+  issues: write
 
 jobs:
   sao-luu:
@@ -117,6 +118,10 @@ jobs:
           # In chẩn đoán đã lược DETAIL/CONTEXT (có thể chứa dữ liệu hàng), không để lỗi bị bỏ qua mà không rõ nguyên nhân.
           if grep -qi 'error:' restore.log; then
             echo "::warning::Chi tiết lỗi pg_restore (đã lược dữ liệu nhạy cảm):"
+            # Mỗi dòng lỗi thành annotation ::error:: để đọc được qua GitHub API (kể cả không tải được raw log).
+            grep -i 'error:' restore.log | sed -E 's/DETAIL:.*//I; s/CONTEXT:.*//I; s/(postgres(ql)?:\/\/)[^ ]+/\1[redacted]/g' | head -5 | while IFS= read -r dong; do
+              [ -n "$dong" ] && echo "::error::pg_restore: $(printf '%s' "$dong" | head -c 250)"
+            done
             grep -i 'error:' restore.log | sed -E 's/DETAIL:.*//I; s/CONTEXT:.*//I; s/(postgres(ql)?:\/\/)[^ ]+/\1[redacted]/g' | head -20
           fi
           # Đối chiếu số dòng TẤT CẢ bảng thường / partition gốc trong public và app.
@@ -179,3 +184,26 @@ jobs:
           psql -q -c "insert into app.platform_stats (key, value, updated_at) values ('neon', jsonb_build_object('bytes', ${n:-0}::bigint, 'ok', $([ $bad = 0 ] && echo true || echo false)), now())
                       on conflict (key) do update set value = excluded.value, updated_at = now()" || true
           [ $bad = 0 ] || { echo "::error::Bản sao Neon lệch số dòng"; grep 'error:' restore.log | sed -E 's/(DETAIL|LINE).*//' | head -20; exit 1; }
+      - name: Mở cảnh báo khi backup đêm thất bại
+        # Backup là cơ chế bảo vệ cuối: lỗi phải sinh issue theo dõi, không âm thầm đỏ trên Actions.
+        # Không đăng dữ liệu nhạy cảm; chỉ tóm tắt bước hỏng và link run.
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          failed="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '[.jobs[] | {conclusion, steps: [.steps[]? | select(.conclusion == "failure") | .name]}] | tostring')"
+          body="Backup đêm thất bại. Chi tiết: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+          Bước hỏng (tự thu thập qua API, không chứa dữ liệu):
+          \`\`\`json
+          $failed
+          \`\`\`
+          Xem annotation lỗi (đã lược dữ liệu nhạy cảm) trực tiếp trên run. Không trích raw log chứa dữ liệu vào issue."
+          title="Cảnh báo: Sao lưu mỗi đêm FAIL"
+          num="$(gh issue list --state open --search "in:title $title" --json number --jq '.[0].number // empty' || true)"
+          if [ -n "$num" ]; then
+            gh issue comment "$num" --body "Lần fail kế tiếp (run $GITHUB_RUN_ID): https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          else
+            gh issue create --title "$title" --body "$body" --label backup 2>/dev/null || gh issue create --title "$title" --body "$body"
+          fi

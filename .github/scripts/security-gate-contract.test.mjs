@@ -100,3 +100,39 @@ test("quick gate không in giá trị secret khi chặn (fail-closed không lộ
   assert.ok(!/\$\{[^}]*\bvalue\b/.test(gate), "không được nội suy biến value vào template string log");
   assert.ok(!/console\.(log|error)\([^)]*\bvalue\b/.test(gate), "không được in biến value");
 });
+
+// ---------------------------------------------------------------------------
+// Cảnh báo & giám sát: backup đêm fail phải sinh issue; lỗi phải thành annotation
+// ---------------------------------------------------------------------------
+const backupWf = readFileSync(".github/workflows/sao-luu-dem.yml", "utf8");
+const driftWf = readFileSync(".github/workflows/sv1-sv2-drift.yml", "utf8");
+const backupScript = readFileSync(".github/scripts/sao_luu_storage.py", "utf8");
+
+test("backup đêm thất bại phải mở issue cảnh báo (không âm thầm đỏ trên Actions)", () => {
+  assert.match(backupWf, /issues: write/);
+  assert.match(backupWf, /if: failure\(\)/);
+  assert.match(backupWf, /gh issue (create|comment)/);
+  assert.match(backupWf, /Cảnh báo: Sao lưu mỗi đêm FAIL/);
+});
+
+test("lỗi backup Storage phải phát annotation ::error:: (đọc được qua API, đã lược dữ liệu)", () => {
+  assert.match(backupScript, /::error file=\.github\/scripts\/sao_luu_storage\.py::/);
+  assert.ok(backupScript.includes("type(error).__name__"), "phải kèm loại lỗi");
+  assert.match(backupScript, /https\?:\/\/\\S\+/, "phải lược URL trong thông điệp lỗi");
+});
+
+test("drift monitor SV1/SV2 read-only: không migration, không ghi, không failover", () => {
+  assert.match(driftWf, /schedule:/);
+  assert.match(driftWf, /read-only/i);
+  assert.doesNotMatch(driftWf, /db push|db deploy|functions deploy|supabase\s+secrets set|insert into|delete from/i);
+  assert.match(driftWf, /select version from supabase_migrations\.schema_migrations/);
+  assert.match(driftWf, /not c\.relrowsecurity/);
+  assert.match(driftWf, /if: failure\(\)/);
+  assert.match(driftWf, /gh issue (create|comment)/);
+});
+
+test("drift monitor chặn nhầm đích: chỉ chấp nhận SV2_DATABASE_URL trỏ đúng project SV2", () => {
+  assert.match(driftWf, /SV2_DATABASE_URL không trỏ đúng project SV2/);
+  assert.match(driftWf, /db\.\{ref\}\.supabase\.co/);
+  assert.match(driftWf, /pooler\.supabase\.com/);
+});

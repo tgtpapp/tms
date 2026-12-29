@@ -18,7 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Khóa công khai của hệ thống trên máy (mặc định, giống mọi máy)
+          cache: npm
+          cache-dependency-path: web/package-lock.json      - name: Khóa công khai của hệ thống trên máy (mặc định, giống mọi máy)
         run: |
           supabase start -x studio,imgproxy,inbucket,logflare,vector,supavisor,edge-runtime >/dev/null
           eval "$(supabase status -o env | sed 's/^/export /')"

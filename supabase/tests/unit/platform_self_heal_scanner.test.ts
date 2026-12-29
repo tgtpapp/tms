@@ -48,6 +48,17 @@ Deno.test("scanner fails closed and reports source files without ownership", () 
   assertEquals(result.unownedSourceFiles, 1);
 });
 
+Deno.test("lockfiles in YAML form are not source candidates (no false oversized/unowned blockers)", () => {
+  const result = selectScanFiles([
+    { path: "web/pnpm-lock.yaml", sha: "pnpm", size: 900_000 },
+    { path: "web/package-lock.json", sha: "npm", size: 900_000 },
+    { path: "web/src/screens/SuperAdminSelfHealing.tsx", sha: "sa05", size: 10 },
+  ], ownership, 10);
+  assertEquals(result.files.map(file => file.path), ["web/src/screens/SuperAdminSelfHealing.tsx"]);
+  assertEquals(result.oversizedSourceFiles, 0);
+  assertEquals(result.unownedSourceFiles, 0);
+});
+
 Deno.test("quick scan detects and redacts high-confidence credential material", () => {
   const token = ["ghp_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"].join("");
   const findings = scanTextFile(

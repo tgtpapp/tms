@@ -774,3 +774,96 @@ Harness Node nạp module thật `opencode-task.ts`: **7/7 PASS** (prompt hợp 
 
 ### 33.5 Deployment
 Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`; heartbeat `ticked` 01:30:04Z từ Edge v33; PR #655 vẫn draft chưa rebase. Lưu ý nền: main đã nhích lên `b768026` bởi commit của team khác trong lúc rà vòng này; PR §33 dựa trên nền cũ hơn và được CI/`mergeable` của GitHub xác nhận độc lập.
+
+---
+
+## §34 — Rà soát sâu vòng 7: `dispatch-core` / `module-task` / `upload-scan` đạt chuẩn; vá lệch parity secret-shape (2026-12-29)
+
+### 34.1 Phạm vi rà vòng này
+Đọc trọn `dispatch-core.ts` (155 dòng), `module-task.ts` (283 dòng) kèm test `platform_self_heal_module_task.test.ts`, và `upload-scan.ts` (222 dòng: sniff magic bytes, parse ZIP header, quy tắc cây repo, disposition).
+
+### 34.2 Fix — lệch parity `SECRET_SHAPES` ở bản sao thứ hai
+`module-task.ts` giữ bản sao riêng của danh sách secret-shape (đường giao việc theo module), trong khi §33 đã bổ sung AWS `AKIA…` và Slack `xox*…` cho bản ở `opencode-task.ts` (đường SA05 trực tiếp). Hệ quả: cùng một prompt dán nhầm khóa AWS/Slack bị chặn ở đường trực tiếp nhưng lọt qua đường module-task rồi lên GitHub Issue. Đây chính là hệ quả của trùng-lặp logic từng gây lỗi ở §30 — chỉ khác là lệch *nội dung* thay vì lệch cấu trúc. Sửa: đồng bộ hai pattern vào `module-task.ts` và thêm mẫu vào vòng lặp parity sẵn có trong test (vốn đã mang thông điệp "phải bị chặn đồng bộ với đường SA05 trực tiếp"). Ghi nhận hướng dài hạn: cân nhắc gộp một nguồn shape dùng chung khi chạm vào hai file này lần tới; đợt này giữ nguyên cấu trúc độc lập có chủ đích (kiểm thử không phụ thuộc ngoài) và đồng bộ bằng test.
+
+### 34.3 Đã rà và đạt (không sửa)
+- **`dispatch-core.ts`**: thứ tự chốt đúng nguyên tắc — stop fail-closed (settings null → 503) → identity → `countActiveRuns` null → 502 → claim slot nguyên tử *trước* khi tạo Issue → mọi nhánh lỗi sau đó đều đóng Issue + giải phóng slot (không Issue mồ côi) → recheck stop ngay trước dispatch bằng điều kiện `!== false` (chặn cả null lẫn true) → stop chen ngay sau dispatch thì hủy run vừa kích hoạt, đóng Issue, nhả slot, trả 409. Giới hạn đồng thời ép 1–3 ở server.
+- **`module-task.ts`**: validate đầy đủ (UUID, allowlist M01–M10/SYSTEM, độ dài, HTML comment/marker, depth enum, khóa `branch_strategy=new_branch`); dedup đúng ngữ nghĩa (có `issue_url` → reuse và refresh xác minh live; failed/blocked chưa có Issue → tạo lại; đang tạo dở → `in_progress`); `findOpenDraftModuleTaskPullRequest` khớp chính xác branch `opencode/task-<n>`, base `main`, open+draft, body tham chiếu `#<n>` ở biên không phải chữ số, và `html_url` bị regex chặt của repo này — không tín được URL lưu trữ; `mapOpenCodeTaskStatus` để cột `cancelled` thắng mọi details cũ và cố ý không tin `draft_pr_ready` đã lưu. Giá trị mặc định `"queued"` cho `runStatus` lạ được *giữ có chủ đích*: ở caller `refreshModuleTaskStatus`, trạng thái lạ không early-return mà đi tiếp tới xác minh live GitHub, nên nhãn đoán không bao giờ chốt trạng thái cuối.
+- **`upload-scan.ts`**: nhận diện loại thật bằng magic bytes thay vì đuôi/MIME khai báo; trình đọc ZIP dừng và đánh dấu `unverifiable` tại data-descriptor thay vì nhảy mù theo size khai báo; phát hiện traversal/tuyệt đối/`..`, entry lồng, quá nhiều entry; kết luận ZIP-bomb chỉ khi header kiểm chứng được (archive data-descriptor hợp lệ nhận mức medium kèm nhãn unverifiable chứ không bị cách ly oan — đánh đổi đã cân nhắc); SVG/PDF quét cửa sổ 200KB đầu (polyglot nằm sau cửa sổ là residual đã biết, đánh đổi hiệu năng); `decideUploadDisposition` thuần: critical → reject, high → quarantine.
+
+### 34.4 Kiểm chứng
+Harness Node nạp module thật `module-task.ts`: **5/5 PASS** (input hợp lệ qua; AKIA + Slack bị từ chối sau vá; hồi quy `ghp_` bị từ chối; module lạ bị từ chối). Test Deno mở rộng trong `platform_self_heal_module_task.test.ts` chạy ở CI. Cân bằng ngoặc = 0; secret-grep hai file = 0 khớp.
+
+### 34.5 Deployment
+Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`; heartbeat `ticked` 01:55:02Z từ Edge v33; PR #655 vẫn draft chưa rebase. Các fix §30–§34 chỉ hiệu lực runtime sau remedy của chủ sở hữu (repair + re-dispatch `deploy_production=true`, Edge > v33) và xác minh hậu deploy.
+
+---
+
+## §35 — Rà soát sâu vòng 8: vá NaN-sort bản sao ở `slots.ts`, lockfile YAML lọt ứng viên nguồn oversized (2026-12-29)
+
+### 35.1 Phạm vi rà vòng này
+Đọc trọn `scanner.ts` (304 dòng: `globMatches`, `selectScanFiles`, `scanTextFile` theo occurrence, `scanContentSignals`, `partitionScanFindings`/`parseScanAllowlist`), trọn `scan-checkpoint.ts` (218 dòng), trọn `slots.ts` (158 dòng: `normalizeOpenCodeTaskScope`, `decideSlotReleases`, `summarizeStopEvidence`), và đầu vào + mẫu claim của ba workflow worker (`tms-self-heal-worker.yml`, `tms-main-self-heal.yml`, `tms-ai-auto-repair.yml`).
+
+### 35.2 Hai fix
+1. **`slots.ts` còn bản sao chưa vá của lỗi sort NaN (§33).** Hàm riêng `openCodeRunForIssue` trong `slots.ts` sao chép logic chọn run-theo-Issue channel nhưng vẫn trừ `Date.parse(created_at)` thô: ngày thiếu/hỏng → `NaN` → thứ tự không xác định, sweep có thể nhả slot theo run cũ hơn (kết luận sai `run_success` thay vì `run_failure`). Vá đồng bộ `(Date.parse(...) || 0)` như §33 và thêm test quyết định: run ngày hợp lệ (failure) phải thắng run ngày hỏng (success). Bài học lặp lại: mỗi bản sao logic là một nơi lỗi trú ẩn — vá một bản phải tìm bản sao.
+2. **Lockfile YAML lọt vào danh sách ứng viên nguồn.** Bộ lọc trong `selectScanFiles` chỉ loại `(package-lock|pnpm-lock|yarn).json` và đuôi `.lock`; `pnpm-lock.yaml` (định dạng thật của pnpm) thỏa `SOURCE_EXTENSIONS` (`.yaml`) nên thành ứng viên quét theo dòng: lớn hơn 500KB sẽ đếm vào `oversizedSourceFiles`, kích hoạt `hasPermanentCoverageBlocker` → mọi lượt quét kết thúc `terminal_partial` vĩnh viễn, dù lockfile vẫn được quét riêng ở lớp dependency. Repo hiện chưa có `pnpm-lock.yaml` (đã kiểm tra bằng `find`) nên đây là vectơ tiềm ẩn khi đổi package manager. Vá: regex mở rộng `(?:json|yaml|yml)` + test hồi quy (cả `pnpm-lock.yaml` 900KB lẫn `package-lock.json` 900KB đều không thành eligible/oversized/unowned).
+
+### 35.3 Đã rà và đạt (không sửa)
+- **`globMatches`**: escape đầy đủ gồm `?` (vá từ thời §23), `**` → `.*` còn `*` → `[^/]*` đúng ngữ nghĩa thư mục.
+- **`selectScanFiles`**: ứng viên bị loại M07 trước tiên ở mọi bộ đếm; `unowned`/`oversized` là hai rào cản độc lập và trung thực; sắp xếp theo đường dẫn rồi cắt theo giới hạn nên truncation xác định.
+- **`partitionScanFindings`/`parseScanAllowlist`**: hạn hết hiệu lực bắt buộc, critical miễn suppress, entry rỗng/hỏng bị bỏ — fail-safe giữ finding.
+- **`scan-checkpoint.ts`**: `finalizeScanOutcome` chỉ complete khi mọi tệp eligible đọc thành công và không cắt cụt/không rào cản cố định; `decideScanContinuation` chặn lặp vô hạn bằng trần invocation; `canAdoptCheckpoint` đòi khớp commit+depth và hạn 24h (đồng hồ lệch tương lai vẫn trong cửa sổ nhưng bị ràng buộc bởi khớp commit nên chấp nhận được).
+- **`normalizeOpenCodeTaskScope`**: SHA-256 rút 128-bit trên canonical `module + NUL + prompt đã chuẩn hóa khoảng trắng` — ổn định để chống trùng, không lộ prompt.
+- **Workflows**: đầu vào `workflow_dispatch` đều là string và được server validate (UUID ở `worker_claim`, pin audience/ref/event ở OIDC); job được gated `refs/heads` + `id-token: write`; mẫu claim lặp tại các chốt trước hoạt động/giống các đường đã xác minh ở Edge.
+
+### 35.4 Kiểm chứng
+Harness Node nạp module thật `slots.ts` + `scanner.ts`: **5/5 PASS** (lockfile YAML/JSON không thành blocker; NaN-guard chọn đúng run có ngày; hồi quy newest-wins bình thường vẫn đúng). Test Deno hồi quy mới ở hai suite chạy tại CI. Cân bằng ngoặc 0 cả bốn file; secret-grep sạch.
+
+### 35.5 Deployment
+Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`; heartbeat `ticked` 02:10:03Z từ Edge v33; PR #655 vẫn draft chưa rebase. Các fix §30–§35 chỉ hiệu lực runtime sau remedy của chủ sở hữu (repair + re-dispatch `deploy_production=true`, Edge > v33) và xác minh hậu deploy.
+
+---
+
+## §36 — Rà soát sâu vòng 9: vá mù typosquatting theo scope; thân workflow worker đạt chuẩn (2026-12-29)
+
+### 36.1 Phạm vi rà vòng này
+Đọc trọn `dependency-scan.ts` (184 dòng), các action quét trên UI (`continueSourceScan`, pause/resume/cancel), và các chốt của thân `tms-self-heal-worker.yml`: claim đầu lượt, validate nhánh/SHA bất biến, baseline deep scan, recheck Emergency Stop trước sửa và trước publish, vòng lặp sửa có chặn rounds/phút, re-scan đối chiếu baseline, và toàn bộ guardrail bước publish (phân loại scope, loại trừ tệp nhạy cảm, kiểm tra staged, nhánh nguồn tiến lên, Draft PR).
+
+### 36.2 Fix — mù scope-squatting trong `findTyposquatMatches`
+Heuristic typosquat chỉ so khoảng cách sửa ≤1 trên cả tên đầy đủ lẫn base. Với package phổ biến *có scope* (vd `@supabase/supabase-js`), một gói cùng tên dưới scope khác (`@evil/supabase-js`) có khoảng cách bằng 0 ở phần base nên không nhánh nào bắt được — đúng kỹ thuật scope-squatting kinh điển để đánh cắp uy tín. Sửa: khi `popular` có scope và base trùng tuyệt đối nhưng tên đầy đủ khác → flag. Chỉ áp cho popular có scope để package hợp lệ cùng base với popular không scope (vd `@types/react` so với `react`) không bị báo giả; đúng scope+name tiếp tục được miễn. Test hồi quy: `@evil/supabase-js` và `@evil/client-s3` bị flag; `@supabase/supabase-js` sạch; `@types/react` không bị flag oan; các ca cũ (`lodash` sạch, `lodahs`/`@supabase/supabase-jss` bị flag) giữ nguyên.
+
+### 36.3 Đã rà và đạt (không sửa)
+- **Phần còn lại của `dependency-scan.ts`**: khoảng cách Damerau–Levenshtein ≤1 đúng cả trường hợp hoán vị kề; `collectSpecs` (§29) và strip `:port` (§29) giữ nguyên hiệu lực đã kiểm chứng; trích host chỉ từ dòng `resolved`/`tarball:`; userinfo trong URL không qua được lưới host tin cậy (bị flag — chiều an toàn); heuristic integrity chỉ áp cho `package-lock.json`.
+- **UI quét**: vòng lặp của `continueSourceScan` chặn 40 bước (khớp `MAX_SCAN_INVOCATIONS` phía server), phân biệt lỗi mạng (thử lại từ checkpoint, quá 3 lần mới báo) với `scan_busy` (ngủ theo `retry_after_ms` đã clamp); các handler pause/resume/cancel đều kiểm tra cả `error` lẫn `data.error` nên không xác nhận giả phía client (đồng bộ với fix server ở §33).
+- **Thân workflow worker**: baseline deep scan chạy *trước* khi agent sửa và fail-closed khi chưa complete; vòng lặp tự ép rounds 1–5, phút 5–35 và scope ∈ {source_ci, ci_only} bằng regex ở chính worker (phòng thủ lớp hai nếu coordinator dispatch sai); re-scan đối chiếu baseline theo danh sách tệp thay đổi trước publish; bước publish chặn patch chạm M07 hoặc scope unknown, loại `.env`/khóa/workflow khỏi patch rồi kiểm tra lại danh sách staged, từ chối patch rỗng, đối chiếu lại nhánh nguồn chưa tiến lên và chưa protected, push chỉ vào nhánh repair và tạo **Draft PR** — không auto-merge, không deploy.
+- **Residual ghi nhận (không sửa đợt này)**: một vài chuỗi shell trong workflow nội suy trực tiếp `${{ inputs.* }}` (tên nhánh repair, dòng scope trong body PR). Khai thác cần quyền `workflow_dispatch` (quyền write) vốn đã tương đương chạy code tùy ý trong repo, và file thuộc quản lý shared-ci; chỉ ghi nhận để chuyển sang `env:` khi team chạm vào file. Claim OIDC chỉ đặt ở biên các step (không đặt giữa các round trong vòng lặp sửa) — chấp nhận được vì vòng lặp bị chặn bởi deadline phút + số round và stop được recheck trước publish.
+
+### 36.4 Kiểm chứng
+Harness Node nạp module thật `dependency-scan.ts`: **7/7 PASS** (2 ca scope-squat bị flag, miễn trừ đúng cách, không báo giả `@types/*`, 3 hồi quy cũ). Test Deno mở rộng chạy ở CI. Cân bằng ngoặc = 0; secret-grep sạch.
+
+### 36.5 Deployment
+Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`; heartbeat `ticked` 02:40:03Z từ Edge v33; PR #655 vẫn draft chưa rebase. Các fix §30–§36 chỉ hiệu lực runtime sau remedy của chủ sở hữu (repair + re-dispatch `deploy_production=true`, Edge > v33) và xác minh hậu deploy.
+
+---
+
+## §37 — Hoàn thiện: đóng các write còn sót, rà trọn workflow/migrations còn lại (2026-12-29)
+
+### 37.1 Phạm vi đợt hoàn thiện
+(1) Thân còn lại của `opencode-issue-agent.yml` (validate Issue/marker/scope, cấu hình quyền agent, validator phạm vi sau chạy, publish Draft PR); (2) `tms-self-heal-heartbeat.yml` trọn; (3) các cổng stop/publish của `tms-main-self-heal.yml` và `tms-ai-auto-repair.yml` (đối chiếu mẫu claim đã xác minh ở worker); (4) audit toàn bộ `SECURITY DEFINER` trong các migration `2027011*`; (5) kiểm kê lại mọi điểm ghi DB trong `index.ts` và vá nốt các write khẳng định-thành-công chưa kiểm tra `error`.
+
+### 37.2 Fix — các write khẳng định thành công cuối cùng (đóng Tier-3 của §31/§33)
+1. **Nhánh `catch` của `executeScanStep` (3 write)**: write cancelled/partial/failure đều bỏ qua `error` rồi trả payload tương ứng — DB ghi lỗi vẫn bị báo như đã ghi. Nay cả ba bắt lỗi và trả 502 trung thực kèm lỗi gốc, đóng residual đã ghi nhận ở §31.2/§33.
+2. **`scanAndDispatch` (6 write khẳng định thành công)**: các write chuyển trạng thái `success` (source_only, không có nhánh lỗi, đạt trần đồng thời, nhánh đã có worker chạy, hết slot giữa chừng) và write `running` chốt trước khi trả 202 đều không kiểm tra `error`. Nay lỗi ghi → 500 fail-closed, kèm danh sách `dispatched` khi worker đã giao một phần để người vận hành không dispatch trùng. Các write trạng thái `cancelled`/`failure` đi kèm response lỗi sẵn (409/502) được *giữ nguyên có chủ đích*: cờ `stop_requested` trong settings là quyền uy của lệnh dừng, và reconciler dọn row stale — phản hồi không khẳng định điều gì sai.
+3. **`persistScanCheckpoint`**: RPC upsert bỏ qua `error` khiến tiến độ "đã lưu" có thể là giả. Nay throw khi lỗi; mọi caller đã có đường xử lý tương ứng (vòng quét đếm tệp lỗi, đường lỗi cứng giữ tiến độ best-effort trong try/catch, `persistCancelledCheckpoint` best-effort).
+4. **Phân loại residual cố ý giữ nguyên (ghi chép, không bỏ sót)**: nhả slot ở sweep/dispatch-cleanup (best-effort, tick sau làm lại — idempotent); ghi `issue_number` gắn slot (TTL sweep là chốt cuối); `markTerminal` của module-task (dòng DB stale khiến dedup chặn trùng theo chiều an toàn và reconciler xử lý); các write trong `refreshModuleTaskStatus` (lần làm mới kế tiếp xác minh live lại từ GitHub nên tự hội tụ khi DB khỏe lại). Kiểm kê lại bằng grep sau sửa xác nhận: không còn điểm ghi nào *khẳng định thành công với caller* mà không kiểm tra lỗi.
+
+### 37.3 Đã rà và đạt (không sửa)
+- **`opencode-issue-agent.yml`**: job chỉ chạy khi actor là owner + dispatch + scope trong allowlist; bước validate đòi Issue mở + tác giả owner + marker SA05 + dòng `TMS_TASK_SCOPE=` khớp; quyền agent deny shell/subagent/web/external-dir/đọc secrets/sửa workflows-claude-agents; validator sau chạy là quyền uy (SYSTEM chỉ được sửa `shared-*`, đường ngoài scope bị từ chối toàn bộ, tệp khóa/workflow/`.env`/khóa bị chặn trước cả validator); frontend checks `continue-on-error` nhưng outcome được báo trung thực trong body PR; Draft PR only. Residual nhỏ ghi nhận cho shared-ci: phép khớp scope trong bước validate là `contains` theo chuỗi con (đối tượng khai thác là chính owner tự tạo Issue sai định dạng — đã là chủ thể tin cậy).
+- **`tms-self-heal-heartbeat.yml`**: trigger `workflow_run`, checkout script từ nhánh `main` tin cậy, resolver chỉ đọc trạng thái run/PR (không fetch log thô/matrix), comment khử trùng theo marker, không tự merge/deploy.
+- **Main/AI-auto-repair workflows**: mẫu gate đối xứng worker — Emergency Stop gates trước checkout/credential/sửa/publish, recheck trước publish của ai-auto-repair đòi đồng thời `claimed && enabled && !emergency_stop`, guard nhánh PR di chuyển trước khi push candidate, dispatch CI tường minh cho commit ứng viên (push bằng `GITHUB_TOKEN` không tự kích hoạt `pull_request`).
+- **Migrations**: toàn bộ 39 hàm `SECURITY DEFINER` trong `2027011*` đều pin `set search_path = ''` (kể cả 4 hàm khai báo nhiều dòng tưởng chưa pin trước khi kiểm tra dòng kế); riêng SA05 pin đầy đủ từ migration nền tới nay. Không phát hiện DEFINER không pin.
+
+### 37.4 Kiểm chứng
+Fix nằm ở tầng nối `index.ts` → cổng là CI của PR (Deno typecheck + toàn bộ suite SA05/web + secret-scan + ownership). Cân bằng ngoặc = 0; secret-grep sạch; kiểm kê grep hậu-sửa ở mục 37.2.4.
+
+### 37.5 Điểm hoàn thiện trong phạm vi mã SA05
+Với đợt này, toàn bộ 13 file của Edge Function `platform-self-heal`, các suite test SA05 đi kèm, các đường nối UI chính, thân của bốn workflow SA05/worker liên quan và lớp migrations SA05 đã được đọc trọn và rà soát đối kháng qua §28–§37. **Không còn đường mã nào trong phạm vi SA05 chưa được đọc.** Các hạng mục còn lại đều nằm ngoài phạm vi sửa mã của phiên này và giữ nguyên trạng như đã kết luận từ §26/§27: (1) **deployment BLOCKED** — cần chủ sở hữu chạy `supabase migration repair --status reverted 20261228073458` rồi dispatch `ci.yml` với `deploy_production=true` (drift kiểm tra tươi đầu đợt vẫn nguyên vẹn, Edge v33, heartbeat `ticked` 02:55:02Z); (2) **PR #655** draft + conflict — cần tác giả rebase (đã góp ý trên PR); (3) **SV2 runtime** — PR #644 chưa merge/chạy và `SV2_DATABASE_URL` không xác minh được; (4) backup độc lập PARTIAL (Drive không có file backup, workflow lưu trữ duy nhất đang failure); (5) Cloudflare adapter NOT PRESENT theo đúng tuyên bố từng đợt. Đây là điểm dừng tự nhiên của rà soát mã: từ đây, giá trị còn lại nằm ở vận hành (repair + deploy + xác minh hậu deploy) chứ không phải thêm vòng đọc nữa.

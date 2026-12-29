@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
-import { expectColorValue, mtabButton, mtabLabels } from './helpers';
+import { expectColorValue, mtabButton, mtabLabels, sidebarButton, sidebarLabels } from './helpers';
 import { randomUUID } from 'node:crypto';
 
 /** Chọn ngày trên lịch tháng của màn hình Bán vé (sang tháng sau nếu cần) */
@@ -2038,7 +2038,7 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
       return !!bar && getComputedStyle(bar).display !== 'none';
     });
     if (mobileNav) await mo(page, 'Xe');
-    else await page.locator('.side-nav button.side-link').evaluateAll((els) => { const el = els.find((node) => node.querySelector('span')?.textContent?.trim() === 'Xe'); if (!el) throw new Error('Không tìm thấy mục menu Xe trong sidebar'); (el as HTMLButtonElement).click(); });
+    else await sidebarButton(page, 'Xe').first().click();
     await expect(page.getByRole('heading', { name: 'Thêm xe', exact: true })).toBeVisible();
     const item = page.locator('li.item').filter({ hasText: 'E2E Premium 4 chỗ' });
     await expect(item).toBeVisible();
@@ -2302,9 +2302,9 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await classicButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   const classicBefore = await settledMeasure();
-  const classicMenuBefore = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
+  const classicMenuBefore = await sidebarLabels(page);
   // Menu đồng bộ: Tổng quan + AI Command Center có mặt ở Classic như Premium (cùng tính năng, khác phong cách).
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(sidebarButton(page, 'Tổng quan')).toHaveCount(1); // nhãn đọc qua data-ten: icon ligature cũng là chữ
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   expect(classicBefore['.sidebar'], 'Không tìm thấy sidebar để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.side-brand'], 'Không tìm thấy phần đầu menu để đo baseline Classic').not.toBeNull();
@@ -2315,16 +2315,16 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
 
   await premiumButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(sidebarButton(page, 'Tổng quan')).toHaveCount(1); // nhãn đọc qua data-ten: icon ligature cũng là chữ
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).not.toBe('');
 
   await classicButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(sidebarButton(page, 'Tổng quan')).toHaveCount(1); // nhãn đọc qua data-ten: icon ligature cũng là chữ
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
-  const classicMenuAfter = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
+  const classicMenuAfter = await sidebarLabels(page);
   expect(classicMenuAfter, 'Danh sách menu Classic thay đổi sau khi bật rồi tắt Premium').toEqual(classicMenuBefore);
   const classicAfter = await settledMeasure();
   expect(classicAfter, 'Hình học Classic thay đổi sau khi chuyển qua lại Premium').toEqual(classicBefore);

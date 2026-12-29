@@ -43,17 +43,32 @@ export function colorChannels(value: string): [number, number, number] | null {
 export async function expectColor(locator: Locator, expected: string, message?: string): Promise<void> {
   const want = colorChannels(expected);
   if (!want) throw new Error(`Màu mong đợi không đọc được: ${expected}`);
-  let last = '';
-  await expect
-    .poll(
-      async () => {
-        last = await locator.evaluate((el) => getComputedStyle(el).color);
-        const got = colorChannels(last);
+  let actual = '';
+  try {
+    await expect
+      .poll(async () => {
+        actual = await locator.evaluate((el) => getComputedStyle(el).color);
+        const got = colorChannels(actual);
         return got ? got.every((channel, index) => Math.abs(channel - want[index]) <= 1) : false;
-      },
-      { message: `${message ?? 'màu không khớp'}: mong đợi ${expected} (${want.join(',')}), nhận ${last || '?'}` }
-    )
-    .toBe(true);
+      })
+      .toBe(true);
+  } catch {
+    // Thông báo phải đọc giá trị *sau* khi hết thời gian chờ, nếu không sẽ luôn in "?".
+    throw new Error(`${message ?? 'màu không khớp'}: mong đợi ${expected} (${want.join(',')}), nhận ${actual || 'không đọc được màu'}`);
+  }
+}
+
+/** Nút trên thanh bên, chọn theo `data-ten` (nhãn chức năng) thay vì textContent. */
+export function sidebarButton(page: Page, label: string): Locator {
+  return page.locator(`.side-nav button.side-link[data-ten=${JSON.stringify(label)}]`);
+}
+
+/** Nhãn các nút thanh bên, lấy từ `data-ten` — không dính chữ của icon ligature. */
+export async function sidebarLabels(page: Page): Promise<string[]> {
+  const labels = await page.locator('.side-nav button.side-link[data-ten]').evaluateAll((els) =>
+    els.map((el) => (el as HTMLElement).dataset.ten ?? '')
+  );
+  return labels.map((label) => label.trim()).filter(Boolean);
 }
 
 /** So màu khi giá trị đã đọc sẵn dưới dạng chuỗi (ví dụ qua page.evaluate). */

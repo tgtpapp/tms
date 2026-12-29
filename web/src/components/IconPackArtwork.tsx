@@ -85,6 +85,11 @@ const REFERENCE_TILE_CENTERS: Record<string, Array<[number, number]>> = {
   'ai-iridescent-titanium': [[978,650],[1075,650],[1167,650],[1016,752],[1119,752]],
   'ai-soft-clay-3d': [[1276,650],[1373,650],[1463,650],[1319,752],[1420,752]],
 };
+// Local raster manifest. Add an entry only after its PNG/WebP has been committed
+// under web/public/assets/ai-icon-packs/<pack>/<glyph>.webp.
+// Empty until each artwork is individually generated, checked and approved.
+const RASTER_ARTWORK: Record<string, Record<string, string>> = {};
+
 export const ICON_ARTWORK_GALLERY = [...CORE_ICON_GLYPHS, ...Object.keys(ICON_SHAPES).filter((name) => !CORE_ICON_GLYPHS.includes(name)).sort()];
 export const PACK: Record<string, { top: string; mid: string; side: string; edge: string; bg: string; glow: string; mode: string }> = {
   'ai-outline': { top:'#ffffff', mid:'#dcecff', side:'#9bb9e9', edge:'#0756d9', bg:'#edf5ff', glow:'#8ebaff', mode:'outline' },
@@ -125,6 +130,18 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
       }}
     />;
   }
+  const rasterArtwork = RASTER_ARTWORK[pack]?.[name];
+  if (rasterArtwork) return <img
+    src={rasterArtwork}
+    width={size}
+    height={size}
+    alt=""
+    aria-hidden="true"
+    draggable={false}
+    decoding="async"
+    loading="lazy"
+    style={{ display:'block', width:size, height:size, flex:'0 0 auto', objectFit:'contain' }}
+  />;
   const faceOpacity = p.mode === 'liquid' ? .68 : 1;
   if (p.mode === 'outline') return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={p.edge} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{filter:'drop-shadow(0 2px 2px #8ebaff)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body}/>{shape.detail.map((d,i)=><path key={i} d={d}/>)}</svg>;
   if (p.mode === 'solid') {

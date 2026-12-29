@@ -24,7 +24,9 @@ export function getIconPack(uid: string | null | undefined): IconPackId {
   if (!uid) return ICON_PACK_DEF;
   try {
     const value = localStorage.getItem(keyOf(uid));
-    return value === ICON_PACK_DEF ? value : ICON_PACK_DEF;
+    if (value === ICON_PACK_DEF) return value;
+    if (value !== null) localStorage.setItem(keyOf(uid), ICON_PACK_DEF);
+    return ICON_PACK_DEF;
   } catch { return ICON_PACK_DEF; }
 }
 export function applyIconPack(id: IconPackId): void { document.documentElement.setAttribute('data-icon-pack', id); }

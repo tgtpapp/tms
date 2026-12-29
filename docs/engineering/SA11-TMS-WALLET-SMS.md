@@ -39,6 +39,19 @@ Không chọn hoặc khóa cứng nhà cung cấp SMS/ngân hàng ở giai đo�
 - `POST /functions/v1/platform-wallet` action `sms_pricing_update` — tạo phiên bản đơn giá mới và ghi audit.
 - `POST /functions/v1/platform-wallet` action `create_deposit_intent` — tạo yêu cầu nạp pending, chưa ghi có và chưa sinh QR ngân hàng.
 
+
+## Tích hợp OTP với Supabase Auth
+
+Luồng OTP hiện dùng `supabase.auth.signInWithOtp`. Để phí SMS được quản lý bởi ví TMS, đích tích hợp là **Supabase Auth → Send SMS HTTP Hook → SA11 SMS gateway → provider adapter**. Hook thay thế cơ chế gửi SMS mặc định của Supabase Auth; vì vậy không bật hook trước khi provider adapter, secrets, wallet hold/settle/release và thử nghiệm end-to-end đã sẵn sàng.
+
+- Hook chỉ nhận payload có chữ ký Standard Webhooks; kiểm tra `webhook-id`, timestamp và signature trên raw body trước khi đọc OTP.
+- Hook endpoint phải tắt JWT verification vì sự kiện phát sinh trước khi người dùng có access token; xác thực bằng webhook signature thay thế.
+- Không ghi OTP hoặc nội dung SMS vào log, ledger metadata, audit hay telemetry.
+- Trước khi gọi provider, đọc đơn giá hiện hành ở server và giữ phí bằng RPC `platform_wallet_sms_hold`.
+- Provider adapter phải nhận idempotency key để Auth retry không gửi lặp; gửi thành công thì gọi `platform_wallet_sms_settle`, provider từ chối chắc chắn thì gọi `platform_wallet_sms_release`. Timeout/không rõ kết quả phải giữ khoản tiền chờ đối soát, không tự hoàn tiền vì SMS có thể đã được gửi.
+- Supabase Auth yêu cầu hook xử lý trong thời hạn ngắn (HTTP hook 5 giây); adapter phải đáp ứng SLA này hoặc dùng hàng đợi có cơ chế xác nhận phù hợp, không trả 200 trước khi đã nhận trách nhiệm gửi.
+- Chỉ bật cấu hình Auth Hook sau khi có nhà cung cấp SMS và credential do chủ đầu tư lựa chọn; hiện tại hook chưa được cấu hình nên luồng Auth hiện hữu không bị thay đổi.
+
 ## Trạng thái triển khai
 
 ### Đã cài trên Supabase SV1

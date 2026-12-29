@@ -133,6 +133,12 @@ async function cmdDoctor() {
   info(`Phạm vi module: TMS ${policy.modules.tms.length} · Super Admin ${policy.modules.superAdmin.length}`);
   for (const domain of policy.domains) info(`  - ${domain}`);
   info('');
+  info(`Vòng lặp sửa lỗi: ${policy.repairLoop.name} v${policy.repairLoop.version}`);
+  for (const step of policy.repairLoop.steps) info(`  - ${step}`);
+  info('Quy tắc điều phối:');
+  for (const rule of policy.repairLoop.rules) info(`  - ${rule}`);
+  info(`Điều kiện kết thúc: ${policy.repairLoop.exit.join(' | ')}`);
+  info('');
   info('Đầu vào dấu vân tay:');
   for (const row of rows) info(`  ${row[0].padEnd(10)} ${String(row[1]).padStart(5)} tệp  ${row[2]}`);
   info('');
@@ -143,7 +149,7 @@ async function cmdDoctor() {
   for (const target of targets) info(`  - ${target.name}: ${target.reason}`);
   info('');
   info('Ghi chú: doctor chỉ đọc, không cài đặt, không ghi database.');
-  if (wantJson) console.log(JSON.stringify({ fingerprint: fp, productionTargets: targets }, null, 2));
+  if (wantJson) console.log(JSON.stringify({ fingerprint: fp, policy, productionTargets: targets }, null, 2));
   return 0;
 }
 

@@ -145,10 +145,15 @@ export function SuperAdminWallet() {
             không hiển thị số dư, đơn giá hoặc thông tin nạp tiền.
           </p>
         </div>
-        <button type="button" onClick={() => void refresh()} disabled={loading}
-          style={{ border: '1px solid var(--sa-border, #d9dee7)', borderRadius: 10, padding: '9px 14px', cursor: 'pointer' }}>
-          {loading ? 'Đang tải…' : 'Làm mới dữ liệu'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ borderRadius: 999, padding: '7px 11px', background: summary ? '#e8f6ed' : '#fff4d6', color: summary ? '#17643a' : '#805500', fontSize: 12, fontWeight: 700 }}>
+            {summary ? 'BACKEND ĐÃ KẾT NỐI' : error ? 'BACKEND CHƯA SẴN SÀNG' : 'ĐANG KIỂM TRA'}
+          </span>
+          <button type="button" onClick={() => void refresh()} disabled={loading}
+            style={{ border: '1px solid var(--sa-border, #d9dee7)', borderRadius: 10, padding: '9px 14px', cursor: 'pointer' }}>
+            {loading ? 'Đang tải…' : 'Làm mới dữ liệu'}
+          </button>
+        </div>
       </div>
 
       {error && <div role="alert" style={{ ...panelStyle, borderColor: '#c66', color: '#a22' }}>{error}</div>}
@@ -209,7 +214,8 @@ export function SuperAdminWallet() {
       {section === 'sms' && (
         <div style={panelStyle}>
           <h3 style={{ marginTop: 0 }}>Đơn giá và kiểm soát SMS</h3>
-          <p>Trạng thái cấu hình: {pricing ? 'Đã đọc được cấu hình từ backend' : 'Chưa có cấu hình cước SMS'}.</p>
+          <p>Trạng thái cấu hình: {pricing ? 'Đã đọc được cấu hình từ backend' : 'Chưa có cấu hình cước SMS'}.
+            {pricing && Number.isSafeInteger(pricing.price_per_otp_vnd) ? ` Đơn giá hiện hành: ${money(Number(pricing.price_per_otp_vnd))}.` : ''}</p>
           <label htmlFor="sa11-sms-price" style={{ display: 'block', marginBottom: 6, fontWeight: 650 }}>Đơn giá nội bộ mỗi OTP (VND)</label>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
             <input id="sa11-sms-price" inputMode="numeric" value={smsPrice} onChange={(event) => setSmsPrice(event.target.value)}

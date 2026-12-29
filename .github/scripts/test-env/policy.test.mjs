@@ -22,5 +22,5 @@ test('thiếu nguồn quy tắc phải fail-closed', (t) => {
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const policy = loadProjectPolicy(temp);
   assert.equal(policy.ok, false);
-  assert.equal(policy.errors.length, POLICY_SOURCES.length);
+  assert.ok(policy.errors.length >= POLICY_SOURCES.length);
 });

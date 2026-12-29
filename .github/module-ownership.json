@@ -1469,7 +1469,8 @@
         "supabase/functions/platform-wallet/**",
         "supabase/functions/platform-sms/**",
         "supabase/tests/database/sa11_wallet_sms.test.sql",
-        "web/tests/unit/platformWallet.test.ts"
+        "web/tests/unit/platformWallet.test.ts",
+        "supabase/tests/sa11_wallet_rls_test.sql"
       ]
     }
   ]

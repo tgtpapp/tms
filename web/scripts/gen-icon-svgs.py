@@ -23,7 +23,7 @@ SRC = os.path.join(WEB, 'src')
 PACKS = [
     ('outline', 'regular/straight.css', 'rs'),   # Nét mảnh hiện đại (mặc định)
     ('solid', 'solid/rounded.css', 'sr'),        # Đổ đầy rõ nét
-    ('rounded', 'regular/rounded.css', 'rr'),    # Bo tròn thân thiện
+    ('ai-neural', 'regular/rounded.css', 'rr'), # AI Neural — lớp hiển thị mạch nơ-ron được áp dụng trong styles.css
     ('colored', 'bold/rounded.css', 'br'),       # Đa sắc phân nhóm
 ]
 

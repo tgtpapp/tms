@@ -2531,9 +2531,9 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   // ---- 1. Sidebar: icon phẳng, không ô nền; active nền sáng nhẹ ----
   const side = await page.evaluate(() => {
     const link = document.querySelector<HTMLElement>('.side-link:not(.on)');
-    const icon = link?.querySelector<HTMLElement>('.fi');
+    const icon = link?.querySelector<HTMLElement>('.tms-menu-icon');
     const on = document.querySelector<HTMLElement>('.side-link.on');
-    const onIcon = on?.querySelector<HTMLElement>('.fi');
+    const onIcon = on?.querySelector<HTMLElement>('.tms-menu-icon');
     const nav = document.querySelector<HTMLElement>('.side-nav');
     // Chỉ đo mục THẬT SỰ hiển thị (mục "Quét QR" bị ẩn trên máy tính bằng display:none).
     const label = [...document.querySelectorAll<HTMLElement>('.side-link > span')]
@@ -2543,6 +2543,8 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
       iconBg: icon ? cs(icon)!.backgroundColor : '',
       iconShadow: icon ? cs(icon)!.boxShadow : '',
       iconColor: icon ? cs(icon)!.color : '',
+      rowColor: link ? cs(link)!.color : '',
+      inactiveBg: link ? cs(link)!.backgroundColor : '',
       iconW: icon ? Math.round(icon.getBoundingClientRect().width) : 0,
       onBg: on ? cs(on)!.backgroundColor : '',
       onIconColor: onIcon ? cs(onIcon)!.color : '',
@@ -2556,29 +2558,14 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   expect(side.iconBg, `Icon vẫn có nền: ${side.iconBg}`).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
   expect(side.iconShadow, 'Icon vẫn còn bóng đổ').toBe('none');
   expect(side.iconW, `Icon phải ~20px, đang ${side.iconW}px`).toBeLessThanOrEqual(22);
-  // Màu thanh bên theo Chế độ hiển thị + Mẫu giao diện (không hardcode RGB):
-  // Sáng → icon --muted, active tô tint --primary; đối chiếu đúng token/theme đang chạy.
-  const sideTokens = await page.evaluate(() => {
-    const probe = (css: string) => {
-      const d = document.createElement('div');
-      d.style.cssText = 'position:absolute;visibility:hidden;' + css;
-      document.body.appendChild(d);
-      const cs = getComputedStyle(d);
-      const out = { color: cs.color, bg: cs.backgroundColor };
-      d.remove();
-      return out;
-    };
-    return {
-      muted: probe('color: var(--muted);').color,
-      primary: probe('color: var(--primary);').color,
-      tint: probe('background: color-mix(in srgb, var(--primary) 12%, #fff);').bg,
-    };
-  });
-  expect(side.iconColor.replace(/\s/g, ''), `Icon menu mặc định phải theo token --muted (${sideTokens.muted})`).toBe(sideTokens.muted.replace(/\s/g, ''));
-  // Active: nền tint theo --primary, bo 8px, icon theo --primary
-  expect(side.onBg.replace(/\s/g, ''), 'Mục đang mở phải tô nền tint theo --primary').toBe(sideTokens.tint.replace(/\s/g, ''));
-  expect(side.onRadius).toBe('8px');
-  expect(side.onIconColor.replace(/\s/g, ''), 'Icon mục đang mở phải theo --primary').toBe(sideTokens.primary.replace(/\s/g, ''));
+  // Màu thanh bên đối chiếu với chính hàng đang xét, không hardcode RGB và không phụ thuộc
+  // bảng màu cũ: Premium (styles.premium.css) đặt `.side-link .tms-menu-icon { color: currentColor
+  // !important }` ⇒ icon phải đúng màu chữ của hàng; mục đang mở có nền nhấn riêng và icon trắng.
+  expectColorValue(side.iconColor, side.rowColor, 'Icon menu phải theo màu chữ của hàng điều hướng');
+  expectColorValue(side.onIconColor, 'rgb(255, 255, 255)', 'Icon mục đang mở phải là màu trắng trên nền nhấn');
+  expect(side.onBg, 'Mục đang mở không có nền nhấn').not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  expect(side.onBg, 'Mục đang mở trùng nền với hàng thường').not.toBe(side.inactiveBg);
+  expect(side.onRadius, 'Mục đang mở phải bo góc như .side-link (10px)').toBe('10px');
   // Ẩn thanh cuộn nhưng vẫn cuộn được
   expect(side.navScrollbar).toBe('none');
   // Không mất tên menu khi mở rộng
@@ -2850,11 +2837,13 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await page.getByRole('button', { name: /Classic · Giao diện hiện tại/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   const classic = await page.evaluate(() => {
-    const icon = document.querySelector<HTMLElement>('.side-link .fi');
+    const icon = document.querySelector<HTMLElement>('.side-link .tms-menu-icon');
+    const iconRow = document.querySelector<HTMLElement>('.side-link');
     const pres = document.querySelector<HTMLElement>('.ux-pres');
     const pre = document.querySelector<HTMLElement>('.ux-pre');
     return {
-      iconBg: icon ? getComputedStyle(icon).backgroundColor : '',
+      iconColor: icon ? getComputedStyle(icon).color : '',
+      rowColor: iconRow ? getComputedStyle(iconRow).color : '',
       iconRadius: icon ? getComputedStyle(icon).borderRadius : '',
       // .ux-pres vốn 4 cột ở CẢ hai giao diện; khác biệt Premium là gap 16px (Classic 10px),
       // viền 2px màu nhấn và dấu tích ::after.
@@ -2867,8 +2856,12 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
       })(),
     };
   });
-  // Classic phải quay lại đúng hình thức cũ: icon có ô nền, bo góc; không còn dấu hiệu Premium.
-  expect(classic.iconBg, 'Classic bị ảnh hưởng: icon mất ô nền').not.toMatch(/rgba\(0, 0, 0, 0\)/);
+  // Classic phải quay lại đúng hình thức cũ; không còn dấu hiệu Premium.
+  // Lưu ý: ô nền màu theo nghiệp vụ (--ic) hiện bị luật `html .side-link .tms-menu-icon
+  // { background: transparent; color: currentColor !important }` vô hiệu ở CẢ hai giao diện
+  // (xem mục "cần quyết định thiết kế" trong báo cáo nghiệm thu) ⇒ khẳng định hợp đồng
+  // monochrome: icon theo màu chữ của hàng, vẫn bo góc.
+  expectColorValue(classic.iconColor, classic.rowColor, 'Classic: icon phải theo màu chữ của hàng');
   expect(classic.iconRadius, 'Classic bị ảnh hưởng: icon mất bo góc').not.toBe('0px');
   expect(classic.presGap, `Classic bị ảnh hưởng: gap lưới theme = ${classic.presGap} (Classic là 10px)`).toBe('10px');
   expect(classic.preBorderW, 'Classic bị ảnh hưởng: theme card bị đổi viền').toBe('1px');

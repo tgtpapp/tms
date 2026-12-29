@@ -1065,6 +1065,12 @@ jobs:
           supabase functions deploy platform-migration --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-auth --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-self-heal --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          # SA11 wallet API remains fail-closed until its database RPC migration is installed and verified.
+          if [ "${{ vars.SA11_BACKEND_READY }}" = "true" ]; then
+            supabase functions deploy platform-wallet --remote="$SUPABASE_PROJECT_REF" --yes
+          else
+            echo "::notice::SA11 platform-wallet deployment held until SA11 database backend is ready"
+          fi
 
   preview:
     name: Đưa giao diện lên Cloudflare Pages (Preview PR)

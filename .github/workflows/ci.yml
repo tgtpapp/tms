@@ -201,6 +201,7 @@ jobs:
           node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }} --list > /tmp/module-tests.txt
           if grep -qE '^(web/tests/unit/|extension/)' /tmp/module-tests.txt; then echo 'node=true' >> "$GITHUB_OUTPUT"; else echo 'node=false' >> "$GITHUB_OUTPUT"; fi
           if grep -q '^supabase/tests/unit/' /tmp/module-tests.txt; then echo 'deno=true' >> "$GITHUB_OUTPUT"; else echo 'deno=false' >> "$GITHUB_OUTPUT"; fi
+          if [ -s /tmp/module-tests.txt ]; then echo 'selected=true' >> "$GITHUB_OUTPUT"; else echo 'selected=false' >> "$GITHUB_OUTPUT"; fi
       - name: Cài Deno khi module có Deno unit test
         if: steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.deno == 'true'
         uses: denoland/setup-deno@v2
@@ -214,10 +215,10 @@ jobs:
         if: steps.test-cache.outputs.cache-hit != 'true'
         run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
       - name: Ghi dấu PASS sau khi test thành công
-        if: success() && steps.test-cache.outputs.cache-hit != 'true'
+        if: success() && steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.selected == 'true'
         run: touch "$RUNNER_TEMP/module-test-cache/${{ matrix.module }}.pass"
       - name: Lưu kết quả PASS để tái sử dụng
-        if: success() && steps.test-cache.outputs.cache-hit != 'true'
+        if: success() && steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.selected == 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/module-test-cache/${{ matrix.module }}.pass
@@ -257,6 +258,7 @@ jobs:
           node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }} --list > /tmp/module-tests.txt
           if grep -qE '^(web/tests/unit/|extension/)' /tmp/module-tests.txt; then echo 'node=true' >> "$GITHUB_OUTPUT"; else echo 'node=false' >> "$GITHUB_OUTPUT"; fi
           if grep -q '^supabase/tests/unit/' /tmp/module-tests.txt; then echo 'deno=true' >> "$GITHUB_OUTPUT"; else echo 'deno=false' >> "$GITHUB_OUTPUT"; fi
+          if [ -s /tmp/module-tests.txt ]; then echo 'selected=true' >> "$GITHUB_OUTPUT"; else echo 'selected=false' >> "$GITHUB_OUTPUT"; fi
       - name: Cài Deno khi module có Deno unit test
         if: steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.deno == 'true'
         uses: denoland/setup-deno@v2
@@ -270,10 +272,10 @@ jobs:
         if: steps.test-cache.outputs.cache-hit != 'true'
         run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
       - name: Ghi dấu PASS sau khi test thành công
-        if: success() && steps.test-cache.outputs.cache-hit != 'true'
+        if: success() && steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.selected == 'true'
         run: touch "$RUNNER_TEMP/module-test-cache/${{ matrix.module }}.pass"
       - name: Lưu kết quả PASS để tái sử dụng
-        if: success() && steps.test-cache.outputs.cache-hit != 'true'
+        if: success() && steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.selected == 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/module-test-cache/${{ matrix.module }}.pass

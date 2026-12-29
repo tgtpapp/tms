@@ -427,8 +427,8 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   await moMenu(page);
   const mobileNav = page.locator('.mtab-bar');
   await expect(mobileNav.locator('button.mtab')).toHaveCount(4);
-  const ownerTabLabels = await mobileNav.locator('button.mtab').allTextContents();
-  expect(ownerTabLabels.map((s) => s.trim())).toEqual(['Vị trí xe', 'Bán vé', 'Điều hành', 'Menu']);
+  const ownerTabLabels = await mobileNav.locator('button.mtab').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('data-nav-label') ?? ''));
+  expect(ownerTabLabels).toEqual(['Vị trí xe', 'Bán vé', 'Điều hành', 'Menu']);
   const menuGroups = page.locator('section.adm-grp');
   await expect(menuGroups).toHaveCount(6); // Thường dùng + 5 nhóm nghiệp vụ
   for (const groupName of ['Thường dùng', 'Điều hành & bán vé', 'Xe, nhiên liệu & chi phí', 'Quản lý & hợp đồng', 'Văn bản & hồ sơ', 'Tài khoản & hệ thống']) {

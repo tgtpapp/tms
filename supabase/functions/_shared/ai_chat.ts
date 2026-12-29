@@ -428,8 +428,7 @@ export async function runAiChat(
         ? (() => {
           const policyOrder = [...new Set((env.dispatchModelOrder ?? []).filter(isGeminiTextModel))];
           const freeOrder = policyOrder.length
-            ? [...policyOrder.filter((m) => approvedFallbackModels.includes(m)),
-              ...approvedFallbackModels.filter((m) => !policyOrder.includes(m))]
+            ? policyOrder.filter((m) => approvedFallbackModels.includes(m))
             : [...approvedFallbackModels];
           const nonFreePolicyOrder = policyOrder.filter((m) => !approvedFallbackModels.includes(m));
           // Nếu SA04 chưa có policy và tenant chưa có model Free được xác minh, model tenant

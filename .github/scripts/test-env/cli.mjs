@@ -344,12 +344,17 @@ function emitLogAnnotations(logFile, label) {
     console.error(`::error::${label} thất bại nhưng không đọc được log ${logFile}`);
     return;
   }
-  const lines = text.split('\n').map((line) => line.replace(/\u001b\[[0-9;]*m/g, '').trim()).filter(Boolean);
-  const interesting = lines.filter((line) => /error|exception|fail|denied|refus|cannot|invalid|unsupported|unknown flag|no such|not found|rate limit/i.test(line));
-  const selected = (interesting.length ? interesting : lines).slice(-8);
-  for (const line of selected) console.error(`::error::${label}: ${line.slice(0, 900)}`);
-  console.log(`--- 40 dòng cuối ${logFile} ---`);
-  console.log(lines.slice(-40).join('\n'));
+  const lines = text
+    .split('\n')
+    .map((line) => line.replace(/\u001b\[[0-9;]*m/g, '').trim())
+    .filter(Boolean);
+  // Lấy cửa sổ ngay TRƯỚC dòng gợi ý --debug: đó là chỗ CLI in nguyên nhân thật.
+  const hint = lines.findIndex((line) => /Try rerunning the command with --debug/i.test(line));
+  const window = hint > 0 ? lines.slice(Math.max(0, hint - 12), hint + 1) : lines.slice(0, 12);
+  const tailLines = lines.slice(-6);
+  for (const line of [...new Set([...window, ...tailLines])].slice(-9)) {
+    console.error(`::error::${label}: ${line.slice(0, 900)}`);
+  }
 }
 
 function tail(text, lines = 12) {

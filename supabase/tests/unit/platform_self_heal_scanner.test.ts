@@ -174,3 +174,15 @@ Deno.test("fixture acceptance never selects M07 paths even when they contain a d
   assertEquals(selected.files.map(file => file.path), ["web/src/screens/GoldMinerWorkforce.tsx"]);
   assertEquals(isExcludedM07Path("web/src/screens/AdminUsers.tsx", ownership), true);
 });
+
+Deno.test("scanner flags Slack, Gemini and sk- credential shapes (parity with prompt validators, §40)", () => {
+  const source = [
+    'const slack = "xoxb-123456789012-FAKEFAKEFAKE";',
+    `const gemini = "AIza${"A".repeat(35)}";`,
+    'const apiKey = "sk-FAKEFAKEFAKEFAKEFAKE1234";',
+  ].join("\n");
+  const ids = scanTextFile("web/src/example.ts", source, "quick").map((finding) => finding.rule);
+  assertEquals(ids.includes("slack-token"), true);
+  assertEquals(ids.includes("gemini-api-key"), true);
+  assertEquals(ids.includes("api-key-sk"), true);
+});

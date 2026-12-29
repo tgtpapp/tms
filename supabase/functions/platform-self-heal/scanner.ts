@@ -33,6 +33,9 @@ const SECRET_RULES: LineRule[] = [
   { id: "cloud-access-key", severity: "critical", pattern: /\bAKIA[0-9A-Z]{16}\b/, message: "Phát hiện access key cloud có hình dạng credential." },
   { id: "stripe-live-secret", severity: "critical", pattern: /\bsk_live_[A-Za-z0-9]{20,}\b/, message: "Phát hiện khóa bí mật thanh toán môi trường live." },
   { id: "supabase-secret", severity: "critical", pattern: /\bsb_secret_[A-Za-z0-9_-]{20,}\b/, message: "Phát hiện Supabase secret có hình dạng credential." },
+  { id: "slack-token", severity: "critical", pattern: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/, message: "Phát hiện token Slack có hình dạng credential." },
+  { id: "gemini-api-key", severity: "critical", pattern: /\bAIza[0-9A-Za-z_-]{30,}\b/, message: "Phát hiện khóa Gemini có hình dạng credential." },
+  { id: "api-key-sk", severity: "critical", pattern: /\bsk-[A-Za-z0-9_-]{20,}\b/, message: "Phát hiện khóa API hình dạng sk- trong mã nguồn." },
   { id: "jwt-token", severity: "critical", pattern: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/, message: "Phát hiện JWT có hình dạng credential trong mã nguồn." },
   { id: "frontend-service-role", severity: "critical", pattern: /SUPABASE_SERVICE_ROLE_KEY|service_role_key/i, message: "Tên khóa service role xuất hiện trong bundle frontend; cần xác minh không có credential bị nhúng." },
 ];

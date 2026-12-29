@@ -5820,6 +5820,11 @@ html .side-link:not(.on):not(.nav-alert) .fi {
   color: var(--nav-icon, currentColor) !important;
 }
 
+/* Premium active navigation icon follows the active theme accent. */
+html[data-ui='premium'][data-experience='premium'] .side-link.on .fi {
+  color: var(--primary) !important;
+}
+
 
 
 

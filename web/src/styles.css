@@ -5831,3 +5831,16 @@ html .side-link.on .tms-menu-icon { color: #fff !important; }
   body.has-ai-fab.has-music .adm { padding-bottom: calc(260px + env(safe-area-inset-bottom)) !important; }
   body.has-ai-fab.has-music-big .adm { padding-bottom: calc(400px + env(safe-area-inset-bottom)) !important; }
 }
+
+
+/* TMS AI icon packs — áp dụng trực tiếp cho icon điều hướng sau khi người dùng xác nhận. */
+html[data-icon-pack='ai-outline'] .tms-menu-icon { font-variation-settings:'FILL' 0,'wght' 450,'GRAD' 0,'opsz' 24 !important; -webkit-text-stroke:.35px currentColor; filter: drop-shadow(0 1px 1px #60a5fa55); }
+html[data-icon-pack='ai-solid'] .tms-menu-icon { font-variation-settings:'FILL' 1,'wght' 700,'GRAD' 0,'opsz' 24 !important; }
+html[data-icon-pack='ai-3d-realistic'] .tms-menu-icon { font-variation-settings:'FILL' 1,'wght' 650,'GRAD' 100,'opsz' 24 !important; text-shadow:0 1px 0 #07518f,0 3px 4px #398acb99; filter:drop-shadow(0 2px 2px #5bbcff99); }
+html[data-icon-pack='ai-glassy-pastel'] .tms-menu-icon { font-variation-settings:'FILL' 1,'wght' 450,'GRAD' 80,'opsz' 24 !important; color:#62bfe8 !important; text-shadow:0 1px 2px #fff,0 0 7px #c4b5fd; filter:drop-shadow(0 2px 3px #8ddcfb99); }
+html[data-icon-pack='ai-chrome-3d'] .tms-menu-icon { font-variation-settings:'FILL' 1,'wght' 600,'GRAD' 0,'opsz' 24 !important; color:#dce8f5 !important; -webkit-text-stroke:.55px #52677f; text-shadow:0 1px 0 #64748b,0 3px 3px #1e293b; filter:drop-shadow(0 2px 2px #94a3b8); }
+html[data-icon-pack='ai-holographic'] .tms-menu-icon { font-variation-settings:'FILL' 1,'wght' 550,'GRAD' 80,'opsz' 24 !important; color:#55eaff !important; text-shadow:0 0 4px #00eaff,0 0 9px #a855f7,0 0 14px #2563eb; }
+html[data-icon-pack='ai-liquid-glass'] .tms-menu-icon { font-variation-settings:'FILL' 1,'wght' 450,'GRAD' 0,'opsz' 24 !important; color:#70cfff !important; -webkit-text-stroke:.35px #fff; text-shadow:0 1px 1px #fff,0 3px 5px #60a5fa; filter:drop-shadow(0 1px 3px #93c5fd); }
+html[data-icon-pack='ai-sculpted-ceramic'] .tms-menu-icon { font-variation-settings:'FILL' 1,'wght' 550,'GRAD' 0,'opsz' 24 !important; color:#fff8ed !important; -webkit-text-stroke:.45px #bda993; text-shadow:0 2px 0 #bda993,0 3px 4px #8b735b; }
+html[data-icon-pack='ai-iridescent-titanium'] .tms-menu-icon { font-variation-settings:'FILL' 1,'wght' 600,'GRAD' 70,'opsz' 24 !important; color:#8ce8ff !important; -webkit-text-stroke:.35px #7250d5; text-shadow:1px 1px 4px #f05bff,-1px -1px 4px #20e6ff,0 3px 5px #293f9b; }
+html[data-icon-pack='ai-soft-clay-3d'] .tms-menu-icon { font-variation-settings:'FILL' 1,'wght' 650,'GRAD' 0,'opsz' 24 !important; color:#ffb52e !important; -webkit-text-stroke:.3px #e57d1c; text-shadow:0 2px 0 #c66b22,0 4px 5px #94a3b8; }

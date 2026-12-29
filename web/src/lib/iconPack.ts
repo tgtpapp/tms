@@ -6,6 +6,14 @@ export const ICON_PACKS = [
 ] as const;
 export type IconPackId = typeof ICON_PACKS[number]['id'];
 export const ICON_PACK_CHANGED_EVENT = 'tms-icon-pack-changed';
+
+/** Màu nền phụ cho nhóm menu; không phải lựa chọn bộ icon. */
+export const GROUP_COLORS: Record<string, string> = {
+  'Bán vé & điều hành': '#2563eb',
+  'Danh mục': '#0d9488',
+  'Quản trị': '#7c3aed',
+};
+export const NEUTRAL_ICON = '#334155';
 export interface IconPackChangeDetail { userId: string; pack: IconPackId }
 
 /** Bộ "Kính mờ Pastel": cặp gradient pastel và màu nét theo nhóm chức năng; mục ngoài nhóm dùng cặp mặc định (tím lavender → xanh mint) */
@@ -22,10 +30,9 @@ export function glassyVars(group?: string): CSSProperties {
 }
 export const ICON_PACK_DEF: IconPackId = 'glassy';
 
-const isPack = (v: string | null): v is IconPackId => ICON_PACKS.some((p) => p.id === v);
 const keyOf = (uid: string) => `tms_icon_pack_${uid}`;
 
-/** Bộ icon đã chọn của tài khoản (chưa chọn: mặc định Nét mảnh) */
+/** Bộ icon đã chọn của tài khoản (chưa chọn: mặc định Kính mờ Pastel) */
 export function getIconPack(uid: string | null | undefined): IconPackId {
   if (!uid) return ICON_PACK_DEF;
   try {

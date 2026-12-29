@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 // Bộ icon theo từng tài khoản: lưu trên máy này theo khóa tms_icon_pack_<userId>, áp dụng ngay lên toàn giao diện
-// (thuộc tính data-icon-pack trên <html>; luật ánh xạ nằm trong iconPacks.css, sinh bởi scripts/gen-icon-packs.mjs).
+// (thuộc tính data-icon-pack trên <html>; luật ánh xạ nằm trong iconPacks.css, sinh bởi scripts/gen-icon-svgs.py).
 export const ICON_PACKS = [
   { id: 'glassy', name: 'Kính mờ Pastel', desc: 'Bộ nhận diện icon duy nhất của TMS: nền kính mờ trong suốt, gradient pastel lavender–mint, viền sáng và bóng nổi nhẹ.' },
 ] as const;

@@ -35,10 +35,10 @@ const PACK: Record<string, { top: string; mid: string; side: string; edge: strin
   'ai-outline': { top:'#ffffff', mid:'#dcecff', side:'#9bb9e9', edge:'#0756d9', bg:'#edf5ff', glow:'#8ebaff', mode:'outline' },
   'ai-solid': { top:'#4d8dff', mid:'#1456df', side:'#082f9d', edge:'#063ba8', bg:'#e5edff', glow:'#5b8cff', mode:'solid' },
   'ai-3d-realistic': { top:'#b5f2ff', mid:'#20baff', side:'#07518f', edge:'#043c70', bg:'#d9f1ff', glow:'#3dcbff', mode:'3d' },
-  'ai-glassy-pastel': { top:'#ffffff', mid:'#a8e9ff', side:'#b79aff', edge:'#76caff', bg:'#f0eaff', glow:'#c4a7ff', mode:'glass' },
+  'ai-glassy-pastel': { top:'#ffffff', mid:'#a8e9ff', side:'#b79aff', edge:'#76caff', bg:'#f0eaff', glow:'#c4a7ff', mode:'pastel' },
   'ai-chrome-3d': { top:'#ffffff', mid:'#c7d6e8', side:'#52677f', edge:'#243b58', bg:'#e3eaf3', glow:'#ffffff', mode:'chrome' },
   'ai-holographic': { top:'#73ffff', mid:'#275aff', side:'#9b43ff', edge:'#00eaff', bg:'#061d55', glow:'#00f0ff', mode:'holo' },
-  'ai-liquid-glass': { top:'#ffffff', mid:'#9ce8ff', side:'#398ddc', edge:'#1674d2', bg:'#e1f5ff', glow:'#a6e7ff', mode:'glass' },
+  'ai-liquid-glass': { top:'#ffffff', mid:'#9ce8ff', side:'#398ddc', edge:'#1674d2', bg:'#e1f5ff', glow:'#a6e7ff', mode:'liquid' },
   'ai-sculpted-ceramic': { top:'#fffdf7', mid:'#f0e3d2', side:'#b9a38e', edge:'#8d7967', bg:'#eee2d5', glow:'#fff7e9', mode:'ceramic' },
   'ai-iridescent-titanium': { top:'#8bffff', mid:'#8b72ff', side:'#ec63f4', edge:'#4c3db5', bg:'#241b65', glow:'#e879ff', mode:'iridescent' },
   'ai-soft-clay-3d': { top:'#ffe17b', mid:'#ff9b35', side:'#dc641f', edge:'#b94b16', bg:'#e8f1fa', glow:'#ffd66b', mode:'clay' },
@@ -80,6 +80,8 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
     <path d={shape.body} fill="none" stroke={`url(#${uid}-shine)`} strokeWidth="1.5" strokeLinejoin="round" transform="translate(-.35 -.4)"/>
     {p.mode === 'chrome' && <path d={shape.body} fill="none" stroke="#fff" strokeOpacity=".95" strokeWidth=".65" strokeLinejoin="round" transform="translate(-.7 -.7)"/>}
     {p.mode === 'glass' && <><path d={shape.body} fill={`url(#${uid}-shine)`} opacity=".38" stroke="#fff" strokeOpacity=".9" strokeWidth=".45" transform="translate(.15 .1)"/><path d="M5 7.5 Q9 3.5 14 4.5" fill="none" stroke="#fff" strokeWidth="1.15" strokeLinecap="round" opacity=".85"/></>}
+    {p.mode === 'pastel' && <><path d={shape.body} fill={`url(#${uid}-shine)`} opacity=".52" stroke="#fff" strokeOpacity=".9" strokeWidth=".65" transform="translate(-.1 -.15)"/><path d={shape.body} fill="none" stroke="#fff" strokeWidth="1.1" strokeOpacity=".85" transform="translate(-.55 -.55)"/><ellipse cx="8" cy="6" rx="3.2" ry="1.2" fill="#fff" opacity=".55" transform="rotate(-28 8 6)"/></>}
+    {p.mode === 'liquid' && <><path d={shape.body} fill={`url(#${uid}-shine)`} opacity=".58" stroke="#fff" strokeWidth=".9" strokeOpacity=".95" transform="translate(.1 -.1)"/><path d="M5 8 Q8 4 12 6 T19 5" fill="none" stroke="#fff" strokeWidth="1.25" strokeLinecap="round" opacity=".95"/><path d="M6 15 Q10 12 14 14 T19 13" fill="none" stroke="#dff8ff" strokeWidth=".8" strokeLinecap="round" opacity=".85"/><circle cx="17.5" cy="7" r=".8" fill="#fff" opacity=".9"/></>}
     {p.mode === 'holo' && <path d={shape.body} fill="none" stroke="#fff" strokeWidth=".7" strokeDasharray="1.2 1.1" opacity=".8"/>}
     {p.mode === 'iridescent' && <path d={shape.body} fill="none" stroke="#fff" strokeWidth=".9" strokeOpacity=".75" strokeDasharray="4 1.5" transform="translate(-.35 -.3)"/>}
     {p.mode === 'ceramic' && <path d={shape.body} fill="none" stroke="#fff" strokeWidth=".8" strokeOpacity=".7" transform="translate(-.4 -.35)"/>}

@@ -30,7 +30,7 @@ select set_config('request.jwt.claim.role','service_role',true);
 select extensions.ok((public.platform_wallet_sms_hold('pgtap-settle','sa11-pgtap-hold1',300)->>'ok')::boolean,'first hold succeeds');
 select extensions.ok((public.platform_wallet_sms_hold('pgtap-settle','sa11-pgtap-hold1',300)->>'duplicate')::boolean,'repeated hold is idempotent');
 select extensions.ok((public.platform_wallet_sms_settle('pgtap-settle',200,'sa11-pgtap-charge1')->>'ok')::boolean,'settlement succeeds');
-select extensions.ok((select sum(amount_vnd)=800 from public.platform_wallet_ledger where idempotency_key like 'sa11-pgtap-%'),'settlement releases remainder and charges actual amount');
+select extensions.ok((select sum(amount_vnd)=800 from public.platform_wallet_ledger where reference_id in ('seed','pgtap-settle','pgtap-release')),'settlement releases remainder and charges actual amount');
 select extensions.ok((public.platform_wallet_sms_settle('pgtap-settle',200,'sa11-pgtap-charge1')->>'duplicate')::boolean,'repeated settlement is idempotent');
 select extensions.ok((public.platform_wallet_sms_hold('pgtap-release','sa11-pgtap-hold2',100)->>'ok')::boolean,'second hold succeeds');
 select extensions.ok((public.platform_wallet_sms_release('pgtap-release','sa11-pgtap-release1')->>'ok')::boolean,'failed SMS releases held amount');

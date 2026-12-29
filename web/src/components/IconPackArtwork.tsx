@@ -1,3 +1,4 @@
+import { useId } from 'react';
 const ICON_SHAPES: Record<string, { body: string; detail: string[] }> = {
   home: { body: 'M2.5 11.1 12 2.8l9.5 8.3-2.2 2.5-1.5-1.3V21h-5.2v-6.2H9.4V21H4.2v-8.7l-1.5 1.3z', detail: ['M9.4 21v-6.2h5.2V21'] },
   ticket: { body: 'M4 4.5h16a1.8 1.8 0 0 1 1.8 1.8v3.1a3 3 0 0 0 0 5.2v3.1a1.8 1.8 0 0 1-1.8 1.8H4a1.8 1.8 0 0 1-1.8-1.8v-3.1a3 3 0 0 0 0-5.2V6.3A1.8 1.8 0 0 1 4 4.5z', detail: ['M12 6.5v2','M12 10.5v2','M12 14.5v2'] },
@@ -83,7 +84,8 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
   const p = PACK[pack] ?? PACK['ai-outline'];
   const shape = ICON_SHAPES[name];
   if (!shape) return null;
-  const uid = `ip-${pack}-${name}`.replace(/[^a-z0-9-]/gi,'');
+  // SVG fragment IDs must be unique per rendered instance, not just per pack/glyph.
+  const uid = `ip-${pack}-${name}-${useId()}`.replace(/[^a-z0-9-]/gi,'');
   const faceOpacity = p.mode === 'liquid' ? .68 : 1;
   if (p.mode === 'outline') return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={p.edge} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{filter:'drop-shadow(0 2px 2px #8ebaff)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body}/>{shape.detail.map((d,i)=><path key={i} d={d}/>)}</svg>;
   if (p.mode === 'solid') {

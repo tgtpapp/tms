@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 // Bộ icon theo từng tài khoản: lưu trên máy này theo khóa tms_icon_pack_<userId>, áp dụng ngay lên toàn giao diện
 // (thuộc tính data-icon-pack trên <html>; luật ánh xạ nằm trong iconPacks.css, sinh bởi scripts/gen-icon-svgs.py).
 export const ICON_PACKS = [
-  { id: 'glassy', name: 'Kính mờ Pastel', desc: 'Bộ nhận diện icon duy nhất của TMS: nền kính mờ trong suốt, gradient pastel lavender–mint, viền sáng và bóng nổi nhẹ.' },
+  { id: 'glassy', name: 'Biểu tượng TMS', desc: 'Bộ biểu tượng SVG rõ nét, giữ nguyên hình dáng và màu theo giao diện; không phủ gradient, bóng hay hiệu ứng kính.' },
 ] as const;
 export type IconPackId = typeof ICON_PACKS[number]['id'];
 export const ICON_PACK_CHANGED_EVENT = 'tms-icon-pack-changed';
@@ -16,14 +16,14 @@ export const GROUP_COLORS: Record<string, string> = {
 export const NEUTRAL_ICON = '#334155';
 export interface IconPackChangeDetail { userId: string; pack: IconPackId }
 
-/** Bộ "Kính mờ Pastel": cặp gradient pastel và màu nét theo nhóm chức năng; mục ngoài nhóm dùng cặp mặc định (tím lavender → xanh mint) */
+/** Màu nhận diện nhóm chức năng; không áp hiệu ứng phủ lên glyph icon. */
 const GLASSY_TONES: Record<string, { a: string; b: string; ink: string }> = {
   'Bán vé & điều hành': { a: '#fbcfe8', b: '#e9d5ff', ink: '#9d174d' }, // hồng phấn → tím nhạt
   'Danh mục': { a: '#ccfbf1', b: '#bae6fd', ink: '#115e59' },         // xanh ngọc → xanh dương nhạt
   'Quản trị': { a: '#fed7aa', b: '#fef9c3', ink: '#7c2d12' },         // cam đào → vàng nhạt
 };
 const GLASSY_DEF = { a: '#e9d5ff', b: '#ccfbf1', ink: '#3b0764' };
-/** Biến CSS của bộ Kính mờ cho một mục menu (nhóm) — dùng trên phần tử chứa icon */
+/** Biến màu nhận diện cho một mục menu (nhóm). */
 export function glassyVars(group?: string): CSSProperties {
   const t = (group && GLASSY_TONES[group]) || GLASSY_DEF;
   return { '--gl-a': t.a, '--gl-b': t.b, '--gl-ink': t.ink } as CSSProperties;

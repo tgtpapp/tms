@@ -1794,7 +1794,11 @@ async function handleRequest(req: Request) {
   if (action === "stop_status") {
     // Bằng chứng trạng thái Stop cho Super Admin: đếm run thực tế đang hoạt động của
     // từng workflow SA05 + số slot hoạt động trong DB.
-    const { data: stopSettings } = await service.from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
+    const { data: stopSettings, error: stopSettingsError } = await service.from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
+    // Không xác minh được trạng thái Stop → không được suy diễn kết luận đã dừng (fail-closed §32).
+    if (stopSettingsError || !stopSettings) {
+      return json(502, { error: "Không xác minh được trạng thái Emergency Stop; từ chối kết luận đã dừng (fail-closed)." });
+    }
     const workflowStates: WorkflowActiveState[] = [];
     for (const workflow of SA05_WORKFLOW_FILES) {
       // Đọc theo trạng thái hoạt động thay vì 100 run mới nhất (xem nhánh stop ở trên).
@@ -1805,10 +1809,16 @@ async function handleRequest(req: Request) {
     }
     const branchCount = await service.rpc("platform_self_heal_slot_active_count", { p_kind: "branch" });
     const opencodeCount = await service.rpc("platform_self_heal_slot_active_count", { p_kind: "opencode" });
+    // Lỗi RPC đếm slot KHÔNG được ép thành 0: 0 slot giả sẽ tạo verified_clear giả
+    // trong bằng chứng dừng khẩn cấp (cùng lớp "không đọc được ≠ rỗng", §30.3/§32).
+    if (branchCount.error || opencodeCount.error
+      || !Number.isFinite(Number(branchCount.data)) || !Number.isFinite(Number(opencodeCount.data))) {
+      return json(502, { error: "Không xác minh được số slot đang hoạt động; từ chối kết luận đã dừng (fail-closed)." });
+    }
     const evidence = summarizeStopEvidence({
-      stopRequested: Boolean(stopSettings?.stop_requested),
+      stopRequested: Boolean(stopSettings.stop_requested),
       workflowStates,
-      activeSlotCount: { branch: Number(branchCount.data ?? 0), opencode: Number(opencodeCount.data ?? 0) },
+      activeSlotCount: { branch: Number(branchCount.data), opencode: Number(opencodeCount.data) },
     });
     // Sức khỏe cron: heartbeat stale (>15 phút) hoặc result lỗi = cron hỏng/không đánh thức được.
     const { data: heartbeat } = await service.rpc("platform_self_heal_cron_heartbeat_get");

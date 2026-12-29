@@ -166,7 +166,7 @@ Các cặp SA01/SA02, SA03/SA08 và SA06/SA10 là dependency đã khai báo, kh�
 | SA01, SA02, SA03, SA04, SA06, SA07, SA08, SA09, SA10 | 0 mỗi module | NOT COVERED |
 | SA05 | 4 (scanner, opencode dispatch, opencodeTaskPrompts, taxonomy) | Có test riêng |
 
-Build/smoke E2E không thay thế kiểm thử nghiệp vụ. Vì vậy **đã chứng minh được cơ chế chọn job và ranh giới app**, nhưng chưa thể tuyên bố đủ độ phủ nghiệp vụ cho tất cả 21 module. Còn thiếu unit test riêng cho M01, M04, M05 và SA01–SA04, SA06–SA10. Riêng **SA05 đã có unit test** (scanner, opencode dispatch, opencodeTaskPrompts) và taxonomy test (Python, 6/6 PASS); các cấp năng lực sửa/kiểm chứng/phát hành của SA05 mới dừng ở mã + thiết kế, cần 1 lần chạy live có kiểm soát để có bằng chứng nghiệm thu tái lập.
+Build/smoke E2E không thay thế kiểm thử nghiệp vụ. Vì vậy **đã chứng minh được cơ chế chọn job và ranh giới app**, nhưng chưa thể tuyên bố đủ độ phủ nghiệp vụ cho tất cả 21 module. Còn thiếu unit test riêng cho M01, M04, M05 và SA01–SA04, SA06–SA11. Riêng **SA05 đã có unit test** (scanner, opencode dispatch, opencodeTaskPrompts) và taxonomy test (Python, 6/6 PASS); các cấp năng lực sửa/kiểm chứng/phát hành của SA05 mới dừng ở mã + thiết kế, cần 1 lần chạy live có kiểm soát để có bằng chứng nghiệm thu tái lập.
 
 ### 6.5. Các khoảng trống còn lại
 

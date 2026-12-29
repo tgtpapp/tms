@@ -57,6 +57,7 @@ jobs:
           [ -n "$SV1_DATABASE_URL" ] || { echo "::error::Could not connect to pinned SV1 through its configured session pooler."; exit 1; }
           echo "::add-mask::$SV1_DATABASE_URL"
           echo "SV1_DATABASE_URL=$SV1_DATABASE_URL" >> "$GITHUB_ENV"
+          export SV1_DATABASE_URL
 
           python3 - <<'PY'
           import os

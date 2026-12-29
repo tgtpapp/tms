@@ -183,23 +183,45 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - name: Tính fingerprint đầu vào unit test
+        id: fingerprint
+        run: node .github/scripts/module-test-fingerprint.mjs ${{ matrix.module }} >> "$GITHUB_OUTPUT"
+      - name: Chuẩn bị thư mục dấu PASS
+        run: mkdir -p "$RUNNER_TEMP/module-test-cache"
+      - name: Khôi phục kết quả PASS còn hiệu lực
+        id: test-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/module-test-cache/${{ matrix.module }}.pass
+          key: module-unit-${{ matrix.module }}-${{ steps.fingerprint.outputs.hash }}
       - name: Chọn unit test thuộc module
         id: tests
+        if: steps.test-cache.outputs.cache-hit != 'true'
         run: |
           node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }} --list > /tmp/module-tests.txt
           if grep -qE '^(web/tests/unit/|extension/)' /tmp/module-tests.txt; then echo 'node=true' >> "$GITHUB_OUTPUT"; else echo 'node=false' >> "$GITHUB_OUTPUT"; fi
           if grep -q '^supabase/tests/unit/' /tmp/module-tests.txt; then echo 'deno=true' >> "$GITHUB_OUTPUT"; else echo 'deno=false' >> "$GITHUB_OUTPUT"; fi
       - name: Cài Deno khi module có Deno unit test
-        if: steps.tests.outputs.deno == 'true'
+        if: steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.deno == 'true'
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
       - name: Cài npm dependencies khi module có Node unit test
-        if: steps.tests.outputs.node == 'true'
+        if: steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.node == 'true'
         working-directory: web
         run: npm ci --no-audit --no-fund
       - name: Chạy unit test thuộc đúng module
+        if: steps.test-cache.outputs.cache-hit != 'true'
         run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
+      - name: Ghi dấu PASS sau khi test thành công
+        if: success() && steps.test-cache.outputs.cache-hit != 'true'
+        run: touch "$RUNNER_TEMP/module-test-cache/${{ matrix.module }}.pass"
+      - name: Lưu kết quả PASS để tái sử dụng
+        if: success() && steps.test-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/module-test-cache/${{ matrix.module }}.pass
+          key: module-unit-${{ matrix.module }}-${{ steps.fingerprint.outputs.hash }}
 
   admin-module-tests:
     name: Kiểm thử Super Admin ${{ matrix.module }}
@@ -217,23 +239,45 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - name: Tính fingerprint đầu vào unit test
+        id: fingerprint
+        run: node .github/scripts/module-test-fingerprint.mjs ${{ matrix.module }} >> "$GITHUB_OUTPUT"
+      - name: Chuẩn bị thư mục dấu PASS
+        run: mkdir -p "$RUNNER_TEMP/module-test-cache"
+      - name: Khôi phục kết quả PASS còn hiệu lực
+        id: test-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/module-test-cache/${{ matrix.module }}.pass
+          key: module-unit-${{ matrix.module }}-${{ steps.fingerprint.outputs.hash }}
       - name: Chọn unit test thuộc module
         id: tests
+        if: steps.test-cache.outputs.cache-hit != 'true'
         run: |
           node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }} --list > /tmp/module-tests.txt
           if grep -qE '^(web/tests/unit/|extension/)' /tmp/module-tests.txt; then echo 'node=true' >> "$GITHUB_OUTPUT"; else echo 'node=false' >> "$GITHUB_OUTPUT"; fi
           if grep -q '^supabase/tests/unit/' /tmp/module-tests.txt; then echo 'deno=true' >> "$GITHUB_OUTPUT"; else echo 'deno=false' >> "$GITHUB_OUTPUT"; fi
       - name: Cài Deno khi module có Deno unit test
-        if: contains(steps.tests.outputs.deno, 'true')
+        if: steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.deno == 'true'
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
       - name: Cài npm dependencies khi module có Node unit test
-        if: contains(steps.tests.outputs.node, 'true')
+        if: steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.node == 'true'
         working-directory: web
         run: npm ci --no-audit --no-fund
       - name: Chạy unit test thuộc đúng module
+        if: steps.test-cache.outputs.cache-hit != 'true'
         run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
+      - name: Ghi dấu PASS sau khi test thành công
+        if: success() && steps.test-cache.outputs.cache-hit != 'true'
+        run: touch "$RUNNER_TEMP/module-test-cache/${{ matrix.module }}.pass"
+      - name: Lưu kết quả PASS để tái sử dụng
+        if: success() && steps.test-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/module-test-cache/${{ matrix.module }}.pass
+          key: module-unit-${{ matrix.module }}-${{ steps.fingerprint.outputs.hash }}
   tenant-build:
     name: Build riêng TMS tenant app
     needs: [changes, scope-validation]

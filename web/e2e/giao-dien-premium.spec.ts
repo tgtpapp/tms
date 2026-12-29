@@ -62,7 +62,7 @@ test.describe('Giao diện Premium Enterprise', () => {
     await page.evaluate(() => {
       const shell = document.createElement('div');
       shell.className = 'shell';
-      shell.innerHTML = '<aside class="sidebar"><nav class="side-nav"><button class="side-link" style="--nav-icon:#22c55e" title="Bán vé"><span class="tms-menu-icon" aria-hidden="true">ticket</span><span>Bán vé</span></button></nav></aside>';
+      shell.innerHTML = '<aside class="sidebar"><nav class="side-nav"><button class="side-link" style="--ic:#22c55e" title="Bán vé"><span class="tms-menu-icon" aria-hidden="true">ticket</span><span>Bán vé</span></button></nav></aside>';
       document.body.append(shell);
     });
 

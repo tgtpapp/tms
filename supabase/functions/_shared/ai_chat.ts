@@ -53,6 +53,12 @@ export interface ChatEnv {
   tenantKeyOnly?: boolean;
   /** Model dự phòng đã được quản trị viên cho phép riêng cho tenant; không discovery tự do. */
   allowedGeminiModels?: readonly string[];
+  /** Chính sách SA04: model có thể phát sinh phí chỉ được dùng khi được bật rõ ràng và nằm trong policy. */
+  allowPaidFallback?: boolean;
+  freeFirst?: boolean;
+  dispatchModelOrder?: readonly string[];
+  dispatchMaxAttempts?: number;
+  dispatchTimeoutMs?: number;
 }
 
 export class AiProviderExecutionError extends ReaderError {
@@ -410,22 +416,32 @@ export async function runAiChat(
   let fallbackReason: string | null = null;
   const attemptedModels: string[] = [];
   const t0 = Date.now();
+  const totalTimeoutMs = Math.max(5_000, Math.min(120_000, Number(env.dispatchTimeoutMs ?? 55_000) || 55_000));
+  const maxAttempts = Math.max(1, Math.min(6, Math.trunc(Number(env.dispatchMaxAttempts ?? 6)) || 6));
+  let providerAttempts = 0;
 
   for (let providerIndex = 0; providerIndex < providers.length; providerIndex++) {
     const p0 = providers[providerIndex]!;
     // Gemini "auto": dùng tất cả model Flash miễn phí tìm được (không giới hạn 4 model)
     const candidates = p0.type === 'gemini'
       ? (env.tenantKeyOnly && env.allowModelFallback === true
-        ? [
-          // Free Tier đã xác minh luôn chạy trước theo fallback_priority.
-          ...approvedFallbackModels.map((m) => ({
-            ...p0,
-            model: m,
-            name: `gemini:${m}`,
-          })),
-          // Model tenant cấu hình (có thể trả phí) chỉ là phương án cuối.
-          ...(approvedFallbackModels.includes(p0.model) ? [] : [p0]),
-        ]
+        ? (() => {
+          const policyOrder = [...new Set((env.dispatchModelOrder ?? []).filter(isGeminiTextModel))];
+          const freeOrder = policyOrder.length
+            ? [...policyOrder.filter((m) => approvedFallbackModels.includes(m)),
+              ...approvedFallbackModels.filter((m) => !policyOrder.includes(m))]
+            : [...approvedFallbackModels];
+          const nonFreePolicyOrder = policyOrder.filter((m) => !approvedFallbackModels.includes(m));
+          // Nếu SA04 chưa có policy và tenant chưa có model Free được xác minh, model tenant
+          // cấu hình vẫn là model chính (không phải fallback). Khi đã có model Free, model
+          // chưa xác minh/ có phí chỉ được thêm nếu SA04 bật rõ ràng và chọn đúng model đó.
+          const modelIds = policyOrder.length
+            ? (env.freeFirst === false
+              ? [...(env.allowPaidFallback ? nonFreePolicyOrder : []), ...freeOrder]
+              : [...freeOrder, ...(env.allowPaidFallback ? nonFreePolicyOrder : [])])
+            : (approvedFallbackModels.length ? freeOrder : [p0.model]);
+          return modelIds.map((m) => ({ ...p0, model: m, name: `gemini:${m}` }));
+        })()
         : p0.model === 'auto'
         ? (await geminiModels(p0, fetchFn)).map((m) => ({
           ...p0,
@@ -440,14 +456,15 @@ export async function runAiChat(
       candidateIndex++
     ) {
       const p = candidates[candidateIndex];
-      if (Date.now() - t0 > 55_000) break;
+      if (Date.now() - t0 > totalTimeoutMs) break;
       // Hết hạn mức (429) của một khóa thì thử các khóa còn lại của cùng model trước khi đổi model
       const soLan = p.type === 'gemini' ? Math.max(1, p.keys.length) : 1;
       for (let lan = 0; lan < soLan; lan++) {
-        if (Date.now() - t0 > 55_000) break;
+        if (Date.now() - t0 > totalTimeoutMs || providerAttempts >= maxAttempts) break;
         try {
-          const remainingMs = 55_000 - (Date.now() - t0);
-          if (remainingMs < 50) break;
+          const remainingMs = totalTimeoutMs - (Date.now() - t0);
+          if (remainingMs < 50 || providerAttempts >= maxAttempts) break;
+          providerAttempts++;
           if (providerIndex > 0 || candidateIndex > 0) fallbackAttempts++;
           attemptedModels.push(
             p.model === 'auto' ? 'gemini-flash-latest' : p.model,
@@ -511,7 +528,7 @@ export async function runAiChat(
           ) {
             const alts = (await geminiModels(p0, fetchFn)).filter((m) => m !== p.model).slice(0, 3);
             for (const m of alts) {
-              if (Date.now() - t0 > 55_000) break;
+              if (Date.now() - t0 > totalTimeoutMs) break;
               try {
                 fallbackAttempts++;
                 attemptedModels.push(m);

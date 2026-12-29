@@ -1,21 +1,32 @@
-// Kiểm tra mọi biểu tượng fi-rr-* dùng trong mã nguồn đều có trong bộ Uicons đã cài (tránh biểu tượng trống).
+// Validate both the remaining legacy glyphs and the new Lucide navigation map.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const css = readFileSync('node_modules/@flaticon/flaticon-uicons/css/regular/rounded.css', 'utf8');
-const have = new Set([...css.matchAll(/\.fi-rr-([a-z0-9-]+):+before/g)].map((m) => m[1]));
-const used = new Map();
-const walk = (d) => readdirSync(d).forEach((f) => {
-  const p = join(d, f);
-  if (statSync(p).isDirectory()) return walk(p);
-  if (!/\.(tsx?|css)$/.test(f)) return;
-  const src = readFileSync(p, 'utf8');
-  for (const m of src.matchAll(/fi-rr-([a-z0-9-]+)|icon: '([a-z0-9-]+)'/g)) used.set(m[1] ?? m[2], p);
+const legacyCss = readFileSync('node_modules/@flaticon/flaticon-uicons/css/regular/rounded.css', 'utf8');
+const legacyAvailable = new Set([...legacyCss.matchAll(/\.fi-rr-([a-z0-9-]+):+before/g)].map((m) => m[1]));
+const legacyUsed = new Map();
+const walk = (dir) => readdirSync(dir).forEach((file) => {
+  const path = join(dir, file);
+  if (statSync(path).isDirectory()) return walk(path);
+  if (!/\.(tsx?|css)$/.test(file)) return;
+  const source = readFileSync(path, 'utf8');
+  for (const match of source.matchAll(/fi-rr-([a-z0-9-]+)/g)) legacyUsed.set(match[1], path);
 });
 walk('src');
-const missing = [...used].filter(([n]) => !have.has(n));
-if (missing.length) {
-  console.error('Biểu tượng không có trong Uicons:', missing.map(([n, p]) => `${n} (${p})`).join(', '));
+const missingLegacy = [...legacyUsed].filter(([name]) => !legacyAvailable.has(name));
+if (missingLegacy.length) {
+  console.error('Legacy Uicons missing:', missingLegacy.map(([name, path]) => `${name} (${path})`).join(', '));
   process.exit(1);
 }
-console.log(`Biểu tượng: ${used.size} cái, đều có trong Uicons (${have.size}).`);
+
+const iconSource = readFileSync('src/components/MenuIcon.tsx', 'utf8');
+const iconBody = iconSource.match(/const ICONS = \{([\s\S]*?)\n\};/)?.[1] ?? '';
+const mapped = new Set([...iconBody.matchAll(/(?:'([^']+)'|([A-Za-z][\w-]*))\s*:/g)].map((m) => m[1] ?? m[2]));
+const menuSource = readFileSync('src/screens/TenantShell.tsx', 'utf8');
+const menuIcons = new Set([...menuSource.matchAll(/icon:\s*'([^']+)'/g)].map((m) => m[1]));
+const missingLucide = [...menuIcons].filter((name) => !mapped.has(name));
+if (missingLucide.length) {
+  console.error('Lucide navigation icon not mapped:', missingLucide.join(', '));
+  process.exit(1);
+}
+console.log(`Icons OK: ${mapped.size} Lucide mappings, ${menuIcons.size} navigation icons, ${legacyUsed.size} remaining legacy glyphs.`);

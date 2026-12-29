@@ -45,3 +45,7 @@ html[data-mode='dark'] .ip-prev .tms-menu-icon { color: #e2e8f0; }
 .fi-rr-volume::before { content: 'volume_up'; }
 @media (max-width: 899px) { .side-link .tms-menu-icon { width: 21px; height: 21px; font-size: 21px; } }
 @media (prefers-reduced-motion: reduce) { .tms-menu-icon { transition: none; } .side-link:hover .tms-menu-icon { transform: none; } }
+
+/* Center shared SVG artwork in the existing navigation icon tile. */
+.tms-ai-menu-icon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.tms-ai-menu-icon > svg { display: block; flex: none; }

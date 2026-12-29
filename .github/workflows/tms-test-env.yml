@@ -284,6 +284,25 @@ jobs:
       - name: Dừng môi trường (không xoá dữ liệu dùng lại được)
         if: always()
         run: node .github/scripts/test-env/cli.mjs stop
+      - name: In số liệu từng bước ra chú thích (đối chiếu lần đầu vs lần tái sử dụng)
+        if: always()
+        run: |
+          set +e
+          report=$(ls -t .tms-test-env/envs/*/reports/*.json 2>/dev/null | head -n 1)
+          if [ -z "$report" ]; then
+            echo "::notice::Chưa có báo cáo JSON của môi trường để đọc số liệu"
+            exit 0
+          fi
+          node -e '
+            const report = require(process.argv[1]);
+            const seconds = (ms) => Math.round((ms || 0) / 100) / 10;
+            const total = report.steps.reduce((sum, step) => sum + (step.durationMs || 0), 0);
+            console.log(`::notice::${report.envId} · ${report.command} · ${report.steps.length} bước · ${seconds(total)}s tổng cộng`);
+            for (const step of report.steps) {
+              const detail = step.detail ? String(step.detail).split("\n")[0].slice(0, 220) : "";
+              console.log(`::notice::${step.status.toUpperCase()} · ${step.name} · ${seconds(step.durationMs)}s${detail ? ` · ${detail}` : ""}`);
+            }
+          ' "$report"
       - name: Lưu log và báo cáo để truy vết
         if: always()
         uses: actions/upload-artifact@v4

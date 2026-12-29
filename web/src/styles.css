@@ -3342,7 +3342,9 @@ body.has-ai-fab.has-music-big .adm { padding-bottom: calc(300px + env(safe-area-
 /* --- ĐIỆN THOẠI (< 720px): một cột, thanh tab dưới đáy cố định --- */
 @media (max-width: 719px) {
   .sidebar { display: none; }
-  .main { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  /* Thanh tab mobile cao ~64px và có thể che hàng cuối khi trang cuộn tới đáy.
+     Chừa thêm vùng cuộn để mọi mục menu vẫn nằm hoàn toàn phía trên thanh tab. */
+  .main { padding-bottom: calc(144px + env(safe-area-inset-bottom)); }
 
   .mtab-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 55;

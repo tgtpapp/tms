@@ -52,6 +52,10 @@ const EXTRA_ICON_SHAPES = {
   wifiOff: { body: 'M2 8a15 15 0 0 1 20 0', detail: ['M5 12a10 10 0 0 1 14 0','M8.5 15.5a5 5 0 0 1 7 0','M3 3l18 18'] },
   mute: { body: 'M3 9h4l5-4v14l-5-4H3z', detail: ['M16 10l5 5','M21 10l-5 5'] },
   shieldWarning: { body: 'M12 2.5 20 5v6c0 5-3.4 8.4-8 10.5C7.4 19.4 4 16 4 11V5z', detail: ['M12 8v5','M12 16v.2'] },
+  bell: { body: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9z', detail: ['M10 21a2 2 0 0 0 4 0'] },
+  printer: { body: 'M6 3h12v6H6z M4 9h16a2 2 0 0 1 2 2v6h-4v4H6v-4H2v-6a2 2 0 0 1 2-2z', detail: ['M6 14h12v7H6z','M18 12h.1'] },
+  pin: { body: 'M12 22s7-7.1 7-13A7 7 0 0 0 5 9c0 5.9 7 13 7 13z', detail: ['M12 6.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'] },
+  unlock: { body: 'M5 10h14v11H5z', detail: ['M8 10V7a4 4 0 0 1 7.6-1.7','M12 14v3'] },
   headset: { body: 'M4 13V11a8 8 0 0 1 16 0v2', detail: ['M4 12h3v7H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2z','M20 12h-3v7h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2z'] },
 };
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);

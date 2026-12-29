@@ -46,7 +46,10 @@
   (2) CHECK allowlist trên provider fail khi còn dòng legacy — đổi thành "ngoài danh mục chỉ được
   tồn tại khi đã tắt". Kết quả: áp migration, backfill, vô hiệu hóa dòng rogue, RPC guard,
   policy sync priority, provider status, connection record, oplog đều PASS.
-- pgTAP 105/106: NOT RUN — Postgres tạm không có extension pgtap; cần CI có Supabase local.
+- pgTAP đã chạy thật trên PostgreSQL tạm (pgtap 1.3.3 cài từ GitHub, service_role BYPASSRLS
+  đúng chuẩn Supabase, stub tối thiểu cho auth/bootstrap): 105 **11/11 PASS** (kể cả chạy sau
+  migration SA04) và 106 **25/25 PASS**. Seed catalog chỉ chạy khi đã có Super Admin thật
+  (đúng quy ước seed 20270111) để không phá assertion đếm số dòng của 105 trên DB kiểm thử sạch.
 - Kiểm tra kết nối provider thật bằng khóa thật: NOT RUN — chưa có khóa nền tảng nào được cấu hình;
   endpoint kiểm tra dùng GET /models (không sinh token) khi có khóa.
 - UI sau đăng nhập Super Admin thật + responsive/dark trực quan: NOT RUN (token dark/light dùng

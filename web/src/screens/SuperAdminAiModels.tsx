@@ -281,11 +281,14 @@ export function SuperAdminAiModels() {
     setError(null);
     setNotice(null);
     try {
+      let savedAny = false;
       for (const secretKey of info.secretKeys) {
         const value = (keyValues[secretKey] ?? '').trim();
         if (!value) continue;
         await setProviderSecret({ providerId: status.infra_provider_id, secretKey, encryptedValue: value, tenantId: null });
+        savedAny = true;
       }
+      if (!savedAny) throw new Error('Nhập ít nhất một giá trị khóa cần lưu trước khi bấm Lưu.');
       setKeyValues({});
       setOpenKeyProvider(null);
       setNotice(`Đã lưu khóa nền tảng cho ${info.displayName} vào Vault. Giá trị không được hiển thị lại.`);
@@ -307,6 +310,12 @@ export function SuperAdminAiModels() {
     } catch (e) {
       setError(formatPlatformError(e));
     }
+  }
+
+  /** Mọi thay đổi bản nháp đều hủy trạng thái chờ xác nhận lưu (tránh lưu nhầm khi vừa sửa). */
+  function updateDraft(cap: Capability, patch: Partial<DispatchDraft>) {
+    setConfirmPolicyCap(null);
+    setDrafts((prev) => (prev ? { ...prev, [cap]: { ...prev[cap], ...patch } } : prev));
   }
 
   function moveInDraft(cap: Capability, index: number, delta: number) {
@@ -614,10 +623,10 @@ export function SuperAdminAiModels() {
               })}
             </ol>
             <div className="sa04-policy-controls">
-              <label className="sa04-check"><input type="checkbox" checked={draft.freeFirst} onChange={(e) => setDrafts((p) => p && ({ ...p, [cap]: { ...p[cap], freeFirst: e.target.checked } }))} />Ưu tiên model miễn phí</label>
-              <label className="sa04-check"><input type="checkbox" checked={draft.allowPaid} onChange={(e) => setDrafts((p) => p && ({ ...p, [cap]: { ...p[cap], allowPaid: e.target.checked } }))} />Cho phép model có phí trong điều phối</label>
-              <label>Số lần thử tối đa<input type="number" min={1} max={6} value={draft.maxAttempts} onChange={(e) => setDrafts((p) => p && ({ ...p, [cap]: { ...p[cap], maxAttempts: Number(e.target.value) } }))} /></label>
-              <label>Ngân sách thời gian (ms)<input type="number" min={5000} max={120000} step={1000} value={draft.timeoutMs} onChange={(e) => setDrafts((p) => p && ({ ...p, [cap]: { ...p[cap], timeoutMs: Number(e.target.value) } }))} /></label>
+              <label className="sa04-check"><input type="checkbox" checked={draft.freeFirst} onChange={(e) => updateDraft(cap, { freeFirst: e.target.checked })} />Ưu tiên model miễn phí</label>
+              <label className="sa04-check"><input type="checkbox" checked={draft.allowPaid} onChange={(e) => updateDraft(cap, { allowPaid: e.target.checked })} />Cho phép model có phí trong điều phối</label>
+              <label>Số lần thử tối đa<input type="number" min={1} max={6} value={draft.maxAttempts} onChange={(e) => updateDraft(cap, { maxAttempts: Number(e.target.value) })} /></label>
+              <label>Ngân sách thời gian (ms)<input type="number" min={5000} max={120000} step={1000} value={draft.timeoutMs} onChange={(e) => updateDraft(cap, { timeoutMs: Number(e.target.value) })} /></label>
             </div>
             <button className="btn primary" type="button" disabled={saving} onClick={() => void saveDraft(cap)}>
               {confirmPolicyCap === cap ? `Xác nhận lưu điều phối ${platformCapabilityLabel(cap)}` : `Lưu điều phối ${platformCapabilityLabel(cap)}`}

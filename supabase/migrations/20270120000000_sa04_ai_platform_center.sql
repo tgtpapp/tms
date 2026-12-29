@@ -251,28 +251,37 @@ select c.id, v.name, v.display_name, v.adapter_type, v.endpoint, true
 -- 6) Seed catalog model theo nhà cung cấp: TẤT CẢ disabled + chưa được phép Production.
 --    Chỉ các model đã có bằng chứng trong repo/cổng chính thức; chi phí chưa xác minh
 --    thì để 'unknown' (trừ ghi chú free quota đã có trong repo cho Cloudflare).
+--    Chỉ seed khi nền tảng đã có Super Admin thật (đúng quy ước của các seed 20270111):
+--    DB kiểm thử sạch không bị nhiễm dòng catalog, còn Production có admin sẽ được seed.
 -- ---------------------------------------------------------------------------
-insert into public.platform_ai_models (
-  provider, model_id, capability, display_name, cost_status, pricing_source_url,
-  free_tier, enabled, production_allowed, fallback_priority
-) values
-  ('gemini', 'gemini-flash-latest', 'text', 'Gemini Flash (latest)', 'unknown',
-   'https://ai.google.dev/gemini-api/docs/pricing', false, false, false, 100),
-  ('gemini', 'gemini-2.5-flash-image', 'image', 'Gemini 2.5 Flash Image', 'unknown',
-   'https://ai.google.dev/gemini-api/docs/pricing', false, false, false, 100),
-  ('groq', 'openai/gpt-oss-120b', 'text', 'GPT OSS 120B (Groq)', 'unknown',
-   'https://console.groq.com/docs/models', false, false, false, 100),
-  ('groq', 'openai/gpt-oss-20b', 'text', 'GPT OSS 20B (Groq)', 'unknown',
-   'https://console.groq.com/docs/models', false, false, false, 100),
-  ('cloudflare', '@cf/meta/llama-3.1-8b-instruct', 'text', 'Llama 3.1 8B Instruct (Workers AI)', 'free_quota',
-   'https://developers.cloudflare.com/workers-ai/platform/pricing', false, false, false, 100),
-  ('cloudflare', '@cf/black-forest-labs/flux-1-schnell', 'image', 'FLUX.1 Schnell (Workers AI)', 'free_quota',
-   'https://developers.cloudflare.com/workers-ai/platform/pricing', false, false, false, 100),
-  ('mistral', 'mistral-small-latest', 'text', 'Mistral Small (latest)', 'paid',
-   'https://docs.mistral.ai/inference/pricing', false, false, false, 100),
-  ('mistral', 'mistral-medium-latest', 'text', 'Mistral Medium (latest)', 'paid',
-   'https://docs.mistral.ai/inference/pricing', false, false, false, 100)
-on conflict (provider, model_id, capability) do nothing;
+do $$
+begin
+  if not exists (select 1 from public.platform_admins) then
+    raise notice 'SA04: chưa có Super Admin thật; bỏ qua seed catalog model.';
+    return;
+  end if;
+  insert into public.platform_ai_models (
+    provider, model_id, capability, display_name, cost_status, pricing_source_url,
+    free_tier, enabled, production_allowed, fallback_priority
+  ) values
+    ('gemini', 'gemini-flash-latest', 'text', 'Gemini Flash (latest)', 'unknown',
+     'https://ai.google.dev/gemini-api/docs/pricing', false, false, false, 100),
+    ('gemini', 'gemini-2.5-flash-image', 'image', 'Gemini 2.5 Flash Image', 'unknown',
+     'https://ai.google.dev/gemini-api/docs/pricing', false, false, false, 100),
+    ('groq', 'openai/gpt-oss-120b', 'text', 'GPT OSS 120B (Groq)', 'unknown',
+     'https://console.groq.com/docs/models', false, false, false, 100),
+    ('groq', 'openai/gpt-oss-20b', 'text', 'GPT OSS 20B (Groq)', 'unknown',
+     'https://console.groq.com/docs/models', false, false, false, 100),
+    ('cloudflare', '@cf/meta/llama-3.1-8b-instruct', 'text', 'Llama 3.1 8B Instruct (Workers AI)', 'free_quota',
+     'https://developers.cloudflare.com/workers-ai/platform/pricing', false, false, false, 100),
+    ('cloudflare', '@cf/black-forest-labs/flux-1-schnell', 'image', 'FLUX.1 Schnell (Workers AI)', 'free_quota',
+     'https://developers.cloudflare.com/workers-ai/platform/pricing', false, false, false, 100),
+    ('mistral', 'mistral-small-latest', 'text', 'Mistral Small (latest)', 'paid',
+     'https://docs.mistral.ai/inference/pricing', false, false, false, 100),
+    ('mistral', 'mistral-medium-latest', 'text', 'Mistral Medium (latest)', 'paid',
+     'https://docs.mistral.ai/inference/pricing', false, false, false, 100)
+  on conflict (provider, model_id, capability) do nothing;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- 7) Chính sách điều phối theo năng lực (model chính + dự phòng theo thứ tự).

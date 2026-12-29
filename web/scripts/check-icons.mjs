@@ -27,6 +27,7 @@ const menuIcons = new Set([...menuSource.matchAll(/icon:\s*'([^']+)'/g)].map((m)
 const adminMenuSource = readFileSync('src/lib/adminMenu.ts', 'utf8');
 const adminIconBody = adminMenuSource.match(/export const MENU_ICONS[^=]*=\s*\{([\s\S]*?)\n\};/)?.[1] ?? '';
 for (const match of adminIconBody.matchAll(/:\s*'([^']+)'/g)) menuIcons.add(match[1]);
+for (const match of adminMenuSource.matchAll(/icon:\s*'([^']+)'/g)) menuIcons.add(match[1]);
 const missingLucide = [...menuIcons].filter((name) => !mapped.has(name));
 if (missingLucide.length) {
   console.error('Lucide navigation/admin icon not mapped:', missingLucide.join(', '));

@@ -116,16 +116,33 @@ export const FORBIDDEN_COMMANDS = Object.freeze([
   ['supabase', 'secrets']
 ]);
 
-export function assertSafeCommand(command, args = []) {
+/** Chuỗi token con liên tiếp có nằm trong danh sách token không. */
+function containsRun(tokens, run) {
+  for (let start = 0; start + run.length <= tokens.length; start += 1) {
+    if (run.every((part, offset) => tokens[start + offset] === part)) return true;
+  }
+  return false;
+}
+
+export function assertSafeCommand(command, args = [], { productionRefs = DEFAULT_PRODUCTION_REFS } = {}) {
   const normalized = [command.replace(/^.*\//, ''), ...args].map((part) => String(part));
+  // So khớp ở BẤT KỲ vị trí nào, không chỉ đầu lệnh: `supabase --project-ref <ref> db push`
+  // hay `supabase --debug link` vẫn là thao tác dự án thật.
+  // Token "vị trí" (bỏ cờ và giá trị cờ) để bắt cả trường hợp cờ chen giữa:
+  // `supabase --project-ref abc db push` hay `supabase --debug link`.
+  const positional = normalized.filter((part) => !part.startsWith('-'));
   for (const forbidden of FORBIDDEN_COMMANDS) {
-    if (normalized[0] !== forbidden[0]) continue;
-    const matches = forbidden.every((part, index) => normalized[index] === part);
-    if (matches) {
+    if (containsRun(normalized, forbidden) || containsRun(positional, forbidden.slice(1))) {
       throw new Error(
         `Từ chối chạy "${forbidden.join(' ')}": lệnh này thao tác dự án thật, không thuộc môi trường kiểm thử.`
       );
     }
+  }
+  // Tham số chứa project ref Production (kể cả nằm giữa chuỗi) cũng bị chặn.
+  const joined = normalized.join(' ');
+  const ref = productionRefs.find((item) => joined.includes(item));
+  if (ref) {
+    throw new Error(`Từ chối chạy "${command}": tham số chứa project ref Production (${ref}).`);
   }
   return true;
 }

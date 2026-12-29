@@ -108,3 +108,25 @@ test('không có tệp nguồn nào gọi lệnh triển khai/ghi dự án thậ
     assert.ok(!/supabase['"],\s*\[\s*['"]link/.test(text), `${file} không được gọi supabase link`);
   }
 });
+
+test('chặn lệnh Supabase thao tác dự án thật kể cả khi bị cờ chen giữa', () => {
+  assert.throws(() => assertSafeCommand('supabase', ['--project-ref', 'abc', 'db', 'push']), /db push/);
+  assert.throws(() => assertSafeCommand('supabase', ['--debug', 'link']), /link/);
+  assert.throws(() => assertSafeCommand('/usr/local/bin/supabase', ['functions', 'deploy', 'x']), /functions deploy/);
+});
+
+test('không chặn nhầm lệnh cục bộ thường dùng', () => {
+  assert.equal(assertSafeCommand('supabase', ['db', 'reset']), true);
+  assert.equal(assertSafeCommand('supabase', ['migration', 'up', '--include-all']), true);
+  assert.equal(assertSafeCommand('supabase', ['start', '-x', 'studio,imgproxy']), true);
+  assert.equal(assertSafeCommand('psql', ['postgresql://postgres@127.0.0.1:55432/postgres']), true);
+});
+
+test('tham số chứa project ref Production bị chặn dù nằm giữa chuỗi', () => {
+  const { projectRefs } = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.github/scripts/test-env/production-refs.json'), 'utf8'));
+  const ref = projectRefs[0];
+  assert.throws(
+    () => assertSafeCommand('supabase', ['db', 'reset', '--db-url', `postgres://user@db.${ref}.supabase.co/postgres`]),
+    /project ref Production/
+  );
+});

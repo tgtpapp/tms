@@ -15,7 +15,7 @@ Nguyên tắc: **không chấp nhận mô tả, không chấp nhận "CI xanh" l
 2. **Thử phá** — cố tình tạo trạng thái sai (cache giả, lock đang giữ, tệp test hỏng, HTML không có dấu nhận dạng) và xác nhận hệ thống **báo đỏ**, không xanh giả.
 3. **Log CI thật** — run ID + job + kết luận, cho những tầng sandbox không chạy được.
 
-Mười lăm lỗi tìm thấy đều được sửa trong **một đợt** (§5), sau đó chạy lại toàn bộ kiểm thử trên bản đã sửa — và **chạy lại trong một bản clone sạch** (không `node_modules`, không trạng thái) để tái hiện đúng môi trường CI, vì lỗi #8 chỉ lộ ra khi lệnh thật sự được chạy.
+Mười sáu lỗi tìm thấy đều được sửa trong **một đợt** (§5), sau đó chạy lại toàn bộ kiểm thử trên bản đã sửa — và **chạy lại trong một bản clone sạch** (không `node_modules`, không trạng thái) để tái hiện đúng môi trường CI, vì lỗi #8 chỉ lộ ra khi lệnh thật sự được chạy.
 
 ---
 
@@ -109,6 +109,7 @@ Cách nói trung thực: **thời gian job không giảm rõ rệt** vì job đ�
 | 12 | `ci-workflow-syntax.yml` liệt kê tay 5 tệp contract test → tệp test mới **không bao giờ chạy** | Cao | Dùng mẫu `node --test ".github/scripts/*.test.mjs"` | Chạy mẫu: **63 test** (trước đó 5 tệp lẻ); contract test chặn quay lại danh sách cứng |
 | 13 | `health` kiểm tra dependency bằng luật riêng, dễ dãi hơn `verify-deps`: chỉ cần thấy `node_modules/.bin` là báo "đã cài" | Trung bình (xanh giả) | `depsStatus` gọi lại `verifyInstalledTree` (marker + `.package-lock.json` + `npm ls`) | Cây có `.bin` + `.package-lock.json` nhưng thiếu marker: trước **PASS**, nay **FAIL** (test mới trong `health.test.mjs`) |
 | 14 | `installed-tree` báo "thiếu/hỏng gói" khi máy **không có npm** | Thấp | Phân biệt `ENOENT` → "không tìm thấy npm trong PATH" | 1 test mới |
+| 16 | `assertSafeCommand` chỉ so khớp ở **đầu** lệnh: `supabase --project-ref X db push` hay `supabase --debug link` **lọt**; tham số chứa project ref Production cũng không bị quét | Cao (bảo vệ Production) | So khớp chuỗi con trên toàn bộ token (kể cả khi cờ chen giữa) + chặn tham số chứa ref Production | 3 test mới trong `guard.test.mjs`; `db reset`/`migration up`/`start` vẫn được phép |
 | 15 | `main` **đỏ pgTAP** vì 3 policy deny cấp cho `anon` (§6b) | Cao (chặn tầng db) | Migration mới `20261229080000_sa11_wallet_deny_policies_authenticated_only.sql`: giữ nguyên tên policy, chỉ áp cho `authenticated`; anon không còn policy ⇒ mặc định từ chối (quyền bảng đã bị thu hồi trước đó) | Job `…-a/-b · db` từ **failure → success** ở run `52488168067`; test `sa11_wallet_rls_test.sql` vẫn khẳng định 3 policy tồn tại và vẫn đạt |
 
 Ngoài ra: tài liệu `docs/TEST_ENVIRONMENT.md` được cập nhật theo đúng hành vi sau khi sửa (§1 sơ đồ có `verify-deps`, §4 phân biệt test công cụ với cache PASS của module, §5 mục Preview, §6 một bộ xác minh duy nhất, §7 tên lock kèm `owner.json`, §9 phạm vi `TARGET_ENV_VARS`, §11 cách bảo trì, §12 số liệu đo, §13 giới hạn).
@@ -153,7 +154,7 @@ sửa migration đã chạy (append-only), không nới quy tắc bảo mật `9
 
 ## 7. Giới hạn còn lại (đã ghi trong tài liệu, không giấu)
 
-1. **Guard Production** không phát hiện ref nằm giữa chuỗi dài (ví dụ `abc<ref>xyz`) — chỉ nhận dạng theo ranh giới từ. Rủi ro thấp vì các biến môi trường mục tiêu luôn là một giá trị đơn.
+1. **Guard Production**: đã siết (lỗi #16) — quét toàn bộ tham số cho `link`/`db push`/`db pull`/`functions deploy`/`projects`/`secrets` kể cả khi cờ chen giữa, và chặn mọi tham số chứa project ref Production.
 2. **`status` không hiển thị lock đang giữ** — muốn xem phải đọc `.tms-test-env/locks/*/owner.json`. Không ảnh hưởng tính đúng đắn (lock vẫn chặn), chỉ thiếu tiện dụng.
 3. **Smoke test Preview** cần secret Cloudflare; nếu domain Preview bị Cloudflare Access bảo vệ, script báo `::notice::` thay vì kiểm HTML — bảo vệ được giữ, nhưng nội dung HTML không được kiểm tự động trong trường hợp đó.
 4. **Độ phủ `cli.mjs`** thấp nếu đo bằng import (~33%); bù lại bằng test chạy tiến trình con thật.

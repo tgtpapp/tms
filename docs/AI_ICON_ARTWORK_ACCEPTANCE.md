@@ -58,3 +58,9 @@ Nhánh nghiệm thu được đồng bộ trên commit main mới nhất trướ
 - Hiện trạng nguồn: 50 tile cốt lõi được crop từ `web/public/assets/ai-icon-artwork/investor-reference.png`; các glyph phụ vẫn được vẽ bằng SVG trong `IconPackArtwork.tsx`.
 - Chưa có bộ ảnh raster độc lập đã duyệt cho toàn bộ glyph nghiệp vụ. Vì vậy chưa thể xóa SVG an toàn hoặc tuyên bố đạt 100% giống ảnh gốc.
 - Không merge/deploy khi điều kiện trên chưa đạt.
+
+## Chuẩn bị bộ nạp raster nội bộ
+- `IconPackArtwork.tsx` có manifest `RASTER_ARTWORK` để map chính xác `pack → glyph → đường dẫn ảnh nội bộ`.
+- Renderer ưu tiên ảnh raster trong manifest; đường dẫn chỉ được thêm sau khi file PNG/WebP đã được commit vào `web/public/assets/ai-icon-packs/<pack>/<glyph>.webp`.
+- Manifest hiện để trống có chủ đích vì chưa có ảnh raster độc lập nào được nghiệm thu. Khi thêm ảnh ngày tiếp theo, chỉ thêm mapping sau khi kiểm tra file thực tế; không tạo URL ngoài, không dùng placeholder giả làm artwork.
+- Khi manifest có dữ liệu, ảnh raster được hiển thị trực tiếp bằng `img`; các glyph chưa có ảnh vẫn giữ renderer tạm hiện tại và phải tiếp tục được đánh dấu chưa nghiệm thu.

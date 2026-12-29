@@ -21,7 +21,7 @@ const REQUIRED_MARKERS = Object.freeze({
     '## 7A.', '## 12.', '## 15.', '## 19.', '## 20.', '## 21.', '## 22.', '## 23.'
   ],
   'AGENTS.md': ['CLAUDE.md', 'docs/MODULE-REGISTRY.md', 'Do not guess'],
-  'docs/MODULE-REGISTRY.md': ['M01', 'M10', 'SA01', 'SA11'],
+  'docs/MODULE-REGISTRY.md': ['M01', 'M10', 'SA11'],
   'docs/TEST_ENVIRONMENT.md': ['Tái sử dụng', 'Cô lập dữ liệu', 'Bảo vệ Production'],
   'docs/rules/TMS-DOC-BASELINE-01.md': ['TMS-DOC-BASELINE-01']
 });

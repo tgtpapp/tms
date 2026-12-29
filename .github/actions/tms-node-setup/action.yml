@@ -69,22 +69,14 @@ runs:
       shell: bash
       run: |
         key="${{ steps.fp.outputs.cache-key-node-modules }}"
-        marker="web/node_modules/.tms-node-modules-key"
+        # Cùng một bộ kiểm tra với `cli.mjs bootstrap` (marker + .package-lock.json +
+        # `npm ls --depth=0`). Không chép lại logic ở đây để hai đường không lệch nhau:
+        # lệch nghĩa là có chỗ coi cache hỏng là "đã cài" và chạy test trên cây gãy.
         hit=false
-        if [ -f "$marker" ] && [ "$(cat "$marker")" = "$key" ] && [ -f web/node_modules/.package-lock.json ]; then
-          # Xác minh thêm cây dependency thực tế: marker đúng nhưng gói bị thiếu/hỏng
-          # (cache cắt cụt) vẫn phải cài sạch, không được báo "đã cài".
-          if (cd web && npm ls --depth=0 --silent >/dev/null 2>&1); then
-            hit=true
-            echo "node_modules hợp lệ theo khóa $key — bỏ qua npm ci"
-          else
-            echo "::warning::Marker khớp khóa nhưng cây dependency không hợp lệ; cài lại sạch."
-            rm -rf web/node_modules
-          fi
+        if node .github/scripts/test-env/cli.mjs verify-deps --expect-key "$key"; then
+          hit=true
         elif [ "${{ steps.modules.outputs.cache-hit }}" = "true" ]; then
-          # Cache trúng khóa nhưng nội dung không khớp (bị cắt cụt/hỏng) → cài sạch.
           echo "::warning::Cache node_modules trúng khóa nhưng nội dung không hợp lệ; cài lại sạch."
-          rm -rf web/node_modules
         fi
         echo "hit=$hit" >> "$GITHUB_OUTPUT"
 

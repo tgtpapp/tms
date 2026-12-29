@@ -26,6 +26,7 @@ import {
   stateSummary, writeState, markComponent, clearComponent
 } from './lib/state.mjs';
 import { assertLocalOnly, assertSafeCommand, findProductionTargets } from './lib/guard.mjs';
+import { discardInstalledTree, readMarker, verifyInstalledTree, writeMarker } from './lib/installed-tree.mjs';
 import { materializeWorkdir, projectIdForEnv, leftoverDefaultPorts, generateConfig } from './lib/supabase-config.mjs';
 import { runHealth, healthSummaryLines } from './lib/health.mjs';
 import { addStep, createReport, renderSummary, writeReport, compareRuns } from './lib/report.mjs';
@@ -109,7 +110,8 @@ function finishReport(ctx, report, filename = 'report.json') {
   // Lưu thêm bản theo từng lệnh: `report.json` luôn là bản mới nhất, còn
   // `reports/<lệnh>.json` giữ dấu vết cả vòng đời (bootstrap → start → test → …).
   if (filename === 'report.json' && report.command) {
-    writeReport(report, ctx.reports, `${report.command}.json`);
+    // `test --tier unit` → `test-tier-unit.json`: không dấu cách trong tên tệp/artifact.
+    writeReport(report, ctx.reports, `${slug(report.command)}.json`);
   }
   const summary = renderSummary(report);
   console.log(`\n${summary}`);
@@ -229,11 +231,6 @@ async function cmdPlan() {
   return 0;
 }
 
-function depsValid() {
-  const modules = path.join(REPO_ROOT, 'web/node_modules');
-  return fs.existsSync(path.join(modules, '.bin')) || fs.existsSync(path.join(modules, 'vite'));
-}
-
 function browsersValid() {
   const cacheDir = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(process.env.HOME ?? '/root', '.cache/ms-playwright');
   try {
@@ -241,6 +238,39 @@ function browsersValid() {
   } catch {
     return false;
   }
+}
+
+async function cmdVerifyDeps() {
+  // Dùng cho action dùng chung và cho người vận hành: exit 0 = dùng lại được,
+  // exit 1 = phải cài lại (đồng thời dọn cây hỏng để lần cài sau không ghi đè lên nó).
+  const expectedKey = typeof flags.expectKey === 'string'
+    ? flags.expectKey
+    : fingerprint(REPO_ROOT).cacheKeys.nodeModules;
+  const started = Date.now();
+  const result = verifyInstalledTree({ repoRoot: REPO_ROOT, expectedKey });
+  // Ghi lại kết luận vào báo cáo: khi CI đỏ vì cache, phải có artifact nói rõ lý do.
+  try {
+    const ctx = context();
+    const report = createReport({ envId: ctx.envId, command: 'verify-deps' });
+    addStep(report, {
+      name: 'xác minh node_modules',
+      status: result.ok ? 'ok' : 'failed',
+      durationMs: Date.now() - started,
+      detail: result.reason
+    });
+    writeReport(report, ctx.reports, 'verify-deps.json');
+  } catch {
+    // Không được để việc ghi báo cáo làm hỏng kết luận đã có ở trên.
+  }
+  if (result.ok) {
+    console.log(`node_modules hợp lệ cho khóa ${String(expectedKey).slice(0, 12)}… (${result.reason})`);
+    appendGithubOutput({ 'verify-deps-ok': 'true' });
+    return 0;
+  }
+  console.warn(`::warning::node_modules không dùng được: ${result.reason}`);
+  discardInstalledTree(REPO_ROOT);
+  appendGithubOutput({ 'verify-deps-ok': 'false' });
+  return 1;
 }
 
 async function cmdBootstrap() {
@@ -252,35 +282,46 @@ async function cmdBootstrap() {
   let reusedCount = 0;
 
   // 1) Dependencies frontend
-  const depsDecision = decideReuse({ record: ctx.state.components.deps, key: fp.keys.deps, valid: depsValid(), force });
+  // Quyết định dùng lại PHẢI nằm trong khoá: nếu tiến trình khác đang `npm ci` cùng
+  // môi trường, đọc trạng thái lúc này sẽ thấy marker cũ và "tái sử dụng" một cây
+  // dependency đang bị ghi dở. Khoá khiến hai bên xếp hàng thay vì chen nhau.
+  const depsPhase = await withLock(ctx.locks, `deps-${ctx.envId}`, async () => {
+    const tree = verifyInstalledTree({ repoRoot: REPO_ROOT, expectedKey: fp.cacheKeys.nodeModules });
+    const decision = decideReuse({
+      record: ctx.state.components.deps,
+      key: fp.keys.deps,
+      valid: tree.ok,
+      invalidReason: tree.reason,
+      force
+    });
+    if (decision.reuse) return { decision, tree, outcome: null };
+    info(`Cài dependencies: ${decision.reason}`);
+    // Cây cài không dùng được thì xoá hẳn trước khi cài lại: tránh npm ci ghi đè
+    // lên cây bị cắt cụt và tránh giữ lại gói lạ.
+    if (!tree.ok) discardInstalledTree(REPO_ROOT);
+    const outcome = run('npm', ['ci', '--no-audit', '--no-fund'], {
+      cwd: path.join(REPO_ROOT, 'web'),
+      logFile: path.join(ctx.logs, 'bootstrap-npm.log'),
+      timeoutMs: 20 * 60 * 1000
+    });
+    // Marker khóa thật sự đã cài — cùng định dạng với .github/actions/tms-node-setup.
+    if (outcome.status === 0) writeMarker(REPO_ROOT, fp.cacheKeys.nodeModules);
+    return { decision, tree, outcome };
+  });
+
+  const depsDecision = depsPhase.decision;
   if (depsDecision.reuse) {
     reusedCount += 1;
     addStep(report, { name: 'npm ci (web)', status: 'skipped', reused: true, detail: `reuse · ${depsDecision.reason}` });
     info(`REUSE dependencies (${depsDecision.reason})`);
   } else {
-    info(`Cài dependencies: ${depsDecision.reason}`);
-    const outcome = await withLock(ctx.locks, `deps-${ctx.envId}`, () =>
-      run('npm', ['ci', '--no-audit', '--no-fund'], {
-        cwd: path.join(REPO_ROOT, 'web'),
-        logFile: path.join(ctx.logs, 'bootstrap-npm.log'),
-        timeoutMs: 20 * 60 * 1000
-      })
-    );
+    const outcome = depsPhase.outcome;
     addStep(report, {
       name: 'npm ci (web)',
       status: outcome.status === 0 ? 'ok' : 'failed',
       durationMs: outcome.durationMs,
       detail: outcome.status === 0 ? depsDecision.reason : tail(outcome.stderr || outcome.stdout)
     });
-    if (outcome.status === 0) {
-      // Cùng marker với .github/actions/tms-node-setup: hai đường cài đặt phải nhận
-      // biết nhau, nếu không cache sẽ bị coi là "hợp lệ" sai hoặc bị cài lại vô ích.
-      try {
-        fs.writeFileSync(path.join(REPO_ROOT, 'web/node_modules/.tms-node-modules-key'), `${fp.cacheKeys.nodeModules}\n`);
-      } catch {
-        /* không chặn bootstrap nếu không ghi được marker */
-      }
-    }
     if (outcome.status !== 0) {
       appendGithubOutput({ 'bootstrap-ok': 'false' });
       finishReport(ctx, report);
@@ -642,30 +683,40 @@ async function cmdTest() {
     }
   }
 
-  for (const step of steps) {
-    const stepLog = path.join(ctx.logs, `test-${slug(step.name)}.log`);
-    const outcome = run(step.command, step.args, {
-      cwd: step.cwd,
-      env: { ...(step.env ?? {}), ...(needsDb && ports ? { PGPORT: String(ports.db) } : {}) },
-      logFile: stepLog,
-      timeoutMs: 60 * 60 * 1000
-    });
-    addStep(report, {
-      name: step.name,
-      status: outcome.status === 0 ? 'ok' : 'failed',
-      durationMs: outcome.durationMs,
-      command: outcome.command,
-      detail: outcome.status === 0 ? null : tail(outcome.stdout + outcome.stderr)
-    });
-    if (outcome.status !== 0) {
-      // Log CI không tải được về máy → in nguyên nhân thành annotation để truy vết.
-      emitLogAnnotations(stepLog, `Kiểm thử "${step.name}"`);
-      finishReport(ctx, report);
-      recordRun(ctx.state, { phase: `test-${tier}`, status: 'failed', durationMs: outcome.durationMs, detail: step.name });
-      saveState(ctx);
-      return outcome.status;
+  // Tầng cần database chạy trong khoá của môi trường: `reset`/`start` của tiến trình
+  // khác không thể xoá dữ liệu đúng lúc test đang đọc (nếu không, kết quả là ngẫu nhiên).
+  const runSteps = () => {
+    for (const step of steps) {
+      const stepLog = path.join(ctx.logs, `test-${slug(step.name)}.log`);
+      const outcome = run(step.command, step.args, {
+        cwd: step.cwd,
+        env: { ...(step.env ?? {}), ...(needsDb && ports ? { PGPORT: String(ports.db) } : {}) },
+        logFile: stepLog,
+        timeoutMs: 60 * 60 * 1000
+      });
+      addStep(report, {
+        name: step.name,
+        status: outcome.status === 0 ? 'ok' : 'failed',
+        durationMs: outcome.durationMs,
+        command: outcome.command,
+        detail: outcome.status === 0 ? null : tail(outcome.stdout + outcome.stderr)
+      });
+      if (outcome.status !== 0) {
+        // Log CI không tải được về máy → in nguyên nhân thành annotation để truy vết.
+        emitLogAnnotations(stepLog, `Kiểm thử "${step.name}"`);
+        finishReport(ctx, report);
+        recordRun(ctx.state, { phase: `test-${tier}`, status: 'failed', durationMs: outcome.durationMs, detail: step.name });
+        saveState(ctx);
+        return outcome.status;
+      }
     }
-  }
+    return 0;
+  };
+
+  const stepsStatus = needsDb
+    ? await withLock(ctx.locks, `env-${ctx.envId}`, async () => runSteps())
+    : runSteps();
+  if (stepsStatus !== 0) return stepsStatus;
 
   finishReport(ctx, report);
   recordRun(ctx.state, {
@@ -787,7 +838,9 @@ async function cmdStatus() {
     envId: ctx.envId,
     envDir: ctx.envDir,
     ports,
-    urls: ports ? supabaseUrls(ports) : null,
+    // Chỉ phát URL đã che thông tin đăng nhập: log/artifact không bao giờ chứa
+    // chuỗi dạng giao-thức://người-dùng:mật-khẩu@…, kể cả mật khẩu mặc định của
+    // Supabase local. Muốn URL đầy đủ thì đọc `supabase status` của môi trường.
     urlsMasked: ports
       ? Object.fromEntries(Object.entries(supabaseUrls(ports)).map(([name, value]) => [name, maskCredentials(value)]))
       : null,
@@ -822,6 +875,7 @@ function isTierValid(tier) {
 }
 
 const COMMANDS = {
+  'verify-deps': cmdVerifyDeps,
   'env-id': cmdEnvId,
   doctor: cmdDoctor,
   fingerprint: cmdFingerprint,
@@ -863,4 +917,4 @@ if (process.argv[1] && path.resolve(process.argv[1]) === CLI) {
     });
 }
 
-export { parseArgs, REPO_ROOT, compareRuns, readJson, writeJsonAtomic, nowIso, normalizeEnvId };
+export { parseArgs, REPO_ROOT, compareRuns, readJson, writeJsonAtomic, nowIso, normalizeEnvId, slug };

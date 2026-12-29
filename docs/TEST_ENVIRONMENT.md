@@ -15,8 +15,8 @@ Tài liệu này mô tả **hệ thống đang chạy thật trong repo**. Khôn
                        ┌──────────────────────────────────────────────┐
                        │  .github/scripts/test-env/cli.mjs  (1 CLI)   │
                        │  doctor · fingerprint · plan · bootstrap ·   │
-                       │  config · start · health · test · reset ·    │
-                       │  stop · status                               │
+                       │  verify-deps · config · start · health ·     │
+                       │  test · reset · stop · status                │
                        └───────────────┬──────────────────────────────┘
                                        │ đọc/ghi
         ┌──────────────────────────────┼────────────────────────────────────┐
@@ -138,10 +138,21 @@ Các cấp tái sử dụng:
 | Trình duyệt Playwright | khóa `browsers` trùng + thư mục `~/.cache/ms-playwright` có chromium | tải lại chromium |
 | Supabase local | khóa `database` trùng + stack đang chạy + health đạt | khởi động lại (có thử lại 3 lần) |
 | Bản dựng web | khóa `build` trùng + `web/dist/index.html` có mặt | typecheck + build lại |
-| Kết quả test | **không bao giờ** tái sử dụng cho cổng bắt buộc | luôn chạy lại theo phạm vi |
+| Kết quả test của **bộ công cụ môi trường** | **không bao giờ** | luôn chạy lại |
+| Dấu PASS unit test theo module (`ci.yml`) | chỉ khi dấu vân tay đầu vào trùng tuyệt đối | chạy lại toàn bộ unit test của module |
 
-Câu cuối là cố ý: môi trường được tái sử dụng, **kết quả xanh thì không**. Nếu mã
-nguồn, lockfile, cấu hình, migration hoặc dữ liệu test đổi thì test phải chạy lại.
+Hai dòng cuối khác nhau có chủ đích, nên nói rõ:
+
+- **Bộ công cụ môi trường** (`.github/scripts/test-env/*.test.mjs`) chạy lại mỗi
+  lần, kể cả khi vừa chạy xanh ở lần trước — nó là thứ quyết định "tin cái gì",
+  nên không được tự tin vào chính mình.
+- **Dấu PASS unit test theo module** trong `ci.yml` do
+  `.github/scripts/module-test-fingerprint.mjs` quyết định. Hash gồm: ownership
+  manifest, bộ phân loại, runner unit test, chính script fingerprint,
+  `.github/workflows/ci.yml`, `web/package-lock.json`, `deno.lock` và **toàn bộ tệp
+  thuộc module** (mã nguồn + test). Đổi bất kỳ đầu vào nào → khóa khác → chạy lại.
+  Cổng nghiệm thu (`ci-gate`) vẫn đánh giá lại mỗi lần chạy; dấu PASS chỉ bỏ qua
+  phần *thực thi* test đã chứng minh là giống hệt.
 
 Trên GitHub Actions, ba cầu nối giữa các lần chạy:
 
@@ -179,6 +190,26 @@ Nguyên tắc không bỏ sót: `db` **không** được thu hẹp theo module v
 đều ảnh hưởng toàn bộ pgTAP; `e2e` chạy đúng spec của module bị ảnh hưởng, cộng
 spec `shared-auth` khi chạm xác thực.
 
+### Kiểm tra Preview trước khi xét Production
+
+Mọi bản Preview của PR phải **mở được thật** rồi mới được coi là ứng viên phát
+hành. Cả hai cổng dùng chung một script: `.github/scripts/verify-pages-preview.sh`.
+
+```bash
+bash .github/scripts/verify-pages-preview.sh "https://pr-123.thinhphat.pages.dev/" '<title>TMS · Preview</title>' 'Preview nhà xe'
+bash .github/scripts/verify-pages-preview.sh "https://pr-123.tmsadmin.pages.dev/" '<title>TMS AI – Trung tâm quản trị nền tảng</title>' 'Preview Super Admin'
+```
+
+Script đợi tối đa `PREVIEW_ATTEMPTS × PREVIEW_DELAY` giây (mặc định 12 × 5s) và chỉ
+đạt khi HTTP 200 **và** HTML chứa đúng dấu nhận dạng. Trang bị Cloudflare
+Access/Zero Trust được giữ nguyên bảo vệ: script báo `::notice::` và không đòi HTML
+công khai, nhưng vẫn đỏ nếu nhận 200 mà nội dung là trang lạ. Preview trả 404/500
+hoặc hết thời gian chờ → job đỏ, không có "preview xanh hình thức".
+
+Chuỗi cổng trước Production: Preview smoke (PR) → merge vào `main` → `ci-gate`
+trên `main` → chỉ khi **dispatch thủ công** với `deploy_production=true` mới có
+triển khai, và job triển khai còn tự kiểm tra URL Production sau khi đẩy.
+
 ### Trên CI
 
 - `ci.yml` — cổng nghiệm thu của PR (theo module, shared gates, `ci-gate`).
@@ -213,6 +244,7 @@ Nơi dùng đúng các khóa này:
 | `tms-test-env.yml` (tầng e2e) | `~/.cache/ms-playwright` | `cache-key-playwright` |
 | `tms-test-env.yml` | trạng thái `.tms-test-env/envs/<envId>` | `tms-test-env-state-<envId>-<hash>` + `restore-keys` |
 | `ci.yml` + mọi job Node | `web/node_modules`, `~/.npm`, browser | đầu ra `fingerprint` của `.github/actions/tms-node-setup` |
+| Mọi nơi trước khi dùng lại `node_modules` | — | `cli.mjs verify-deps --expect-key <khóa>` (marker + `.package-lock.json` + `npm ls --depth=0`) |
 
 Nhờ đó lần chạy thứ hai của cùng một commit (hoặc PR không đổi lockfile) khôi
 phục nguyên `node_modules` thay vì `npm ci`, và `bootstrap --assert-reuse` xác
@@ -224,9 +256,12 @@ Quy tắc an toàn:
    **không** làm mất cache database. Nhờ vậy tái sử dụng được nhiều hơn nhưng
    không dùng lại phần đã sai.
 2. Khóa đổi ở đâu thì chỉ phần đó cài/dựng lại.
-3. Marker `web/node_modules/.tms-node-modules-key` ghi khóa thật sự đã cài; khôi
-   phục cache mà marker lệch hoặc `npm ls --depth=0` lỗi → **cài sạch**, không
-   bao giờ "tin" cache mù.
+3. Marker `web/node_modules/.tms-node-modules-key` ghi khóa thật sự đã cài. Việc
+   kiểm tra nằm ở **một chỗ duy nhất**: `.github/scripts/test-env/lib/installed-tree.mjs`
+   qua lệnh `cli.mjs verify-deps` (marker khớp khóa + có
+   `node_modules/.package-lock.json` + `npm ls --depth=0` sạch). Cả `bootstrap`
+   lẫn `.github/actions/tms-node-setup` đều gọi đúng lệnh này — không có bản sao
+   logic thứ hai để lệch nhau. Không đạt → xoá cây hỏng rồi cài sạch.
 4. Cache không phải nguồn chân lý: kết quả test không được cache; mất cache chỉ
    làm chậm, không làm sai.
 5. Cache cũ tự bị GitHub loại khi quá hạn/quá dung lượng, và mọi khóa đổi khi
@@ -246,9 +281,13 @@ Mỗi mã môi trường có:
   riêng; `migrations/`, `functions/`, `tests/`, `seed.sql` là liên kết tới repo
   (đặt `TMS_TEST_ENV_WORKDIR_MODE=copy` nếu hệ thống không hỗ trợ symlink).
 - **thư mục log/báo cáo riêng** để truy vết theo PR.
-- **khóa file riêng** `.tms-test-env/locks/env-<id>.lock`: hai tiến trình cùng
-  môi trường bị chặn; khác môi trường vẫn song song. Khóa của tiến trình đã chết
-  tự được thu hồi sau TTL 45 phút (có cảnh báo, không im lặng).
+- **khóa file riêng** trong `.tms-test-env/locks/`: `<ten>.lock/owner.json` (pid,
+  host, thời điểm). Ba khóa: `deps-<id>` (cài/xác minh dependency — **kể cả nhánh
+  tái sử dụng**, vì nếu tiến trình khác đang `npm ci` thì cây dependency đang bị
+  ghi dở), `browsers-<id>`, `env-<id>` (start/reset/stop và các tầng test cần
+  database). Hai tiến trình cùng môi trường → chặn; khác môi trường → vẫn song
+  song. Khóa của tiến trình đã chết tự được thu hồi sau TTL 45 phút (có cảnh báo,
+  không im lặng).
 - **concurrency ở GitHub Actions**: `tms-test-env-<pr|ref>`; PR mới huỷ lần chạy
   cũ của chính nó, không huỷ môi trường của PR khác.
 
@@ -291,7 +330,7 @@ node .github/scripts/test-env/cli.mjs stop --purge
 
 | Cơ chế | Ở đâu | Hành vi |
 | --- | --- | --- |
-| Danh sách project ref Production | `.github/scripts/test-env/production-refs.json` + `TMS_PRODUCTION_PROJECT_REFS` | nhận diện cả khi ref nằm trong bất kỳ biến nào |
+| Danh sách project ref Production | `.github/scripts/test-env/production-refs.json` + `TMS_PRODUCTION_PROJECT_REFS` | nhận diện ref kể cả khi nó nằm lẫn trong một URL/chuỗi của các biến đích (danh sách `TARGET_ENV_VARS`) |
 | Chặn đích ngoài máy | `assertLocalOnly` trong `lib/guard.mjs` | chặn `start`, `reset`, `test --tier db/e2e`; fail-closed khi không xác định được host |
 | Chặn lệnh thao tác dự án thật | `assertSafeCommand` | từ chối `supabase link`, `db push`, `db pull`, `db remote`, `functions deploy`, `projects`, `secrets` |
 | Không secret trong workflow test | `tms-test-env.yml` | kiểm thử tự động: không có `secrets.` |
@@ -301,13 +340,20 @@ node .github/scripts/test-env/cli.mjs stop --purge
 `doctor` in ra ngay các biến đang trỏ ra ngoài máy — chạy trước khi làm bất cứ
 việc gì trên máy có cấu hình Production.
 
+Phạm vi quét là `TARGET_ENV_VARS` (`SUPABASE_URL`, `SUPABASE_DB_URL`,
+`DATABASE_URL`, `PGHOST`, `PGHOSTADDR`, `VITE_SUPABASE_URL`, `SUPABASE_REST_URL`,
+`TMS_TEST_DB`, `DB_URL`, `SUPABASE_PROJECT_REF`, `SUPABASE_PROJECT_ID`) — đúng
+những biến mà Supabase CLI/psql/Playwright dùng để chọn đích. Biến không nằm trong
+danh sách này không thể đổi đích ghi dữ liệu, nên không bị chặn (tránh chặn nhầm
+máy có cấu hình Production cho việc khác).
+
 ---
 
 ## 10. Xử lý lỗi và phục hồi
 
 | Tình huống | Dấu hiệu | Cách xử lý |
 | --- | --- | --- |
-| Cache dependency hỏng | `Cache node_modules trúng khóa nhưng nội dung không hợp lệ` | tự động `npm ci` lại + ghi marker mới |
+| Cache dependency hỏng | `Cache node_modules trúng khóa nhưng nội dung không hợp lệ` / `node_modules không dùng được: marker lệch khóa|npm ls --depth=0 lỗi` | xoá cây hỏng → `npm ci` lại → ghi marker mới |
 | Trạng thái môi trường hỏng | `state.json` không đọc được | coi như trạng thái rỗng → cài/dựng lại (không báo xanh giả) |
 | Stack treo | `health` FAIL `supabase-api`/`supabase-db` | `start --force` khởi động lại sạch (có thử lại 3 lần) |
 | Khóa của tiến trình chết | `Đã thu hồi khóa cũ của tiến trình đã chết` | tự thu hồi sau TTL, không cần can thiệp tay |
@@ -346,7 +392,16 @@ cat .tms-test-env/envs/local/reports/health.json
   (`lib/supabase-config.mjs`) — không sửa `sed` ở bất kỳ workflow nào.
 - **Thêm project Production mới**: thêm ref vào `production-refs.json`.
 - **Kiểm thử bộ công cụ**: `node --test .github/scripts/test-env/*.test.mjs`
-  (chạy trong `ci.yml`, `ci-workflow-syntax.yml` và `tms-test-env.yml`).
+  (chạy trong `ci.yml`, `ci-workflow-syntax.yml` và `tms-test-env.yml`). Đo độ
+  phủ: `node --test --experimental-test-coverage .github/scripts/test-env/*.test.mjs`.
+- **Xác minh dependency**: `node .github/scripts/test-env/cli.mjs verify-deps`
+  (thêm `--expect-key <khóa>` khi cần kiểm tra đúng khóa cụ thể). Đây là chỗ duy
+  nhất quyết định "node_modules còn dùng được"; đừng viết lại logic này ở YAML.
+- **Smoke test Preview**: `.github/scripts/verify-pages-preview.sh` dùng cho cả hai
+  cổng; thêm cổng mới thì thêm một lời gọi, không viết vòng lặp curl riêng.
+- **Unit test giao diện**: `web/package.json` dùng mẫu `tests/unit/*.test.ts`
+  (không liệt kê từng tệp) để tệp mới tự được chạy; kiểm thử hợp đồng chặn việc
+  quay lại danh sách cứng.
 - **Dọn dẹp máy**: `cli.mjs stop --purge`; cache CI tự hết hạn theo `retention-days`.
 - Không sửa `supabase/config.toml` bằng `sed` trong workflow; dùng
   `cli.mjs config`.
@@ -355,21 +410,40 @@ cat .tms-test-env/envs/local/reports/health.json
 
 ## 12. Số liệu đo
 
-Đo trên chính repo này (sandbox Ubuntu, Node 22.22.3; mạng registry nhanh nên
-`npm ci` nhanh hơn runner GitHub — số trên CI lấy từ log của workflow):
+Đo trên chính repo này (sandbox Ubuntu, Node 22.22.3, đĩa cục bộ, cache npm đã ấm;
+runner GitHub chậm hơn ở bước `npm ci`). Ngày đo: 2026-12-29.
 
 | Bước | Lần đầu | Lần tái sử dụng | Ghi chú |
 | --- | --- | --- | --- |
-| `bootstrap` (dependency) | 3.2s (`npm ci` 144 gói) | **0.08s** (bỏ qua, `fingerprint-match`) | cùng commit, cùng lockfile |
-| `test --tier unit` | 6.5s (toàn bộ unit test) | 6.5s | kết quả test không bao giờ tái sử dụng |
-| Kiểm thử bộ công cụ | 0.9s (65 test) | 0.9s | chạy trong mọi PR đổi `.github/**` |
-| Kiểm tra YAML toàn bộ workflow | 20/20 hợp lệ | — | trước khi sửa: 18/20 (2 workflow không nạp được) |
+| `bootstrap` (dependency) | **5.9s** (`npm ci` 144 gói) | **0.45s** (bỏ qua cài, `reuse · fingerprint-match`) | cùng commit, cùng lockfile |
+| `cli.mjs verify-deps` | — | **0.45s** | marker + `.package-lock.json` + `npm ls --depth=0` |
+| `test --tier unit` | **8.0s** (408 test) | 8.0s | kết quả test không bao giờ tái sử dụng |
+| Kiểm thử bộ công cụ | **1.4s** (106 test) | 1.4s | chạy mỗi lần `.github/**` đổi |
+| `health` | 0.1s (14 check) | — | fail-closed khi `--expect-stack` mà chưa `start` |
+| Smoke test Preview | 0.3s (6 test, HTTP server cục bộ) | — | không phụ thuộc mạng |
+| Kiểm tra YAML toàn bộ | **21 tệp hợp lệ** (20 workflow + 1 action) | — | trước khi sửa: 2 workflow không nạp được |
 
-Số job được bỏ qua hợp lệ / thực sự chạy của từng PR nằm trong log job
-`Xác định phạm vi thay đổi để chọn đường triển khai` và trong `plan` của
-`tms-test-env.yml`; không lưu kết quả xanh vào cache.
+Độ phủ kiểm thử của bộ công cụ (`--experimental-test-coverage`): các module trong
+`.github/scripts/test-env/lib/` đạt **85–99% dòng** (thấp nhất `state.mjs` 78%),
+nhánh 65–95%, hàm 80–100%. `cli.mjs` có độ phủ "trong tiến trình" thấp (~33%) vì
+được kiểm bằng cách chạy thật như tiến trình con (bootstrap/health/status/test),
+không phải bằng import — đó là cách duy nhất chứng minh hành vi thật.
 
----
+Số liệu CI (GitHub Actions, cùng phạm vi thay đổi `.github/**` + `supabase/config.toml`):
+
+| Chỉ số | Trước (main, `ci.yml` cũ) | Sau (nhánh môi trường) |
+| --- | --- | --- |
+| Job `Shared dependency regression` | 121–142s | 143s (kèm thêm 106 test công cụ) |
+| Toàn bộ run CI | 193–215s | 211–220s |
+| Số job trong `ci.yml` | 24 | **23** (gộp job trùng) |
+| `npm ci` trong job kiểm thử | 8 chỗ | còn 5 chỗ, đều thuộc job deploy/preview (cài sạch có chủ đích) |
+| Lần chạy lại cùng commit (job môi trường) | 141s / 155s | **140s / 138s** |
+| Bước `npm ci (web)` khi cache trúng | luôn chạy | `SKIPPED · reuse · fingerprint-match` |
+
+Kết luận trung thực: thời gian job **không giảm rõ rệt** vì job đó còn chạy thêm bộ
+kiểm thử công cụ; phần tiết kiệm nằm ở (a) job không chạy khi phạm vi không đổi
+(14/23 job bỏ hợp lệ), (b) `npm ci` được thay bằng khôi phục cache + `verify-deps`,
+(c) môi trường Supabase được dựng một lần cho nhiều bước thay vì mỗi job tự dựng.
 
 ## 13. Giới hạn đã biết
 
@@ -380,3 +454,10 @@ Số job được bỏ qua hợp lệ / thực sự chạy của từng PR nằm
   không tăng thời gian CI.
 - Cache `web/node_modules` (~283 MB) chỉ dùng cho job kiểm thử; job triển khai
   luôn cài sạch để bản phát hành không phụ thuộc cache.
+- Smoke test Preview cần secret `CLOUDFLARE_API_TOKEN` (chỉ job Preview dùng). Nếu
+  domain Preview bị Cloudflare Access bảo vệ, script báo `::notice::` và không đòi
+  HTML công khai — bảo vệ được giữ nguyên, nhưng nghĩa là nội dung HTML không được
+  kiểm tra tự động trong trường hợp đó.
+- Một số nhánh IO chưa có test đơn vị: `npm ls` thật trong `installed-tree.mjs`,
+  `isPortFree` mở socket thật. Chúng được kiểm bằng chạy thật trên CI (job môi
+  trường) chứ không phải unit test; danh sách này nằm trong báo cáo độ phủ.

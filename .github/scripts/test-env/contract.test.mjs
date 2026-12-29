@@ -86,6 +86,16 @@ test('job triển khai không dùng cache node_modules (thuần khiết khi phá
   }
 });
 
+test('lệnh chạy toàn bộ unit test không dùng danh sách cứng (dễ bỏ sót tệp mới)', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'web/package.json'), 'utf8'));
+  const script = pkg.scripts['test:unit'] ?? '';
+  // Danh sách cứng từng làm `npm run test:unit` bỏ sót tests/unit/parcels.test.ts
+  // (405 test thay vì 408) và vẫn im lặng với tệp đã bị xoá.
+  assert.match(script, /tests\/unit\/\*\.test\.ts/, 'phải dùng mẫu glob để tự nhận tệp mới');
+  const hardcoded = script.match(/tests\/unit\/[\w.-]+\.test\.ts/g) ?? [];
+  assert.ok(hardcoded.length <= 1, `không được liệt kê cứng từng tệp (đang có ${hardcoded.length})`);
+});
+
 test('không phát section Supabase đã bị CLI 3.x loại bỏ', () => {
   const ports = fs.readFileSync(path.join(REPO_ROOT, '.github/scripts/test-env/lib/ports.mjs'), 'utf8');
   const config = fs.readFileSync(path.join(REPO_ROOT, '.github/scripts/test-env/lib/supabase-config.mjs'), 'utf8');

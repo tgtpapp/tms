@@ -95,11 +95,13 @@ export function writeState(repoRoot, envId, state, env = process.env) {
  * chỉ dùng lại khi khóa đầu vào trùng khớp VÀ trạng thái thực tế còn hợp lệ.
  * `force` luôn thắng (dùng khi cần clean setup).
  */
-export function decideReuse({ record, key, valid, force = false }) {
+export function decideReuse({ record, key, valid, force = false, invalidReason = 'state-invalid' }) {
   if (force) return { reuse: false, reason: 'forced-clean-setup' };
   if (!record) return { reuse: false, reason: 'no-record' };
   if (record.key !== key) return { reuse: false, reason: `fingerprint-changed (${record.key ?? 'none'} → ${key})` };
-  if (!valid) return { reuse: false, reason: 'state-invalid' };
+  // `invalidReason` do nơi gọi truyền vào (ví dụ cây node_modules hỏng) để log nói
+  // đúng nguyên nhân, không gộp chung thành "state-invalid".
+  if (!valid) return { reuse: false, reason: invalidReason };
   return { reuse: true, reason: 'fingerprint-match' };
 }
 

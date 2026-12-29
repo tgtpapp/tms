@@ -1111,9 +1111,24 @@ jobs:
       - name: Cài thư viện và dựng giao diện Preview
         working-directory: web
         run: npm ci --no-audit --no-fund && npm run build
+      - name: Khẳng định bản dựng Preview nhà xe có khung ứng dụng
+        working-directory: web
+        run: |
+          test -s dist/index.html
+          grep -Fq '<title>TMS · Preview</title>' dist/index.html
+          grep -Fq 'id="root"' dist/index.html
       - name: Triển khai Preview riêng cho PR
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
+      - name: Smoke test Preview nhà xe (phải mở được trước khi xét Production)
+        env:
+          PREVIEW_ATTEMPTS: '12'
+          PREVIEW_DELAY: '5'
+        run: |
+          bash .github/scripts/verify-pages-preview.sh \
+            "https://${CF_PAGES_BRANCH}.${CF_PAGES_PROJECT}.pages.dev/" \
+            '<title>TMS · Preview</title>' \
+            'Preview nhà xe'
 
   admin-preview:
     name: Đưa cổng Super Admin lên Cloudflare Pages (Preview PR, dự án tmsadmin)
@@ -1162,27 +1177,15 @@ jobs:
       - name: Triển khai Preview riêng cho PR (dự án tmsadmin)
         working-directory: web
         run: npx --yes wrangler@3 pages deploy dist-admin --project-name "$CF_PAGES_PROJECT" --branch "$CF_PAGES_BRANCH" --commit-hash "$GITHUB_SHA"
-      - name: Xác nhận cổng Super Admin mở được tại domain Preview root
+      - name: Smoke test Preview Super Admin (cùng logic với preview nhà xe)
+        env:
+          PREVIEW_ATTEMPTS: '12'
+          PREVIEW_DELAY: '5'
         run: |
-          url="https://${CF_PAGES_BRANCH}.${CF_PAGES_PROJECT}.pages.dev/"
-          for attempt in $(seq 1 12); do
-            status="$(curl -sS -L -o /tmp/admin-preview.html -w '%{http_code}' "$url" || true)"
-            if [ "$status" = "200" ] && grep -q '<title>TMS AI – Trung tâm quản trị nền tảng</title>' /tmp/admin-preview.html; then
-              echo "Super Admin Preview root OK: $url"
-              exit 0
-            fi
-            if grep -Eqi 'cloudflareaccess\.com|Cloudflare Access|Zero Trust' /tmp/admin-preview.html 2>/dev/null; then
-              echo "::notice::Super Admin Preview được bảo vệ bởi Cloudflare Access; giữ nguyên bảo vệ, bỏ qua kiểm tra HTML công khai."
-              exit 0
-            fi
-            if [ "$status" = "200" ]; then
-              echo "::error::Preview trả HTML không phải Super Admin và không xác định là trang Cloudflare Access: $url"
-              exit 1
-            fi
-            sleep 5
-          done
-          echo "::error::Không truy cập được Super Admin Preview root sau 60 giây: $url"
-          exit 1
+          bash .github/scripts/verify-pages-preview.sh \
+            "https://${CF_PAGES_BRANCH}.${CF_PAGES_PROJECT}.pages.dev/" \
+            '<title>TMS AI – Trung tâm quản trị nền tảng</title>' \
+            'Preview Super Admin'
 
   admin-deploy:
     name: Đưa cổng Super Admin lên Cloudflare Pages (tmsadmin, nhánh main)

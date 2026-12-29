@@ -8,7 +8,7 @@ import { findLatestOpenCodeRun, isValidIssueNumber, mapOpenCodeRunStatus, OPENCO
 import { buildModuleTaskIssue, decideModuleTaskDedup, findOpenDraftModuleTaskPullRequest, isWorkflowScopeEnforced, mapOpenCodeTaskStatus as mapModuleTaskStatus, MODULE_TASK_KIND, needsLiveModuleTaskReverification, validateModuleTaskInput } from "./module-task.ts";
 import { dispatchOpenCodeTaskCore, type OpenCodeDeps } from "./dispatch-core.ts";
 import { decideSlotReleases, normalizeOpenCodeTaskScope, SA05_WORKFLOW_FILES, SLOT_TTL_MINUTES, summarizeStopEvidence, type SlotClaimOutcome, type WorkflowActiveState } from "./slots.ts";
-import { isScheduleModeKnown, isWithinWindow, localScheduleParts, type ScheduleSettings } from "./schedule.ts";
+import { isDayAllowed, isScheduleModeKnown, isWithinWindow, localScheduleParts, type ScheduleSettings } from "./schedule.ts";
 import { evaluateCronHealth, type CronHealth } from "./reconcile.ts";
 import { canAdoptCheckpoint, collectIncompleteReasons, decideScanContinuation, finalizeScanOutcome, filterRemainingFiles, hasPermanentCoverageBlocker, mergeCheckpointProgress, shouldPersistProgress, MAX_CONSECUTIVE_SCAN_ERRORS, MAX_SCAN_INVOCATIONS, SCAN_DEADLINE_MS, SCAN_HISTORY_LIMIT, SCAN_LEASE_MS, type ScanCheckpointRow, type ScanCheckpointStatus } from "./scan-checkpoint.ts";
 
@@ -436,14 +436,10 @@ const excluded = (name: string) =>
 const isUuid = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
+// Ủy quyền cho bản thuần đã kiểm thử trong schedule.ts — bản sao tại chỗ trước
+// đây trùng logic và rơi xuống nhánh date_range khi mode lạ (xem §30).
 function isScheduleDayAllowed(settings: ScheduleSettings, local: ReturnType<typeof localScheduleParts>): boolean {
-  const selectedDates = (settings.selected_dates ?? []) as string[];
-  const selectedToday = selectedDates.includes(local.date);
-  const dateRangeToday = Boolean(settings.date_from && settings.date_to && settings.date_from <= local.date && local.date <= settings.date_to);
-  const recurringToday = ((settings.weekdays ?? []) as number[]).includes(local.weekday);
-  return settings.schedule_mode === "manual" ? selectedToday
-    : settings.schedule_mode === "recurring" ? recurringToday || selectedToday
-    : dateRangeToday || selectedToday;
+  return isDayAllowed(settings, local);
 }
 
 // Dọn slot: nhả slot OpenCode có run kết thúc/không materialize, slot nhánh không còn
@@ -486,6 +482,7 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
       // Không đọc được GitHub → không đưa quyết định dựa trên run; chỉ TTL sweep còn hiệu lực.
       opencodeRuns: githubReadable ? opencodeRuns : [],
       activeBranchNames: githubReadable ? activeBranchNames : new Set([...slots.filter(s => s.kind === "branch").map(s => s.scope)]),
+      opencodeRunsReadable,
       nowMs: Date.now(),
     });
     let released = 0;
@@ -1621,6 +1618,9 @@ async function handleRequest(req: Request) {
     // nếu pg_net không wake được function thì last_tick_at sẽ stale → unhealthy).
     await service.rpc("platform_self_heal_cron_heartbeat_record", { p_result: "ticked" });
 
+    // Mọi lỗi sau mốc heartbeat phải được ghi lại thành `error:...` — nếu không,
+    // evaluateCronHealth sẽ báo xanh giả trong khi tick thực chất đang hỏng (§30).
+    try {
     // Đối soát run tồn đọng chạy ở MỌI tick (idempotent): run pending quá hạn hoặc
     // running mất tim đập worker → `failure` kèm bằng chứng; không bao giờ tự đặt success.
     const { data: reconciled } = await service.rpc("platform_self_heal_runs_reconcile_stale");
@@ -1632,7 +1632,7 @@ async function handleRequest(req: Request) {
       .from("platform_self_heal_settings")
       .select("enabled,stop_requested,schedule_mode,start_time,end_time,weekdays,date_from,date_to,selected_dates")
       .eq("id", true).maybeSingle();
-    if (settingsError) return json(500, { error: "Không đọc được lịch bảo trì." });
+    if (settingsError) throw new Error("Không đọc được lịch bảo trì.");
     if (!settings?.enabled || settings.stop_requested) return json(200, { skipped: true, reason: "disabled_or_stopped", reconciled: (reconciled ?? []).length });
 
     // Mode lạ → fail-closed (không rơi vào nhánh date_range vô chủ như logic cũ).
@@ -1677,7 +1677,7 @@ async function handleRequest(req: Request) {
     const { data: existing, error: existingError } = await service.from("platform_self_heal_runs")
       .select("id,status").eq("mode", "scheduled").contains("details", { scheduled_slot: scheduledSlot })
       .limit(1);
-    if (existingError) return json(500, { error: "Không kiểm tra được chu kỳ bảo trì hiện tại." });
+    if (existingError) throw new Error("Không kiểm tra được chu kỳ bảo trì hiện tại.");
     if (existing?.length) return json(200, { skipped: true, reason: "already_ran_this_slot", run_id: existing[0].id });
 
     const { data: created, error: createError } = await service.from("platform_self_heal_runs")
@@ -1686,8 +1686,14 @@ async function handleRequest(req: Request) {
     if (createError?.code === "23505") {
       return json(200, { skipped: true, reason: "already_ran_this_slot" });
     }
-    if (createError || !created) return json(500, { error: "Không tạo được yêu cầu bảo trì theo lịch." });
+    if (createError || !created) throw new Error("Không tạo được yêu cầu bảo trì theo lịch.");
     return await scanAndDispatch(service, created.id, created as Record<string, unknown>);
+    } catch (error) {
+      const message = String((error as Error)?.message ?? error).slice(0, 200);
+      await service.rpc("platform_self_heal_cron_heartbeat_record", { p_result: `error:${message}` })
+        .then(() => undefined, () => undefined);
+      return json(500, { error: `Cron tick lỗi: ${message}` });
+    }
   }
 
   const auth = req.headers.get("Authorization") ?? "";

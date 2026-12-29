@@ -52,9 +52,13 @@ export function isDayAllowed(settings: ScheduleSettings, local: ScheduleParts): 
   const dateRangeToday = Boolean(settings.date_from && settings.date_to
     && settings.date_from <= local.date && local.date <= settings.date_to);
   const recurringToday = ((settings.weekdays ?? []) as number[]).includes(local.weekday);
+  // Mode lạ (gõ sai/giá trị hỏng) → KHÔNG cho phép: nhánh cuối mặc định theo
+  // date_range trước đây có thể tự dispatch khi cấu hình hỏng, trái học thuyết
+  // fail-closed (isScheduleModeKnown). Chỉ ba mode đã biết mới có ngữ nghĩa.
   const dayAllowed = settings.schedule_mode === "manual" ? selectedToday
     : settings.schedule_mode === "recurring" ? recurringToday || selectedToday
-    : dateRangeToday || selectedToday;
+    : settings.schedule_mode === "date_range" ? dateRangeToday || selectedToday
+    : false;
   return dayAllowed;
 }
 

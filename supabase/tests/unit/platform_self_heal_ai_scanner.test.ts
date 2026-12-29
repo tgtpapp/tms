@@ -750,6 +750,8 @@ Deno.test("schedule: day allowed follows mode semantics; unknown mode is not rec
   assertEquals(isScheduleModeKnown("date_range"), true);
   assertEquals(isScheduleModeKnown("hourly"), false);
   assertEquals(isScheduleModeKnown(""), false);
+  // Mode lạ phải fail-closed ngay tại hàm thuần, không rơi xuống nhánh date_range (§30).
+  assertEquals(isDayAllowed({ ...base, schedule_mode: "hourly", date_from: "2026-12-25", date_to: "2026-12-31", selected_dates: ["2026-12-27"] }, sunday), false);
 });
 
 Deno.test("schedule: tick allowed requires both allowed day and inside window", () => {

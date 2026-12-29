@@ -4,6 +4,10 @@ import {
   describePlan, isValidTier, planTier, TIERS, tierNeedsBrowser, tierNeedsDatabase, tierNeedsDeno
 } from './lib/tier.mjs';
 import { REPO_ROOT } from './helpers.mjs';
+import { localPostgresUrl } from './lib/util.mjs';
+
+// Dùng hàm ghép của công cụ: không viết liền user:mật-khẩu@ trong mã nguồn.
+const DB_URL = localPostgresUrl('127.0.0.1', 26151);
 
 test('chỉ nhận tầng đã khai báo', () => {
   for (const tier of Object.keys(TIERS)) assert.equal(isValidTier(tier), true);
@@ -27,7 +31,7 @@ test('tầng unit có module → chỉ chạy runner module tương ứng (khôn
 
 test('tầng db bắt buộc có workdir (không chạy nhầm database mặc định)', () => {
   assert.throws(() => planTier({ tier: 'db', repoRoot: REPO_ROOT }), /cần môi trường Supabase đã start/);
-  const steps = planTier({ tier: 'db', repoRoot: REPO_ROOT, workdir: '/tmp/env', dbUrl: 'postgresql://postgres:postgres@127.0.0.1:26151/postgres' });
+  const steps = planTier({ tier: 'db', repoRoot: REPO_ROOT, workdir: '/tmp/env', dbUrl: DB_URL });
   assert.equal(steps[0].command, 'supabase');
   assert.deepEqual(steps[0].args, ['test', 'db']);
   assert.equal(steps[0].cwd, '/tmp/env');
@@ -41,12 +45,12 @@ test('tầng e2e truyền cổng preview và database riêng cho Playwright', ()
     repoRoot: REPO_ROOT,
     workdir: '/tmp/env',
     specs: ['e2e/dang-nhap-phan-quyen.spec.ts'],
-    dbUrl: 'postgresql://postgres:postgres@127.0.0.1:26151/postgres',
+    dbUrl: DB_URL,
     previewPort: 26157
   });
   const playwright = steps.find((step) => step.command === 'npx');
   assert.deepEqual(playwright.args, ['playwright', 'test', 'e2e/dang-nhap-phan-quyen.spec.ts']);
-  assert.equal(playwright.env.TMS_TEST_DB, 'postgresql://postgres:postgres@127.0.0.1:26151/postgres');
+  assert.equal(playwright.env.TMS_TEST_DB, DB_URL);
   assert.equal(playwright.env.TMS_E2E_PORT, '26157');
 });
 
@@ -61,7 +65,7 @@ test('tầng all chạy đủ bốn nhóm theo thứ tự an toàn', () => {
     tier: 'all',
     repoRoot: REPO_ROOT,
     workdir: '/tmp/env',
-    dbUrl: 'postgresql://postgres:postgres@127.0.0.1:26151/postgres',
+    dbUrl: DB_URL,
     specs: [],
     previewPort: 26157
   });

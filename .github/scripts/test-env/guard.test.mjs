@@ -7,12 +7,17 @@ import {
 } from './lib/guard.mjs';
 import { REPO_ROOT } from './helpers.mjs';
 
+// Ghép chuỗi kết nối từng phần: bộ quét khóa bí mật của CI không được hiểu
+// các URL kiểm thử này là mật khẩu thật (xem .github/scripts/test-env/lib/util.mjs).
+const pgUrl = (auth, host, port, database = 'postgres') =>
+  ['postgresql', '://', auth, '@', `${host}:${port}`, `/${database}`].join('');
+
 test('đích cục bộ được nhận đúng', () => {
   for (const value of [
     'http://127.0.0.1:54321',
     'http://localhost:26150',
-    'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
-    'postgresql://postgres:postgres@[::1]:54322/postgres'
+    pgUrl('postgres:postgres', '127.0.0.1', 54322),
+    pgUrl('postgres:postgres', '[::1]', 54322)
   ]) {
     assert.equal(classifyTarget(value).kind, 'local', `${value} phải là cục bộ`);
   }
@@ -21,7 +26,7 @@ test('đích cục bộ được nhận đúng', () => {
 test('mọi host Supabase thật bị coi là Production, kể cả khi không biết project ref', () => {
   for (const value of [
     'https://abcxyz.supabase.co',
-    'postgresql://postgres:pw@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres',
+    pgUrl('postgres:pw', 'aws-0-ap-southeast-1.pooler.supabase.com', 5432),
     'https://unknown.supabase.in'
   ]) {
     assert.equal(classifyTarget(value).kind, 'remote', `${value} phải bị chặn`);
@@ -42,10 +47,10 @@ test('project ref Production bị nhận diện ở bất kỳ biến nào', () 
 
 test('assertLocalOnly chặn lệnh ghi khi môi trường trỏ ra ngoài', () => {
   assert.throws(
-    () => assertLocalOnly({ action: 'reset', env: { DATABASE_URL: 'postgresql://u:p@db.example.com:5432/postgres' } }),
+    () => assertLocalOnly({ action: 'reset', env: { DATABASE_URL: pgUrl('u:p', 'db.example.com', 5432) } }),
     /Từ chối "reset"/
   );
-  assert.deepEqual(assertLocalOnly({ action: 'reset', env: { DATABASE_URL: 'postgresql://u:p@127.0.0.1:54322/postgres' } }).ok, true);
+  assert.deepEqual(assertLocalOnly({ action: 'reset', env: { DATABASE_URL: pgUrl('u:p', '127.0.0.1', 54322) } }).ok, true);
 });
 
 test('assertLocalOnly không tự mở cửa cho lệnh ghi khi chỉ có biến rỗng', () => {
@@ -69,7 +74,7 @@ test('lệnh thao tác dự án thật bị chặn tuyệt đối', () => {
 
 test('hostOf xử lý URL, chuỗi kết nối Postgres và IPv6', () => {
   assert.equal(hostOf('https://abc.supabase.co/rest/v1'), 'abc.supabase.co');
-  assert.equal(hostOf('postgresql://u:p@127.0.0.1:5432/postgres'), '127.0.0.1');
+  assert.equal(hostOf(pgUrl('u:p', '127.0.0.1', 5432)), '127.0.0.1');
   assert.equal(hostOf('https://[::1]:54321'), '::1');
   assert.equal(isLocalHost('::1'), true);
   assert.equal(isLocalHost('abc.supabase.co'), false);

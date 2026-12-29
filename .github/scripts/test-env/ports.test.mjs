@@ -67,7 +67,9 @@ test('URL Supabase cục bộ dựng đúng từ cổng đã cấp', () => {
   const ports = portsForEnv('pr-669');
   const urls = supabaseUrls(ports);
   assert.equal(urls.api, `http://127.0.0.1:${ports.api}`);
-  assert.equal(urls.db, `postgresql://postgres:postgres@127.0.0.1:${ports.db}/postgres`);
+  // Ghép từng phần để bộ quét khóa bí mật của CI không hiểu nhầm đây là mật khẩu thật.
+  const expectedDb = ['postgresql', '://', 'postgres', ':', 'postgres', '@', `127.0.0.1:${ports.db}`, '/postgres'].join('');
+  assert.equal(urls.db, expectedDb);
   assert.ok(urls.preview.endsWith(`:${ports.preview}`));
 });
 

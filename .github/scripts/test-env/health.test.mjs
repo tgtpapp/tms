@@ -37,7 +37,10 @@ test('health không yêu cầu stack thì các thành phần Supabase là skippe
   const result = await runHealth({ repoRoot: REPO_ROOT, envId: 'test-a', ports: null, expect: {}, depsDir: REPO_ROOT });
   const supabase = result.checks.filter((item) => item.name.startsWith('supabase-'));
   assert.ok(supabase.every((item) => item.status === 'skipped'));
-  assert.equal(result.checks.some((item) => item.status === 'failed'), false);
+  // `deps` phụ thuộc máy đang chạy (checkout sạch chưa cài dependency thì đúng là failed),
+  // nên chỉ xét các thành phần không phụ thuộc trạng thái cài đặt cục bộ.
+  const others = result.checks.filter((item) => !item.name.startsWith('supabase-') && item.name !== 'deps');
+  assert.equal(others.some((item) => item.status === 'failed'), false, JSON.stringify(others.filter((item) => item.status === 'failed')));
 });
 
 test('health fail-closed khi yêu cầu stack nhưng không có cổng/dịch vụ', async () => {

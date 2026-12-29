@@ -96,6 +96,24 @@ test('action dùng chung khóa cache theo dấu vân tay và kiểm tra tính h�
   assert.ok(playwrightKey, 'khóa Playwright phải lấy từ fingerprint (cùng tiền tố khóa cũ)');
 });
 
+test('không tệp nào của công cụ chứa chuỗi mà bộ quét khóa bí mật của ci.yml coi là mật khẩu', () => {
+  // Cùng biểu thức với bước "Không để lộ khóa bí mật" trong ci.yml.
+  const secretPattern = /(sb_secret_[A-Za-z0-9_-]{10,})|(postgres(ql)?:\/\/[^:/\s]+:[^@\s]+@)|(eyJhbGciOi[A-Za-z0-9_-]{20,})/;
+  const offenders = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(mjs|json|sql|md)$/.test(entry.name) && secretPattern.test(fs.readFileSync(full, 'utf8'))) {
+        offenders.push(path.relative(REPO_ROOT, full));
+      }
+    }
+  };
+  walk(path.join(REPO_ROOT, '.github/scripts/test-env'));
+  assert.deepEqual(offenders, [], `phải ghép chuỗi kết nối từng phần, không viết liền user:mật-khẩu@: ${offenders.join(', ')}`);
+  assert.doesNotMatch(docs, /postgres(ql)?:\/\/[^:/\s]+:[^@\s]+@/, 'tài liệu không được chứa mẫu user:mật-khẩu@');
+});
+
 test('.tms-test-env nằm ngoài git', () => {
   assert.match(gitignore, /^\.tms-test-env\/$/m);
 });

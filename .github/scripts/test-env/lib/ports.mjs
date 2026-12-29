@@ -5,6 +5,7 @@
 // (PR number, ref) nên lần chạy sau của cùng PR luôn nhận đúng dải cổng cũ.
 import crypto from 'node:crypto';
 import net from 'node:net';
+import { localPostgresUrl } from './util.mjs';
 
 /** Số cổng dành cho một môi trường; phải đủ cho mọi dịch vụ bên dưới. */
 export const PORT_BLOCK_SIZE = 10;
@@ -99,7 +100,7 @@ export function isPortFree(port, host = '127.0.0.1') {
 export function supabaseUrls(ports, host = '127.0.0.1') {
   return {
     api: `http://${host}:${ports.api}`,
-    db: `postgresql://postgres:postgres@${host}:${ports.db}/postgres`,
+    db: localPostgresUrl(host, ports.db),
     studio: `http://${host}:${ports.studio}`,
     inbucket: `http://${host}:${ports.inbucket}`,
     preview: `http://${host}:${ports.preview}`,

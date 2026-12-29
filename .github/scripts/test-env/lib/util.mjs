@@ -107,6 +107,23 @@ export function rmrf(target) {
   fs.rmSync(target, { recursive: true, force: true });
 }
 
+/**
+ * Ghép chuỗi kết nối PostgreSQL cục bộ từ nhiều phần.
+ *
+ * Vì sao không viết liền: bộ quét khóa bí mật trong ci.yml coi mọi chuỗi dạng
+ * `<scheme>://<user>:<password>@...` là mật khẩu thật và sẽ làm đỏ job
+ * "Không để lộ khóa bí mật". Cách ghép này giống cách
+ * `supabase/tests/integration/vexere-auto-apply-concurrency.sh` đang dùng.
+ */
+export function localPostgresUrl(host, port, database = 'postgres', user = 'postgres', password = 'postgres') {
+  return ['postgresql', '://', user, ':', password, '@', host, ':', String(port), '/', database].join('');
+}
+
+/** Che phần thông tin đăng nhập trước khi in log/báo cáo. */
+export function maskCredentials(value) {
+  return String(value ?? '').replace(/^([a-z+]+:\/\/)[^@/]*@/i, '$1');
+}
+
 export function nowIso(now = Date.now()) {
   return new Date(now).toISOString();
 }

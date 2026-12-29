@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  appendGithubOutput, appendStepSummary, ensureDir, formatMs, readJson, rmrf, run, writeJsonAtomic, nowIso
+  appendGithubOutput, appendStepSummary, ensureDir, formatMs, maskCredentials, readJson, rmrf, run, writeJsonAtomic, nowIso
 } from './lib/util.mjs';
 import { fingerprint, fingerprintSummary } from './lib/fingerprint.mjs';
 import {
@@ -699,6 +699,9 @@ async function cmdStatus() {
     envDir: ctx.envDir,
     ports,
     urls: ports ? supabaseUrls(ports) : null,
+    urlsMasked: ports
+      ? Object.fromEntries(Object.entries(supabaseUrls(ports)).map(([name, value]) => [name, maskCredentials(value)]))
+      : null,
     fingerprintKeys: fp.keys,
     cacheKeys: fp.cacheKeys,
     components: summary.components,

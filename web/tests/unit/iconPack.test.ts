@@ -55,10 +55,10 @@ test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện kh
 });
 
 
-test('icon pack: chỉ giữ duy nhất bộ Material Symbols Rounded và chuẩn hóa lựa chọn cũ', () => {
-  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ['material-rounded']);
+test('icon pack: giữ Material Symbols làm mặc định và đủ 10 bộ preview theo đúng thứ tự', () => {
+  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ['material-rounded', 'lucide-modern', 'phosphor', 'iconoir', 'tabler', 'ai-chrome-3d', 'ai-holographic', 'ai-liquid-glass', 'ai-sculpted-ceramic', 'ai-iridescent-titanium', 'ai-soft-clay-3d']);
   assert.equal(ICON_PACK_DEF, 'material-rounded');
-  assert.match(ICON_PACKS[0]!.desc, /Material Symbols/);
+  assert.match(ICON_PACKS[0]!.desc, /đang được áp dụng/);
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const legacyPacks = ['outline', 'solid', 'rounded', 'colored', 'ai-neural', 'glassy'];
   const values = new Map<string, string>(legacyPacks.map((pack) => [`tms_icon_pack_${pack}-user`, pack] as const));

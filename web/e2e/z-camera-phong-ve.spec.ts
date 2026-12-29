@@ -243,7 +243,7 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
   // Đóng modal để chuyển sang Bán vé: video/ảnh chạy trong CameraDock và vẫn là cùng một phần tử/session.
   await page.getByRole('button', { name: 'Đóng cửa sổ' }).click();
   await expect(page.getByTestId('cam-dock')).toBeVisible();
-  await page.locator('.mtab-bar button.mtab').filter({ hasText: /^Bán vé$/ }).click();
+  await page.locator('.mtab-bar button.mtab[data-nav-label="Bán vé"]').click();
   await expect(page.locator('.mtab-bar button.mtab[aria-current="page"]')).toContainText('Bán vé');
   await expect(page.getByTestId('cam-dock')).toBeVisible();
   expect(imageRequests).toBe(2);

@@ -37,19 +37,19 @@ if (missingMenu.length) { console.error('Navigation icon not mapped:', missingMe
 
 // Every Material Symbols navigation key must also resolve to native AI artwork;
 // otherwise a selected AI pack silently falls back to Material Symbols.
-const aiBody = iconSource.match(/const AI_SHAPE[^=]*= \\{([\\s\\S]*?)\\n\\};/)?.[1] ?? '';
-const aiMap = new Map([...aiBody.matchAll(/(?:'([^']+)'|([A-Za-z][\\w-]*))\\s*:\\s*'([^']+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
+const aiBody = iconSource.match(/const AI_SHAPE[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? '';
+const aiMap = new Map([...aiBody.matchAll(/(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*'([^']+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
 const missingAiKeys = [...mapped].filter((name) => !aiMap.has(name));
 const artworkSource = readFileSync('src/components/IconPackArtwork.tsx', 'utf8');
-const shapeKeys = new Set([...artworkSource.matchAll(/^\\s{2}([A-Za-z][\\w]*)\\s*:\\s*\\{/gm)].map((m) => m[1]));
+const shapeKeys = new Set([...artworkSource.matchAll(/^\s{2}([A-Za-z][\w]*)\s*:\s*\{/gm)].map((m) => m[1]));
 const missingAiShapes = [...aiMap].filter(([, glyph]) => !shapeKeys.has(glyph)).map(([name, glyph]) => `${name} -> ${glyph}`);
 const legacyRendered = [];
 const scanJsx = (dir) => readdirSync(dir).forEach((file) => {
   const path = join(dir, file);
   if (statSync(path).isDirectory()) return scanJsx(path);
-  if (!/\\.tsx?$/.test(file)) return;
+  if (!/\.tsx?$/.test(file)) return;
   const source = readFileSync(path, 'utf8');
-  if (/<i\\b[^>]*className=\\{?["'`][^"'`}]*\\bfi(?:-rr)?-[a-z0-9-]+/i.test(source)) legacyRendered.push(path);
+  if (/<i\b[^>]*className=\{?["'`][^"'`}]*\bfi(?:-rr)?-[a-z0-9-]+/i.test(source)) legacyRendered.push(path);
 });
 scanJsx('src');
 if (missingAiKeys.length || missingAiShapes.length || legacyRendered.length) {

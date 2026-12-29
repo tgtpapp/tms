@@ -114,6 +114,15 @@ const ghHeaders = {
   "X-GitHub-Api-Version": "2022-11-28",
   "User-Agent": "TMS-AI-Self-Healing",
 };
+
+// Mọi lời gọi GitHub API đều có timeout (§40): fetch không timeout có thể treo
+// tới khi nền tảng giết invocation, giữ slot/lease và treo lượt quét/giao việc.
+// AbortError/TimeoutError lan truyền như lỗi mạng hiện có — các điểm gọi đã có
+// .catch hoặc đường lỗi fail-closed tương ứng.
+const GH_FETCH_TIMEOUT_MS = 20_000;
+function ghFetch(input: string, init?: RequestInit): Promise<Response> {
+  return fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(GH_FETCH_TIMEOUT_MS) });
+}
 type ScanContext = {
   runId: string;
   service: ReturnType<typeof createClient<any>>;
@@ -165,7 +174,7 @@ async function persistCancelledCheckpoint(
 }
 
 async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
-  const refResponse = await fetch(`https://api.github.com/repos/${REPO}/git/ref/heads/main`, { headers: ghHeaders });
+  const refResponse = await ghFetch(`https://api.github.com/repos/${REPO}/git/ref/heads/main`, { headers: ghHeaders });
   if (!refResponse.ok) throw new Error(`Không đọc được commit main để quét (HTTP ${refResponse.status}).`);
   const refPayload = await refResponse.json() as { object?: { sha?: string } };
   const commitSha = refPayload.object?.sha ?? "";
@@ -173,11 +182,11 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
 
   try {
   const [treeResponse, ownershipResponse, dependencyResponse, ciResponse, allowlistResponse] = await Promise.all([
-    fetch(`https://api.github.com/repos/${REPO}/git/trees/${commitSha}?recursive=1`, { headers: ghHeaders }),
-    fetch(`https://api.github.com/repos/${REPO}/contents/.github/module-ownership.json?ref=${commitSha}`, { headers: ghHeaders }),
-    fetch(`https://api.github.com/repos/${REPO}/dependabot/alerts?state=open&per_page=100`, { headers: ghHeaders }),
-    fetch(`https://api.github.com/repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&per_page=1`, { headers: ghHeaders }),
-    fetch(`https://api.github.com/repos/${REPO}/contents/supabase/functions/platform-self-heal/scan-allowlist.json?ref=${commitSha}`, { headers: ghHeaders }),
+    ghFetch(`https://api.github.com/repos/${REPO}/git/trees/${commitSha}?recursive=1`, { headers: ghHeaders }),
+    ghFetch(`https://api.github.com/repos/${REPO}/contents/.github/module-ownership.json?ref=${commitSha}`, { headers: ghHeaders }),
+    ghFetch(`https://api.github.com/repos/${REPO}/dependabot/alerts?state=open&per_page=100`, { headers: ghHeaders }),
+    ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&per_page=1`, { headers: ghHeaders }),
+    ghFetch(`https://api.github.com/repos/${REPO}/contents/supabase/functions/platform-self-heal/scan-allowlist.json?ref=${commitSha}`, { headers: ghHeaders }),
   ]);
   if (!treeResponse.ok) throw new Error(`Không đọc được Git tree (HTTP ${treeResponse.status}).`);
   if (!ownershipResponse.ok) throw new Error(`Không đọc được ownership manifest (HTTP ${ownershipResponse.status}); từ chối quét khi chưa thể loại trừ M07.`);
@@ -256,7 +265,7 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
       if (Date.now() > deadlineAt) { deadlineReached = true; return; }
       const file = remaining[cursor++];
       try {
-        const response = await fetch(`https://api.github.com/repos/${REPO}/git/blobs/${file.sha}`, { headers: ghHeaders });
+        const response = await ghFetch(`https://api.github.com/repos/${REPO}/git/blobs/${file.sha}`, { headers: ghHeaders });
         if (!response.ok) { newlyFailed.push(file.path); continue; }
         const blob = await response.json() as { content?: string; encoding?: string };
         if (blob.encoding !== "base64" || !blob.content) { newlyFailed.push(file.path); continue; }
@@ -287,7 +296,7 @@ async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
     .sort((a, b) => a.path.localeCompare(b.path));
   for (const lockfile of lockfileCandidates) {
     try {
-      const lockResponse = await fetch(`https://api.github.com/repos/${REPO}/git/blobs/${lockfile.sha}`, { headers: ghHeaders });
+      const lockResponse = await ghFetch(`https://api.github.com/repos/${REPO}/git/blobs/${lockfile.sha}`, { headers: ghHeaders });
       if (!lockResponse.ok) { lockfileReadFailures++; continue; }
       const lockBlob = await lockResponse.json() as { content?: string; encoding?: string };
       if (lockBlob.encoding !== "base64" || !lockBlob.content) { lockfileReadFailures++; continue; }
@@ -461,7 +470,7 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
     // khiến run của slot cũ hơn 100 run gần nhất bị coi là "không materialize".
     let opencodeRunsReadable = true;
     for (let page = 1; page <= 3 && opencodeRunsReadable; page++) {
-      const pageResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
+      const pageResponse = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
       if (!pageResponse.ok) { opencodeRunsReadable = false; opencodeRuns = []; break; }
       const pageRuns = ((await pageResponse.json()) as { workflow_runs?: WorkflowRunLite[] }).workflow_runs ?? [];
       opencodeRuns.push(...pageRuns);
@@ -865,12 +874,12 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
 
   const candidates: Array<{ name: string; sha: string; ciRunId: string }> = [];
   for (let page = 1; page <= 5 && candidates.length < maxConcurrentBranches; page++) {
-    const branchesResponse = await fetch(`https://api.github.com/repos/${REPO}/branches?per_page=100&page=${page}`, { headers: ghHeaders });
+    const branchesResponse = await ghFetch(`https://api.github.com/repos/${REPO}/branches?per_page=100&page=${page}`, { headers: ghHeaders });
     if (!branchesResponse.ok) return json(502, { error: `Không đọc được danh sách nhánh GitHub (HTTP ${branchesResponse.status}).` });
     const branches = await branchesResponse.json() as Array<{ name: string; protected: boolean; commit: { sha: string } }>;
     for (const branch of branches) {
       if (excluded(branch.name) || branch.protected) continue;
-      const runsResponse = await fetch(
+      const runsResponse = await ghFetch(
         `https://api.github.com/repos/${REPO}/actions/workflows/ci.yml/runs?branch=${encodeURIComponent(branch.name)}&per_page=1`,
         { headers: ghHeaders },
       );
@@ -1029,7 +1038,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
       return json(502, { error: "Không đặt chỗ được slot nhánh (fail-closed); không dispatch.", dispatched });
     }
     claimedBranches.push(candidate.name);
-    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
+    const response = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/dispatches`, {
       method: "POST",
       headers: { ...ghHeaders, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1085,7 +1094,7 @@ async function readActiveWorkflowRuns(workflowFile: string): Promise<Array<{ id:
   // concurrency slot or awaits approval — counting only queued/in_progress would
   // under-count active runs and let the cap be exceeded.
   for (const status of ["requested", "waiting", "queued", "in_progress"]) {
-    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflowFile}/runs?status=${status}&per_page=100`, { headers: ghHeaders });
+    const response = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflowFile}/runs?status=${status}&per_page=100`, { headers: ghHeaders });
     if (!response.ok) return null;
     const payload = await response.json() as { workflow_runs?: Array<{ id: number; status: string; display_title?: string }> };
     runs.push(...(payload.workflow_runs ?? []));
@@ -1107,7 +1116,7 @@ function openCodeDeps(service: ReturnType<typeof createClient<any>>): OpenCodeDe
       return { stop_requested: Boolean(data.stop_requested), max_concurrent_opencode_runs: Number(data.max_concurrent_opencode_runs ?? 1) };
     },
     async verifyIdentity() {
-      const identityResponse = await fetch("https://api.github.com/user", { headers: ghHeaders });
+      const identityResponse = await ghFetch("https://api.github.com/user", { headers: ghHeaders });
       if (!identityResponse.ok) return { ok: false as const, status: 502, error: "Không xác minh được danh tính GitHub của token giao việc." };
       const identity = await identityResponse.json() as { login?: string };
       if (identity.login !== OPENCODE_OWNER_LOGIN) return { ok: false as const, status: 403, error: "Token GitHub không thuộc owner tgtpapp; từ chối giao việc." };
@@ -1131,7 +1140,7 @@ function openCodeDeps(service: ReturnType<typeof createClient<any>>): OpenCodeDe
       await service.rpc("platform_self_heal_slot_release", { p_kind: "opencode", p_scope: scope, p_reason: reason });
     },
     async createIssue(draft) {
-      const issueResponse = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
+      const issueResponse = await ghFetch(`https://api.github.com/repos/${REPO}/issues`, {
         method: "POST",
         headers: { ...ghHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ title: draft.title, body: draft.body }),
@@ -1147,7 +1156,7 @@ function openCodeDeps(service: ReturnType<typeof createClient<any>>): OpenCodeDe
       return { ok: true as const, number: issue.number, url: issue.html_url };
     },
     async dispatchWorkflow(issueNumber) {
-      const dispatchResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/dispatches`, {
+      const dispatchResponse = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/dispatches`, {
         method: "POST",
         headers: { ...ghHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ ref: "main", inputs: { issue_number: String(issueNumber), task_scope: "SA05" } }),
@@ -1159,7 +1168,7 @@ function openCodeDeps(service: ReturnType<typeof createClient<any>>): OpenCodeDe
       return { ok: true as const };
     },
     async closeIssue(issueNumber) {
-      await fetch(`https://api.github.com/repos/${REPO}/issues/${issueNumber}`, {
+      await ghFetch(`https://api.github.com/repos/${REPO}/issues/${issueNumber}`, {
         method: "PATCH",
         headers: { ...ghHeaders, "Content-Type": "application/json" },
         body: JSON.stringify({ state: "closed", state_reason: "not_planned" }),
@@ -1167,7 +1176,7 @@ function openCodeDeps(service: ReturnType<typeof createClient<any>>): OpenCodeDe
     },
     async findRunForIssue(issueNumber) {
       const lookup = await findLatestOpenCodeRun<WorkflowRunLite>(async (page) => {
-        const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?event=workflow_dispatch&per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
+        const response = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?event=workflow_dispatch&per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
         if (!response.ok) return { ok: false as const };
         const payload = await response.json() as { workflow_runs?: WorkflowRunLite[] };
         return { ok: true as const, runs: payload.workflow_runs ?? [] };
@@ -1175,7 +1184,7 @@ function openCodeDeps(service: ReturnType<typeof createClient<any>>): OpenCodeDe
       return lookup.ok ? lookup.run : undefined;
     },
     async cancelRun(runId) {
-      await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${runId}/cancel`, { method: "POST", headers: ghHeaders }).catch(() => undefined);
+      await ghFetch(`https://api.github.com/repos/${REPO}/actions/runs/${runId}/cancel`, { method: "POST", headers: ghHeaders }).catch(() => undefined);
     },
   };
 }
@@ -1192,7 +1201,7 @@ async function readOpenCodeTaskStatus(body: { issue_number?: unknown } | null) {
   if (!isValidIssueNumber(issueNumber)) return json(400, { error: "Issue number không hợp lệ." });
   let lookupFailedStatus: number | null = null;
   const lookup = await findLatestOpenCodeRun<WorkflowRunLite>(async (page) => {
-    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?event=workflow_dispatch&per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
+    const response = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?event=workflow_dispatch&per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
     if (!response.ok) { lookupFailedStatus = response.status; return { ok: false }; }
     const payload = await response.json() as { workflow_runs?: WorkflowRunLite[] };
     return { ok: true, runs: payload.workflow_runs ?? [] };
@@ -1307,7 +1316,7 @@ async function dispatchModuleTask(
   }
 
   // Token GitHub phải thuộc owner như đường dispatch SA05 hiện có.
-  const identityResponse = await fetch("https://api.github.com/user", { headers: ghHeaders }).catch(() => null);
+  const identityResponse = await ghFetch("https://api.github.com/user", { headers: ghHeaders }).catch(() => null);
   const tokenLogin = identityResponse?.ok
     ? ((await identityResponse.json().catch(() => null)) as { login?: string } | null)?.login
     : undefined;
@@ -1349,7 +1358,7 @@ async function dispatchModuleTask(
   }
 
   const closeIssue = async (issueNumber: number) => {
-    await fetch(`https://api.github.com/repos/${REPO}/issues/${issueNumber}`, {
+    await ghFetch(`https://api.github.com/repos/${REPO}/issues/${issueNumber}`, {
       method: "PATCH",
       headers: { ...ghHeaders, "Content-Type": "application/json" },
       body: JSON.stringify({ state: "closed", state_reason: "not_planned" }),
@@ -1357,7 +1366,7 @@ async function dispatchModuleTask(
   };
 
   const issue = buildModuleTaskIssue(task, requesterId, new Date().toISOString());
-  const issueResponse = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
+  const issueResponse = await ghFetch(`https://api.github.com/repos/${REPO}/issues`, {
     method: "POST",
     headers: { ...ghHeaders, "Content-Type": "application/json" },
     body: JSON.stringify(issue),
@@ -1393,7 +1402,7 @@ async function dispatchModuleTask(
     return json(409, { error: message, code: "BLOCKED", run_id: runId, task_id: task.taskId, status: "blocked", issue_number: issueNumber });
   }
 
-  const dispatchResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/dispatches`, {
+  const dispatchResponse = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/dispatches`, {
     method: "POST",
     headers: { ...ghHeaders, "Content-Type": "application/json" },
     body: JSON.stringify({ ref: "main", inputs: { issue_number: String(issueNumber), task_scope: task.moduleCode } }),
@@ -1500,7 +1509,7 @@ async function refreshModuleTaskStatus(
   };
 
   let sawGitHubEvidence = false;
-  const prResponse = await fetch(
+  const prResponse = await ghFetch(
     `https://api.github.com/repos/${REPO}/pulls?state=all&head=${encodeURIComponent(`tgtpapp:opencode/task-${issueNumber}`)}&per_page=5`,
     { headers: ghHeaders },
   ).catch(() => null);
@@ -1524,7 +1533,7 @@ async function refreshModuleTaskStatus(
   }
 
   const lookup = await findLatestOpenCodeRun<WorkflowRunLite>(async (page) => {
-    const response = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?event=workflow_dispatch&per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders }).catch(() => null);
+    const response = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?event=workflow_dispatch&per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders }).catch(() => null);
     if (!response?.ok) return { ok: false as const };
     const payload = await response.json().catch(() => null) as { workflow_runs?: WorkflowRunLite[] } | null;
     return { ok: true as const, runs: payload?.workflow_runs ?? [] };
@@ -1767,7 +1776,7 @@ async function handleRequest(req: Request) {
         continue;
       }
       for (const worker of active) {
-        const response = await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${worker.id}/cancel`, { method: "POST", headers: ghHeaders });
+        const response = await ghFetch(`https://api.github.com/repos/${REPO}/actions/runs/${worker.id}/cancel`, { method: "POST", headers: ghHeaders });
         if (response.status === 202 || response.status === 409) cancelledRunIds.push(worker.id);
         else cancelFailedRunIds.push(worker.id);
       }
@@ -1899,7 +1908,7 @@ async function handleRequest(req: Request) {
     type WorkerRunLite = { id: number; display_title?: string; status?: string; conclusion?: string | null; html_url?: string };
     const matching: WorkerRunLite[] = [];
     for (let page = 1; page <= 3; page++) {
-      const runsResponse = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
+      const runsResponse = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
       if (!runsResponse.ok) return json(502, { error: `Không đọc được trạng thái worker (HTTP ${runsResponse.status}).` });
       const payload = await runsResponse.json() as { workflow_runs?: WorkerRunLite[] };
       const pageRuns = payload.workflow_runs ?? [];
@@ -1911,7 +1920,7 @@ async function handleRequest(req: Request) {
     if (existing.status === "cancelled" || existingDetails.emergency_stop === true) {
       const activeWorkers = matching.filter((item) => item.status !== "completed");
       for (const worker of activeWorkers) {
-        await fetch(`https://api.github.com/repos/${REPO}/actions/runs/${(worker as { id?: number }).id}/cancel`, { method: "POST", headers: ghHeaders });
+        await ghFetch(`https://api.github.com/repos/${REPO}/actions/runs/${(worker as { id?: number }).id}/cancel`, { method: "POST", headers: ghHeaders });
       }
       return json(200, { status: "cancelled", found: true, emergency_stop: true });
     }

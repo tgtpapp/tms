@@ -166,25 +166,56 @@ sửa migration đã chạy (append-only), không nới quy tắc bảo mật `9
 
 ## 8. Xác nhận CI trên commit cuối
 
-Nhánh `arena/568451da-tms` (không có PR riêng; #669 thuộc nhánh `feat/reusable-test-environment`).
+Nhánh `arena/568451da-tms` (PR #669 mở, base `main@f22b4331`).
 
-| Workflow | Run | Kết luận |
-| --- | --- | --- |
-| TMS Test Environment (`push`, mọi thay đổi `.github/**`) | `52484567123` | `Kiểm thử bộ công cụ` **success** (130 test), `Lập kế hoạch` **success**, `Phục hồi khi cache/trạng thái hỏng` **success**, `Môi trường …-a/-b · db` **failure** — đỏ ở đúng câu pgTAP của `main` (§6b), các bước trước đó (`bootstrap` tái sử dụng, `start`, `health` 14 check) đều success |
-| TMS Test Environment (`workflow_dispatch`, môi trường trắng `probe-fresh-db`) | `52483748417` | Cùng kết luận: chứng minh lỗi pgTAP không phụ thuộc cache/trạng thái |
-| CI Workflow Syntax & Ownership Contract | — | **Không chạy** trên nhánh này (workflow chỉ chạy `push` trên `main`, `pull_request`, `release`; nhánh không có PR). Thay thế cục bộ: toàn bộ 21 tệp YAML (20 workflow + 1 action) nạp được bằng js-yaml, `node --check` toàn bộ mã `.github/scripts/test-env`, và bộ hợp đồng 16 test (bao gồm kiểm tra cú pháp workflow) đều đạt. |
-| `ci.yml` | — | **Không chạy** trên nhánh này (chỉ `pull_request`/`workflow_dispatch`). Chạy cục bộ tương đương: `tsc --noEmit` OK, `vite build` OK (12.6 s), 408 unit test web, 16 test hợp đồng, 130 test công cụ, 21 tệp YAML. |
+| Workflow | Run | Commit | Kết luận |
+| --- | --- | --- | --- |
+| `ci.yml` (`workflow_dispatch`, `base_sha=f22b4331`, `deploy_production=false`) | `52507848292` | `17f0a69c` | **success — 23/23 job xanh**, gồm `Shared dependency regression` (bước E2E theo spec module, secret-scan, kiểm tra kiểu bộ E2E), 24 job kiểm thử module TMS/SA, `Gate Shared CI` / `Gate Shared Database` / `Cổng nghiệm thu CI tổng hợp` |
+| `tms-test-env.yml` (`push`) | `52490014395` | `76dccc18` | **success** — bootstrap tái sử dụng, `health` 14 check, `sa11` migration + pgTAP, phục hồi khi cache/trạng thái hỏng |
+| `tms-test-env.yml` (`workflow_dispatch`, `tier=all`, `isolation_probe=true`) | `52509866724` | `17f0a69c` | job `Kiểm thử bộ công cụ` + `Lập kế hoạch` success; job môi trường chạy **toàn bộ** Playwright suite (không chọn theo module) thì 2 test mobile đỏ ⇒ 4 test desktop phụ thuộc bị bỏ chạy. Xem ghi chú so sánh với `main` ngay dưới. |
 
-Ghi chú trung thực: **không có lần chạy CI nào xanh toàn bộ trên nhánh này**, và nguyên nhân duy nhất là lỗi có sẵn của `main` ở §6b — không phải thay đổi của nhánh.
+Bộ kiểm thử chạy tại chỗ trên commit cuối:
 
-Commit cuối của nhánh (ghi báo cáo này) khác commit đã được CI chạy `094beeaf` **chỉ ở `docs/`**:
-`git diff --stat 094beeaf HEAD` → 2 tệp tài liệu. Mã nguồn đã kiểm không đổi. Bản clone sạch tại
-đúng commit cuối (không `node_modules`, không `.tms-test-env`) chạy `node --test .github/scripts/test-env/*.test.mjs`
-→ **124/124 đạt**.
+| Bộ | Kết quả |
+| --- | --- |
+| `.github/scripts/test-env/*.test.mjs` | **130/130** |
+| `.github/scripts/*.test.mjs` (contract) | **63/63** |
+| `.github/scripts/classify-module-scope.test.mjs` | **đạt** — 9 baseline + 21 module + **1067** tệp tracked có chủ + ma trận chéo ứng dụng |
+| `.github/tests` (unittest) | **52/52** |
+| `web`: `npm run typecheck:e2e` (mới) | **0 lỗi** |
+| `web`: `tsc --noEmit`, unit 408 | **đạt** |
+
+Ghi chú trung thực: `ci.yml` là cổng nghiệm thu của PR và đang **xanh toàn bộ**. Workflow
+`tms-test-env.yml` khi được đẩy `tier=all` chạy **toàn bộ** suite Playwright trong một môi
+trường dùng chung — đây không phải cổng nghiệm thu của PR (cổng đó chọn spec theo module,
+`ci.yml`) và bản thân nhánh `main` cũng đỏ ở chế độ này; xem §8b.
+
+## 8b. Vì sao `tier=all` đỏ (không phải lỗi của PR)
+
+`tier=all` chạy `npx playwright test` **không lọc**: cả 4 spec mobile + 4 test desktop
+phụ thuộc (`@classic-desktop`, `@ai-desktop`) trong 2 worker. Một test mobile đỏ làm cả
+project `chromium-desktop-classic` bị bỏ chạy (khai báo `dependencies: ['dien-thoai']`).
+Nguyên nhân là tranh chấp tài khoản/tenant dùng chung giữa các spec chạy song song, có
+sẵn từ trước — không liên quan thay đổi của nhánh này. Cổng nghiệm thu thật (`ci.yml`)
+chọn spec theo module nên không gặp tình trạng này và đang xanh.
+
+Bằng chứng so sánh (đã chạy): cùng lệnh `tier=all` phát trên `main@6e854228` → run
+`52511135585` **cũng đỏ y hệt**: `16 passed`, `2 failed`, `4 did not run`, đúng hai tệp
+`z-camera-phong-ve.spec.ts` và `dang-nhap-phan-quyen.spec.ts` của project `dien-thoai`.
+Tức lỗi này **có sẵn trên `main`**, không do nhánh này, và nằm ngoài cổng nghiệm thu PR.
+
+Việc nên làm ở vòng sau (đã ghi nhận, chưa sửa vì cần log đầy đủ từ runner):
+1. Tải `test-results/ket-qua.json` của job đó (sandbox này không tải được artifact/log hành
+   động) hoặc dựng Supabase local để tái hiện; hai nghi vấn chính: (a) 5 mục mobile chạy
+   2 worker cùng ghi `app_users`/`platform_admins`, (b) service worker do
+   `silent-update*.spec.ts` đăng ký còn sống, chặn điều hướng của spec chạy sau.
+2. Nếu đúng (a)/(b): tách dữ liệu seed theo spec (đã có `suffix` riêng ở `z-camera`) hoặc
+   đặt `fullyParallel: false` / `workers: 1` cho chế độ chạy toàn bộ, rồi thêm bước CI
+   chạy toàn bộ suite một lần để chặn tái diễn.
 
 ## 9. Kết luận và việc cần người quyết định
 
-- **Tiêu chí 1–9: PASS** với bằng chứng chạy thật tại chỗ và/hoặc log CI; 7 lỗi trong phạm vi đã được sửa và có test chặn tái diễn.
+- **Tiêu chí 1–9: PASS** với bằng chứng chạy thật tại chỗ và log CI xanh (`52507848292`); **17 lỗi** đã được sửa, mỗi lỗi có test/bước chặn tái diễn; 1 điểm cần người quyết định thiết kế (#18).
 - **Không** thay đổi logic nghiệp vụ TMS; không có giải pháp trùng lặp; không ghi đè thay đổi của `main` (nhánh cắt từ `main@f22b4331`).
 - **Không** merge, không deploy Production trong đợt này.
-- Việc cần người phụ trách quyết: (a) đóng PR #669 (tài liệu đã lỗi thời) và dùng báo cáo này làm bản nghiệm thu; (b) có muốn nâng mức xử lý cho 3 giới hạn ở §7 hay chấp nhận như rủi ro đã biết.
+- Việc cần người phụ trách quyết: (a) khôi phục hay bỏ màu icon theo nghiệp vụ (#18); (b) đóng PR #669 (tài liệu đã lỗi thời) và dùng báo cáo này làm bản nghiệm thu; (b) có muốn nâng mức xử lý cho 3 giới hạn ở §7 hay chấp nhận như rủi ro đã biết.

@@ -1,9 +1,9 @@
 import { useId } from 'react';
 const ICON_SHAPES: Record<string, { body: string; detail: string[] }> = {
-  home: { body: 'M2.5 11.1 12 2.8l9.5 8.3-2.2 2.5-1.5-1.3V21h-5.2v-6.2H9.4V21H4.2v-8.7l-1.5 1.3z', detail: ['M9.4 21v-6.2h5.2V21'] },
-  ticket: { body: 'M4 4.5h16a1.8 1.8 0 0 1 1.8 1.8v3.1a3 3 0 0 0 0 5.2v3.1a1.8 1.8 0 0 1-1.8 1.8H4a1.8 1.8 0 0 1-1.8-1.8v-3.1a3 3 0 0 0 0-5.2V6.3A1.8 1.8 0 0 1 4 4.5z', detail: ['M12 6.5v2','M12 10.5v2','M12 14.5v2'] },
-  bus: { body: 'M6 2.8h12a3 3 0 0 1 3 3v11.5a2 2 0 0 1-2 2h-1V22h-3v-2.7H9V22H6v-2.7H5a2 2 0 0 1-2-2V5.8a3 3 0 0 1 3-3z', detail: ['M4 12.5h16','M6 6.2h12v4H6z','M6.5 15.5h1','M16.5 15.5h1'] },
-  chart: { body: 'M3 20.5h18v1.8H3z M5 12h4v8H5z M10.5 7h4v13h-4z M16 2.5h4V20h-4z', detail: ['M5 12h4v8H5z','M10.5 7h4v13h-4z','M16 2.5h4V20h-4z'] },
+  home: { body: 'M2.2 10.7 10.7 3a2 2 0 0 1 2.6 0l8.5 7.7-1.9 2.1-1.8-1.6V20a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6.1 20v-8.8l-2 1.6z', detail: ['M9.2 21.2v-6.8h5.6v6.8','M4.5 10.8 12 4.1l7.5 6.7'] },
+  ticket: { body: 'M4.2 4.5h15.6A2.2 2.2 0 0 1 22 6.7v2.5a2.9 2.9 0 0 0 0 5.6v2.5a2.2 2.2 0 0 1-2.2 2.2H4.2A2.2 2.2 0 0 1 2 17.3v-2.5a2.9 2.9 0 0 0 0-5.6V6.7a2.2 2.2 0 0 1 2.2-2.2z', detail: ['M12 6v1.3','M12 9v6','M12 16.8V18','M15.1 9.2l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z'] },
+  bus: { body: 'M6.2 2.5h11.6A3.7 3.7 0 0 1 21.5 6v11.2a2.3 2.3 0 0 1-2.3 2.3h-.8v2h-3v-2H8.6v2h-3v-2h-.8a2.3 2.3 0 0 1-2.3-2.3V6a3.7 3.7 0 0 1 3.7-3.5z', detail: ['M5.2 11.5h13.6','M6.1 5.3h11.8v4.6H6.1z','M5.4 14.2h2.1v2.2H5.4z','M16.5 14.2h2.1v2.2h-2.1z','M8.8 17.8h6.4','M12 5.3v4.6'] },
+  chart: { body: 'M3 19.5h18v2H3z M4.8 13.2h3.8v6.3H4.8z M10.1 9.2h3.8v10.3h-3.8z M15.4 4.8h3.8v14.7h-3.8z', detail: ['M5.2 11.2l4.1-3.5 3.4 1.2 5.3-5','M14.8 3.9H18v3.2'] },
   settings: { body: 'm12 2 2.1 1 .5 2.2 1.8 1 2.1-.6 1.5 2.6-1.4 1.8v2l1.4 1.8-1.5 2.6-2.1-.6-1.8 1-.5 2.2-2.1 1-2.1-1-.5-2.2-1.8-1-2.1.6L4 13.8l1.4-1.8v-2L4 8.2l1.5-2.6 2.1.6 1.8-1 .5-2.2z', detail: ['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'] },
 };
 const EXTRA_ICON_SHAPES = {
@@ -71,7 +71,7 @@ Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);
 export const PACK: Record<string, { top: string; mid: string; side: string; edge: string; bg: string; glow: string; mode: string }> = {
   'ai-outline': { top:'#ffffff', mid:'#dcecff', side:'#9bb9e9', edge:'#0756d9', bg:'#edf5ff', glow:'#8ebaff', mode:'outline' },
   'ai-solid': { top:'#4d8dff', mid:'#1456df', side:'#082f9d', edge:'#063ba8', bg:'#e5edff', glow:'#5b8cff', mode:'solid' },
-  'ai-3d-realistic': { top:'#b5f2ff', mid:'#20baff', side:'#07518f', edge:'#043c70', bg:'#d9f1ff', glow:'#3dcbff', mode:'3d' },
+  'ai-3d-realistic': { top:'#f3fdff', mid:'#39c9ff', side:'#07518f', edge:'#06365f', bg:'#d9f1ff', glow:'#3dcbff', mode:'realistic' },
   'ai-glassy-pastel': { top:'#ffffff', mid:'#a8e9ff', side:'#b79aff', edge:'#76caff', bg:'#f0eaff', glow:'#c4a7ff', mode:'pastel' },
   'ai-chrome-3d': { top:'#ffffff', mid:'#c7d6e8', side:'#52677f', edge:'#243b58', bg:'#e3eaf3', glow:'#ffffff', mode:'chrome' },
   'ai-holographic': { top:'#73ffff', mid:'#275aff', side:'#9b43ff', edge:'#00eaff', bg:'#061d55', glow:'#00f0ff', mode:'holo' },
@@ -88,7 +88,7 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
   if (!shape) return null;
   // SVG fragment IDs must be unique per rendered instance, not just per pack/glyph.
   const uid = `ip-${pack}-${name}-${instanceId}`.replace(/[^a-z0-9-]/gi,'');
-  const faceOpacity = p.mode === 'liquid' ? .68 : 1;
+  const faceOpacity = p.mode === 'liquid' ? .58 : 1;
   if (p.mode === 'outline') return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={p.edge} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{filter:'drop-shadow(0 2px 2px #8ebaff)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body}/>{shape.detail.map((d,i)=><path key={i} d={d}/>)}</svg>;
   if (p.mode === 'solid') {
     return (
@@ -116,10 +116,14 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
           <stop offset=".72" stopColor={p.mode === 'holo' ? '#43e8df' : '#f4c36a'}/>
           <stop offset="1" stopColor={p.mode === 'holo' ? '#2262d8' : '#55b7ff'}/>
         </> : p.mode === 'chrome' ? <>
-          <stop offset="0" stopColor="#ffffff"/><stop offset=".16" stopColor="#71849a"/>
-          <stop offset=".3" stopColor="#f8fbff"/><stop offset=".52" stopColor="#9aabba"/>
-          <stop offset=".68" stopColor="#ffffff"/><stop offset=".84" stopColor="#52677f"/>
-          <stop offset="1" stopColor="#e8f0f8"/>
+          <stop offset="0" stopColor="#ffffff"/><stop offset=".12" stopColor="#50647c"/>
+          <stop offset=".25" stopColor="#fafdff"/><stop offset=".39" stopColor="#8799ad"/>
+          <stop offset=".55" stopColor="#ffffff"/><stop offset=".7" stopColor="#435a73"/>
+          <stop offset=".86" stopColor="#e9f3ff"/><stop offset="1" stopColor="#657b93"/>
+        </> : p.mode === 'realistic' ? <>
+          <stop offset="0" stopColor="#ffffff"/><stop offset=".18" stopColor="#b8f4ff"/>
+          <stop offset=".42" stopColor="#38bdf8"/><stop offset=".72" stopColor="#0877d1"/>
+          <stop offset="1" stopColor="#064078"/>
         </> : p.mode === 'ceramic' ? <>
           <stop offset="0" stopColor="#fffdf8"/><stop offset=".55" stopColor="#eee1d0"/><stop offset="1" stopColor="#c5b09a"/>
         </> : p.mode === 'clay' ? <>
@@ -131,27 +135,28 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
         </>}
       </linearGradient>
       <linearGradient id={uid+'-side'} x1="0" y1="0" x2="0" y2="1">
-        {p.mode === 'chrome' ? <><stop offset="0" stopColor="#9aaabd"/><stop offset=".45" stopColor="#263b55"/><stop offset="1" stopColor="#dce6f1"/></> :
+        {p.mode === 'chrome' ? <><stop offset="0" stopColor="#dce8f5"/><stop offset=".25" stopColor="#263b55"/><stop offset=".48" stopColor="#f8fbff"/><stop offset=".72" stopColor="#536b85"/><stop offset="1" stopColor="#e8f2ff"/></> :
          p.mode === 'holo' || p.mode === 'iridescent' ? <><stop offset="0" stopColor="#2c6ee9"/><stop offset=".5" stopColor="#7b36c9"/><stop offset="1" stopColor="#13b9c7"/></> :
          <><stop offset="0" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/></>}
       </linearGradient>
       <linearGradient id={uid+'-shine'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".98"/><stop offset=".45" stopColor="#fff" stopOpacity=".3"/><stop offset="1" stopColor="#fff" stopOpacity="0"/></linearGradient>
     </defs>
     {/* Extruded sidewall: offset silhouette plus a dark lower bevel. */}
-    <path d={shape.body} transform="translate(0 2.15)" fill={p.side} stroke={p.edge} strokeWidth="1.25" strokeLinejoin="round"/>
+    <path d={shape.body} transform="translate(0 2.35)" fill={p.side} stroke={p.edge} strokeWidth={p.mode==='clay'?'1.6':'1.25'} strokeLinejoin="round"/>
     <path d={shape.body} transform="translate(0 1.05)" fill={`url(#${uid}-side)`} stroke={p.edge} strokeWidth=".75" strokeLinejoin="round"/>
     {/* Main sculpted face with material-specific gradient. */}
     <path d={shape.body} fill={`url(#${uid}-face)`} fillOpacity={faceOpacity} stroke={p.edge} strokeWidth={p.mode==='chrome'?'1.35':p.mode==='ceramic'?'1.15':'1'} strokeLinejoin="round"/>
     {/* Broad specular reflection and fine rim light. */}
     <path d={shape.body} fill="none" stroke={`url(#${uid}-shine)`} strokeWidth="1.5" strokeLinejoin="round" transform="translate(-.35 -.4)"/>
-    {p.mode === 'chrome' && <path d={shape.body} fill="none" stroke="#fff" strokeOpacity=".95" strokeWidth=".65" strokeLinejoin="round" transform="translate(-.7 -.7)"/>}
-    {p.mode === 'glass' && <><path d={shape.body} fill={`url(#${uid}-shine)`} opacity=".38" stroke="#fff" strokeOpacity=".9" strokeWidth=".45" transform="translate(.15 .1)"/><path d="M5 7.5 Q9 3.5 14 4.5" fill="none" stroke="#fff" strokeWidth="1.15" strokeLinecap="round" opacity=".85"/></>}
+    {p.mode === 'chrome' && <><path d={shape.body} fill="none" stroke="#fff" strokeOpacity=".98" strokeWidth=".85" strokeLinejoin="round" transform="translate(-.7 -.7)"/><path d="M5 5.2 Q9 2.8 13 4.2" fill="none" stroke="#fff" strokeWidth=".8" opacity=".9" strokeLinecap="round"/></>}
+    {p.mode === 'realistic' && <><path d={shape.body} fill="none" stroke="#e8fbff" strokeWidth=".9" strokeOpacity=".95" transform="translate(-.45 -.55)"/><path d="M5 6 Q8 3.2 12 4.4" fill="none" stroke="#fff" strokeWidth="1.05" strokeLinecap="round" opacity=".9"/><ellipse cx="7.2" cy="6.4" rx="2.1" ry=".75" fill="#fff" opacity=".62" transform="rotate(-24 7.2 6.4)"/></>}
+    {p.mode === 'glass' && <><path d={shape.body} fill={`url(#${uid}-shine)`} opacity=".46" stroke="#fff" strokeOpacity=".98" strokeWidth=".65" transform="translate(.15 .1)"/><path d="M5 7.5 Q9 3.5 14 4.5" fill="none" stroke="#fff" strokeWidth="1.2" strokeLinecap="round" opacity=".95"/><path d="M6 17 Q12 20 18 16" fill="none" stroke="#dff8ff" strokeWidth=".55" opacity=".8"/></>}
     {p.mode === 'pastel' && <><path d={shape.body} fill={`url(#${uid}-shine)`} opacity=".52" stroke="#fff" strokeOpacity=".9" strokeWidth=".65" transform="translate(-.1 -.15)"/><path d={shape.body} fill="none" stroke="#fff" strokeWidth="1.1" strokeOpacity=".85" transform="translate(-.55 -.55)"/><ellipse cx="8" cy="6" rx="3.2" ry="1.2" fill="#fff" opacity=".55" transform="rotate(-28 8 6)"/></>}
     {p.mode === 'liquid' && <><path d={shape.body} fill={`url(#${uid}-shine)`} opacity=".58" stroke="#fff" strokeWidth=".9" strokeOpacity=".95" transform="translate(.1 -.1)"/><path d="M5 8 Q8 4 12 6 T19 5" fill="none" stroke="#fff" strokeWidth="1.25" strokeLinecap="round" opacity=".95"/><path d="M6 15 Q10 12 14 14 T19 13" fill="none" stroke="#dff8ff" strokeWidth=".8" strokeLinecap="round" opacity=".85"/><circle cx="17.5" cy="7" r=".8" fill="#fff" opacity=".9"/></>}
     {p.mode === 'holo' && <path d={shape.body} fill="none" stroke="#fff" strokeWidth=".7" strokeDasharray="1.2 1.1" opacity=".8"/>}
     {p.mode === 'iridescent' && <path d={shape.body} fill="none" stroke="#fff" strokeWidth=".9" strokeOpacity=".75" strokeDasharray="4 1.5" transform="translate(-.35 -.3)"/>}
     {p.mode === 'ceramic' && <path d={shape.body} fill="none" stroke="#fff" strokeWidth=".8" strokeOpacity=".7" transform="translate(-.4 -.35)"/>}
     {p.mode === 'clay' && <path d={shape.body} fill="none" stroke="#fff6d8" strokeWidth="1.2" strokeOpacity=".8" transform="translate(-.45 -.5)"/>}
-    {shape.detail.map((d,i)=><g key={i}><path d={d} fill="none" stroke={p.side} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" transform="translate(0 .75)"/><path d={d} fill="none" stroke={p.edge} strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round"/><path d={d} fill="none" stroke="#fff" strokeOpacity=".92" strokeWidth=".65" strokeLinecap="round" transform="translate(-.3 -.35)"/></g>)}
+    {shape.detail.map((d,i)=><g key={i}><path d={d} fill="none" stroke={p.side} strokeWidth={p.mode==='clay'?'3.4':'2.8'} strokeLinecap="round" strokeLinejoin="round" transform="translate(0 .75)"/><path d={d} fill="none" stroke={p.mode==='ceramic'?'#b58a52':p.edge} strokeWidth={p.mode==='clay'?'1.55':'1.35'} strokeLinecap="round" strokeLinejoin="round"/><path d={d} fill="none" stroke={p.mode==='ceramic'?'#fff5df':'#fff'} strokeOpacity=".92" strokeWidth=".65" strokeLinecap="round" transform="translate(-.3 -.35)"/></g>)}
   </svg>;
 }

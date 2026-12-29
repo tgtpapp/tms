@@ -266,6 +266,15 @@ async function cmdBootstrap() {
       durationMs: outcome.durationMs,
       detail: outcome.status === 0 ? depsDecision.reason : tail(outcome.stderr || outcome.stdout)
     });
+    if (outcome.status === 0) {
+      // Cùng marker với .github/actions/tms-node-setup: hai đường cài đặt phải nhận
+      // biết nhau, nếu không cache sẽ bị coi là "hợp lệ" sai hoặc bị cài lại vô ích.
+      try {
+        fs.writeFileSync(path.join(REPO_ROOT, 'web/node_modules/.tms-node-modules-key'), `${fp.cacheKeys.nodeModules}\n`);
+      } catch {
+        /* không chặn bootstrap nếu không ghi được marker */
+      }
+    }
     if (outcome.status !== 0) {
       appendGithubOutput({ 'bootstrap-ok': 'false' });
       finishReport(ctx, report);
@@ -321,6 +330,26 @@ async function cmdBootstrap() {
   addStep(report, { name: 'ghi trạng thái', status: 'ok', detail: `env=${ctx.envId}` });
   finishReport(ctx, report);
   return 0;
+}
+
+/**
+ * In phần đáng chú ý nhất của log thành annotation ::error:: — vì log CI có thể
+ * không tải được về máy, annotation là kênh truy vết luôn đọc được qua API.
+ */
+function emitLogAnnotations(logFile, label) {
+  let text = '';
+  try {
+    text = fs.readFileSync(logFile, 'utf8');
+  } catch {
+    console.error(`::error::${label} thất bại nhưng không đọc được log ${logFile}`);
+    return;
+  }
+  const lines = text.split('\n').map((line) => line.replace(/\u001b\[[0-9;]*m/g, '').trim()).filter(Boolean);
+  const interesting = lines.filter((line) => /error|exception|fail|denied|refus|cannot|invalid|unsupported|unknown flag|no such|not found|rate limit/i.test(line));
+  const selected = (interesting.length ? interesting : lines).slice(-8);
+  for (const line of selected) console.error(`::error::${label}: ${line.slice(0, 900)}`);
+  console.log(`--- 40 dòng cuối ${logFile} ---`);
+  console.log(lines.slice(-40).join('\n'));
 }
 
 function tail(text, lines = 12) {
@@ -412,6 +441,7 @@ async function cmdStart() {
     return run('bash', [SUPABASE_START_SCRIPT, 'full'], {
       cwd: ctx.workdir,
       logFile: path.join(ctx.logs, 'start.log'),
+      env: { SUPABASE_START_DEBUG: '--debug' },
       timeoutMs: 30 * 60 * 1000
     });
   }, { ttlMs: DEFAULT_LOCK_TTL_MS });
@@ -423,6 +453,7 @@ async function cmdStart() {
     detail: result.status === 0 ? `api=${ports.api} db=${ports.db}` : tail(result.stdout + result.stderr)
   });
   if (result.status !== 0) {
+    emitLogAnnotations(path.join(ctx.logs, 'start.log'), 'Khởi động Supabase');
     finishReport(ctx, report);
     return 1;
   }

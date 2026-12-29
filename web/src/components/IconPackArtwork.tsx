@@ -120,7 +120,7 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
         display: 'inline-block', width: size, height: size, flex: '0 0 auto',
         borderRadius: Math.max(5, Math.round(size * .18)),
         backgroundImage: `url(${REFERENCE_SPRITE})`, backgroundRepeat: 'no-repeat',
-        backgroundSize: `${1536 * scale}px ${1040 * scale}px`,
+        backgroundSize: `${1536 * scale}px ${1024 * scale}px`,
         backgroundPosition: `${-left * scale}px ${-top * scale}px`,
       }}
     />;

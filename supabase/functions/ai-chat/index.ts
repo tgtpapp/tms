@@ -128,6 +128,7 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
     allowPaidFallback: policy?.allow_paid_fallback === true && dispatchModelOrder.length > 0,
     freeFirst: policy?.free_first !== false,
     dispatchModelOrder,
+    dispatchPolicyConfigured: Boolean(policy),
     dispatchMaxAttempts: typeof policy?.max_attempts === 'number' ? policy.max_attempts : 3,
     dispatchTimeoutMs: typeof policy?.timeout_ms === 'number' ? policy.timeout_ms : 30_000,
     tenantKeyOnly: true,

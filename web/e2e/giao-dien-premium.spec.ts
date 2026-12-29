@@ -149,7 +149,9 @@ test.describe('Giao diện Premium Enterprise', () => {
   test('tùy chọn chuyển động tôn trọng thiết bị và cho phép ghi đè', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(() => {
+      if (sessionStorage.getItem('tms.motion-seeded')) return;
       localStorage.setItem('tms-giao-dien-2', JSON.stringify({ motion: 'system' }));
+      sessionStorage.setItem('tms.motion-seeded', '1');
     });
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced');

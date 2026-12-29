@@ -500,9 +500,12 @@ button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
   .side-nav { display: flex; overflow-x: auto; overflow-y: hidden; padding: 6px 8px; gap: 4px; scrollbar-width: none; }
   .side-nav::-webkit-scrollbar { display: none; }
   .side-group { display: contents; }
-  .side-link { width: auto; flex: none; flex-direction: column; gap: 3px; min-height: 52px; padding: 6px 10px; font-size: 0.72rem; white-space: nowrap; }
+  .side-link { width: auto; flex: none; flex-direction: column; gap: 3px; min-height: 50px; padding: 6px 10px; font-size: 0.72rem; white-space: nowrap; }
   .side-link .fi { font-size: 19px; }
   .topbar-title h1 { font-size: 1.05rem; }
+}
+@media (min-width: 481px) and (max-width: 899px) {
+  .side-link { min-height: 62px; }
 }
 
 /* Cắt ảnh chữ ký / con dấu */
@@ -1717,7 +1720,7 @@ html:not([data-mode='dark']) .side-foot, html:not([data-mode='dark']) .side-foot
 html:not([data-mode='dark']) .side-pin { border-color: color-mix(in srgb, var(--primary) 35%, #fff); background: #fff; color: var(--primary-d); }
 .side-link.on { box-shadow: 0 6px 14px color-mix(in srgb, var(--primary) 35%, transparent); }
 .side-link { position: relative; overflow: hidden; }
-.side-link .fi { flex: none; width: 32px; height: 32px; justify-content: center; align-items: center; font-size: 15px; border-radius: 10px; background: var(--ic, #0ea5e9); color: #fff; opacity: 1;
+.side-link .fi { flex: none; width: 32px; height: 32px; justify-content: center; align-items: center; font-size: 15px; border-radius: 10px; background: var(--ic, #0ea5e9); color: var(--nav-icon, #fff); opacity: 1;
   box-shadow: 0 4px 10px rgba(15, 23, 42, .18), inset 0 1px 0 rgba(255, 255, 255, .35); transition: transform .25s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s; }
 .side-link:hover .fi { transform: translateY(-1px) scale(1.08) rotate(-4deg); }
 .side-link:active { transform: scale(.98); }
@@ -2600,7 +2603,7 @@ html[data-mode='dark'] .ip-prev i { color: #e2e8f0; }
 [data-ip-prev='colored'] i { color: var(--ic, #334155); }
 
 /* Thanh bên: 3 bộ không đa sắc dùng cùng một tông trung tính; chỉ mục đang chọn nổi bật */
-html:not([data-icon-pack='colored']) .side-link .fi { background: #334155; color: #fff; }
+html:not([data-icon-pack='colored']) .side-link .fi { background: #334155; color: var(--nav-icon, #fff); }
 html:not([data-icon-pack='colored']) .side-link.on .fi { background: #fff; color: var(--primary); }
 html:not([data-icon-pack='colored']) .nav-rip { background: #475569; }
 

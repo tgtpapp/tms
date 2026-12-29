@@ -2398,7 +2398,7 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
   /* Mục menu: hàng phẳng, bo 8px, không viền */
   html[data-ui='premium'][data-experience='premium'] .side-link {
     gap: 12px;
-    min-height: 38px;
+    min-height: 42px;
     padding: 0 12px;
     margin: 1px 0;
     border-radius: 8px;

@@ -128,7 +128,7 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
           <stop offset="0" stopColor="#fffdf8"/><stop offset=".55" stopColor="#eee1d0"/><stop offset="1" stopColor="#c5b09a"/>
         </> : p.mode === 'clay' ? <>
           <stop offset="0" stopColor="#fff0a8"/><stop offset=".45" stopColor="#ffad45"/><stop offset="1" stopColor="#df6b25"/>
-        </> : p.mode === 'liquid' ? <>
+        </> : p.mode === 'glass' ? <>
           <stop offset="0" stopColor="#ffffff" stopOpacity=".96"/><stop offset=".38" stopColor="#b9f1ff" stopOpacity=".58"/><stop offset="1" stopColor="#4a9ee7" stopOpacity=".78"/>
         </> : <>
           <stop offset="0" stopColor={p.top}/><stop offset=".42" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/>

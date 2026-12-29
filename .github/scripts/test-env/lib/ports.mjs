@@ -18,7 +18,7 @@ export const SERVICE_SLOTS = Object.freeze({
   db: 1,
   studio: 2,
   pooler: 3,
-  inbucket: 4,
+  localSmtp: 4,
   analytics: 5,
   edgeInspector: 6,
   preview: 7,
@@ -102,7 +102,7 @@ export function supabaseUrls(ports, host = '127.0.0.1') {
     api: `http://${host}:${ports.api}`,
     db: localPostgresUrl(host, ports.db),
     studio: `http://${host}:${ports.studio}`,
-    inbucket: `http://${host}:${ports.inbucket}`,
+    localSmtp: `http://${host}:${ports.localSmtp}`,
     preview: `http://${host}:${ports.preview}`,
     adminPreview: `http://${host}:${ports.adminPreview}`
   };

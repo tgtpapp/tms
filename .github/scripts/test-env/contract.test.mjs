@@ -85,6 +85,16 @@ test('job triển khai không dùng cache node_modules (thuần khiết khi phá
   }
 });
 
+test('không phát section Supabase đã bị CLI 3.x loại bỏ', () => {
+  const ports = fs.readFileSync(path.join(REPO_ROOT, '.github/scripts/test-env/lib/ports.mjs'), 'utf8');
+  const config = fs.readFileSync(path.join(REPO_ROOT, '.github/scripts/test-env/lib/supabase-config.mjs'), 'utf8');
+  assert.doesNotMatch(ports, /inbucket:/, 'bộ cổng không được dùng lại tên inbucket');
+  assert.doesNotMatch(config, /^\s*inbucket: 'inbucket'|\binbucket: 'inbucket'/m, 'không map cổng vào section inbucket');
+  assert.match(config, /local_smtp: 'localSmtp'/);
+  const startScript = fs.readFileSync(path.join(REPO_ROOT, '.github/scripts/supabase-start.sh'), 'utf8');
+  assert.doesNotMatch(startScript, /-x [^\n]*\binbucket\b/, 'danh sách loại trừ container không được dùng tên inbucket (CLI 3.x: mailpit)');
+});
+
 test('action dùng chung khóa cache theo dấu vân tay và kiểm tra tính hợp lệ', () => {
   assert.match(action, /cli\.mjs fingerprint --github-output/);
   assert.match(action, /cache-key-node-modules/);

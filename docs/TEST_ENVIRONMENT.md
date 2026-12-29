@@ -112,7 +112,7 @@ Trên CI, `bootstrap` được chạy bởi workflow; không ai phải cài tay.
 **Cổng được cấp theo mã môi trường**, không theo thứ tự chạy. Mã mặc định:
 `pr-<số PR>` trên pull request, `run-<run id>` cho push/khác, `local` trên máy.
 Mọi cổng của một môi trường nằm trong một dải 10 cổng bắt đầu từ 20000
-(`api`, `db`, `studio`, `pooler`, `inbucket`, `analytics`, `edgeInspector`,
+(`api`, `db`, `studio`, `pooler`, `localSmtp`, `analytics`, `edgeInspector`,
 `preview`, `adminPreview`). Cùng một PR luôn nhận cùng dải → lần chạy sau dùng
 lại đúng môi trường, PR khác nhận dải khác → không tranh cổng.
 
@@ -319,6 +319,8 @@ cat .tms-test-env/envs/local/reports/health.json
   bắt buộc tài liệu và CLI khớp nhau).
 - **Đổi cách tính khóa cache**: tăng `FINGERPRINT_VERSION` để mọi khóa cũ mất
   hiệu lực một lần, tránh tái sử dụng sai.
+- **Supabase CLI đổi tên dịch vụ**: cập nhật `SECTION_PORT_KEYS` (ví dụ CLI 3.x
+  thay `inbucket` bằng `local_smtp`; phát `[inbucket]` sẽ làm `supabase start` dừng).
 - **Thêm dịch vụ Supabase có cổng**: thêm slot trong `SERVICE_SLOTS`
   (`.github/scripts/test-env/lib/ports.mjs`) và `SECTION_PORT_KEYS`
   (`lib/supabase-config.mjs`) — không sửa `sed` ở bất kỳ workflow nào.

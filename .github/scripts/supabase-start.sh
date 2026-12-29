@@ -11,7 +11,9 @@ for i in 1 2 3; do
   if [ "$mode" = "db" ]; then
     supabase db start $dbg && exit 0
   else
-    supabase start $dbg -x studio,imgproxy,logflare,vector,inbucket && exit 0
+    # CLI 3.x đổi `inbucket` thành `mailpit`; tên cũ chỉ tạo cảnh báo (không dừng) nên
+    # dùng tên mới, và ở CLI 2.x cũng chỉ là cảnh báo.
+    supabase start $dbg -x studio,imgproxy,logflare,vector,mailpit && exit 0
   fi
   echo "::warning::Khởi động Supabase lần $i chưa được, dọn và thử lại"
   supabase stop --no-backup || true

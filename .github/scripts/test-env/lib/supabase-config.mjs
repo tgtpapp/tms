@@ -11,11 +11,15 @@ export const SECTION_PORT_KEYS = Object.freeze({
   api: 'api',
   db: 'db',
   studio: 'studio',
-  inbucket: 'inbucket',
-  analytics: 'analytics',
+  // Supabase CLI 3.x bỏ container `inbucket`, thay bằng `local_smtp`/`mailpit`.
+  // Khai `[inbucket]` sẽ làm CLI dừng với lỗi "no longer supported" (đã gặp trên CI).
+  local_smtp: 'localSmtp',
   'db.pooler': 'pooler',
   edge_runtime: 'edgeInspector'
 });
+
+/** Section cũ không còn hợp lệ — phát ra là CLI 3.2.0 dừng ngay. */
+export const LEGACY_SECTIONS = Object.freeze(['inbucket']);
 
 /** Tên khóa trong section không phải `port` mà là `inspector_port`. */
 const SECTION_PORT_FIELD = Object.freeze({ edge_runtime: 'inspector_port' });
@@ -124,6 +128,14 @@ export function generateConfig({ source, envId, ports, isolated = false, project
 
   if (isolated) {
     const missing = [];
+    // Bỏ mọi section cũ không còn hợp lệ (nếu tệp gốc có) để CLI không dừng.
+    for (const legacy of LEGACY_SECTIONS) {
+      if (!out.some((line) => line.trim() === `[${legacy}]`)) continue;
+      const index = out.findIndex((line) => line.trim() === `[${legacy}]`);
+      let end = index + 1;
+      while (end < out.length && !/^\s*\[/.test(out[end])) end += 1;
+      out.splice(index, end - index);
+    }
     for (const [sectionName, key] of Object.entries(SECTION_PORT_KEYS)) {
       if (seenSections.has(sectionName)) {
         if (!writtenPortFields.has(sectionName)) {
@@ -142,7 +154,7 @@ export function generateConfig({ source, envId, ports, isolated = false, project
 }
 
 /** Các cổng mặc định còn sót lại — cảnh báo khi chạy cách ly (dấu hiệu chưa đổi hết). */
-export const SUPABASE_DEFAULT_PORTS = Object.freeze([54321, 54322, 54323, 54324, 54327, 54329]);
+export const SUPABASE_DEFAULT_PORTS = Object.freeze([54321, 54322, 54323, 54324, 54325, 54327, 54329]);
 
 export function leftoverDefaultPorts(configText) {
   const ports = parseConfigPorts(configText);

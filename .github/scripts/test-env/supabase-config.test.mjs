@@ -41,9 +41,18 @@ test('chế độ cách ly: project_id riêng, mọi dịch vụ có cổng tron
   assert.equal(parsed.db, ports.db);
   assert.equal(parsed.studio, ports.studio);
   assert.deepEqual(leftoverDefaultPorts(config), [], 'không được còn cổng mặc định nào');
-  for (const section of ['api', 'db', 'studio', 'inbucket', 'analytics', 'db.pooler', 'edge_runtime']) {
+  for (const section of ['api', 'db', 'studio', 'local_smtp', 'db.pooler', 'edge_runtime']) {
     assert.ok(config.includes(`[${section}]`), `thiếu section ${section}`);
   }
+  // CLI 3.2.0 dừng nếu còn `[inbucket]` ("no longer supported. Use local_smtp instead").
+  assert.ok(!config.includes('[inbucket]'), 'không được phát section inbucket đã bị CLI 3.x loại bỏ');
+});
+
+test('section cũ trong tệp gốc bị loại khỏi cấu hình cách ly (CLI 3.x từ chối inbucket)', () => {
+  const withLegacy = `${REPO_CONFIG}\n[inbucket]\nport = 54324\n`;
+  const config = generateConfig({ source: withLegacy, envId: 'pr-legacy', ports: portsForEnv('pr-legacy'), isolated: true });
+  assert.ok(!config.includes('[inbucket]'), 'phải bỏ section inbucket');
+  assert.ok(config.includes('[local_smtp]'), 'phải dùng local_smtp thay thế');
 });
 
 test('hai môi trường cách ly không dùng chung project_id hay cổng', () => {

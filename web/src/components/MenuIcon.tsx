@@ -40,7 +40,7 @@ const LEGACY_ICON_NAMES: Record<string, string> = {
   compress: 'compress', expand: 'expand', search: 'search', info: 'info',
   qrcode: 'qrcode', settings: 'settings', plus: 'plus',
 };
-export function AppIcon({ name, size = 20, className = '' }: { name: string; size?: number; className?: string }) {
+export function AppIcon({ name, size = 20, className = '', ariaLabel }: { name: string; size?: number; className?: string; ariaLabel?: string }) {
   const [pack, setPack] = useState(readAppliedPack);
   useEffect(() => {
     const sync = () => setPack(readAppliedPack());
@@ -56,7 +56,7 @@ export function AppIcon({ name, size = 20, className = '' }: { name: string; siz
   const semantic = LEGACY_ICON_NAMES[raw] ?? raw;
   const shape = AI_SHAPE[semantic];
   if (pack !== 'material-rounded' && shape) {
-    return <span className={['tms-menu-icon tms-ai-menu-icon', className].filter(Boolean).join(' ')} aria-hidden="true"><PreviewIcon pack={pack} name={shape} size={size} /></span>;
+    return <span className={['tms-menu-icon tms-ai-menu-icon', className].filter(Boolean).join(' ')} aria-label={ariaLabel} role={ariaLabel ? 'img' : undefined} aria-hidden={ariaLabel ? undefined : true}><PreviewIcon pack={pack} name={shape} size={size} /></span>;
   }
   const symbol = ICONS[semantic] ?? ({
     camera: 'photo_camera', eye: 'visibility', download: 'download', 'mobile-notch': 'smartphone',
@@ -64,7 +64,7 @@ export function AppIcon({ name, size = 20, className = '' }: { name: string; siz
     search: 'search', info: 'info', qrcode: 'qr_code_2', 'sign-out-alt': 'logout',
     plus: 'add', settings: 'settings',
   } as Record<string, string>)[semantic] ?? 'help';
-  return <span className={['material-symbols-rounded tms-menu-icon', className].filter(Boolean).join(' ')} aria-hidden="true">{symbol}</span>;
+  return <span className={['material-symbols-rounded tms-menu-icon', className].filter(Boolean).join(' ')} aria-label={ariaLabel} role={ariaLabel ? 'img' : undefined} aria-hidden={ariaLabel ? undefined : true}>{symbol}</span>;
 }
 
 export function MenuIcon({ name }: { name: string }) { return <AppIcon name={name} size={24} />; }

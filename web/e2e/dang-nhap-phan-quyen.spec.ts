@@ -1769,7 +1769,9 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   // Các mục quản trị kiểm trong màn Menu (trên điện thoại mục không nằm trên thanh tab)
   await moMenu(page);
   // Menu nhân viên: tab được lọc theo quyền và nhóm/lối tắt không làm lộ chức năng quản trị.
-  const employeeTabs = (await page.locator('.mtab-bar button.mtab').allTextContents()).map((s) => s.trim());
+  const employeeTabs = await page.locator('.mtab-bar button.mtab').evaluateAll((els) =>
+    els.map((el) => (el as HTMLElement).dataset.navLabel?.trim() ?? '')
+  );
   expect(employeeTabs).toContain('Menu');
   const employeeQuick = page.locator('section.adm-grp[aria-label="Thường dùng"]');
   if (await employeeQuick.count()) {

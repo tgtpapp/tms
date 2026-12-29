@@ -48,6 +48,21 @@ if (missingPacks.length) { console.error('AI artwork pack definitions missing:',
 if (packModes.get('ai-glassy-pastel') !== 'glass') { console.error('AI Glassy Pastel must use the glass material renderer.'); process.exit(1); }
 if (packModes.get('ai-3d-realistic') !== 'realistic') { console.error('AI 3D Realistic must use its dedicated realistic material renderer.'); process.exit(1); }
 
+// The 10-pack investor board is a runtime sprite for the 5 core glyphs (50 pack/glyph tiles).
+const referenceSpritePath = 'public/assets/ai-icon-artwork/investor-reference.png';
+try { readFileSync(referenceSpritePath); } catch {
+  console.error('Investor reference sprite is missing from the public runtime assets.');
+  process.exit(1);
+}
+const referenceMapBody = artworkSource.match(/const REFERENCE_TILE_CENTERS[^=]*= \\{([\\s\\S]*?)\\n\\};/)?.[1] ?? '';
+const referencePacks = [...referenceMapBody.matchAll(/^\\s*'([^']+)': \\[(.*)\\],?$/gm)];
+const referenceMap = new Map(referencePacks.map((m) => [m[1], [...m[2].matchAll(/\\[\\d+,\\d+\\]/g)].length]));
+const missingReferenceTiles = expectedPacks.filter((id) => referenceMap.get(id) !== 5);
+if (missingReferenceTiles.length) {
+  console.error('Investor artwork sprite must map exactly five core glyphs for each pack:', missingReferenceTiles.join(', '));
+  process.exit(1);
+}
+
 const shapeKeys = new Set([...artworkSource.matchAll(/^\s{2}(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*\{/gm)].map((m) => m[1] ?? m[2]));
 const missingAiShapes = [...aiMap].filter(([, glyph]) => !shapeKeys.has(glyph)).map(([name, glyph]) => `${name} -> ${glyph}`);
 const legacyRendered = [];

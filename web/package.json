@@ -27,7 +27,8 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "read-excel-file": "^5.8.0",
-    "lucide-react": "1.96.0"
+    "lucide-react": "1.96.0",
+    "material-symbols": "0.51.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.50.0",

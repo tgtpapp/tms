@@ -41,6 +41,11 @@ const aiBody = iconSource.match(/const AI_SHAPE[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?
 const aiMap = new Map([...aiBody.matchAll(/(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*'([^']+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
 const missingAiKeys = [...mapped].filter((name) => !aiMap.has(name));
 const artworkSource = readFileSync('src/components/IconPackArtwork.tsx', 'utf8');
+const rasterManifestDeclarations = [...artworkSource.matchAll(/const RASTER_ARTWORK\\b/g)].length;
+if (rasterManifestDeclarations !== 1) {
+  console.error(`Expected exactly one local raster artwork manifest declaration; found ${rasterManifestDeclarations}.`);
+  process.exit(1);
+}
 const packModes = new Map([...artworkSource.matchAll(/'([^']+)':\s*\{[^\n]*mode:'([^']+)'/g)].map((m) => [m[1], m[2]]));
 const expectedPacks = ['ai-outline','ai-solid','ai-3d-realistic','ai-glassy-pastel','ai-chrome-3d','ai-holographic','ai-liquid-glass','ai-sculpted-ceramic','ai-iridescent-titanium','ai-soft-clay-3d'];
 const missingPacks = expectedPacks.filter((id) => !packModes.has(id));

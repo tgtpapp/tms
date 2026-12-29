@@ -21,7 +21,8 @@ const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.github/module
 function cliCommands() {
   const block = cli.match(/const COMMANDS = \{([\s\S]*?)\n\};/);
   assert.ok(block, 'không tìm thấy bảng lệnh trong cli.mjs');
-  return [...block[1].matchAll(/^\s{2}([a-z]+):/gm)].map((match) => match[1]);
+  // Khóa có thể có dấu '-' nên phải cho phép cả dạng `'env-id': cmdEnvId`.
+  return [...block[1].matchAll(/^\s{2}'?([a-z][a-z-]*)'?:/gm)].map((match) => match[1]);
 }
 
 test('mọi workflow đều có cấu trúc bước hợp lệ (không có hai bước bị gộp trên một dòng)', () => {
@@ -148,7 +149,7 @@ test('mọi lệnh của công cụ đều được tài liệu hoá và tài li
     assert.match(docs, new RegExp(`cli\\.mjs ${command}\\b|\\b${command}\\b`), `docs/TEST_ENVIRONMENT.md thiếu lệnh "${command}"`);
   }
   // Các tham chiếu lệnh trong tài liệu phải tồn tại trong CLI.
-  const referenced = [...docs.matchAll(/cli\.mjs ([a-z]+)/g)].map((match) => match[1]);
+  const referenced = [...docs.matchAll(/cli\.mjs ([a-z][a-z-]*)/g)].map((match) => match[1]);
   for (const command of new Set(referenced)) {
     assert.ok(commands.includes(command), `tài liệu nhắc lệnh không tồn tại: ${command}`);
   }

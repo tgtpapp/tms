@@ -323,6 +323,9 @@ cat .tms-test-env/envs/local/reports/health.json
   bắt buộc tài liệu và CLI khớp nhau).
 - **Đổi cách tính khóa cache**: tăng `FINGERPRINT_VERSION` để mọi khóa cũ mất
   hiệu lực một lần, tránh tái sử dụng sai.
+- **Mã môi trường từ tên nhánh**: `node .github/scripts/test-env/cli.mjs env-id --env-id "<tên>"`
+  in ra mã đã chuẩn hóa (bỏ `/`, viết thường) — workflow dùng chính lệnh này để
+  matrix, cache key và artifact trỏ về cùng một thư mục trạng thái.
 - **Supabase CLI đổi tên dịch vụ**: cập nhật `SECTION_PORT_KEYS` (ví dụ CLI 3.x
   thay `inbucket` bằng `local_smtp`; phát `[inbucket]` sẽ làm `supabase start` dừng).
 - **Thêm dịch vụ Supabase có cổng**: thêm slot trong `SERVICE_SLOTS`

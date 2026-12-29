@@ -40,7 +40,16 @@ const keyOf = (uid: string) => `tms_icon_pack_${uid}`;
 /** Bộ icon đã chọn của tài khoản (chưa chọn: mặc định Nét mảnh) */
 export function getIconPack(uid: string | null | undefined): IconPackId {
   if (!uid) return ICON_PACK_DEF;
-  try { const v = localStorage.getItem(keyOf(uid)); return isPack(v) ? v : ICON_PACK_DEF; } catch { return ICON_PACK_DEF; }
+  try {
+    const key = keyOf(uid);
+    const v = localStorage.getItem(key);
+    // Tự chuyển lựa chọn Rounded cũ sang AI Neural để người dùng không bị đổi về mặc định sau cập nhật.
+    if (v === 'rounded') {
+      localStorage.setItem(key, 'ai-neural');
+      return 'ai-neural';
+    }
+    return isPack(v) ? v : ICON_PACK_DEF;
+  } catch { return ICON_PACK_DEF; }
 }
 
 /** Áp dụng bộ icon lên toàn giao diện ngay lập tức */

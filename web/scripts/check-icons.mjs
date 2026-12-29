@@ -215,7 +215,7 @@ const validatePng = (data) => {
 const validateWebp = (data) => {
   if (data.length < 30 || data.toString('ascii', 0, 4) !== 'RIFF' || data.toString('ascii', 8, 12) !== 'WEBP') throw new Error('invalid or truncated WebP RIFF container');
   if (data.readUInt32LE(4) + 8 !== data.length) throw new Error('WebP RIFF size does not match file length');
-  let offset = 12, width = 0, height = 0, hasAlpha = false, sawImage = false, sawVp8x = false;
+  let offset = 12, width = 0, height = 0, imageWidth = 0, imageHeight = 0, hasAlpha = false, sawImage = false, sawVp8x = false, animated = false;
   while (offset + 8 <= data.length) {
     const type = data.toString('ascii', offset, offset + 4);
     const length = data.readUInt32LE(offset + 4);
@@ -228,6 +228,7 @@ const validateWebp = (data) => {
       sawVp8x = true;
       const flags = data[payloadStart];
       if (flags & 0xc1) throw new Error('VP8X contains reserved feature flag bits');
+      if (flags & 0x02) animated = true;
       hasAlpha ||= Boolean(flags & 0x10);
       width = 1 + data.readUIntLE(payloadStart + 4, 3);
       height = 1 + data.readUIntLE(payloadStart + 7, 3);
@@ -235,19 +236,27 @@ const validateWebp = (data) => {
     else if (type === 'VP8L') {
       if (length < 5 || data[payloadStart] !== 0x2f) throw new Error('invalid VP8L image header');
       const bits = data.readUInt32LE(payloadStart + 1);
-      width ||= 1 + (bits & 0x3fff);
-      height ||= 1 + ((bits >>> 14) & 0x3fff);
+      if (sawImage) throw new Error('WebP must contain exactly one still-image bitstream');
+      imageWidth = 1 + (bits & 0x3fff);
+      imageHeight = 1 + ((bits >>> 14) & 0x3fff);
+      width ||= imageWidth;
+      height ||= imageHeight;
       hasAlpha ||= Boolean(bits & 0x10000000);
       sawImage = true;
     } else if (type === 'VP8 ') {
       if (length < 10 || data[payloadStart + 3] !== 0x9d || data[payloadStart + 4] !== 0x01 || data[payloadStart + 5] !== 0x2a) throw new Error('invalid VP8 image header');
-      width ||= data.readUInt16LE(payloadStart + 6) & 0x3fff;
-      height ||= data.readUInt16LE(payloadStart + 8) & 0x3fff;
+      if (sawImage) throw new Error('WebP must contain exactly one still-image bitstream');
+      imageWidth = data.readUInt16LE(payloadStart + 6) & 0x3fff;
+      imageHeight = data.readUInt16LE(payloadStart + 8) & 0x3fff;
+      width ||= imageWidth;
+      height ||= imageHeight;
       sawImage = true;
     }
     offset = paddedEnd;
   }
   if (offset !== data.length || !sawImage) throw new Error('WebP chunks are incomplete or malformed');
+  if (animated) throw new Error('animated WebP is not accepted for static icon artwork');
+  if (sawVp8x && (width !== imageWidth || height !== imageHeight)) throw new Error('WebP VP8X canvas dimensions do not match its image bitstream');
   if (!width || !height || width < 64 || height < 64) throw new Error(`WebP must be at least 64x64; received ${width}x${height}`);
   if (width * height > 16777216) throw new Error(`WebP exceeds the 16-megapixel validation limit: ${width}x${height}`);
   if (!hasAlpha) throw new Error('WebP must declare an alpha channel');

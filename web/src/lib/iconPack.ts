@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { supabase } from './supabase.ts';
 // Danh mục 10 bộ icon theo đúng ảnh phác họa do người dùng cung cấp.
 export const ICON_PACKS = [
   { id: 'ai-outline', name: '01 · AI Outline', desc: 'Tinh tế, tối giản, hiện đại.' },
@@ -68,7 +68,7 @@ export async function loadIconPackForAccount(uid: string): Promise<IconPackId> {
       if (saveError) throw saveError;
     }
     return local;
-  } catch (error) {
+  } catch {
     // Khi mất mạng, tiếp tục dùng cache cục bộ và không làm hỏng giao diện.
     return getIconPack(uid);
   }

@@ -147,6 +147,21 @@ export function platformCapabilityLabel(value: unknown): string {
   return CAPABILITY_LABELS[key] ?? 'Năng lực khác';
 }
 
+/** Giờ Việt Nam (UTC+7) cho ô nhập datetime-local của Super Admin. */
+export function platformDateTimeInput(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const time = new Date(iso).getTime();
+  if (!Number.isFinite(time)) return '';
+  return new Date(time + 7 * 3600_000).toISOString().slice(0, 16);
+}
+
+/** Đổi giá trị ô datetime-local (giờ Việt Nam) thành ISO UTC để lưu database. */
+export function platformDateTimeToIso(value: string): string | null {
+  if (!value) return null;
+  const date = new Date(`${value}:00+07:00`);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 type PlatformErrorLike = {
   message?: unknown;
   code?: unknown;

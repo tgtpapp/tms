@@ -4,6 +4,8 @@ import {
   formatPlatformError,
   platformActionLabel,
   platformCapabilityLabel,
+  platformDateTimeInput,
+  platformDateTimeToIso,
   platformPlanLabel,
   platformScopeLabel,
   platformStatusLabel,
@@ -29,6 +31,14 @@ test('dịch các hành động kiểm toán Super Admin', () => {
   assert.equal(platformActionLabel('create_provider'), 'Thêm nhà cung cấp hạ tầng');
   assert.equal(platformActionLabel('lock_admin'), 'Thu hồi quyền Super Admin');
   assert.equal(platformActionLabel('unmapped_action'), 'Thao tác khác');
+});
+
+test('đổi ngày hết hạn gói dịch vụ theo giờ Việt Nam (UTC+7)', () => {
+  assert.equal(platformDateTimeInput('2027-01-01T00:00:00Z'), '2027-01-01T07:00');
+  assert.equal(platformDateTimeToIso('2027-01-01T07:00'), '2027-01-01T00:00:00.000Z');
+  assert.equal(platformDateTimeInput(null), '');
+  assert.equal(platformDateTimeToIso(''), null);
+  assert.equal(platformDateTimeToIso('không hợp lệ'), null);
 });
 
 test('dịch lỗi PostgREST thiếu RPC Self-Healing', () => {

@@ -1,4 +1,10 @@
 # Cấu hình Supabase CLI cho máy phát triển / CI (không chứa khóa bí mật).
+#
+# Cổng dưới đây là mặc định cho máy cá nhân. CI và môi trường kiểm thử dùng chung
+# KHÔNG sửa tệp này bằng `sed` nữa: cấu hình được sinh từ tệp này qua
+# `node .github/scripts/test-env/cli.mjs config` (xem docs/TEST_ENVIRONMENT.md).
+# Mỗi PR có dải cổng và docker project riêng nên nhiều PR chạy song song không
+# tranh cổng và không ghi đè dữ liệu của nhau.
 project_id = "tms"
 
 [db]

@@ -1,0 +1,4 @@
+{
+  "description": "Project ref Production của TMS. Danh sách này được guard.mjs dùng để từ chối mọi lệnh test có thể ghi vào Production. Thêm ref mới khi mở dự án thật mới.",
+  "projectRefs": ["vnqkmaauqygnckgtshus"]
+}

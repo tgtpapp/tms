@@ -181,11 +181,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Node + dependency dùng chung (cache theo lockfile)
+        uses: ./.github/actions/tms-node-setup
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          install: 'false'
+      # Dấu PASS do .github/scripts/module-test-fingerprint.mjs quyết định: chỉ tái sử dụng
+      # khi mọi đầu vào của module không đổi (mã, test, lockfile, workflow).
       - name: Tính fingerprint đầu vào unit test
         id: fingerprint
         run: node .github/scripts/module-test-fingerprint.mjs ${{ matrix.module }} >> "$GITHUB_OUTPUT"
@@ -210,10 +211,11 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Cài npm dependencies khi module có Node unit test
+      - name: Cài npm dependencies khi module có Node unit test (dùng lại cache nếu hợp lệ)
         if: steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.node == 'true'
-        working-directory: web
-        run: npm ci --no-audit --no-fund
+        uses: ./.github/actions/tms-node-setup
+        with:
+          install: 'true'
       - name: Chạy unit test thuộc đúng module
         if: steps.test-cache.outputs.cache-hit != 'true'
         run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
@@ -238,11 +240,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Node + dependency dùng chung (cache theo lockfile)
+        uses: ./.github/actions/tms-node-setup
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          install: 'false'
+      # Dấu PASS do .github/scripts/module-test-fingerprint.mjs quyết định: chỉ tái sử dụng
+      # khi mọi đầu vào của module không đổi (mã, test, lockfile, workflow).
       - name: Tính fingerprint đầu vào unit test
         id: fingerprint
         run: node .github/scripts/module-test-fingerprint.mjs ${{ matrix.module }} >> "$GITHUB_OUTPUT"
@@ -267,10 +270,11 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Cài npm dependencies khi module có Node unit test
+      - name: Cài npm dependencies khi module có Node unit test (dùng lại cache nếu hợp lệ)
         if: steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.node == 'true'
-        working-directory: web
-        run: npm ci --no-audit --no-fund
+        uses: ./.github/actions/tms-node-setup
+        with:
+          install: 'true'
       - name: Chạy unit test thuộc đúng module
         if: steps.test-cache.outputs.cache-hit != 'true'
         run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
@@ -290,16 +294,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Node + dependency dùng chung (cache theo lockfile)
+        uses: ./.github/actions/tms-node-setup
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          install: 'true'
       - name: Build tenant app, không build Super Admin
         working-directory: web
-        run: |
-          npm ci --no-audit --no-fund
-          npx vite build
+        run: npx vite build
 
   vexere-extension-build:
     name: Build + test Vexere extension (độc lập tenant-build)
@@ -308,14 +309,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Node + dependency dùng chung (cache theo lockfile)
+        uses: ./.github/actions/tms-node-setup
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Cài dependencies
-        working-directory: web
-        run: npm ci --no-audit --no-fund
+          install: 'true'
       # Bundle và ZIP là artifact sinh từ source. Build/test chúng trước khi preview;
       # không bắt buộc commit bản nhị phân/JS sinh sẵn vì CI/Pages đều build lại từ source.
       - name: Sinh bundle và ZIP chính thức từ source
@@ -344,11 +341,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Node + dependency dùng chung (cache theo lockfile)
+        uses: ./.github/actions/tms-node-setup
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          install: 'true'
       - name: Build Super Admin, không build TMS tenant
         working-directory: web
         env:
@@ -357,9 +353,7 @@ jobs:
           VITE_SUPABASE_URL: https://preview-disabled.invalid
           VITE_SUPABASE_PUBLISHABLE_KEY: preview-disabled-key
           VITE_LOGIN_EMAIL_DOMAIN: login.tms.invalid
-        run: |
-          npm ci --no-audit --no-fund
-          npm run build:admin
+        run: npm run build:admin
       - name: Lưu artifact Super Admin độc lập
         uses: actions/upload-artifact@v4
         with:
@@ -375,11 +369,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Node + dependency + trình duyệt dùng chung (cache theo lockfile)
+        uses: ./.github/actions/tms-node-setup
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          install: 'true'
+          playwright: 'true'
       - name: Tải artifact Super Admin đã build riêng
         uses: actions/download-artifact@v4
         with:
@@ -387,21 +381,6 @@ jobs:
           path: web/dist-admin
       - name: Chuẩn bị entrypoint tĩnh cho Super Admin
         run: cp web/dist-admin/admin.html web/dist-admin/index.html
-      - name: Cache Playwright browser cho Super Admin E2E
-        id: admin-playwright-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
-      - name: Cài dependencies và trình duyệt khi cache miss
-        working-directory: web
-        run: |
-          npm ci --no-audit --no-fund
-          if [ "${{ steps.admin-playwright-cache.outputs.cache-hit }}" != "true" ]; then
-            npx playwright install --with-deps chromium
-          else
-            echo "Playwright browser cache hit; bỏ qua tải lại browser."
-          fi
       - name: Chạy Super Admin smoke E2E độc lập
         working-directory: web
         run: npx playwright test --config=playwright.admin.config.ts
@@ -697,16 +676,18 @@ jobs:
       - name: Kiểm thử các script Python còn sử dụng
         if: needs.changes.outputs.shared_ci == 'true'
         run: python3 -m unittest discover -s .github/tests -p 'test_*.py' -v
-      - uses: actions/setup-node@v4
+      - name: Kiểm thử bộ công cụ môi trường kiểm thử dùng chung
+        if: needs.changes.outputs.shared_ci == 'true'
+        run: |
+          node --check .github/scripts/test-env/cli.mjs
+          for file in .github/scripts/test-env/lib/*.mjs; do node --check "$file"; done
+          node --test .github/scripts/test-env/*.test.mjs
+      # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành.
+      # Cache node_modules chỉ dùng cho job KIỂM THỬ; job triển khai vẫn cài sạch để không phụ thuộc cache.
+      - name: Cài thư viện (dùng lại cache khi lockfile không đổi)
+        uses: ./.github/actions/tms-node-setup
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Cài thư viện
-        working-directory: web
-        # Cài đúng phiên bản đã khóa trong package-lock.json (kiểm mã băm từng gói): không tự kéo bản mới vừa phát hành
-        # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
-        run: npm ci --no-audit --no-fund
+          install: 'true'
       - name: Build bundle, ZIP và test extension khi M03/M10 thay đổi
         if: needs.changes.outputs.vexere == 'true'
         working-directory: web
@@ -770,10 +751,11 @@ jobs:
       - name: Kiểm thử Deno toàn bộ cho Shared Core / Shared CI
         if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true'
         run: deno test supabase/tests/unit/
-      - name: Chọn cổng database riêng cho CI
+      - name: Cấu hình Supabase riêng cho CI (một nguồn duy nhất)
         if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
-        # Tránh cổng 55432 có thể đã được dịch vụ nền trên runner GitHub chiếm.
-        run: sed -i 's/^port = 54322$/port = 55432/' supabase/config.toml
+        # Thay cho `sed` rải rác trong từng workflow: sinh cấu hình từ cùng một quy tắc
+        # (giữ nguyên project_id, chỉ đổi cổng database sang 55432 để tránh cổng bị chiếm).
+        run: node .github/scripts/test-env/cli.mjs config --env-id ci --db-port 55432 --write supabase/config.toml
       - name: Miền migration không được trùng mốc thời gian
         if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         run: |
@@ -787,6 +769,11 @@ jobs:
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
         if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
+      - name: Health check Supabase local (fail-closed, không bỏ qua thành phần bắt buộc)
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
+        run: |
+          node .github/scripts/test-env/cli.mjs health --expect-stack \
+            --require supabase-api,supabase-db --api-port 54321 --db-port 55432
       - name: In lỗi khởi động Supabase ra chú thích
         if: failure()
         run: |
@@ -798,27 +785,10 @@ jobs:
         # Migration bảo mật mới yêu cầu allowlist tường minh. Fixture cũ tạo Auth user đầu tiên
         # rồi bootstrap ngay; trigger chỉ tồn tại trong Supabase local dùng cho CI, không deploy.
         run: |
-          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
-          create or replace function public.ci_allow_first_platform_bootstrap_user()
-          returns trigger
-          language plpgsql
-          security definer
-          set search_path = ''
-          as $function$
-          begin
-            if not exists (select 1 from public.platform_admins)
-               and not exists (select 1 from public.platform_bootstrap_allowlist) then
-              insert into public.platform_bootstrap_allowlist(user_id)
-              values (new.id) on conflict do nothing;
-            end if;
-            return new;
-          end;
-          $function$;
-          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
-          create trigger ci_allow_first_platform_bootstrap_user
-            after insert on auth.users
-            for each row execute function public.ci_allow_first_platform_bootstrap_user();
-          SQL
+          # Trigger chỉ tồn tại trong database kiểm thử; nội dung nằm ở một tệp duy nhất
+          # để ci.yml và `cli.mjs reset` không lệch nhau.
+          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 \
+            -f .github/scripts/test-env/sql/ci-bootstrap-allowlist.sql
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
         if: steps.chg.outputs.db == 'true'
         # Lỗi thì đưa đúng các dòng "not ok" ra chú thích của lần chạy (xem nhanh, không phải tải cả log)
@@ -881,27 +851,10 @@ jobs:
         # supabase db reset xóa trigger CI tạo trước pgTAP; dựng lại sau reset để
         # tài khoản đầu tiên do Playwright đăng ký được allowlist đúng quy trình.
         run: |
-          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 <<'SQL'
-          create or replace function public.ci_allow_first_platform_bootstrap_user()
-          returns trigger
-          language plpgsql
-          security definer
-          set search_path = ''
-          as $function$
-          begin
-            if not exists (select 1 from public.platform_admins)
-               and not exists (select 1 from public.platform_bootstrap_allowlist) then
-              insert into public.platform_bootstrap_allowlist(user_id)
-              values (new.id) on conflict do nothing;
-            end if;
-            return new;
-          end;
-          $function$;
-          drop trigger if exists ci_allow_first_platform_bootstrap_user on auth.users;
-          create trigger ci_allow_first_platform_bootstrap_user
-            after insert on auth.users
-            for each row execute function public.ci_allow_first_platform_bootstrap_user();
-          SQL
+          # Trigger chỉ tồn tại trong database kiểm thử; nội dung nằm ở một tệp duy nhất
+          # để ci.yml và `cli.mjs reset` không lệch nhau.
+          psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 \
+            -f .github/scripts/test-env/sql/ci-bootstrap-allowlist.sql
       - name: Nhớ trình duyệt Playwright giữa các lần chạy
         id: e2e-playwright-cache
         if: needs.changes.outputs.e2e == 'true'
@@ -970,6 +923,16 @@ jobs:
         with:
           name: playwright-report
           path: web/playwright-report
+          retention-days: 7
+      - name: Lưu báo cáo và log môi trường kiểm thử
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-env-ci
+          path: |
+            .tms-test-env/envs/*/reports/*.json
+            .tms-test-env/envs/*/logs/*.log
+          if-no-files-found: ignore
           retention-days: 7
 
   deploy:

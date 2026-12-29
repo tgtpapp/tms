@@ -1,36 +1,45 @@
-/* Lucide Modern: icon là hình tượng Lucide thực sự, không dùng nền màu để giả thành bộ icon mới. */
-.tms-menu-icon {
-  display: block;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  color: currentColor;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform .16s ease, color .16s ease;
+/* Material Symbols Rounded: font được đóng gói cùng ứng dụng, không phụ thuộc CDN. */
+.material-symbols-rounded, .fi {
+  font-family: 'Material Symbols Rounded'; font-weight: normal; font-style: normal; font-size: 24px;
+  line-height: 1; letter-spacing: normal; text-transform: none; display: inline-block; white-space: nowrap;
+  word-wrap: normal; direction: ltr; -webkit-font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'liga'; font-variation-settings: 'FILL' 0, 'wght' 450, 'GRAD' 0, 'opsz' 24;
 }
-.side-link .tms-menu-icon {
-  width: 23px;
-  height: 23px;
-  color: var(--nav-icon, currentColor);
-}
+.tms-menu-icon { flex: none; width: 22px; height: 22px; font-size: 22px; color: currentColor; vertical-align: middle; transition: transform .16s ease, color .16s ease; }
+.side-link .tms-menu-icon { width: 23px; height: 23px; font-size: 23px; color: var(--nav-icon, currentColor); }
 .side-link.on .tms-menu-icon { color: #fff; }
 .side-link:hover .tms-menu-icon { transform: translateY(-1px); }
-.adm-row > .adm-chev {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--muted);
-  opacity: .65;
-}
-.ip-prev .tms-menu-icon { width: 22px; height: 22px; color: #475569; }
+.adm-row > .adm-chev { flex: none; width: 16px; height: 16px; font-size: 16px; color: var(--muted); opacity: .65; }
+.ip-prev .tms-menu-icon { width: 22px; height: 22px; font-size: 22px; color: #475569; }
 html[data-mode='dark'] .ip-prev .tms-menu-icon { color: #e2e8f0; }
-@media (max-width: 899px) {
-  .side-link .tms-menu-icon { width: 21px; height: 21px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tms-menu-icon { transition: none; }
-  .side-link:hover .tms-menu-icon { transform: none; }
-}
+/* Các class fi-rr-* còn trong JSX được ánh xạ sang glyph Material Symbols, không tải Flaticon CSS. */
+.fi-rr-camera::before { content: 'photo_camera'; }
+.fi-rr-computer::before { content: 'computer'; }
+.fi-rr-copy::before { content: 'content_copy'; }
+.fi-rr-download::before { content: 'download'; }
+.fi-rr-exclamation::before { content: 'error'; }
+.fi-rr-eye::before { content: 'visibility'; }
+.fi-rr-grid::before { content: 'grid_view'; }
+.fi-rr-info::before { content: 'info'; }
+.fi-rr-lock::before { content: 'lock'; }
+.fi-rr-mobile::before { content: 'smartphone'; }
+.fi-rr-mobile-notch::before { content: 'smartphone'; }
+.fi-rr-play::before { content: 'play_arrow'; }
+.fi-rr-plus::before { content: 'add'; }
+.fi-rr-qrcode::before { content: 'qr_code_2'; }
+.fi-rr-refresh::before { content: 'refresh'; }
+.fi-rr-search::before { content: 'search'; }
+.fi-rr-settings::before { content: 'settings'; }
+.fi-rr-shield-check::before { content: 'verified_user'; }
+.fi-rr-sign-out-alt::before { content: 'logout'; }
+.fi-rr-stop-circle::before { content: 'stop_circle'; }
+.fi-rr-ticket::before { content: 'confirmation_number'; }
+.fi-rr-video-camera::before { content: 'videocam'; }
+.fi-rr-compress::before { content: 'compress'; }
+.fi-rr-expand::before { content: 'open_in_full'; }
+.fi-rr-clock::before { content: 'schedule'; }
+.fi-rr-wifi-slash::before { content: 'wifi_off'; }
+.fi-rr-volume-mute::before { content: 'volume_off'; }
+.fi-rr-volume::before { content: 'volume_up'; }
+@media (max-width: 899px) { .side-link .tms-menu-icon { width: 21px; height: 21px; font-size: 21px; } }
+@media (prefers-reduced-motion: reduce) { .tms-menu-icon { transition: none; } .side-link:hover .tms-menu-icon { transform: none; } }

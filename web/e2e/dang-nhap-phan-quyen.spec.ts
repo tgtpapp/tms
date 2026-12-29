@@ -2265,7 +2265,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await login(page, '0901000001', 'chu123');
 
   await page.locator('.sidebar').getByRole('button', { name: 'Tài khoản của tôi', exact: true }).click();
-  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tab', { name: /^Giao diện/ }).click();
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
 
   // :text-is so khớp CHÍNH XÁC nhãn gốc trong DOM. Không dùng name:/regex/ vì màn Cài đặt
@@ -2335,7 +2335,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
   // Reload đưa người dùng về màn mặc định; quay lại đúng màn cài đặt trước khi so sánh hình học.
   await page.locator('.sidebar').getByRole('button', { name: 'Tài khoản của tôi', exact: true }).click();
-  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tab', { name: /^Giao diện/ }).click();
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
   await expect(page.locator('.content > .card.form')).toBeVisible();
   await expect.poll(async () => (await page.locator('.content > .card.form').boundingBox())?.width ?? 0).toBeGreaterThan(0);
@@ -2396,7 +2396,7 @@ test('@classic-desktop Premium dùng hết bề rộng desktop ở 1366/1440/160
 
   // Bật Premium bằng đúng cơ chế của ứng dụng (Tài khoản của tôi → Giao diện).
   await mo(page, 'Tài khoản của tôi');
-  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tab', { name: /^Giao diện/ }).click();
   const premiumBtn = page.getByRole('button', { name: /Premium/i }).first();
   await premiumBtn.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
@@ -2498,7 +2498,7 @@ test('@classic-desktop Premium dùng hết bề rộng desktop ở 1366/1440/160
 
   // Trả lại Classic để các bước sau không bị ảnh hưởng.
   await mo(page, 'Tài khoản của tôi');
-  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tab', { name: /^Giao diện/ }).click();
   await page.getByRole('button', { name: /Classic/i }).first().click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
 });
@@ -2514,7 +2514,8 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await login(page, '0901000001', 'chu123');
   await mo(page, 'Tài khoản của tôi');
   // Tablist "Cấu hình" và "Tài khoản của tôi" đều có tab tên "Giao diện" ⇒ phải chỉ rõ nhóm.
-  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  // Nhãn tab nay là "Giao diện & icon" nên so khớp đầu chuỗi thay vì exact.
+  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: /^Giao diện/ }).click();
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
 
   /** Chụp ảnh từng bước. */
@@ -2670,7 +2671,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
   await mo(page, 'Tài khoản của tôi');
-  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: /^Giao diện/ }).click();
   await expect(page.locator('.ux-pre.on > b').first()).toHaveText(String(otherName));
   await expect(page.locator('.ux-pre.on')).toHaveCount(1);
   // Trả về theme ban đầu ĐÚNG LÚC NÀY (sau khi đã kiểm việc lưu) để test hình học

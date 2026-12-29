@@ -3,7 +3,7 @@ import { useLayoutEffect, useState } from 'react';
 import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
 import { MenuIcon } from './MenuIcon';
 
-/** Biểu tượng mẫu SVG phẳng, cùng nguồn hiển thị với menu điều hướng. */
+/** Icon mẫu lấy trực tiếp từ Uicons, không dùng SVG tự vẽ. */
 const SAMPLE = ['ticket', 'calendar-day', 'route', 'bus', 'folder', 'settings'];
 
 export function IconPackSettings({ userId }: { userId: string | null }) {
@@ -34,7 +34,7 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
           <h2>Tùy chỉnh icon</h2>
           <button type="button" className="btn small" onClick={reset}>Khôi phục mặc định</button>
         </div>
-        <p className="muted small">Bộ icon SVG nét phẳng, đồng nhất cho menu điều hướng; không dùng font icon, gradient hoặc bóng.</p>
+        <p className="muted small">Bộ icon Uicons Pastel đồng nhất toàn hệ thống; dùng glyph font chính thức, không dùng hình vẽ SVG tự tạo.</p>
       </header>
       <div className="ip-grid" role="radiogroup" aria-label="Bộ icon">
         {ICON_PACKS.map((p) => (

@@ -82,10 +82,12 @@ export const PACK: Record<string, { top: string; mid: string; side: string; edge
 };
 export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: string; size?: number }) {
   const p = PACK[pack] ?? PACK['ai-outline'];
+  // Hooks must run in the same order even when a glyph is temporarily unavailable.
+  const instanceId = useId();
   const shape = ICON_SHAPES[name];
   if (!shape) return null;
   // SVG fragment IDs must be unique per rendered instance, not just per pack/glyph.
-  const uid = `ip-${pack}-${name}-${useId()}`.replace(/[^a-z0-9-]/gi,'');
+  const uid = `ip-${pack}-${name}-${instanceId}`.replace(/[^a-z0-9-]/gi,'');
   const faceOpacity = p.mode === 'liquid' ? .68 : 1;
   if (p.mode === 'outline') return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={p.edge} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{filter:'drop-shadow(0 2px 2px #8ebaff)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body}/>{shape.detail.map((d,i)=><path key={i} d={d}/>)}</svg>;
   if (p.mode === 'solid') {

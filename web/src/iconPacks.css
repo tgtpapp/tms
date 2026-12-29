@@ -1,47 +1,36 @@
-/* Icon pack Pastel TMS: glyphs come from the official Uicons font.
-   No inline SVG, hand-drawn paths, masks, or generated image data. */
-html[data-icon-pack='glassy'] .fi[class*='fi-rr-'],
-[data-ip-prev='glassy'] .fi[class*='fi-rr-'] {
-  display: inline-flex;
+/* Lucide Modern: icon là hình tượng Lucide thực sự, không dùng nền màu để giả thành bộ icon mới. */
+.tms-menu-icon {
+  display: block;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 1.9em;
-  height: 1.9em;
-  border-radius: 10px;
-  font-style: normal;
-  line-height: 1;
-  background: var(--gl-a, #e9d5ff);
-  color: var(--gl-ink, #6b21a8);
-  border: 1px solid rgba(255,255,255,.82);
-  transition: transform .16s ease, filter .16s ease;
+  width: 22px;
+  height: 22px;
+  color: currentColor;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform .16s ease, color .16s ease;
 }
-html[data-icon-pack='glassy'] .side-link .fi[class*='fi-rr-'] {
-  width: 32px;
-  height: 32px;
-  font-size: 15px;
+.side-link .tms-menu-icon {
+  width: 23px;
+  height: 23px;
+  color: var(--nav-icon, currentColor);
 }
+.side-link.on .tms-menu-icon { color: #fff; }
+.side-link:hover .tms-menu-icon { transform: translateY(-1px); }
+.adm-row > .adm-chev {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  opacity: .65;
+}
+.ip-prev .tms-menu-icon { width: 22px; height: 22px; color: #475569; }
+html[data-mode='dark'] .ip-prev .tms-menu-icon { color: #e2e8f0; }
 @media (max-width: 899px) {
-  html[data-icon-pack='glassy'] .side-link .fi[class*='fi-rr-'] {
-    width: 28px;
-    height: 28px;
-    font-size: 14px;
-  }
-}
-[data-ip-prev='glassy'] .fi[class*='fi-rr-'] { font-size: 14px; }
-html[data-icon-pack='glassy'] .side-link:hover .fi[class*='fi-rr-'] {
-  transform: translateY(-1px);
-  filter: saturate(1.08);
-}
-html[data-icon-pack='glassy'] .side-link.on .fi[class*='fi-rr-'] {
-  filter: saturate(1.15);
-  border-color: rgba(255,255,255,.98);
-}
-html[data-mode='dark'][data-icon-pack='glassy'] .fi[class*='fi-rr-'] {
-  border-color: rgba(255,255,255,.14);
-  filter: saturate(.9);
+  .side-link .tms-menu-icon { width: 21px; height: 21px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  html[data-icon-pack='glassy'] .fi[class*='fi-rr-'] { transition: none; }
+  .tms-menu-icon { transition: none; }
+  .side-link:hover .tms-menu-icon { transform: none; }
 }

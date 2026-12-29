@@ -61,3 +61,24 @@ test('icon pack: AI Neural thay thế Rounded và giữ nguyên các pack còn l
   assert.equal(ids.includes('rounded'), false);
   assert.match(ICON_PACKS.find((pack) => pack.id === 'ai-neural')?.desc ?? '', /mạch kết nối dạng node/);
 });
+
+
+test('icon pack: tự chuyển lựa chọn Rounded đã lưu sang AI Neural', () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const values = new Map<string, string>([['tms_icon_pack_legacy-user', 'rounded']]);
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); },
+    },
+  });
+  try {
+    assert.equal(getIconPack('legacy-user'), 'ai-neural');
+    assert.equal(values.get('tms_icon_pack_legacy-user'), 'ai-neural');
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});

@@ -7,7 +7,6 @@ import { supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { UiSettings } from '../components/UiSettings';
 import { MyDevices } from '../components/MyDevices';
-import { IconPackSettings } from '../components/IconPackSettings';
 
 /** Chuẩn hóa số nội địa Việt Nam sang E.164 cho Supabase Auth. */
 function toAuthPhone(value: string): string {

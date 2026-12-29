@@ -24,9 +24,12 @@ const iconBody = iconSource.match(/const ICONS = \{([\s\S]*?)\n\};/)?.[1] ?? '';
 const mapped = new Set([...iconBody.matchAll(/(?:'([^']+)'|([A-Za-z][\w-]*))\s*:/g)].map((m) => m[1] ?? m[2]));
 const menuSource = readFileSync('src/screens/TenantShell.tsx', 'utf8');
 const menuIcons = new Set([...menuSource.matchAll(/icon:\s*'([^']+)'/g)].map((m) => m[1]));
+const adminMenuSource = readFileSync('src/lib/adminMenu.ts', 'utf8');
+const adminIconBody = adminMenuSource.match(/export const MENU_ICONS[^=]*=\s*\{([\s\S]*?)\n\};/)?.[1] ?? '';
+for (const match of adminIconBody.matchAll(/:\s*'([^']+)'/g)) menuIcons.add(match[1]);
 const missingLucide = [...menuIcons].filter((name) => !mapped.has(name));
 if (missingLucide.length) {
-  console.error('Lucide navigation icon not mapped:', missingLucide.join(', '));
+  console.error('Lucide navigation/admin icon not mapped:', missingLucide.join(', '));
   process.exit(1);
 }
 console.log(`Icons OK: ${mapped.size} Lucide mappings, ${menuIcons.size} navigation icons, ${legacyUsed.size} remaining legacy glyphs.`);

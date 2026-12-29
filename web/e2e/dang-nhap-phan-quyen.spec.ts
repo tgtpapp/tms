@@ -27,20 +27,30 @@ async function moMenu(page: Page) {
 
 /** Chọn cách điều hướng theo breakpoint của ứng dụng, không suy luận từ isVisible() của locator. */
 async function mo(page: Page, name: string) {
-  const isMobile = await page.evaluate(() => window.innerWidth < 720);
-  if (isMobile) {
-    await moMenu(page);
-    const groups = page.locator('section.adm-grp');
-    // So khớp chính xác nhãn menu; tránh "Xe" vô tình khớp "Vị trí xe".
-    const exactLabel = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    const target = groups.locator(`button.adm-row:has(> .adm-lbl:text-is("${exactLabel}"))`).first();
-    await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();
-    await target.click();
+  // Chờ layout hoàn tất trước khi phân loại navigation. Sau login / đổi experience,
+  // sidebar và bottom-nav có thể cùng hidden trong một nhịp render; đọc isVisible()
+  // ngay lập tức sẽ nhận nhầm desktop thành mobile và làm E2E fail giả.
+  const sidebar = page.locator('.sidebar');
+  const mobileNav = page.locator('.mtab-bar');
+  await expect.poll(
+    async () => (await sidebar.isVisible().catch(() => false)) || (await mobileNav.isVisible().catch(() => false)),
+    { message: 'Không có navigation khả dụng sau khi đăng nhập / chuyển giao diện', timeout: 15_000 },
+  ).toBe(true);
+
+  if (await sidebar.isVisible().catch(() => false)) {
+    const sideLink = page.locator('.side-nav button.side-link', { hasText: name }).first();
+    await expect(sideLink, 'Không tìm thấy mục ' + name + ' trong sidebar ở viewport ' + await page.evaluate(() => window.innerWidth) + 'px').toBeVisible();
+    await sideLink.click();
     return;
   }
-  const sideLink = page.locator('.side-nav button.side-link', { hasText: name }).first();
-  await expect(sideLink, 'Không tìm thấy mục ' + name + ' trong sidebar ở viewport ' + await page.evaluate(() => window.innerWidth) + 'px').toBeVisible();
-  await sideLink.click();
+
+  await moMenu(page);
+  const groups = page.locator('section.adm-grp');
+  // So khớp chính xác nhãn menu; tránh "Xe" vô tình khớp "Vị trí xe".
+  const exactLabel = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const target = groups.locator(`button.adm-row:has(> .adm-lbl:text-is("${exactLabel}"))`).first();
+  await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();
+  await target.click();
 }
 async function login(page: Page, phone: string, password: string, tenantCode = 'thinh-phat') {
   await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();
@@ -2033,12 +2043,9 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   await typeItem.getByRole('button', { name: 'Đóng', exact: true }).click();
   for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
     await page.setViewportSize({ width: w, height: h });
-    const mobileNav = await page.evaluate(() => {
-      const bar = document.querySelector<HTMLElement>('.mtab-bar');
-      return !!bar && getComputedStyle(bar).display !== 'none';
-    });
-    if (mobileNav) await mo(page, 'Xe');
-    else await page.locator('.side-nav button.side-link').evaluateAll((els) => { const el = els.find((node) => node.querySelector('span')?.textContent?.trim() === 'Xe'); if (!el) throw new Error('Không tìm thấy mục menu Xe trong sidebar'); (el as HTMLButtonElement).click(); });
+    // Đã ở module Xe từ bước tạo loại xe phía trên; đổi viewport không làm đổi route.
+    // Không mở lại menu rồi chọn chính module hiện tại: trên mobile thao tác này có thể
+    // đóng panel điều hướng nhưng không bảo đảm giữ nguyên màn hình Xe trong state E2E.
     await expect(page.getByRole('heading', { name: 'Thêm xe', exact: true })).toBeVisible();
     const item = page.locator('li.item').filter({ hasText: 'E2E Premium 4 chỗ' });
     await expect(item).toBeVisible();
@@ -2265,7 +2272,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await login(page, '0901000001', 'chu123');
 
   await page.locator('.sidebar').getByRole('button', { name: 'Tài khoản của tôi', exact: true }).click();
-  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện & icon', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
 
   // :text-is so khớp CHÍNH XÁC nhãn gốc trong DOM. Không dùng name:/regex/ vì màn Cài đặt
@@ -2304,7 +2311,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   const classicBefore = await settledMeasure();
   const classicMenuBefore = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
   // Menu đồng bộ: Tổng quan + AI Command Center có mặt ở Classic như Premium (cùng tính năng, khác phong cách).
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(page.locator('.side-nav button.side-link[data-ten="Tổng quan"]')).toHaveCount(1);
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   expect(classicBefore['.sidebar'], 'Không tìm thấy sidebar để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.side-brand'], 'Không tìm thấy phần đầu menu để đo baseline Classic').not.toBeNull();
@@ -2315,14 +2322,14 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
 
   await premiumButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(page.locator('.side-nav button.side-link[data-ten="Tổng quan"]')).toHaveCount(1);
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).not.toBe('');
 
   await classicButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(page.locator('.side-nav button.side-link[data-ten="Tổng quan"]')).toHaveCount(1);
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   const classicMenuAfter = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
   expect(classicMenuAfter, 'Danh sách menu Classic thay đổi sau khi bật rồi tắt Premium').toEqual(classicMenuBefore);
@@ -2335,7 +2342,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
   // Reload đưa người dùng về màn mặc định; quay lại đúng màn cài đặt trước khi so sánh hình học.
   await page.locator('.sidebar').getByRole('button', { name: 'Tài khoản của tôi', exact: true }).click();
-  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tab', { name: 'Giao diện & icon', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
   await expect(page.locator('.content > .card.form')).toBeVisible();
   await expect.poll(async () => (await page.locator('.content > .card.form').boundingBox())?.width ?? 0).toBeGreaterThan(0);
@@ -2396,7 +2403,7 @@ test('@classic-desktop Premium dùng hết bề rộng desktop ở 1366/1440/160
 
   // Bật Premium bằng đúng cơ chế của ứng dụng (Tài khoản của tôi → Giao diện).
   await mo(page, 'Tài khoản của tôi');
-  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tab', { name: 'Giao diện & icon', exact: true }).click();
   const premiumBtn = page.getByRole('button', { name: /Premium/i }).first();
   await premiumBtn.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
@@ -2498,7 +2505,7 @@ test('@classic-desktop Premium dùng hết bề rộng desktop ở 1366/1440/160
 
   // Trả lại Classic để các bước sau không bị ảnh hưởng.
   await mo(page, 'Tài khoản của tôi');
-  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tab', { name: 'Giao diện & icon', exact: true }).click();
   await page.getByRole('button', { name: /Classic/i }).first().click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
 });
@@ -2514,7 +2521,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await login(page, '0901000001', 'chu123');
   await mo(page, 'Tài khoản của tôi');
   // Tablist "Cấu hình" và "Tài khoản của tôi" đều có tab tên "Giao diện" ⇒ phải chỉ rõ nhóm.
-  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện & icon', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
 
   /** Chụp ảnh từng bước. */
@@ -2530,9 +2537,9 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   // ---- 1. Sidebar: icon phẳng, không ô nền; active nền sáng nhẹ ----
   const side = await page.evaluate(() => {
     const link = document.querySelector<HTMLElement>('.side-link:not(.on)');
-    const icon = link?.querySelector<HTMLElement>('.fi');
+    const icon = link?.querySelector<HTMLElement>('.tms-menu-icon');
     const on = document.querySelector<HTMLElement>('.side-link.on');
-    const onIcon = on?.querySelector<HTMLElement>('.fi');
+    const onIcon = on?.querySelector<HTMLElement>('.tms-menu-icon');
     const nav = document.querySelector<HTMLElement>('.side-nav');
     // Chỉ đo mục THẬT SỰ hiển thị (mục "Quét QR" bị ẩn trên máy tính bằng display:none).
     const label = [...document.querySelectorAll<HTMLElement>('.side-link > span')]
@@ -2670,7 +2677,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
   await mo(page, 'Tài khoản của tôi');
-  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện & icon', exact: true }).click();
   await expect(page.locator('.ux-pre.on > b').first()).toHaveText(String(otherName));
   await expect(page.locator('.ux-pre.on')).toHaveCount(1);
   // Trả về theme ban đầu ĐÚNG LÚC NÀY (sau khi đã kiểm việc lưu) để test hình học

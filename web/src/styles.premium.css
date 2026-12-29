@@ -89,10 +89,10 @@ html[data-ui='premium'][data-experience='premium'] .side-link {
 }
 /* Material Symbols Rounded glyphs inherit the navigation foreground color. */
 html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon {
-  color: var(--ic, currentColor) !important;
+  color: var(--muted) !important;
 }
 html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon {
-  color: var(--ic, #fff) !important;
+  color: var(--primary) !important;
 }
 html[data-ui='premium'][data-experience='premium'] .side-link:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 html[data-ui='premium'][data-experience='premium'] .side-link.on {

@@ -1,10 +1,10 @@
 import { useId } from 'react';
 const ICON_SHAPES: Record<string, { body: string; detail: string[] }> = {
-  home: { body: 'M2.5 11.1 12 2.8l9.5 8.3-2.2 2.5-1.5-1.3V21h-5.2v-6.2H9.4V21H4.2v-8.7l-1.5 1.3z', detail: ['M9.4 21v-6.2h5.2V21'] },
-  ticket: { body: 'M4 4.5h16a1.8 1.8 0 0 1 1.8 1.8v3.1a3 3 0 0 0 0 5.2v3.1a1.8 1.8 0 0 1-1.8 1.8H4a1.8 1.8 0 0 1-1.8-1.8v-3.1a3 3 0 0 0 0-5.2V6.3A1.8 1.8 0 0 1 4 4.5z', detail: ['M12 6.5v2','M12 10.5v2','M12 14.5v2'] },
-  bus: { body: 'M6 2.8h12a3 3 0 0 1 3 3v11.5a2 2 0 0 1-2 2h-1V22h-3v-2.7H9V22H6v-2.7H5a2 2 0 0 1-2-2V5.8a3 3 0 0 1 3-3z', detail: ['M4 12.5h16','M6 6.2h12v4H6z','M6.5 15.5h1','M16.5 15.5h1'] },
-  chart: { body: 'M3 20.5h18v1.8H3z M5 12h4v8H5z M10.5 7h4v13h-4z M16 2.5h4V20h-4z', detail: ['M5 12h4v8H5z','M10.5 7h4v13h-4z','M16 2.5h4V20h-4z'] },
-  settings: { body: 'm12 2 2.1 1 .5 2.2 1.8 1 2.1-.6 1.5 2.6-1.4 1.8v2l1.4 1.8-1.5 2.6-2.1-.6-1.8 1-.5 2.2-2.1 1-2.1-1-.5-2.2-1.8-1-2.1.6L4 13.8l1.4-1.8v-2L4 8.2l1.5-2.6 2.1.6 1.8-1 .5-2.2z', detail: ['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'] },
+  home: { body: 'M2 10.8 12 2.2l10 8.6-1.8 2.1-1.7-1.45V21H5.5v-9.55L3.8 12.9z', detail: ['M9.2 21v-6.1h5.6V21','M7.1 11.2h2.2v2.2H7.1z','M14.7 11.2h2.2v2.2h-2.2z'] },
+  ticket: { body: 'M4 5h16a1.8 1.8 0 0 1 1.8 1.8v2.3a3 3 0 0 0 0 5.8v2.3A1.8 1.8 0 0 1 20 19H4a1.8 1.8 0 0 1-1.8-1.8v-2.3a3 3 0 0 0 0-5.8V6.8A1.8 1.8 0 0 1 4 5z', detail: ['M12 6.8v1.3','M12 15.9v1.3','M12 9.4l.8 1.7 1.9.3-1.35 1.3.32 1.9L12 13.7l-1.67.9.32-1.9-1.35-1.3 1.9-.3z'] },
+  bus: { body: 'M6.2 2.5h11.6a3.2 3.2 0 0 1 3.2 3.2v11.1a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 16.8V5.7a3.2 3.2 0 0 1 3.2-3.2z', detail: ['M5.5 6h13v6.2h-13z','M5.4 14.3h1.1','M17.5 14.3h1.1','M6.5 19v2.2h2.4V19','M15.1 19v2.2h2.4V19','M3.2 8.5H2v5h1.2','M20.8 8.5H22v5h-1.2'] },
+  chart: { body: 'M3 19.5h18v1.7H3z M4.5 13h3.8v6.5H4.5z M10.1 9h3.8v10.5h-3.8z M15.7 4.5h3.8v15h-3.8z', detail: ['M4.5 13h3.8v6.5H4.5z','M10.1 9h3.8v10.5h-3.8z','M15.7 4.5h3.8v15h-3.8z','M4.2 10.2 10 7.7l4.4-2.1 4.1-2.1','M15.8 2.8l2.9.1-.1 2.9'] },
+  settings: { body: 'M10.1 2.2h3.8l.65 2.35 1.85.78 2.2-1.05 2.7 2.7-1.05 2.2.78 1.85 2.35.65v3.8l-2.35.65-.78 1.85 1.05 2.2-2.7 2.7-2.2-1.05-1.85.78-.65 2.35h-3.8l-.65-2.35-1.85-.78-2.2 1.05-2.7-2.7 1.05-2.2-.78-1.85-2.35-.65v-3.8l2.35-.65.78-1.85-1.05-2.2 2.7-2.7 2.2 1.05 1.85-.78z', detail: ['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'] },
 };
 const EXTRA_ICON_SHAPES = {
   calendar: { body: 'M4 5h16v16H4z', detail: ['M8 2.8v4.4','M16 2.8v4.4','M4 9h16','M8 13h2','M14 13h2','M8 17h2'] },
@@ -68,11 +68,29 @@ const EXTRA_ICON_SHAPES = {
   headset: { body: 'M4 13V11a8 8 0 0 1 16 0v2', detail: ['M4 12h3v7H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2z','M20 12h-3v7h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2z'] },
 };
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);
+const CORE_ICON_GLYPHS = ['home','ticket','bus','chart','settings'];
+// The investor's uploaded 10-pack board contains the exact 50 approved glyph artworks.
+// Each style card has five large glyph tiles; crop those tiles from the original board
+// rather than approximating these five core symbols with generic SVG geometry.
+const REFERENCE_SPRITE = '/assets/ai-icon-artwork/investor-reference.png';
+const REFERENCE_TILE_CENTERS: Record<string, Array<[number, number]>> = {
+  'ai-outline': [[62,318],[117,318],[172,318],[226,318],[279,318]],
+  'ai-solid': [[366,318],[421,318],[476,318],[531,318],[584,318]],
+  'ai-3d-realistic': [[667,318],[721,318],[777,318],[831,318],[886,318]],
+  'ai-glassy-pastel': [[967,318],[1021,318],[1076,318],[1131,318],[1186,318]],
+  'ai-chrome-3d': [[1268,318],[1322,318],[1376,318],[1430,318],[1483,318]],
+  'ai-holographic': [[61,693],[116,693],[171,693],[226,693],[279,693]],
+  'ai-liquid-glass': [[365,693],[420,693],[475,693],[530,693],[583,693]],
+  'ai-sculpted-ceramic': [[666,693],[720,693],[775,693],[829,693],[883,693]],
+  'ai-iridescent-titanium': [[967,693],[1020,693],[1075,693],[1129,693],[1183,693]],
+  'ai-soft-clay-3d': [[1267,693],[1321,693],[1375,693],[1429,693],[1483,693]],
+};
+export const ICON_ARTWORK_GALLERY = [...CORE_ICON_GLYPHS, ...Object.keys(ICON_SHAPES).filter((name) => !CORE_ICON_GLYPHS.includes(name)).sort()];
 export const PACK: Record<string, { top: string; mid: string; side: string; edge: string; bg: string; glow: string; mode: string }> = {
   'ai-outline': { top:'#ffffff', mid:'#dcecff', side:'#9bb9e9', edge:'#0756d9', bg:'#edf5ff', glow:'#8ebaff', mode:'outline' },
   'ai-solid': { top:'#4d8dff', mid:'#1456df', side:'#082f9d', edge:'#063ba8', bg:'#e5edff', glow:'#5b8cff', mode:'solid' },
-  'ai-3d-realistic': { top:'#b5f2ff', mid:'#20baff', side:'#07518f', edge:'#043c70', bg:'#d9f1ff', glow:'#3dcbff', mode:'3d' },
-  'ai-glassy-pastel': { top:'#ffffff', mid:'#a8e9ff', side:'#b79aff', edge:'#76caff', bg:'#f0eaff', glow:'#c4a7ff', mode:'pastel' },
+  'ai-3d-realistic': { top:'#b5f2ff', mid:'#20baff', side:'#07518f', edge:'#043c70', bg:'#d9f1ff', glow:'#3dcbff', mode:'realistic' },
+  'ai-glassy-pastel': { top:'#ffffff', mid:'#a8e9ff', side:'#b79aff', edge:'#76caff', bg:'#f0eaff', glow:'#c4a7ff', mode:'glass' },
   'ai-chrome-3d': { top:'#ffffff', mid:'#c7d6e8', side:'#52677f', edge:'#243b58', bg:'#e3eaf3', glow:'#ffffff', mode:'chrome' },
   'ai-holographic': { top:'#73ffff', mid:'#275aff', side:'#9b43ff', edge:'#00eaff', bg:'#061d55', glow:'#00f0ff', mode:'holo' },
   'ai-liquid-glass': { top:'#ffffff', mid:'#9ce8ff', side:'#398ddc', edge:'#1674d2', bg:'#e1f5ff', glow:'#a6e7ff', mode:'liquid' },
@@ -88,6 +106,25 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
   if (!shape) return null;
   // SVG fragment IDs must be unique per rendered instance, not just per pack/glyph.
   const uid = `ip-${pack}-${name}-${instanceId}`.replace(/[^a-z0-9-]/gi,'');
+  const coreGlyphIndex = CORE_ICON_GLYPHS.indexOf(name);
+  const referenceCenter = REFERENCE_TILE_CENTERS[pack]?.[coreGlyphIndex];
+  if (coreGlyphIndex >= 0 && referenceCenter) {
+    const crop = 54;
+    const scale = size / crop;
+    const left = referenceCenter[0] - crop / 2;
+    const top = referenceCenter[1] - crop / 2;
+    return <span
+      aria-hidden="true"
+      data-investor-artwork={`${pack}:${name}`}
+      style={{
+        display: 'inline-block', width: size, height: size, flex: '0 0 auto',
+        borderRadius: Math.max(5, Math.round(size * .18)),
+        backgroundImage: `url(${REFERENCE_SPRITE})`, backgroundRepeat: 'no-repeat',
+        backgroundSize: `${1536 * scale}px ${1024 * scale}px`,
+        backgroundPosition: `${-left * scale}px ${-top * scale}px`,
+      }}
+    />;
+  }
   const faceOpacity = p.mode === 'liquid' ? .68 : 1;
   if (p.mode === 'outline') return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={p.edge} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{filter:'drop-shadow(0 2px 2px #8ebaff)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body}/>{shape.detail.map((d,i)=><path key={i} d={d}/>)}</svg>;
   if (p.mode === 'solid') {
@@ -131,7 +168,7 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
         </>}
       </linearGradient>
       <linearGradient id={uid+'-side'} x1="0" y1="0" x2="0" y2="1">
-        {p.mode === 'chrome' ? <><stop offset="0" stopColor="#9aaabd"/><stop offset=".45" stopColor="#263b55"/><stop offset="1" stopColor="#dce6f1"/></> :
+        {p.mode === 'realistic' ? <><stop offset="0" stopColor={p.mid}/><stop offset=".35" stopColor={p.side}/><stop offset="1" stopColor="#061e39"/></> : p.mode === 'chrome' ? <><stop offset="0" stopColor="#9aaabd"/><stop offset=".45" stopColor="#263b55"/><stop offset="1" stopColor="#dce6f1"/></> :
          p.mode === 'holo' || p.mode === 'iridescent' ? <><stop offset="0" stopColor="#2c6ee9"/><stop offset=".5" stopColor="#7b36c9"/><stop offset="1" stopColor="#13b9c7"/></> :
          <><stop offset="0" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/></>}
       </linearGradient>
@@ -144,8 +181,19 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
     <path d={shape.body} fill={`url(#${uid}-face)`} fillOpacity={faceOpacity} stroke={p.edge} strokeWidth={p.mode==='chrome'?'1.35':p.mode==='ceramic'?'1.15':'1'} strokeLinejoin="round"/>
     {/* Broad specular reflection and fine rim light. */}
     <path d={shape.body} fill="none" stroke={`url(#${uid}-shine)`} strokeWidth="1.5" strokeLinejoin="round" transform="translate(-.35 -.4)"/>
+    {p.mode === 'realistic' && <>
+      <path d={shape.body} fill="none" stroke="#fff" strokeOpacity=".82" strokeWidth=".9" strokeLinejoin="round" transform="translate(-.55 -.65)"/>
+      <path d={shape.body} fill="none" stroke="#062b4c" strokeOpacity=".58" strokeWidth="1.1" strokeLinejoin="round" transform="translate(.35 .65)"/>
+      <path d="M4 7 Q8 3 13 4" fill="none" stroke="#fff" strokeWidth=".8" strokeLinecap="round" opacity=".75"/>
+    </>}
     {p.mode === 'chrome' && <path d={shape.body} fill="none" stroke="#fff" strokeOpacity=".95" strokeWidth=".65" strokeLinejoin="round" transform="translate(-.7 -.7)"/>}
-    {p.mode === 'glass' && <><path d={shape.body} fill={`url(#${uid}-shine)`} opacity=".38" stroke="#fff" strokeOpacity=".9" strokeWidth=".45" transform="translate(.15 .1)"/><path d="M5 7.5 Q9 3.5 14 4.5" fill="none" stroke="#fff" strokeWidth="1.15" strokeLinecap="round" opacity=".85"/></>}
+    {p.mode === 'glass' && <>
+      <path d={shape.body} fill={`url(#${uid}-shine)`} opacity=".46" stroke="#fff" strokeOpacity=".95" strokeWidth=".7" transform="translate(.15 .1)"/>
+      <path d={shape.body} fill="none" stroke="#fff" strokeWidth=".55" strokeOpacity=".95" transform="translate(-.65 -.7)"/>
+      <path d="M5 7.5 Q9 3.5 14 4.5" fill="none" stroke="#fff" strokeWidth="1.15" strokeLinecap="round" opacity=".92"/>
+      <path d="M7 17 Q11 19 16 15" fill="none" stroke="#8bdcff" strokeWidth=".75" strokeLinecap="round" opacity=".9"/>
+      <ellipse cx="16.8" cy="8" rx="1.1" ry="2.1" fill="#fff" opacity=".62" transform="rotate(28 16.8 8)"/>
+    </>}
     {p.mode === 'pastel' && <><path d={shape.body} fill={`url(#${uid}-shine)`} opacity=".52" stroke="#fff" strokeOpacity=".9" strokeWidth=".65" transform="translate(-.1 -.15)"/><path d={shape.body} fill="none" stroke="#fff" strokeWidth="1.1" strokeOpacity=".85" transform="translate(-.55 -.55)"/><ellipse cx="8" cy="6" rx="3.2" ry="1.2" fill="#fff" opacity=".55" transform="rotate(-28 8 6)"/></>}
     {p.mode === 'liquid' && <><path d={shape.body} fill={`url(#${uid}-shine)`} opacity=".58" stroke="#fff" strokeWidth=".9" strokeOpacity=".95" transform="translate(.1 -.1)"/><path d="M5 8 Q8 4 12 6 T19 5" fill="none" stroke="#fff" strokeWidth="1.25" strokeLinecap="round" opacity=".95"/><path d="M6 15 Q10 12 14 14 T19 13" fill="none" stroke="#dff8ff" strokeWidth=".8" strokeLinecap="round" opacity=".85"/><circle cx="17.5" cy="7" r=".8" fill="#fff" opacity=".9"/></>}
     {p.mode === 'holo' && <path d={shape.body} fill="none" stroke="#fff" strokeWidth=".7" strokeDasharray="1.2 1.1" opacity=".8"/>}

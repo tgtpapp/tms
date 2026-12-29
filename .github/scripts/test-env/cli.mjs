@@ -629,10 +629,12 @@ async function cmdTest() {
   const report = createReport({ envId: ctx.envId, command: `test --tier ${tier}` });
   const fp = fingerprint(REPO_ROOT);
   let modules = [];
+  let changedFiles = [];
   if (typeof flags.changedSince === 'string') {
     const scope = classifyChanges(REPO_ROOT, flags.changedSince);
     modules = scope.modules;
-    addStep(report, { name: 'phân loại thay đổi', status: 'ok', detail: `modules=${modules.join(',') || '(không)'} unknown=${scope.unknown}` });
+    changedFiles = scope.files ?? [];
+    addStep(report, { name: 'phân loại thay đổi', status: 'ok', detail: `modules=${modules.join(',') || '(không)'} files=${changedFiles.length} unknown=${scope.unknown}` });
   } else if (typeof flags.modules === 'string' && flags.modules.trim() && flags.modules.trim() !== '[]') {
     modules = JSON.parse(flags.modules);
   }
@@ -661,6 +663,7 @@ async function cmdTest() {
     repoRoot: REPO_ROOT,
     workdir: ctx.workdir,
     modules,
+    changedFiles,
     build: false,
     dbUrl: urls?.db,
     apiUrl: urls?.api,

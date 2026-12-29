@@ -76,3 +76,18 @@ test('ghi và đọc marker đúng khóa; discard xoá hẳn cây', () => {
   discardInstalledTree(root);
   assert.equal(fs.existsSync(path.join(root, 'web/node_modules')), false);
 });
+
+test('báo rõ khi không có npm thay vì đổ lỗi cho gói thiếu', () => {
+  const root = makeRepo({ marker: 'k' });
+  const result = verifyInstalledTree({
+    repoRoot: root,
+    expectedKey: 'k',
+    npmCheck: () => {
+      const error = new Error('spawnSync npm ENOENT');
+      error.code = 'ENOENT';
+      throw error;
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /không tìm thấy npm/);
+});

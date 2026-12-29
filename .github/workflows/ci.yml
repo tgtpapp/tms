@@ -54,6 +54,7 @@ jobs:
       shared_core: ${{ steps.chg.outputs.shared_core }}
       shared_database: ${{ steps.chg.outputs.shared_database }}
       shared_integration: ${{ steps.chg.outputs.shared_integration }}
+      e2e_specs: ${{ steps.chg.outputs.e2e_specs }}
       shared_ci: ${{ steps.chg.outputs.shared_ci }}
       e2e: ${{ steps.chg.outputs.e2e }}
       auth_e2e: ${{ steps.chg.outputs.auth_e2e }}
@@ -132,8 +133,17 @@ jobs:
           printf '%s\n' "$scopes" | grep -qx 'shared-ci' && shared_ci=true || true
           # Không ép mọi push main thành full regression: dùng đúng diff + ownership map.
           # Chỉ Shared Core/CI/DB/Edge hoặc unknown mới mở rộng toàn ma trận.
-          e2e_specs="$(node .github/scripts/list-module-e2e.mjs "$modules")"
+          # Truyền cả danh sách tệp đã đổi: spec thuộc phạm vi dùng chung (shared-core,
+          # shared-auth, …) phải chạy khi chính mã nó kiểm thử thay đổi. Trước đây những
+          # spec đó chỉ chạy khi cả 21 module cùng đổi nên gần như không bao giờ chạy.
+          changed_json="$(jq -R -s -c 'split("\n") | map(select(length > 0))' /tmp/changed-files.txt)"
+          e2e_specs="$(node .github/scripts/list-module-e2e.mjs "$modules" "$changed_json")"
           if [ -n "$e2e_specs" ]; then e2e=true; else e2e=false; fi
+          {
+            echo 'e2e_specs<<__E2E_SPECS__'
+            printf '%s\n' "$e2e_specs"
+            echo '__E2E_SPECS__'
+          } >> "$GITHUB_OUTPUT"
           auth_e2e=false
           if [ "$backend" = "true" ] && printf '%s\\n' "$modules" | grep -qE '"SA03"|"SA08"'; then auth_e2e=true; fi
           # Giữ nguyên phạm vi theo ownership manifest trên mọi event; main không tự ép chạy cả 21 module.
@@ -889,9 +899,11 @@ jobs:
         working-directory: web
         env:
           TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
+          E2E_SPECS: ${{ needs.changes.outputs.e2e_specs }}
         run: |
-          specs="$(node ../.github/scripts/list-module-e2e.mjs '${{ needs.changes.outputs.modules }}')"
-          if [ -z "$specs" ]; then echo "Không có Playwright spec cho module đã chọn."; exit 0; fi
+          # Danh sách spec do job `changes` tính một lần (kèm tệp đã đổi) để không lệch nhau.
+          specs="$(printf '%s\n' "$E2E_SPECS" | sed '/^$/d')"
+          if [ -z "$specs" ]; then echo "Không có Playwright spec cho thay đổi này."; exit 0; fi
           printf '%s\n' "$specs"
           npx playwright test $specs
       - name: Tóm tắt lỗi kiểm thử giao diện (call-site, bước cuối, ảnh cuối)

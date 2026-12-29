@@ -34,11 +34,11 @@ export function classifyChanges(repoRoot, base) {
   return JSON.parse(classifier);
 }
 
-/** Danh sách spec Playwright cho các module đã chọn (rỗng = chạy theo cấu hình mặc định). */
-export function selectSpecs(repoRoot, modules) {
-  if (!modules?.length) return [];
+/** Danh sách spec Playwright cho các module/tệp đã chọn (rỗng = chạy theo cấu hình mặc định). */
+export function selectSpecs(repoRoot, modules, changedFiles = []) {
+  if (!modules?.length && !changedFiles?.length) return [];
   try {
-    const output = execFileSync(process.execPath, [MODULE_E2E_LIST, JSON.stringify(modules)], {
+    const output = execFileSync(process.execPath, [MODULE_E2E_LIST, JSON.stringify(modules ?? []), JSON.stringify(changedFiles ?? [])], {
       cwd: repoRoot,
       encoding: 'utf8'
     });
@@ -58,7 +58,7 @@ function runStep(name, command, args, { cwd, env } = {}) {
  * Supabase phải chạy trong đó để dùng đúng cấu hình/cổng/dữ liệu cách ly.
  */
 export function planTier({
-  tier, repoRoot, workdir, modules = [], specs, build = false, dbUrl, apiUrl, previewPort
+  tier, repoRoot, workdir, modules = [], changedFiles = [], specs, build = false, dbUrl, apiUrl, previewPort
 }) {
   const steps = [];
   const webDir = path.join(repoRoot, 'web');
@@ -100,7 +100,7 @@ export function planTier({
   };
 
   const planE2e = () => {
-    const chosen = specs ?? selectSpecs(repoRoot, modules);
+    const chosen = specs ?? selectSpecs(repoRoot, modules, changedFiles);
     steps.push(
       runStep('playwright', 'npx', ['playwright', 'test', ...chosen], {
         cwd: webDir,

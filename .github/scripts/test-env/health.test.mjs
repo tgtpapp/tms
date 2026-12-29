@@ -23,6 +23,20 @@ test('depsStatus chấp nhận node_modules đã cài thật trong repo', () => 
   assert.ok(result.detail.length > 0);
 });
 
+test('depsStatus không chấp nhận cây node_modules thiếu marker (luật cũ thì chấp nhận)', () => {
+  const root = tmpDir();
+  try {
+    fs.mkdirSync(path.join(root, 'web/node_modules/.bin'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'web/node_modules/.package-lock.json'), '{"packages":{}}');
+    fs.writeFileSync(path.join(root, 'web/package-lock.json'), '{"packages":{}}');
+    const result = depsStatus(root);
+    assert.equal(result.ok, false, 'không có marker fingerprint thì không được coi là đã cài đúng');
+    assert.match(result.detail, /node_modules/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('probeTcp trả false cho cổng đóng', async () => {
   assert.equal(await probeTcp(1), false);
 });

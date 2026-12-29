@@ -8,7 +8,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
-import { fileHash, formatMs, toolVersion, which } from './util.mjs';
+import { formatMs, toolVersion, which } from './util.mjs';
+import { fingerprint } from './fingerprint.mjs';
+import { verifyInstalledTree } from './installed-tree.mjs';
 
 const MIN_NODE_MAJOR = 22;
 
@@ -41,22 +43,26 @@ export async function probeHttp(url, { timeoutMs = 3000, method = 'GET', headers
   }
 }
 
-/** Dependencies frontend đã cài và khớp lockfile chưa. */
+/**
+ * Dependencies frontend đã cài và khớp lockfile chưa.
+ * Dùng đúng bộ xác minh của `cli.mjs verify-deps` (marker + `.package-lock.json` +
+ * `npm ls --depth=0`). Trước đây health có luật riêng, dễ dãi hơn: chỉ cần thấy
+ * `web/node_modules/.bin` là báo "đã cài", nên một cây thiếu gói vẫn xanh trong khi
+ * `bootstrap` lại coi là hỏng — hai đường nói hai kiểu về cùng một cây.
+ */
 export function depsStatus(repoRoot) {
   const modules = path.join(repoRoot, 'web/node_modules');
   if (!fs.existsSync(modules)) return { ok: false, detail: 'web/node_modules chưa có' };
-  const installedLock = path.join(modules, '.package-lock.json');
-  const sourceLock = path.join(repoRoot, 'web/package-lock.json');
-  if (!fs.existsSync(installedLock)) return { ok: false, detail: 'thiếu web/node_modules/.package-lock.json' };
-  if (fs.existsSync(sourceLock) && fileHash(installedLock) === fileHash(sourceLock)) {
-    return { ok: true, detail: 'node_modules khớp package-lock.json' };
+  let expectedKey = null;
+  try {
+    expectedKey = fingerprint(repoRoot).cacheKeys.nodeModules;
+  } catch {
+    expectedKey = null;
   }
-  // npm ghi .package-lock.json theo bố cục khác package-lock.json → so sánh trực tiếp
-  // có thể lệch dù cài đúng. Chỉ coi là hỏng khi thiếu thư mục gói thực tế.
-  if (fs.existsSync(path.join(modules, 'vite')) || fs.existsSync(path.join(modules, '.bin'))) {
-    return { ok: true, detail: 'node_modules đã cài (npm đã tạo lock nội bộ)' };
-  }
-  return { ok: false, detail: 'node_modules không đầy đủ' };
+  const result = verifyInstalledTree({ repoRoot, expectedKey });
+  if (!result.ok) return { ok: false, detail: `node_modules không dùng được: ${result.reason}` };
+  const key = expectedKey ? String(expectedKey).slice(0, 12) : 'thiếu khóa';
+  return { ok: true, detail: `node_modules khớp khóa ${key}…` };
 }
 
 /**

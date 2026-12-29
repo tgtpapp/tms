@@ -63,6 +63,9 @@ export function verifyInstalledTree({ repoRoot, expectedKey, npmCheck } = {}) {
   try {
     check(repoRoot);
   } catch (error) {
+    // Phân biệt "không có npm" với "cây thiếu gói": cùng là đỏ, nhưng người đọc log
+    // cần biết sửa cái nào.
+    if (error?.code === 'ENOENT') return { ok: false, reason: 'không tìm thấy npm trong PATH' };
     return { ok: false, reason: `npm ls --depth=0 lỗi (thiếu/hỏng gói): ${String(error?.message ?? error).split('\n')[0].slice(0, 160)}` };
   }
   return { ok: true, reason: 'ok' };

@@ -134,11 +134,15 @@ async function persistScanCheckpoint(
   findings: ScanFinding[],
   error: string | null = null,
 ) {
-  await service.rpc("platform_self_heal_scan_checkpoint_upsert", {
+  const { error: upsertError } = await service.rpc("platform_self_heal_scan_checkpoint_upsert", {
     p_run_id: runId, p_commit_sha: commitSha, p_depth: depth, p_status: status,
     p_planned_files: planned, p_processed: processed, p_failed: failed,
     p_findings: findings, p_error: error,
   });
+  // Ghi checkpoint lỗi phải lộ ra để caller đánh dấu tệp lỗi/partial trung thực,
+  // thay vì tin rằng tiến độ đã lưu (§37). Các đường lỗi cứng đã có sẵn try/catch
+  // best-effort giữ tiến độ quanh lời gọi này.
+  if (upsertError) throw new Error(`Không ghi được checkpoint lượt quét: ${upsertError.message}`);
 }
 
 // Ghi checkpoint "cancelled" nhưng giữ nguyên tiến độ đã lưu (tệp đã quét/phát hiện).
@@ -783,7 +787,7 @@ async function executeScanStep(
       scan_updated_at: new Date().toISOString(),
     };
     if (catchStopReason || freshRow?.status === "cancelled") {
-      await service.from("platform_self_heal_runs").update({
+      const { error: catchWriteError } = await service.from("platform_self_heal_runs").update({
         status: "cancelled",
         details: {
           ...freshDetails, ...basePatch,
@@ -791,23 +795,26 @@ async function executeScanStep(
           cancel_reason: "emergency_stop", cancel_message: catchStopReason ?? "Đã hủy lượt quét.",
         },
       }).eq("id", runId);
+      if (catchWriteError) return { status: 502, payload: { error: `Không ghi được trạng thái hủy lượt quét vào DB; lỗi gốc: ${message}`, resumable: false } };
       return { status: 409, payload: { error: catchStopReason ?? "Đã hủy lượt quét.", status: "cancelled", scan_state: "cancelled", resumable: false } };
     }
     if (consecutiveErrors < MAX_CONSECUTIVE_SCAN_ERRORS && invocationsUsed + 1 < MAX_SCAN_INVOCATIONS) {
       // Lỗi tạm thời: giữ run ở "running" + partial để lượt sau tiếp tục từ checkpoint.
-      await service.from("platform_self_heal_runs").update({
+      const { error: catchWriteError } = await service.from("platform_self_heal_runs").update({
         status: "running",
         details: { ...freshDetails, ...basePatch, scan_state: "partial", scan_error: message },
       }).eq("id", runId);
+      if (catchWriteError) return { status: 502, payload: { error: `Không ghi được tiến độ lượt quét vào DB; lỗi gốc: ${message}`, resumable: false } };
       return { status: 200, payload: { status: "running", scan_state: "partial", resumable: true, error: message, run_id: runId } };
     }
-    await service.from("platform_self_heal_runs").update({
+    const { error: catchWriteError } = await service.from("platform_self_heal_runs").update({
       status: "failure",
       details: {
         ...freshDetails, ...basePatch,
         scan_state: "failure", scan_error: message, scan_finished_at: new Date().toISOString(),
       },
     }).eq("id", runId);
+    if (catchWriteError) return { status: 502, payload: { error: `Không ghi được trạng thái thất bại của lượt quét vào DB; lỗi gốc: ${message}`, resumable: false } };
     return { status: 502, payload: { error: message } };
   } finally {
     await releaseScanLease(service, runId, leaseToken);
@@ -843,7 +850,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
 
   // Scope gate: source_only means diagnostic-only, never dispatch a code-repair worker.
   if (repairScope === "source_only") {
-    await service.from("platform_self_heal_runs").update({
+    const { error: scopeOnlyWriteError } = await service.from("platform_self_heal_runs").update({
       status: "success",
       details: {
         ...((run.details ?? {}) as Record<string, unknown>),
@@ -852,6 +859,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
         note: "Phạm vi chỉ quét mã nguồn (source_only); không giao sửa CI.",
       },
     }).eq("id", runId).in("status", ["queued", "dispatching"]);
+    if (scopeOnlyWriteError) return json(500, { error: "Không ghi được trạng thái lượt bảo trì vào DB; hãy thử lại." });
     return json(200, { accepted: true, dispatched: 0, message: "Phạm vi hiện tại chỉ cho quét mã nguồn (source_only); không giao sửa CI." });
   }
 
@@ -889,10 +897,11 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
       }).eq("id", runId).in("status", ["queued", "dispatching"]);
       return json(409, { error: beforeFinishStopReason });
     }
-    await service.from("platform_self_heal_runs").update({
+    const { error: noCandidatesWriteError } = await service.from("platform_self_heal_runs").update({
       status: "success",
       details: { ...((run.details ?? {}) as Record<string, unknown>), result: "no_failed_branch_ci", scanned_at: new Date().toISOString() },
     }).eq("id", runId).in("status", ["queued", "dispatching"]);
+    if (noCandidatesWriteError) return json(500, { error: "Không ghi được trạng thái lượt bảo trì vào DB; hãy thử lại." });
     return json(200, { accepted: true, dispatched: 0, message: "Không tìm thấy nhánh độc lập nào có CI thất bại ở commit mới nhất." });
   }
 
@@ -921,7 +930,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     .filter((branch): branch is string => Boolean(branch)));
   const availableSlots = Math.max(0, maxConcurrentBranches - activeWorkerRuns.length);
   if (availableSlots === 0) {
-    await service.from("platform_self_heal_runs").update({
+    const { error: capWriteError } = await service.from("platform_self_heal_runs").update({
       status: "success",
       details: {
         ...((run.details ?? {}) as Record<string, unknown>),
@@ -931,11 +940,12 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
         note: "Đã đạt giới hạn số nhánh sửa đồng thời; thử lại sau khi worker hiện tại hoàn tất.",
       },
     }).eq("id", runId).eq("status", "dispatching");
+    if (capWriteError) return json(500, { error: "Không ghi được trạng thái lượt bảo trì vào DB; hãy thử lại." });
     return json(200, { accepted: true, dispatched: 0, message: `Đã đạt giới hạn ${maxConcurrentBranches} nhánh sửa đồng thời (${activeWorkerRuns.length} worker đang chạy).` });
   }
   const candidatesToDispatch = candidates.filter(candidate => !activeBranches.has(candidate.name)).slice(0, availableSlots);
   if (!candidatesToDispatch.length) {
-    await service.from("platform_self_heal_runs").update({
+    const { error: alreadyRepairedWriteError } = await service.from("platform_self_heal_runs").update({
       status: "success",
       details: {
         ...((run.details ?? {}) as Record<string, unknown>),
@@ -944,6 +954,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
         note: "Các nhánh lỗi đã có worker tự sửa đang chạy; không dispatch trùng.",
       },
     }).eq("id", runId).eq("status", "dispatching");
+    if (alreadyRepairedWriteError) return json(500, { error: "Không ghi được trạng thái lượt bảo trì vào DB; hãy thử lại." });
     return json(200, { accepted: true, dispatched: 0, message: "Các nhánh lỗi đã có worker tự sửa đang chạy; không dispatch trùng." });
   }
 
@@ -994,7 +1005,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     }
     if (claimOutcome === "at_capacity") {
       await abortClaimedBranches("dispatch_aborted_capacity");
-      await service.from("platform_self_heal_runs").update({
+      const { error: slotCapWriteError } = await service.from("platform_self_heal_runs").update({
         status: "success",
         details: {
           ...((run.details ?? {}) as Record<string, unknown>),
@@ -1003,6 +1014,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
           note: "Slot nhánh đã hết (nguyên tử ở tầng DB); các nhánh còn lại không được dispatch.",
         },
       }).eq("id", runId).eq("status", "dispatching");
+      if (slotCapWriteError) return json(500, { error: "Worker đã được giao một phần nhưng không ghi được trạng thái lượt bảo trì; kiểm tra run trước khi thử lại để tránh dispatch trùng.", dispatched });
       return json(200, { accepted: true, dispatched: dispatched.length, branches: dispatched, message: `Đã đạt giới hạn ${maxConcurrentBranches} nhánh sửa đồng thời.` });
     }
     if (claimOutcome === "duplicate") {
@@ -1055,10 +1067,11 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     }).eq("id", runId).in("status", ["queued", "dispatching"]);
     return json(409, { error: finalStopReason, dispatched });
   }
-  await service.from("platform_self_heal_runs").update({
+  const { error: finalDispatchWriteError } = await service.from("platform_self_heal_runs").update({
     status: "running",
     details: { ...((run.details ?? {}) as Record<string, unknown>), branches: dispatched, dispatched_at: new Date().toISOString(), note: "Worker tạo Draft PR; không tự merge." },
   }).eq("id", runId).in("status", ["dispatching", "running"]);
+  if (finalDispatchWriteError) return json(500, { error: "Worker đã được giao nhưng không ghi được trạng thái đang chạy vào DB; kiểm tra run trước khi thử lại để tránh dispatch trùng.", dispatched });
   return json(202, { accepted: true, dispatched: dispatched.length, branches: dispatched });
 }
 

@@ -5807,7 +5807,7 @@ html[data-experience='premium'] .badge { font-weight: 600; }
 
 /* Preserve explicit per-item navigation colors across Classic and Premium styles. */
 html .side-link:not(.on):not(.nav-alert) .tms-menu-icon {
-  color: var(--nav-icon, currentColor) !important;
+  color: var(--ic, var(--nav-icon, currentColor)) !important;
 }
 
 /* Lucide navigation icon remains crisp and white on the active navigation row. */

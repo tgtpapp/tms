@@ -11,7 +11,7 @@ import { watchServiceWorker } from './lib/silentUpdate';
 import { setFavicon, splashBrand } from './lib/brand';
 import { installErrorLog } from './lib/support';
 import './lib/push';
-import '@flaticon/flaticon-uicons/css/regular/rounded.css';
+import 'material-symbols/rounded.css';
 import './design-tokens.css';
 import './styles.css';
 import './motion.css';

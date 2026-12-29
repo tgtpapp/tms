@@ -3317,16 +3317,15 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .bb-upload { border-color:
 .adm-row .nav-badge { position: static; }
 .adm-ver { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 24px; }
 
-/* Chừa chỗ cho nút nổi "Hỏi AI" (và khung nhạc) để mục cuối cùng không bị che.
-   Dùng padding trên chính khung cuộn, không dùng phần tử đệm rỗng trong DOM. */
-/* Mức chừa đặt theo chỗ nút nổi thực chiếm, không cộng dồn vô ích với padding của .content:
-   điện thoại nút nổi nằm trên thanh tab (~72px), tablet / máy tính nằm sát đáy khung nội dung. */
+/* Chừa vùng cuộn đủ lớn cho nút nổi, khung nhạc và thanh tab cố định trên mobile.
+   E2E 29/12 ghi nhận mục "Giải trí" còn giao với mtab-bar 19px ở scroll bottom;
+   tăng inset thêm 40px để mọi hàng menu có thể cuộn hoàn toàn lên trên thanh điều hướng. */
 .adm { padding-bottom: 4px; }                                                  /* mặc định: không có lớp nổi */
-body.has-ai-fab .adm { padding-bottom: 72px; }                                /* nút nổi + thanh tab dưới đáy: hàng cuối và mũi tên ">" không bị che */
-body.has-music .adm { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-body.has-music-big .adm { padding-bottom: calc(280px + env(safe-area-inset-bottom)); }
-body.has-ai-fab.has-music .adm { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
-body.has-ai-fab.has-music-big .adm { padding-bottom: calc(300px + env(safe-area-inset-bottom)); }
+body.has-ai-fab .adm { padding-bottom: 112px; }                               /* Hỏi AI + thanh tab mobile */
+body.has-music .adm { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+body.has-music-big .adm { padding-bottom: calc(320px + env(safe-area-inset-bottom)); }
+body.has-ai-fab.has-music .adm { padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
+body.has-ai-fab.has-music-big .adm { padding-bottom: calc(340px + env(safe-area-inset-bottom)); }
 @media (min-width: 720px) {
   body.has-ai-fab .adm { padding-bottom: 56px; }                              /* nút nổi sát đáy khung nội dung rộng */
   body.has-music .adm { padding-bottom: calc(52px + env(safe-area-inset-bottom)); }

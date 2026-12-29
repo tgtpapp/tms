@@ -29,21 +29,21 @@ test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện kh
       changes.push((event as CustomEvent<IconPackChangeDetail>).detail);
     });
 
-    setIconPack('user-a', 'material-rounded');
-    setIconPack('user-b', 'material-rounded');
-    assert.equal(getIconPack('user-a'), 'material-rounded');
-    assert.equal(getIconPack('user-b'), 'material-rounded');
-    assert.equal(attributes.get('data-icon-pack'), 'material-rounded');
+    setIconPack('user-a', 'ai-holographic');
+    setIconPack('user-b', 'ai-soft-clay-3d');
+    assert.equal(getIconPack('user-a'), 'ai-holographic');
+    assert.equal(getIconPack('user-b'), 'ai-soft-clay-3d');
+    assert.equal(attributes.get('data-icon-pack'), 'ai-soft-clay-3d');
     assert.deepEqual(changes, [
-      { userId: 'user-a', pack: 'material-rounded' },
-      { userId: 'user-b', pack: 'material-rounded' },
+      { userId: 'user-a', pack: 'ai-holographic' },
+      { userId: 'user-b', pack: 'ai-soft-clay-3d' },
     ]);
 
     resetIconPack('user-a');
     assert.equal(getIconPack('user-a'), 'material-rounded');
-    assert.equal(getIconPack('user-b'), 'material-rounded');
+    assert.equal(getIconPack('user-b'), 'ai-soft-clay-3d');
     assert.equal(values.has('tms_icon_pack_user-a'), false);
-    assert.equal(values.get('tms_icon_pack_user-b'), 'material-rounded');
+    assert.equal(values.get('tms_icon_pack_user-b'), 'ai-soft-clay-3d');
     assert.equal(attributes.get('data-icon-pack'), 'material-rounded');
     assert.deepEqual(changes[2], { userId: 'user-a', pack: 'material-rounded' });
   } finally {

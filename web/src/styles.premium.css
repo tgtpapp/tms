@@ -2461,13 +2461,13 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi,
-  html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi[class*='fi-rr-'] {
+  html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-icon,
+  html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-icon[class*='fi-rr-'] {
     color: #e2e8f0;
     transform: none;
   }
-  html[data-ui='premium'][data-experience='premium'] .side-link.on .fi,
-  html[data-ui='premium'][data-experience='premium'] .side-link.on .fi[class*='fi-rr-'] {
+  html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon,
+  html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon[class*='fi-rr-'] {
     color: #fff;
     box-shadow: none;
     animation: none;
@@ -2668,16 +2668,16 @@ html[data-ui='premium'][data-experience='premium'] .side-link:hover {
   background: color-mix(in srgb, var(--primary) 7%, transparent);
   color: var(--text);
 }
-html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi,
-html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi[class*='fi-rr-'] { color: var(--primary-d); }
+html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-icon[class*='fi-rr-'] { color: var(--primary-d); }
 html[data-ui='premium'][data-experience='premium'] .side-link.on {
   background: color-mix(in srgb, var(--primary) 12%, #fff);
   color: var(--primary-d);
   font-weight: 600;
   box-shadow: none;
 }
-html[data-ui='premium'][data-experience='premium'] .side-link.on .fi,
-html[data-ui='premium'][data-experience='premium'] .side-link.on .fi[class*='fi-rr-'] { color: var(--primary); }
+html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon[class*='fi-rr-'] { color: var(--primary); }
 html[data-ui='premium'][data-experience='premium'] .side-pin {
   border-color: var(--line);
   color: var(--muted);
@@ -2708,15 +2708,15 @@ html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link:
   background: rgba(255, 255, 255, .06);
   color: #fff;
 }
-html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link:hover .fi,
-html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link:hover .fi[class*='fi-rr-'] { color: #e2e8f0; }
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link:hover .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link:hover .tms-menu-icon[class*='fi-rr-'] { color: #e2e8f0; }
 html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link.on {
   background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 20%, transparent), color-mix(in srgb, var(--primary) 72%, transparent));
   color: #fff;
   box-shadow: inset 2px 0 0 var(--primary-soft);
 }
-html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link.on .fi,
-html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link.on .fi[class*='fi-rr-'] { color: #fff; }
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link.on .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link.on .tms-menu-icon[class*='fi-rr-'] { color: #fff; }
 html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-pin {
   border-color: rgba(255, 255, 255, .15);
   color: rgba(255, 255, 255, .6);
@@ -2745,15 +2745,15 @@ html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-l
   background: rgba(255, 255, 255, .1);
   color: #fff;
 }
-html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link:hover .fi,
-html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link:hover .fi[class*='fi-rr-'] { color: #fff; }
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link:hover .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link:hover .tms-menu-icon[class*='fi-rr-'] { color: #fff; }
 html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link.on {
   background: rgba(255, 255, 255, .18);
   color: #fff;
   box-shadow: none;
 }
-html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link.on .fi,
-html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link.on .fi[class*='fi-rr-'] { color: #fff; }
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link.on .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link.on .tms-menu-icon[class*='fi-rr-'] { color: #fff; }
 html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-pin {
   border-color: rgba(255, 255, 255, .25);
   color: rgba(255, 255, 255, .7);
@@ -2800,16 +2800,16 @@ html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon {
   color: var(--nav-icon, #cbd5e1);
   transition: color var(--tms-motion-standard, 180ms ease), transform var(--tms-motion-standard, 180ms ease), filter var(--tms-motion-standard, 180ms ease);
 }
-html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi,
-html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi[class*='fi-rr-'] {
+html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-icon[class*='fi-rr-'] {
   color: var(--nav-icon, #fff);
   transform: translateY(-1px) scale(1.06);
 }
-html[data-ui='premium'][data-experience='premium'] .side-link.on .fi,
-html[data-ui='premium'][data-experience='premium'] .side-link.on .fi[class*='fi-rr-'] { color: #fff; }
+html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon[class*='fi-rr-'] { color: #fff; }
 @media (prefers-reduced-motion: reduce) {
   .side-link .tms-menu-icon { transition: none !important; }
-  .side-link:hover .fi { transform: none !important; filter: none !important; }
+  .side-link:hover .tms-menu-icon { transform: none !important; filter: none !important; }
 }
 
 /* Experience-specific values are theme tokens; shared components consume the same contract. */
@@ -2821,7 +2821,7 @@ html[data-ui='premium'][data-experience='premium'] {
 
 /* Glassy active navigation icon must keep the selected theme accent in Premium too.
    This rule is intentionally after Premium's legacy white active-icon rule. */
-html[data-ui='premium'][data-experience='premium'][data-icon-pack='glassy'] .side-link.on .fi,
-html[data-ui='premium'][data-experience='premium'][data-icon-pack='glassy'] .side-link.on .fi[class*='fi-rr-'] {
+html[data-ui='premium'][data-experience='premium'][data-icon-pack='glassy'] .side-link.on .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'][data-icon-pack='glassy'] .side-link.on .tms-menu-icon[class*='fi-rr-'] {
   color: var(--primary) !important;
 }

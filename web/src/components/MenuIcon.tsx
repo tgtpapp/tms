@@ -1,69 +1,21 @@
-import {
-  AlertTriangle, BarChart3, Building2, Bus, CalendarCheck, CalendarDays, Camera, Car,
-  ChevronRight, ClipboardList, Clock, Copy, Download, Eye, FileCheck, Info, FileSignature, Folder, HelpCircle,
-  Fuel, Headphones, History, Contact, LayoutGrid, Lock, LogOut, Map, MapPin, Maximize, Minimize, Monitor, Network, Play, Plus, Route,
-  QrCode, Search, Settings, ShieldAlert, ShieldCheck, Smartphone, StopCircle, Ticket, User, Users, Video, Volume2, VolumeX, WifiOff, Wrench, RefreshCw,
-} from 'lucide-react';
-
-// Bộ icon Lucide mới: mỗi chức năng ánh xạ sang hình tượng riêng, nét outline nhất quán.
-const ICONS = {
-  'calendar-day': CalendarDays,
-  'location-arrow': MapPin,
-  'steering-wheel': Car,
-  ticket: Ticket,
-  'file-signature': FileSignature,
-  'shield-exclamation': ShieldAlert,
-  'gas-pump': Fuel,
-  road: Map,
-  tools: Wrench,
-  'chart-histogram': BarChart3,
-  bus: Bus,
-  route: Route,
-  'id-badge': Contact,
-  'clipboard-list': ClipboardList,
-  'calendar-check': CalendarCheck,
-  sitemap: Network,
-  building: Building2,
-  'document-signed': FileCheck,
-  folder: Folder,
-  camera: Camera,
-  users: Users,
-  'shield-check': ShieldCheck,
-  settings: Settings,
-  computer: Monitor,
-  'time-past': History,
-  user: User,
-  headset: Headphones,
-  play: Play,
-  qrcode: QrCode,
-  grid: LayoutGrid,
-  'video-camera': Video,
-  compress: Minimize,
-  expand: Maximize,
-  info: Info,
-  lock: Lock,
-  refresh: RefreshCw,
-  exclamation: AlertTriangle,
-  plus: Plus,
-  copy: Copy,
-  eye: Eye,
-  'stop-circle': StopCircle,
-  clock: Clock,
-  'wifi-slash': WifiOff,
-  'volume-mute': VolumeX,
-  volume: Volume2,
-  mobile: Smartphone,
-  'mobile-notch': Smartphone,
-  'sign-out-alt': LogOut,
-  download: Download,
-  search: Search,
-} as const;
-
+const ICONS: Record<string, string> = {
+  'calendar-day': 'calendar_month', 'location-arrow': 'location_on', 'steering-wheel': 'directions_car',
+  ticket: 'confirmation_number', 'file-signature': 'description', 'shield-exclamation': 'gpp_maybe',
+  'gas-pump': 'local_gas_station', road: 'map', tools: 'build', 'chart-histogram': 'bar_chart',
+  bus: 'directions_bus', route: 'route', 'id-badge': 'badge', 'clipboard-list': 'assignment',
+  'calendar-check': 'event_available', sitemap: 'account_tree', building: 'business',
+  'document-signed': 'task', folder: 'folder', camera: 'photo_camera', users: 'groups',
+  'shield-check': 'verified_user', settings: 'settings', computer: 'computer', 'time-past': 'history',
+  user: 'person', headset: 'support_agent', play: 'play_arrow', qrcode: 'qr_code_2', grid: 'grid_view',
+  'video-camera': 'videocam', compress: 'compress', expand: 'open_in_full', info: 'info', lock: 'lock',
+  refresh: 'refresh', exclamation: 'error', plus: 'add', copy: 'content_copy', eye: 'visibility',
+  'stop-circle': 'stop_circle', clock: 'schedule', 'wifi-slash': 'wifi_off', 'volume-mute': 'volume_off',
+  volume: 'volume_up', mobile: 'smartphone', 'mobile-notch': 'smartphone', 'sign-out-alt': 'logout',
+  download: 'download', search: 'search',
+};
 export function MenuIcon({ name }: { name: string }) {
-  const Icon = ICONS[name as keyof typeof ICONS] ?? HelpCircle;
-  return <Icon className="tms-menu-icon" size={21} strokeWidth={1.8} aria-hidden="true" />;
+  return <span className="material-symbols-rounded tms-menu-icon" aria-hidden="true">{ICONS[name] ?? 'help'}</span>;
 }
-
 export function Chevron() {
-  return <ChevronRight className="adm-chev" size={16} strokeWidth={1.8} aria-hidden="true" />;
+  return <span className="material-symbols-rounded adm-chev" aria-hidden="true">chevron_right</span>;
 }

@@ -20,7 +20,7 @@ async function choThongBaoTuAn(page: Page) {
 async function moMenu(page: Page) {
   const nav = page.locator('.mtab-bar');
   await expect(nav, 'Thanh điều hướng dưới đáy phải hiển thị trên mobile').toBeVisible();
-  const menu = nav.locator('button.mtab').filter({ hasText: /^Menu$/ }).first();
+  const menu = mtabButton(page, /^Menu$/).first();
   await expect(menu, 'Không tìm thấy nút Menu trong thanh điều hướng mobile').toBeVisible();
   await menu.click();
 }
@@ -427,8 +427,8 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   await moMenu(page);
   const mobileNav = page.locator('.mtab-bar');
   await expect(mobileNav.locator('button.mtab')).toHaveCount(4);
-  const ownerTabLabels = await mobileNav.locator('button.mtab').allTextContents();
-  expect(ownerTabLabels.map((s) => s.trim())).toEqual(['Vị trí xe', 'Bán vé', 'Điều hành', 'Menu']);
+  // Nhãn tab đọc qua helper: icon ligature cũng là chữ nằm trong nút.
+  expect(await mtabLabels(page)).toEqual(['Vị trí xe', 'Bán vé', 'Điều hành', 'Menu']);
   const menuGroups = page.locator('section.adm-grp');
   await expect(menuGroups).toHaveCount(6); // Thường dùng + 5 nhóm nghiệp vụ
   for (const groupName of ['Thường dùng', 'Điều hành & bán vé', 'Xe, nhiên liệu & chi phí', 'Quản lý & hợp đồng', 'Văn bản & hồ sơ', 'Tài khoản & hệ thống']) {
@@ -1769,7 +1769,7 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   // Các mục quản trị kiểm trong màn Menu (trên điện thoại mục không nằm trên thanh tab)
   await moMenu(page);
   // Menu nhân viên: tab được lọc theo quyền và nhóm/lối tắt không làm lộ chức năng quản trị.
-  const employeeTabs = (await page.locator('.mtab-bar button.mtab').allTextContents()).map((s) => s.trim());
+  const employeeTabs = await mtabLabels(page);
   expect(employeeTabs).toContain('Menu');
   const employeeQuick = page.locator('section.adm-grp[aria-label="Thường dùng"]');
   if (await employeeQuick.count()) {
@@ -2599,7 +2599,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   });
   expect(tabInfo.text).toContain('Giao diện');
   expect(tabInfo.accent, 'Màu nhấn trang cài đặt phải là #059669').toBe('#059669');
-  expect(tabInfo.border, 'Tab active không dùng đúng màu nhấn').toBe('rgb(5, 150, 105)');
+  expectColorValue(tabInfo.border, 'rgb(5, 150, 105)', 'Tab active không dùng đúng màu nhấn');
   expect(tabInfo.width, 'Underline phải dày 2px').toBe('2px');
   expect(tabInfo.underlineOnly, 'Tab phải là underline (chỉ viền dưới)').toBe(true);
 
@@ -2622,7 +2622,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   for (const w of radio.widths) expect(w, `Radio Card rộng ${w}px > 320`).toBeLessThanOrEqual(320);
   // State đồng bộ: Premium đang chọn ⇒ aria-pressed [false, true]
   expect(radio.pressed).toEqual(['false', 'true']);
-  expect(radio.borderActive, 'Radio Card đang chọn không có viền màu nhấn').toBe('rgb(5, 150, 105)');
+  expectColorValue(radio.borderActive, 'rgb(5, 150, 105)', 'Radio Card đang chọn không có viền màu nhấn');
   // Có mô tả ngắn
   for (const d of radio.desc) expect(d).not.toBe('none');
   await shot('premium-desktop');
@@ -2648,7 +2648,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   expect(pres.gap.replace(/\s/g, '')).toBe('16px');
   expect(pres.previewHasSidebar && pres.previewHasButton, 'Mini-preview thiếu sidebar/nút nhấn').toBe(true);
   expect(pres.onBorderW).toBe('2px');
-  expect(pres.onBorder, 'Theme Card đang chọn không có viền màu nhấn').toBe('rgb(5, 150, 105)');
+  expectColorValue(pres.onBorder, 'rgb(5, 150, 105)', 'Theme Card đang chọn không có viền màu nhấn');
   expect(pres.onCheck).not.toBe('none');
   expect(pres.onCount, 'Chỉ đúng một theme được chọn').toBe(1);
 

@@ -71,7 +71,7 @@ test.describe('Giao diện Premium Enterprise', () => {
       for (const { w, h, ten } of SIZES.slice(0, 3)) {
         await page.setViewportSize({ width: w, height: h });
         const icon = page.locator('.shell .side-link .fi');
-        await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(34, 197, 94)');
+        await expectColor(icon, 'rgb(34, 197, 94)', `Màu icon nghiệp vụ ở ${w}px (${mode})`);
         const minHeight = await page.locator('.shell .side-link').evaluate((el) => getComputedStyle(el).minHeight);
         if (w <= 480) expect(minHeight, ten).toBe('50px');
         else if (w <= 899) expect(minHeight, ten).toBe('62px');

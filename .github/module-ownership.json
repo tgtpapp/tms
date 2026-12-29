@@ -1302,6 +1302,7 @@
         "super-admin"
       ],
       "paths": [
+        "web/e2e/helpers.ts",
         "web/e2e/giao-dien-premium.spec.ts",
         "web/e2e/silent-update-notice.spec.ts",
         "web/e2e/silent-update.spec.ts",

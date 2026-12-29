@@ -71,7 +71,7 @@ Máy đo: sandbox Ubuntu, **Node 22.22.3**, đĩa cục bộ, cache npm đã ấ
 | `bootstrap` | **5855 ms** (`npm ci` 144 gói) | **447 ms** | `reuse · fingerprint-match` |
 | `verify-deps` | — | **~470 ms** | marker + `.package-lock.json` + `npm ls --depth=0` |
 | `test --tier unit` | **8036 ms** (408 test) | 8036 ms | kết quả test không bao giờ tái sử dụng |
-| Bộ công cụ `test-env` | **6.9 s** (124 test) | 6.9 s | chạy khi `.github/**` đổi |
+| Bộ công cụ `test-env` | **6.9 s** (130 test) | 6.9 s | chạy khi `.github/**` đổi |
 | Smoke test Preview | 0.3 s (6 test) | — | HTTP server cục bộ, không phụ thuộc mạng |
 | Kiểm tra YAML | **21 tệp hợp lệ** (20 workflow + 1 action) | — | trước khi sửa: 2 workflow không nạp được |
 
@@ -81,7 +81,7 @@ Máy đo: sandbox Ubuntu, **Node 22.22.3**, đĩa cục bộ, cache npm đã ấ
 
 | Chỉ số | Trước (`main`, `ci.yml` cũ) | Sau |
 | --- | --- | --- |
-| Job kiểm thử dùng chung | 121–142 s | 143 s (nay chạy thêm 124 test công cụ) |
+| Job kiểm thử dùng chung | 121–142 s | 143 s (nay chạy thêm 130 test công cụ) |
 | Toàn bộ run CI | 193–215 s | 211–220 s |
 | Số job `ci.yml` | 24 | **23** (gộp job trùng) |
 | `npm ci` trong job kiểm thử | 8 chỗ | 5 chỗ, đều thuộc job deploy/preview (cài sạch có chủ đích) |
@@ -168,10 +168,10 @@ Nhánh `arena/568451da-tms` (không có PR riêng; #669 thuộc nhánh `feat/reu
 
 | Workflow | Run | Kết luận |
 | --- | --- | --- |
-| TMS Test Environment (`push`, mọi thay đổi `.github/**`) | `52484567123` | `Kiểm thử bộ công cụ` **success** (124 test), `Lập kế hoạch` **success**, `Phục hồi khi cache/trạng thái hỏng` **success**, `Môi trường …-a/-b · db` **failure** — đỏ ở đúng câu pgTAP của `main` (§6b), các bước trước đó (`bootstrap` tái sử dụng, `start`, `health` 14 check) đều success |
+| TMS Test Environment (`push`, mọi thay đổi `.github/**`) | `52484567123` | `Kiểm thử bộ công cụ` **success** (130 test), `Lập kế hoạch` **success**, `Phục hồi khi cache/trạng thái hỏng` **success**, `Môi trường …-a/-b · db` **failure** — đỏ ở đúng câu pgTAP của `main` (§6b), các bước trước đó (`bootstrap` tái sử dụng, `start`, `health` 14 check) đều success |
 | TMS Test Environment (`workflow_dispatch`, môi trường trắng `probe-fresh-db`) | `52483748417` | Cùng kết luận: chứng minh lỗi pgTAP không phụ thuộc cache/trạng thái |
 | CI Workflow Syntax & Ownership Contract | — | **Không chạy** trên nhánh này (workflow chỉ chạy `push` trên `main`, `pull_request`, `release`; nhánh không có PR). Thay thế cục bộ: toàn bộ 21 tệp YAML (20 workflow + 1 action) nạp được bằng js-yaml, `node --check` toàn bộ mã `.github/scripts/test-env`, và bộ hợp đồng 16 test (bao gồm kiểm tra cú pháp workflow) đều đạt. |
-| `ci.yml` | — | **Không chạy** trên nhánh này (chỉ `pull_request`/`workflow_dispatch`). Chạy cục bộ tương đương: `tsc --noEmit` OK, `vite build` OK (12.6 s), 408 unit test web, 16 test hợp đồng, 124 test công cụ, 21 tệp YAML. |
+| `ci.yml` | — | **Không chạy** trên nhánh này (chỉ `pull_request`/`workflow_dispatch`). Chạy cục bộ tương đương: `tsc --noEmit` OK, `vite build` OK (12.6 s), 408 unit test web, 16 test hợp đồng, 130 test công cụ, 21 tệp YAML. |
 
 Ghi chú trung thực: **không có lần chạy CI nào xanh toàn bộ trên nhánh này**, và nguyên nhân duy nhất là lỗi có sẵn của `main` ở §6b — không phải thay đổi của nhánh.
 

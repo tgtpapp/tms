@@ -125,8 +125,7 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
     geminiModel: secret.model,
     geminiBaseUrl: null,
     allowModelFallback: true,
-    allowPaidFallback: policy?.allow_paid_fallback === true &&
-      dispatchModelOrder.includes(secret.model),
+    allowPaidFallback: policy?.allow_paid_fallback === true && dispatchModelOrder.length > 0,
     freeFirst: policy?.free_first !== false,
     dispatchModelOrder,
     dispatchMaxAttempts: typeof policy?.max_attempts === 'number' ? policy.max_attempts : 3,

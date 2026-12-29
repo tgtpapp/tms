@@ -15,7 +15,7 @@ const ICONS: Record<string, string> = {
   refresh: 'refresh', exclamation: 'error', plus: 'add', copy: 'content_copy', eye: 'visibility',
   'stop-circle': 'stop_circle', clock: 'schedule', 'wifi-slash': 'wifi_off', 'volume-mute': 'volume_off',
   volume: 'volume_up', mobile: 'smartphone', 'mobile-notch': 'smartphone', 'sign-out-alt': 'logout',
-  download: 'download', search: 'search',
+  download: 'download', search: 'search', bell: 'notifications', printer: 'print', pin: 'push_pin', unlock: 'lock_open',
 };
 const readAppliedPack = () => (typeof document !== 'undefined' ? (document.documentElement.getAttribute('data-icon-pack') as IconPackId | null) : null) ?? 'material-rounded';
 const AI_SHAPE: Record<string, string> = {
@@ -31,7 +31,7 @@ const AI_SHAPE: Record<string, string> = {
   info: 'info', lock: 'lock', refresh: 'refresh', exclamation: 'warning', plus: 'plus',
   copy: 'copy', eye: 'eye', 'stop-circle': 'stop', 'wifi-slash': 'wifiOff',
   'volume-mute': 'mute', volume: 'volume', mobile: 'mobile', 'mobile-notch': 'mobile',
-  'sign-out-alt': 'logout', download: 'download', search: 'search', clock: 'clock',
+  'sign-out-alt': 'logout', download: 'download', search: 'search', clock: 'clock', bell: 'bell', printer: 'printer', pin: 'pin', unlock: 'unlock',
 };
 
 const LEGACY_ICON_NAMES: Record<string, string> = {

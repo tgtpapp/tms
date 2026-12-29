@@ -1,6 +1,7 @@
 // Bán vé tại quầy: chọn chuyến → chọn chặng → bấm ghế (giữ ngay, chống bán trùng) → thông tin khách →
 // thu tiền ngay hoặc đặt chỗ trả sau → in vé. Danh sách khách theo chuyến, tiền mặt đã thu hôm nay.
 import { SeatNameCtx, useSeatName, useSeatNames } from '../lib/seatNames';
+import { AppIcon } from '../components/MenuIcon';
 import { TRIP_COLOR_VARS } from '../lib/tripColor';
 import { PrintHead } from '../components/PrintHead';
 import { RouteCards, RouteViewToggle, useRouteView } from '../components/RouteCards';
@@ -337,7 +338,7 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
       {/* Thanh tìm kiếm toàn cục: cùng lưới cột với khung lịch (.vx) để ô tìm kiếm + dropdown căn thẳng mép trái/phải với lịch */}
       <div className="gs-bar">
         <div className="gs-find">
-          <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
+          <label className="dv-sbar"><AppIcon name="search" />
             <input type="search" autoComplete="off" value={finding}
                    onChange={(e) => { setFinding(e.target.value); setGsOpen(true); }}
                    onFocus={() => setGsOpen(true)}

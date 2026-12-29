@@ -614,15 +614,22 @@ async function executeScanStep(
       forceFresh: opts.forceFresh === true,
       isStopped: async () => Boolean(await stopReason(service, runId)),
       isPaused: async () => {
-        const { data } = await service.from("platform_self_heal_runs").select("details").eq("id", runId).maybeSingle();
+        const { data, error } = await service.from("platform_self_heal_runs").select("details").eq("id", runId).maybeSingle();
+        // Không đọc được trạng thái tạm dừng → coi như đang tạm dừng (fail-closed):
+        // lệnh Pause của admin không được bị bỏ qua chỉ vì DB lỗi đọc thoáng qua (§31).
+        if (error) return true;
         return ((data?.details ?? {}) as Record<string, unknown>).scan_paused === true;
       },
     });
     const durationMs = Date.now() - startedAt;
     // Đọc lại trạng thái mới nhất: Cancel/Pause của admin trong lúc quét phải thắng kết quả bước.
-    const { data: freshRow } = await service
+    const { data: freshRow, error: freshReadError } = await service
       .from("platform_self_heal_runs").select("status,details").eq("id", runId).maybeSingle();
     const freshDetails = ((freshRow?.details ?? {}) as Record<string, unknown>);
+    // Không đọc lại được trạng thái mới nhất → không ghi kết quả terminal dựa trên
+    // details rỗng (sẽ xóa cờ pause/hủy và bằng chứng); ném vào nhánh lỗi để
+    // lượt sau tiếp tục từ checkpoint thay vì chốt oan (§31).
+    if (freshReadError) throw new Error("Không đọc lại được trạng thái lượt quét sau khi quét.");
     if (freshRow?.status === "cancelled" || freshDetails.emergency_stop === true) {
       await persistCancelledCheckpoint(service, runId, scan.commit_sha, depth);
       return { status: 200, payload: { status: "cancelled", scan_state: "cancelled", resumable: false, run_id: runId } };
@@ -1175,7 +1182,10 @@ async function readOpenCodeTaskStatus(body: { issue_number?: unknown } | null) {
   }, issueNumber);
   if (!lookup.ok) return json(502, { error: `Không đọc được trạng thái OpenCode (HTTP ${lookupFailedStatus ?? "lỗi mạng"}).` });
   const latest = lookup.run;
-  if (!latest) return json(200, { found: false, status: "queued", issue_number: issueNumber });
+  // Không thấy run trong ngân sách tra cứu (3 trang × 100) không chứng minh run
+  // đang chờ: báo "unknown" trung thực thay vì nhãn đoán "queued" (§31). UI vẫn
+  // poll khi unknown nên run mới dispatch vẫn được phát hiện ở lượt kế tiếp.
+  if (!latest) return json(200, { found: false, status: "unknown", issue_number: issueNumber });
   return json(200, {
     found: true,
     status: mapOpenCodeRunStatus(latest),

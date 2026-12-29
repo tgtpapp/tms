@@ -17,8 +17,9 @@ type Settings = {
 };
 type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };
 type OpenCodeTask = { task_id:string; issue_number:number; issue_url:string; workflow_url?:string; status:string };
-const OPENCODE_STATUS_LABELS: Record<string,string> = { queued:'Đang chờ workflow', running:'Đang chạy', completed:'Hoàn tất (Draft PR đã tạo nếu có thay đổi)', failed:'Thất bại', blocked:'Bị dừng/hủy' };
-const OPENCODE_ACTIVE = ['queued','running'];
+const OPENCODE_STATUS_LABELS: Record<string,string> = { queued:'Đang chờ workflow', running:'Đang chạy', completed:'Hoàn tất (Draft PR đã tạo nếu có thay đổi)', failed:'Thất bại', blocked:'Bị dừng/hủy', unknown:'Chưa xác minh được run' };
+// 'unknown' vẫn poll: run vừa dispatch có thể chưa kịp hiện trong danh sách tra cứu (§31).
+const OPENCODE_ACTIVE = ['queued','running','unknown'];
 const DEFAULT: Settings = { enabled:false,schedule_mode:'manual',start_time:'00:00',end_time:'05:00',weekdays:[0,1,2,3,4,5,6],date_from:null,date_to:null,selected_dates:[],timezone:'Asia/Ho_Chi_Minh',stop_requested:false,max_repair_rounds:3,max_run_minutes:30,max_concurrent_branches:3,max_concurrent_opencode_runs:1,repair_scope:'source_ci' };
 const DAYS = ['CN','T2','T3','T4','T5','T6','T7'];
 const field: CSSProperties = { padding:'9px 10px', border:'1px solid var(--line)', borderRadius:8, background:'var(--surface)', color:'var(--text)', minWidth:0 };

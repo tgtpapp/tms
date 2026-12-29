@@ -751,3 +751,26 @@ Fix nằm ở call-site `index.ts` (không có hàm thuần riêng) → cổng k
 
 ### 32.5 Deployment
 Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`, không version lạ nào sau `20270118`; heartbeat `ticked` 01:10:02Z từ Edge v33. Các fix §30–§32 chỉ có hiệu lực runtime sau remedy của chủ sở hữu (repair + re-dispatch `deploy_production=true`, Edge > v33) và xác minh hậu deploy.
+
+---
+
+## §33 — Rà soát sâu vòng 6: lỗi ghi DB bị bỏ qua tạo xác nhận giả ở handler pause/resume/cancel và write terminal (2026-12-29)
+
+### 33.1 Phạm vi rà vòng này
+Đọc phần đầu `index.ts` (xây dựng `acceptableSelfHealSubs` và ba helper `isTrusted*` xác minh OIDC), đuôi `handleRequest` (`scan_pause`/`scan_resume`/`scan_cancel`), toàn bộ `opencode-task.ts` (129 dòng: validate prompt, secret shapes, chọn run, ánh xạ trạng thái), và đường lưu settings phía UI (`platform_self_heal_settings_save` + validation client).
+
+### 33.2 Ba defect và fix
+1. **Xác nhận giả ở `scan_pause` / `scan_resume` / `scan_cancel` (Tier 1).** Cả ba handler `await` lệnh update mà không nhìn `error`, rồi luôn trả 200 khẳng định đã tạm dừng/tiếp tục/hủy. Ghi lỗi (DB chập chờn, xung đột) → admin tưởng đã Pause/Hủy trong khi run row vẫn chạy. Sửa: bắt `error` của update, lỗi → 500 fail-closed "không ghi được…; hãy thử lại" thay vì xác nhận; chỉ trả 200 khi DB đã ghi thật.
+2. **Write kết quả không kiểm tra lỗi trong `executeScanStep` (Tier 2).** Nhánh `continue`/`paused` và nhánh terminal đều bỏ qua `error` của update rồi trả payload thành công/resumable. Nếu ghi lỗi dai dẳng (vd payload `details` quá giới hạn), run row không đổi mà bộ đếm invocation (nằm trong chính `details` không ghi được) không tăng → cron có thể lặp quét vô hạn mỗi tick. Sửa: cả hai write bắt `error` và `throw` vào nhánh lỗi sẵn có (giữ partial/resumable trong ngân sách lỗi + trần invocation) thay vì chốt payload giả. Residual đã biết: các write trong chính nhánh `catch` vẫn không kiểm tra lỗi — chấp nhận được vì đã ở đường lỗi, bộ đếm bảo toàn từ bản đọc lúc claim, và reconciler dọn row stale; cần lỗi ghi đồng thời ở cả đường chính lẫn đường lỗi.
+3. **`opencode-task.ts`: sort theo ngày tạo vỡ thứ tự khi ngày hỏng + thiếu hai secret-shape.** `selectOpenCodeRunForIssue` trừ hai `Date.parse(...)`: ngày thiếu/hỏng → `NaN`, thứ tự các run cùng Issue trở nên không xác định. Sửa: `(Date.parse(...) || 0)` cho cả hai vế (ngày hỏng xếp cuối, thứ tự đầu vào ổn định khi mọi ngày đều hỏng) + test hồi quy. Đồng thời bổ sung `SECRET_SHAPES`: AWS access key id (`AKIA` + 16 ký tự) và Slack token (`xox[baprs]-…`) — prompt dán nhầm trước đây chỉ bị chặn với token GitHub/Supabase/sk−/JWT; test lắp ghép lúc chạy như các shape cũ để không tự dính secret-scan của CI.
+
+### 33.3 Đã rà và đạt (không sửa)
+- **`acceptableSelfHealSubs` + ba `isTrusted*`**: `jwtVerify` pin issuer/audience; `repository`, `ref`, `event_name`, `workflow_ref` (hoặc `job_workflow_ref`) đối chiếu khớp chính xác; `catch` → `false`. `workflow_ref` rỗng không rơi xuống fallback (toán tử `??` chỉ qua null/undefined) nên vẫn fail-closed. Ứng viên sub dạng immutable chỉ thừa hưởng từ chính claim đã ký và repository đã pin, sai lệch chỉ làm trượt khớp chứ không mở quyền.
+- **Lưu settings phía UI**: validation client khớp đúng dải clamp server (vòng 1–5, phút 5–35, nhánh 1–5, OpenCode 1–3) và allowlist scope; RPC lỗi rơi vào `catch` hiện thông báo. Server vẫn là quyền uy cuối (clamp khi dispatch, guard mode khi cron).
+- **`validateOpenCodeDispatchInput`**: chặn module lạ, độ dài, và HTML comment/marker tiêm; test hiện có bao phủ tốt đường may mắn lẫn đường lỗi.
+
+### 33.4 Kiểm chứng
+Harness Node nạp module thật `opencode-task.ts`: **7/7 PASS** (prompt hợp lệ qua; AKIA và Slack bị từ chối; hồi quy `ghp_` vẫn bị từ chối; NaN-guard chọn đúng run ngày hợp lệ và ổn định khi mọi ngày hỏng; hồi quy khớp hậu tố số Issue). Fix Tier 1/2 nằm ở tầng nối `index.ts` → cổng kiểm chứng là CI của PR (typecheck Deno + toàn bộ test SA05/web). Cân bằng ngoặc 0 ở cả ba file; secret-grep sạch.
+
+### 33.5 Deployment
+Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`; heartbeat `ticked` 01:30:04Z từ Edge v33; PR #655 vẫn draft chưa rebase. Lưu ý nền: main đã nhích lên `b768026` bởi commit của team khác trong lúc rà vòng này; PR §33 dựa trên nền cũ hơn và được CI/`mergeable` của GitHub xác nhận độc lập.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getIconPack, ICON_PACK_CHANGED_EVENT, type IconPackChangeDetail } from '../lib/iconPack';
+import { getIconPack, ICON_PACK_CHANGED_EVENT } from '../lib/iconPack';
 import { PreviewIcon } from './IconPackSettings';
 
 const ICONS: Record<string, string> = {
@@ -17,6 +17,7 @@ const ICONS: Record<string, string> = {
   volume: 'volume_up', mobile: 'smartphone', 'mobile-notch': 'smartphone', 'sign-out-alt': 'logout',
   download: 'download', search: 'search',
 };
+const readAppliedPack = () => (typeof document !== 'undefined' ? (document.documentElement.getAttribute('data-icon-pack') as ReturnType<typeof getIconPack> | null) : null) ?? 'material-rounded';
 const AI_SHAPE: Record<string, string> = {
   'calendar-day': 'calendar', 'location-arrow': 'location', 'steering-wheel': 'bus',
   ticket: 'ticket', 'file-signature': 'document', 'shield-exclamation': 'shield',
@@ -28,21 +29,14 @@ const AI_SHAPE: Record<string, string> = {
   user: 'users', headset: 'headset', play: 'play',
 };
 export function MenuIcon({ name }: { name: string }) {
-  const [pack, setPack] = useState(() => getIconPack(null));
+  const [pack, setPack] = useState(readAppliedPack);
   useEffect(() => {
-    const sync = (event?: Event) => {
-      const change = (event as CustomEvent<IconPackChangeDetail> | undefined)?.detail;
-      if (!change || change.pack) setPack(change?.pack ?? getIconPack(null));
-    };
+    const sync = () => setPack(readAppliedPack());
     window.addEventListener(ICON_PACK_CHANGED_EVENT, sync);
-    const onStorage = () => setPack(getIconPack(null));
+    const onStorage = () => setPack(readAppliedPack());
     window.addEventListener('storage', onStorage);
     // TenantShell applies the active account's saved pack to the root attribute.
-    const readApplied = () => {
-      const active = document.documentElement.getAttribute('data-icon-pack');
-      if (active) setPack(active as ReturnType<typeof getIconPack>);
-    };
-    readApplied();
+    sync();
     return () => {
       window.removeEventListener(ICON_PACK_CHANGED_EVENT, sync);
       window.removeEventListener('storage', onStorage);

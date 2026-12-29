@@ -43,3 +43,18 @@ Cập nhật vòng sửa này gắn 50 tile (10 pack × 5 glyph cốt lõi) từ
 
 ## Đồng bộ nhánh
 Nhánh nghiệm thu được đồng bộ trên commit main mới nhất trước khi chạy lại CI. Việc đồng bộ nhánh không thay thế kiểm tra trực quan artwork gốc và không tự động áp dụng bộ icon cho tài khoản.
+
+## Điều kiện bắt buộc cho lần triển khai raster
+- Không dùng URL ảnh bên ngoài. Mọi ảnh phải nằm trong repository và được Vite đóng gói cùng ứng dụng; không phụ thuộc CDN, GitHub Raw, Drive hoặc host ảnh khác.
+- Không dùng SVG, icon font, Lucide, CSS-drawn glyph hoặc bộ icon thay thế trong renderer của 10 AI packs. Renderer cuối cùng chỉ đọc ảnh raster nội bộ (PNG/WebP) theo manifest pack/glyph.
+- 50 artwork đang có trong investor board chỉ chứng minh được 10 × 5 glyph cốt lõi. Không được nhân bản, recolor hoặc giả lập chúng để tuyên bố đã có artwork gốc cho glyph nghiệp vụ khác.
+- Mỗi glyph bổ sung phải có artwork được duyệt riêng cho đủ 10 phong cách, hoặc phải được đánh dấu chưa có artwork và không được nghiệm thu là hoàn chỉnh.
+- Tách ảnh từ board phải kiểm tra alpha, bounding box, padding, không dính tiêu đề/viền/card kế bên; không chỉ crop theo tọa độ ước lượng rồi coi là chuẩn.
+- Manifest phải kiểm tra file tồn tại, pack/glyph không trùng, không thiếu, kích thước/alpha hợp lệ; CI phải fail nếu có asset ngoài repo hoặc renderer SVG trong AI icon system.
+- Chỉ xóa SVG renderer sau khi toàn bộ glyph đang được dùng trong app đã có raster artwork thay thế và kiểm thử không có icon bị mất.
+
+## Trạng thái triển khai thực tế
+- Đã xác định nhánh làm việc: `feat/icon-pack-raster-artwork`.
+- Hiện trạng nguồn: 50 tile cốt lõi được crop từ `web/public/assets/ai-icon-artwork/investor-reference.png`; các glyph phụ vẫn được vẽ bằng SVG trong `IconPackArtwork.tsx`.
+- Chưa có bộ ảnh raster độc lập đã duyệt cho toàn bộ glyph nghiệp vụ. Vì vậy chưa thể xóa SVG an toàn hoặc tuyên bố đạt 100% giống ảnh gốc.
+- Không merge/deploy khi điều kiện trên chưa đạt.

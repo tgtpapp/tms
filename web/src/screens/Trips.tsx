@@ -797,7 +797,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                         <span className="rc-top">
                           <b className={i.huy ? 'huy' : undefined}>{hhmm(t.depart_at)}</b>
                           <span className="rc-top-meta">
-                            <AppIcon name={t.departed_at && !t.edit_unlocked_at ? 'lock' : 'unlock'} size={14} className="dh-lock-state" />
+                            <AppIcon name={t.departed_at && !t.edit_unlocked_at ? 'lock' : 'unlock'} size={14} className="dh-lock-state" ariaLabel={t.departed_at && !t.edit_unlocked_at ? 'Đã khóa sửa' : 'Chưa khóa sửa'} />
                             <small>{seats.sold[t.id] ?? 0}|{cap ?? '?'}</small>
                           </span>
                         </span>

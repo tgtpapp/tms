@@ -90,6 +90,10 @@ const REFERENCE_TILE_CENTERS: Record<string, Array<[number, number]>> = {
 // Empty until each artwork is individually generated, checked and approved.
 const RASTER_ARTWORK: Record<string, Record<string, string>> = {};
 
+// Local, bundled raster overrides. Keep empty until each file is committed and visually checked.
+// Paths must resolve inside /assets/ai-icon-packs; never use remote URLs.
+const RASTER_ARTWORK: Record<string, Record<string, string>> = {};
+
 export const ICON_ARTWORK_GALLERY = [...CORE_ICON_GLYPHS, ...Object.keys(ICON_SHAPES).filter((name) => !CORE_ICON_GLYPHS.includes(name)).sort()];
 export const PACK: Record<string, { top: string; mid: string; side: string; edge: string; bg: string; glow: string; mode: string }> = {
   'ai-outline': { top:'#ffffff', mid:'#dcecff', side:'#9bb9e9', edge:'#0756d9', bg:'#edf5ff', glow:'#8ebaff', mode:'outline' },
@@ -111,6 +115,18 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
   if (!shape) return null;
   // SVG fragment IDs must be unique per rendered instance, not just per pack/glyph.
   const uid = `ip-${pack}-${name}-${instanceId}`.replace(/[^a-z0-9-]/gi,'');
+  const rasterArtwork = RASTER_ARTWORK[pack]?.[name];
+  if (rasterArtwork && rasterArtwork.startsWith('/assets/ai-icon-packs/')) return <img
+    src={rasterArtwork}
+    width={size}
+    height={size}
+    alt=""
+    aria-hidden="true"
+    draggable={false}
+    decoding="async"
+    loading="lazy"
+    style={{ display:'block', width:size, height:size, flex:'0 0 auto', objectFit:'contain' }}
+  />;
   const coreGlyphIndex = CORE_ICON_GLYPHS.indexOf(name);
   const referenceCenter = REFERENCE_TILE_CENTERS[pack]?.[coreGlyphIndex];
   if (coreGlyphIndex >= 0 && referenceCenter) {

@@ -33,6 +33,40 @@ const AI_SHAPE: Record<string, string> = {
   'volume-mute': 'mute', volume: 'volume', mobile: 'mobile', 'mobile-notch': 'mobile',
   'sign-out-alt': 'logout', download: 'download', search: 'search', clock: 'clock',
 };
+
+const LEGACY_ICON_NAMES: Record<string, string> = {
+  'sign-out-alt': 'sign-out-alt', camera: 'camera', eye: 'eye', download: 'download',
+  'mobile-notch': 'mobile-notch', computer: 'computer', 'video-camera': 'video-camera',
+  compress: 'compress', expand: 'expand', search: 'search', info: 'info',
+  qrcode: 'qrcode', settings: 'settings', plus: 'plus',
+};
+export function AppIcon({ name, size = 20, className = '' }: { name: string; size?: number; className?: string }) {
+  const [pack, setPack] = useState(readAppliedPack);
+  useEffect(() => {
+    const sync = () => setPack(readAppliedPack());
+    window.addEventListener(ICON_PACK_CHANGED_EVENT, sync);
+    window.addEventListener('storage', sync);
+    sync();
+    return () => {
+      window.removeEventListener(ICON_PACK_CHANGED_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+  const raw = name.replace(/^fi(?:-rr)?-/, '').replace(/^fi-rr-/, '');
+  const semantic = LEGACY_ICON_NAMES[raw] ?? raw;
+  const shape = AI_SHAPE[semantic];
+  if (pack !== 'material-rounded' && shape) {
+    return <span className={['tms-menu-icon tms-ai-menu-icon', className].filter(Boolean).join(' ')} aria-hidden="true"><PreviewIcon pack={pack} name={shape} size={size} /></span>;
+  }
+  const symbol = ICONS[semantic] ?? ({
+    camera: 'photo_camera', eye: 'visibility', download: 'download', 'mobile-notch': 'smartphone',
+    computer: 'computer', 'video-camera': 'videocam', compress: 'compress', expand: 'open_in_full',
+    search: 'search', info: 'info', qrcode: 'qr_code_2', 'sign-out-alt': 'logout',
+    plus: 'add', settings: 'settings',
+  } as Record<string, string>)[semantic] ?? 'help';
+  return <span className={['material-symbols-rounded tms-menu-icon', className].filter(Boolean).join(' ')} aria-hidden="true">{symbol}</span>;
+}
+
 export function MenuIcon({ name }: { name: string }) {
   const [pack, setPack] = useState(readAppliedPack);
   useEffect(() => {

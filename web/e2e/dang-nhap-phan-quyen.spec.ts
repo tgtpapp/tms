@@ -20,7 +20,7 @@ async function choThongBaoTuAn(page: Page) {
 async function moMenu(page: Page) {
   const nav = page.locator('.mtab-bar');
   await expect(nav, 'Thanh điều hướng dưới đáy phải hiển thị trên mobile').toBeVisible();
-  const menu = nav.getByRole('button', { name: 'Menu', exact: true }).first();
+  const menu = nav.locator('button.mtab[data-nav-label="Menu"]').first();
   await expect(menu, 'Không tìm thấy nút Menu trong thanh điều hướng mobile').toBeVisible();
   await menu.click();
 }

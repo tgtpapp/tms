@@ -57,6 +57,7 @@ jobs:
       shared_ci: ${{ steps.chg.outputs.shared_ci }}
       e2e: ${{ steps.chg.outputs.e2e }}
       auth_e2e: ${{ steps.chg.outputs.auth_e2e }}
+      vexere: ${{ steps.chg.outputs.vexere }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -120,6 +121,8 @@ jobs:
           if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'super-admin|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-e2e'; }; then admin=true; else admin=false; fi
           if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'tms-tenant|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-e2e'; }; then tenant=true; else tenant=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
+          if grep -qE '^(extension/vexere-tab-reader/|web/src/components/Vexere(Seat|Ticket)Sync\.tsx$|web/src/lib/vexere(Sync|Tickets)\.ts$|web/tests/unit/vexere.*\.test\.(ts|js|mjs)$|web/e2e/vexere-.*\.spec\.ts$|supabase/tests/database/.*vexere.*\.test\.sql$)' /tmp/changed-files.txt; then vexere=true; else vexere=false; fi
+          echo "vexere=$vexere" >> "$GITHUB_OUTPUT"
           modules="$(jq -c '.modules' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
           shared_core=false; shared_database=false; shared_integration=false; shared_ci=false
@@ -301,7 +304,7 @@ jobs:
   vexere-extension-build:
     name: Build + test Vexere extension (độc lập tenant-build)
     needs: [changes, scope-validation]
-    if: contains(fromJSON(needs.changes.outputs.modules), 'M03') || contains(fromJSON(needs.changes.outputs.modules), 'M10')
+    if: needs.changes.outputs.vexere == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -695,7 +698,7 @@ jobs:
         # (chống thư viện bị cài mã độc / bản phát hành lỗi). Nâng thư viện: sửa package.json rồi tạo lại package-lock.json.
         run: npm ci --no-audit --no-fund
       - name: Build bundle, ZIP và test extension khi M03/M10 thay đổi
-        if: contains(fromJSON(needs.changes.outputs.modules), 'M03') || contains(fromJSON(needs.changes.outputs.modules), 'M10')
+        if: needs.changes.outputs.vexere == 'true'
         working-directory: web
         run: |
           # Generate extension artifacts from the current source before checking and testing them.
@@ -706,7 +709,7 @@ jobs:
           npm run build:zip -- --check
           npm run test:extension:vexere
       - name: Upload Vexere extension build outputs
-        if: contains(fromJSON(needs.changes.outputs.modules), 'M03') || contains(fromJSON(needs.changes.outputs.modules), 'M10')
+        if: needs.changes.outputs.vexere == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: vexere-extension-generated

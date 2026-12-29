@@ -51,7 +51,7 @@ const scanJsx = (dir) => readdirSync(dir).forEach((file) => {
   if (!/\.tsx?$/.test(file)) return;
   const source = readFileSync(path, 'utf8');
   // Catch legacy font glyphs on any JSX element, not only <i>; these bypass the global AI pack renderer.
-  if (/<[a-z][\\w.-]*\\b[^>]*\\bclassName\\s*=\\s*\\{?\\s*[\"'`][^\"'`}\\n]*\\bfi(?:-rr)?-[a-z0-9-]+/i.test(source)) legacyRendered.push(path);
+  if (/<[a-z][\w.-]*\b[^>]*\bclassName\s*=\s*\{?\s*[\"'`][^\"'`}\n]*\bfi(?:-rr)?-[a-z0-9-]+/i.test(source)) legacyRendered.push(path);
   for (const match of source.matchAll(/<AppIcon\b[^>]*\bname=(?:"([^"]+)"|'([^']+)'|\{([^}]+)\})/gs)) {
     if (match[1] || match[2]) appIconNames.add(match[1] ?? match[2]);
     else for (const literal of match[3].matchAll(/'([^']+)'|"([^"]+)"/g)) {

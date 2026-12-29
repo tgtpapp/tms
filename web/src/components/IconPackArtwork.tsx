@@ -1,0 +1,1 @@
+// Shared artwork module placeholder

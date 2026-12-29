@@ -54,7 +54,6 @@ const ICONS = {
   volume: Volume2,
   mobile: Smartphone,
   'mobile-notch': Smartphone,
-  computer: Monitor,
   'sign-out-alt': LogOut,
   download: Download,
   search: Search,

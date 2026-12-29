@@ -20,7 +20,7 @@ const ICONS: Record<string, string> = {
 const readAppliedPack = () => (typeof document !== 'undefined' ? (document.documentElement.getAttribute('data-icon-pack') as IconPackId | null) : null) ?? 'material-rounded';
 const AI_SHAPE: Record<string, string> = {
   'calendar-day': 'calendar', 'location-arrow': 'location', 'steering-wheel': 'steering',
-  ticket: 'ticket', 'file-signature': 'signature', 'shield-exclamation': 'shield',
+  ticket: 'ticket', 'file-signature': 'signature', 'shield-exclamation': 'warning',
   'gas-pump': 'fuel', road: 'road', tools: 'tools', 'chart-histogram': 'chart',
   bus: 'bus', route: 'route', 'id-badge': 'badge', 'clipboard-list': 'clipboard',
   'calendar-check': 'timesheet', sitemap: 'network', building: 'building',
@@ -32,8 +32,6 @@ const AI_SHAPE: Record<string, string> = {
   copy: 'copy', eye: 'eye', 'stop-circle': 'stop', 'wifi-slash': 'wifi',
   'volume-mute': 'volume', volume: 'volume', mobile: 'mobile', 'mobile-notch': 'mobile',
   'sign-out-alt': 'logout', download: 'download', search: 'search', clock: 'clock',
-  'steering-wheel': 'steering', 'file-signature': 'signature',
-  'shield-check': 'shieldCheck', 'shield-exclamation': 'warning',
 };
 export function MenuIcon({ name }: { name: string }) {
   const [pack, setPack] = useState(readAppliedPack);

@@ -80,7 +80,9 @@ if (rasterManifestDeclarations !== 1) {
   process.exit(1);
 }
 const allowedRasterPacks = new Set(expectedPacks);
-const shapeKeys = new Set([...artworkSource.matchAll(/^\s{2}(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*\{/gm)].map((m) => m[1] ?? m[2]));
+const primaryShapeBody = artworkSource.match(/const ICON_SHAPES[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? '';
+const extraShapeBody = artworkSource.match(/const EXTRA_ICON_SHAPES[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? '';
+const shapeKeys = new Set([...`${primaryShapeBody}\n${extraShapeBody}`.matchAll(/^\s{2}(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*\{/gm)].map((m) => m[1] ?? m[2]));
 const allowedRasterGlyphs = new Set(shapeKeys);
 const rasterEntries = [];
 const rasterPackBlocks = [...rasterManifest.matchAll(/^\s{2}'([^']+)'\s*:\s*\{([\s\S]*?)^\s{2}\},?\s*$/gm)];

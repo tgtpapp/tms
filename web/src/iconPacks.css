@@ -1,10 +1,11 @@
 /* Material Symbols Rounded: font được đóng gói cùng ứng dụng, không phụ thuộc CDN. */
 .material-symbols-rounded, .fi {
-  font-family: 'Material Symbols Rounded'; font-weight: normal; font-style: normal; font-size: 24px;
+  font-family: 'Material Symbols Rounded'; font-weight: normal; font-style: normal;
   line-height: 1; letter-spacing: normal; text-transform: none; display: inline-block; white-space: nowrap;
   word-wrap: normal; direction: ltr; -webkit-font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased;
   font-feature-settings: 'liga'; font-variation-settings: 'FILL' 0, 'wght' 450, 'GRAD' 0, 'opsz' 24;
-}
+.material-symbols-rounded { font-size: 24px; }
+.fi { font-size: 1em; vertical-align: middle; }
 .tms-menu-icon { flex: none; width: 22px; height: 22px; font-size: 22px; color: currentColor; vertical-align: middle; transition: transform .16s ease, color .16s ease; }
 .side-link .tms-menu-icon { width: 23px; height: 23px; font-size: 23px; color: var(--nav-icon, currentColor); }
 .side-link.on .tms-menu-icon { color: #fff; }

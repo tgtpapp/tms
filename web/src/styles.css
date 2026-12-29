@@ -3586,8 +3586,8 @@ html[data-icon-pack='glassy']:not([data-mode='dark']) .modal.solid { background:
   .hd-tools > *, .hs-tools > *, .scn-tools > *, .nsx-pf-chips > *, .nl-chips > *, .gt-chips > *, .chips-rail > * { flex: 0 0 auto; }
   /* Chuỗi dài không khoảng trắng (địa chỉ máy chủ, mã) được ngắt dòng, không đẩy ngang màn hình */
   .main code { overflow-wrap: anywhere; word-break: break-word; }
-  /* Chừa đệm đáy đủ để nội dung cuối trang không bị thanh tab dưới che (thanh tab + khoảng hở) */
-  .main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  /* Giữ thống nhất với vùng đệm mobile phía trên; tránh rule cuối file ghi đè 144px và làm menu cuối bị mtab-bar che. */
+  .main { padding-bottom: calc(144px + env(safe-area-inset-bottom)); }
 }
 
 /* Vừa mở để sửa: viền nhấn nhẹ 2 giây rồi tự tắt (chỉ viền, không phủ màn hình) */

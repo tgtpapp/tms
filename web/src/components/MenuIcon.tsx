@@ -1,21 +1,51 @@
-// Biểu tượng cho thanh tab dưới đáy và màn Menu Admin.
-// Chỉ dùng tên có trong bộ biểu tượng đã sinh (iconPacks.css); "grid" và mũi tên vẽ bằng SVG để không phụ thuộc bộ font.
-export function MenuIcon({ name }: { name: string }) {
-  if (name === 'grid') {
-    return (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-        <rect x="4" y="4" width="6" height="6" rx="1.5" /><rect x="14" y="4" width="6" height="6" rx="1.5" />
-        <rect x="4" y="14" width="6" height="6" rx="1.5" /><rect x="14" y="14" width="6" height="6" rx="1.5" />
-      </svg>
-    );
-  }
-  return <i className={`fi fi-rr-${name}`} aria-hidden="true" />;
-}
+import { useEffect, useState } from 'react';
+import { ICON_PACK_CHANGED_EVENT, type IconPackId } from '../lib/iconPack';
+import { PreviewIcon } from './IconPackSettings';
 
+const ICONS: Record<string, string> = {
+  'calendar-day': 'calendar_month', 'location-arrow': 'location_on', 'steering-wheel': 'directions_car',
+  ticket: 'confirmation_number', 'file-signature': 'description', 'shield-exclamation': 'gpp_maybe',
+  'gas-pump': 'local_gas_station', road: 'map', tools: 'build', 'chart-histogram': 'bar_chart',
+  bus: 'directions_bus', route: 'route', 'id-badge': 'badge', 'clipboard-list': 'assignment',
+  'calendar-check': 'event_available', sitemap: 'account_tree', building: 'business',
+  'document-signed': 'task', folder: 'folder', camera: 'photo_camera', users: 'groups',
+  'shield-check': 'verified_user', settings: 'settings', computer: 'computer', 'time-past': 'history',
+  user: 'person', headset: 'support_agent', play: 'play_arrow', qrcode: 'qr_code_2', grid: 'grid_view',
+  'video-camera': 'videocam', compress: 'compress', expand: 'open_in_full', info: 'info', lock: 'lock',
+  refresh: 'refresh', exclamation: 'error', plus: 'add', copy: 'content_copy', eye: 'visibility',
+  'stop-circle': 'stop_circle', clock: 'schedule', 'wifi-slash': 'wifi_off', 'volume-mute': 'volume_off',
+  volume: 'volume_up', mobile: 'smartphone', 'mobile-notch': 'smartphone', 'sign-out-alt': 'logout',
+  download: 'download', search: 'search',
+};
+const readAppliedPack = () => (typeof document !== 'undefined' ? (document.documentElement.getAttribute('data-icon-pack') as IconPackId | null) : null) ?? 'material-rounded';
+const AI_SHAPE: Record<string, string> = {
+  'calendar-day': 'calendar', 'location-arrow': 'location', 'steering-wheel': 'bus',
+  ticket: 'ticket', 'file-signature': 'document', 'shield-exclamation': 'shield',
+  'gas-pump': 'fuel', road: 'road', tools: 'tools', 'chart-histogram': 'chart',
+  bus: 'bus', route: 'route', 'id-badge': 'users', 'clipboard-list': 'document',
+  'calendar-check': 'calendar', sitemap: 'building', building: 'building',
+  'document-signed': 'document', folder: 'folder', camera: 'camera', users: 'users',
+  'shield-check': 'shield', settings: 'settings', 'time-past': 'clock',
+  user: 'users', headset: 'headset', play: 'play',
+};
+export function MenuIcon({ name }: { name: string }) {
+  const [pack, setPack] = useState(readAppliedPack);
+  useEffect(() => {
+    const sync = () => setPack(readAppliedPack());
+    window.addEventListener(ICON_PACK_CHANGED_EVENT, sync);
+    const onStorage = () => setPack(readAppliedPack());
+    window.addEventListener('storage', onStorage);
+    // TenantShell applies the active account's saved pack to the root attribute.
+    sync();
+    return () => {
+      window.removeEventListener(ICON_PACK_CHANGED_EVENT, sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+  const shape = AI_SHAPE[name];
+  if (pack !== 'material-rounded' && shape) return <span className="tms-menu-icon tms-ai-menu-icon" aria-hidden="true"><PreviewIcon pack={pack} name={shape} size={24}/></span>;
+  return <span className="material-symbols-rounded tms-menu-icon" aria-hidden="true">{ICONS[name] ?? 'help'}</span>;
+}
 export function Chevron() {
-  return (
-    <svg className="adm-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M9 6l6 6-6 6" />
-    </svg>
-  );
+  return <span className="material-symbols-rounded adm-chev" aria-hidden="true">chevron_right</span>;
 }

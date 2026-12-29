@@ -53,7 +53,7 @@ export function classifyPaths(paths, manifest) {
       }
     }
     if (apps.has('super-admin')) {
-      for (let i = 1; i <= 10; i += 1) {
+      for (let i = 1; i <= 11; i += 1) {
         const sa = 'SA' + String(i).padStart(2, '0');
         scopes.add(sa); modules.add(sa);
       }
@@ -69,8 +69,11 @@ export function classifyPaths(paths, manifest) {
   if (scopes.has('shared-core')) {
     for (let i = 1; i <= 10; i += 1) {
       const m = 'M' + String(i).padStart(2, '0');
+      scopes.add(m); modules.add(m);
+    }
+    for (let i = 1; i <= 11; i += 1) {
       const sa = 'SA' + String(i).padStart(2, '0');
-      scopes.add(m); scopes.add(sa); modules.add(m); modules.add(sa);
+      scopes.add(sa); modules.add(sa);
     }
   }
 
@@ -79,8 +82,11 @@ export function classifyPaths(paths, manifest) {
     scopes.add('unknown');
     for (let i = 1; i <= 10; i += 1) {
       const m = 'M' + String(i).padStart(2, '0');
+      scopes.add(m); modules.add(m);
+    }
+    for (let i = 1; i <= 11; i += 1) {
       const sa = 'SA' + String(i).padStart(2, '0');
-      scopes.add(m); scopes.add(sa); modules.add(m); modules.add(sa);
+      scopes.add(sa); modules.add(sa);
     }
     for (const scope of ['shared-core', 'shared-database', 'shared-edge', 'shared-ci']) scopes.add(scope);
     for (const app of ['tms-tenant', 'super-admin', 'shared-database', 'shared-integration', 'shared-ci', 'unknown']) apps.add(app);

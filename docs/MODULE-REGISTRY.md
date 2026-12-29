@@ -24,6 +24,7 @@
 | M08 | Giới thiệu nhà xe | Hồ sơ doanh nghiệp, banner, thư viện ảnh, infographic |
 | M09 | Trung tâm AI | AI Command Center, AI Workforce, nhiệm vụ, tri thức, giám sát |
 | M10 | Tích hợp | Vé Xe Rẻ, tiện ích trình duyệt và dịch vụ bên ngoài |
+| SA11 | TMS Wallet & SMS Billing | Ví nền tảng do Super Admin quản lý: số dư, nạp VietQR, đối soát giao dịch, đơn giá SMS, sổ cái chi phí và hạn mức gửi OTP |
 
 
 ## Công việc xuyên module (trạng thái kiểm tra ngày 2026-12-19)
@@ -42,5 +43,5 @@
 ## Cách sử dụng
 
 - “Sửa Nhân sự” → M01; “Sửa Điều hành vận tải” → M03; “Sửa Trung tâm AI” → M09.
-- “Gọi tất cả module” → rà soát M01–M10, xác định phạm vi và trạng thái từ GitHub trước khi giao việc.
+- “Gọi tất cả module” → rà soát M01–M10 và SA01–SA11, xác định phạm vi và trạng thái từ GitHub trước khi giao việc.
 - Danh mục này không khẳng định code đã được tách vật lý thành các ứng dụng riêng. TMS vẫn là một nền tảng thống nhất với ranh giới module logic.

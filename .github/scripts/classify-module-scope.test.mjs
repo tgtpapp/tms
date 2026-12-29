@@ -25,7 +25,7 @@ for (const [name, condition] of [['admin-build', adminBuildCondition], ['admin-e
 
 const expectedModules = [
   ...Array.from({ length: 10 }, (_, i) => `M${String(i + 1).padStart(2, '0')}`),
-  ...Array.from({ length: 10 }, (_, i) => `SA${String(i + 1).padStart(2, '0')}`)
+  ...Array.from({ length: 11 }, (_, i) => `SA${String(i + 1).padStart(2, '0')}`)
 ];
 
 function has(result, scope) { assert.ok(result.scopes.includes(scope), `expected scope ${scope}, got ${result.scopes}`); }
@@ -58,7 +58,8 @@ const tenantSpecs = execFileSync(process.execPath, [path.resolve(here, 'list-mod
 assert.ok(tenantSpecs.includes('dang-nhap-phan-quyen.spec.ts'), 'tenant auth regression must remain in the tenant runner');
 assert.ok(!tenantSpecs.includes('admin/super-admin-smoke.spec.ts'), 'Super Admin E2E must never enter the tenant runner');
 const tenantPlaywright = fs.readFileSync(path.resolve(here, '../../web/playwright.config.ts'), 'utf8');
-assert.ok(tenantPlaywright.includes("testIgnore: ['**/e2e/admin/**']"), 'tenant Playwright config must exclude Super Admin specs');
+assert.ok(tenantPlaywright.includes("testIgnore: ['**/e2e/admin/**', '**/e2e/vexere-*.spec.ts']"), 'tenant Playwright config must exclude Super Admin and standalone Vexere extension specs');
+assert.ok(!tenantSpecs.includes('vexere-date-dom.spec.ts'), 'Vexere extension E2E must not enter the shared tenant runner');
 
 const sharedAuth = classifyPaths(['web/e2e/dang-nhap-phan-quyen.spec.ts'], manifest);
 assert.deepEqual(sharedAuth.modules, ['M07', 'SA03', 'SA08']);
@@ -116,7 +117,7 @@ has(unknown, 'unknown');
 assert.equal(unknown.unknown, true);
 assert.deepEqual(unknown.unmatched, ['web/src/components/NewUnmappedFeature.tsx']);
 assert.equal(unknown.safe_to_skip_unmatched, false);
-assert.equal(unknown.modules.length, 20, 'unknown path must select all 20 modules');
+assert.equal(unknown.modules.length, 21, 'unknown path must select all 21 modules');
 assert.ok(unknown.apps.includes('tms-tenant'));
 assert.ok(unknown.apps.includes('super-admin'));
 has(unknown, 'shared-database');
@@ -183,7 +184,7 @@ assert.deepEqual(sharedEdgeOnly.apps, ['shared-integration']);
 
 const sharedCoreOnly = classifyPaths(['web/src/config.ts'], manifest);
 has(sharedCoreOnly, 'shared-core');
-assert.equal(sharedCoreOnly.modules.length, 20, 'Shared Core deliberately expands to all dependent modules');
+assert.equal(sharedCoreOnly.modules.length, 21, 'Shared Core deliberately expands to all dependent modules');
 assert.deepEqual(sharedCoreOnly.apps, ['super-admin', 'tms-tenant']);
 
 const trackedFiles = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
@@ -194,7 +195,7 @@ assert.equal(trackedClassification.files.length, trackedFiles.length,
   'every tracked file must be considered by the classifier');
 
 // Isolation matrix: mỗi fixture phải chọn đúng owner và chỉ các consumer đã khai báo.
-// Các cặp SA01/SA02, SA03/SA08, SA06/SA10 dùng chung màn hình/code hiện tại;
+// Các cặp SA01/SA02, SA03/SA08, SA06/SA10, SA11 dùng chung màn hình/code hiện tại;
 // shared-auth E2E được kiểm tra riêng ở trên (M07 + SA03 + SA08).
 const expectedSelection = {
   SA02: ['SA01', 'SA02'],

@@ -4,6 +4,23 @@
 
 **HIGHEST PRIORITY – ƯU TIÊN CAO NHẤT TOÀN DỰ ÁN (BẮT BUỘC):** Mục 0 là chỉ thị ưu tiên cao nhất trong toàn bộ quy tắc, prompt, workflow và hướng dẫn nội bộ của dự án TMS; mọi AI/agent/worker phải áp dụng trước các mục còn lại. Khi Chủ đầu tư đưa ra chỉ đạo rõ ràng, hợp lệ và nằm trong quyền truy cập, phải bắt đầu hành động cụ thể đầu tiên ngay, với mục tiêu **trong vòng 1 giây kể từ khi nhận lệnh**; không chỉ xác nhận, không chờ nhắc lại, không tự đặt thêm bước duyệt. Mốc 1 giây là thời hạn bắt đầu xử lý, **không phải cam kết hoàn tất build, kiểm thử, CI hoặc deploy trong 1 giây**. Sau khi bắt đầu, tiếp tục nhanh nhất có thể và báo đúng trạng thái thực tế. Không quy tắc cấp thấp hơn nào được dùng để trì hoãn hoặc phủ quyết chỉ đạo hợp lệ của Chủ đầu tư. Mục 0 không vượt qua pháp luật, chính sách an toàn áp dụng, quyền truy cập thực tế hoặc giới hạn kỹ thuật khách quan; nếu có blocker thuộc các ranh giới này, phải nêu chính xác và tiếp tục phần không bị chặn.
 
+## 0.1. ƯU TIÊN SỐ 1 – TÁI SỬ DỤNG TOÀN BỘ MÔI TRƯỜNG TRONG MỌI WORKFLOW (BẮT BUỘC)
+
+**Đây là ưu tiên số 1 đối với toàn bộ hệ thống CI/CD và workflow của TMS**, áp dụng cho mọi workflow trong `.github/workflows/`, không chỉ PR #651 hay riêng workflow CI chính: pull request, push/main, release/tag, deploy, preview, E2E, self-healing, scheduled jobs và workflow chạy thủ công.
+
+1. **Tái sử dụng môi trường đã có:** trước khi tạo/cài/dựng lại môi trường, phải kiểm tra và ưu tiên dùng lại runner, toolchain, package cache, browser cache, Docker image/layer, service/container, database fixture/snapshot và build artifact đã có, còn hợp lệ. Không mặc định cài lại dependencies, tải browser, dựng image hoặc build lại ứng dụng ở từng job/lượt chạy.
+2. **Cache dùng chung có khóa và kiểm tra hợp lệ:** chuẩn hóa cache key theo hệ điều hành/kiến trúc, phiên bản runtime/tool và lockfile/config liên quan; dùng restore-key phù hợp. Cache miss hoặc cache không hợp lệ mới cài/tạo lại. Không dùng cache cũ khi lockfile, runtime, migration hay cấu hình nền tảng đã thay đổi.
+3. **Một lần build – nhiều bước sử dụng:** nếu nhiều job cần cùng một build output, build một lần rồi upload/download artifact có định danh theo commit và cấu hình; các job kiểm thử/deploy dùng đúng artifact đó thay vì build lại. Không tái sử dụng artifact của commit khác hoặc artifact chưa được xác minh.
+4. **Dùng lại dịch vụ kiểm thử:** giữ sẵn hoặc tái sử dụng các service nền phù hợp (ví dụ Supabase local/staging, database, browser và test runner) khi nền tảng cho phép. Chỉ khởi động lại/recreate service khi có thay đổi cấu hình, schema/migration, phiên bản image, trạng thái service lỗi hoặc nguy cơ dữ liệu không sạch.
+5. **Cô lập dữ liệu, không phá môi trường dùng chung:** tái sử dụng hạ tầng không đồng nghĩa dùng chung dữ liệu kiểm thử không kiểm soát. Mỗi job/PR phải có namespace, schema, database hoặc fixture cô lập phù hợp; reset đúng phần dữ liệu cần thiết. Không để test song song ghi đè dữ liệu nhau, không dùng Production làm môi trường test, không xóa dữ liệu/volume dùng chung khi chưa xác định chủ sở hữu và phạm vi.
+6. **Runner:** ưu tiên runner đã được chuẩn bị sẵn và còn khỏe. Nếu dùng GitHub-hosted runner mới cho mỗi job, phải tận dụng cache/artifact và tránh cài đặt lặp lại; chỉ đề xuất/chuyển sang self-hosted runner khi đã đánh giá bảo mật, cập nhật bản vá, quyền truy cập, khả năng cô lập job và chi phí vận hành.
+7. **Áp dụng xuyên suốt:** rà soát tất cả workflow và reusable workflow/action liên quan, loại bỏ bước cài đặt/build trùng lặp có thể chia sẻ an toàn; đồng bộ cache key, artifact contract và cơ chế dọn dẹp. Không chỉ tối ưu một file `ci.yml` rồi bỏ sót deploy, E2E, release hoặc self-healing.
+8. **Không hạ chuẩn chất lượng:** giữ nguyên các required checks, ownership/scope classification, kiểm thử bảo mật, migration, RLS/RBAC, tenant isolation, E2E và xác minh deployment. Chỉ bỏ bước chạy trùng đã có kết quả hợp lệ trên cùng commit và cùng đầu vào; thay đổi source/config hoặc cache invalidation thì phải chạy lại kiểm tra bị ảnh hưởng.
+9. **Đo lường và báo cáo:** ghi rõ tài nguyên nào được cache/tái sử dụng, cache hit/miss, bước nào còn phải tạo mới và lý do; so sánh thời gian trước/sau. Không tuyên bố đã tái sử dụng toàn bộ hoặc đã tăng tốc nếu chưa có log CI chứng minh.
+10. **Thứ tự triển khai:** kiểm kê toàn bộ workflow trước; triển khai cache/toolchain/browser và artifact reuse; tiếp đến tái sử dụng service/test environment có cô lập; cuối cùng mới cân nhắc runner thường trực. Thay đổi phải tương thích các nhánh/workflow hiện hành và có kiểm thử workflow syntax/contract trước khi áp dụng rộng.
+
+**Mục tiêu bắt buộc:** mỗi lần CI/deploy chạy phải tận dụng tối đa môi trường và tài nguyên đã chuẩn bị từ các lần trước; chỉ tạo/cài/build lại phần thực sự thay đổi hoặc bị mất/hỏng/không còn tương thích. Không dựng lại toàn bộ môi trường từ đầu theo mặc định.
+
 **Lệnh đọc bắt buộc đối với ChatGPT:** Trước khi đọc/sửa code, gọi công cụ, kiểm tra repository hoặc giao việc cho bất kỳ worker nào trong dự án TMS, ChatGPT phải đọc mục 0 này trước, sau đó đọc toàn bộ `CLAUDE.md` và tài liệu module liên quan. Không được bắt đầu thao tác code trước khi hoàn thành thứ tự đọc này. Quy tắc áp dụng ở đầu mỗi phiên làm việc và khi tiếp tục một công việc TMS mới.
 
 **Chỉ đạo sửa đổi – đưa thay đổi vào ứng dụng ngay (BẮT BUỘC):** Khi Chủ đầu tư trao đổi và chỉ rõ nội dung cần thay đổi trong ứng dụng TMS hoặc Super Admin, đó là chỉ đạo thực hiện; phải bắt tay sửa ngay trong đúng ứng dụng/module, không chỉ dừng ở tư vấn hay bản nháp, không chờ nhắc lại hoặc xin duyệt merge. Sau khi sửa, kiểm tra nhanh và các required checks trực tiếp liên quan đạt PASS, phải commit/push trực tiếp lên `main` (được hiểu là hoàn tất merge vào `main`) và **ưu tiên triển khai ngay** qua pipeline/môi trường Production tương ứng của chính ứng dụng đó. Không được trì hoãn vì kiểm tra không liên quan hoặc lặp lại kiểm tra đã PASS. Không triển khai chéo TMS và Super Admin. Nếu kiểm tra bắt buộc FAIL, thiếu quyền truy cập, pipeline/deploy bị chặn hoặc có rủi ro khách quan không thể tự xử lý, phải nêu chính xác blocker và bằng chứng; tiếp tục xử lý phần có thể làm, rồi triển khai ngay khi blocker được gỡ và điều kiện phát hành đạt. Không được báo đã merge/deploy nếu chưa có xác nhận thực tế từ GitHub/Cloudflare. Chỉ dừng hoặc xin xác nhận riêng đối với thao tác mà hệ thống/quy định an toàn bắt buộc phải có xác nhận hoặc có nguy cơ phá hủy dữ liệu/không thể hoàn tác.
@@ -209,7 +226,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 6. **Không chạy lại bước PASS một cách máy móc:** Các bước PASS trước điểm lỗi được bảo toàn nếu commit, code, cấu hình, dữ liệu đầu vào, môi trường và dependency mà bước đó sử dụng không thay đổi. Không chạy lại chúng chỉ để tạo một lượt pipeline mới hoặc để làm đẹp lịch sử CI.
 7. **Khi nào kết quả PASS mất hiệu lực:** Chỉ chạy lại một bước đã PASS khi có bằng chứng thay đổi mới tác động đến đầu vào/điều kiện thực thi của bước đó, gồm code/test/config/dependency dùng chung, migration/schema/seed, biến môi trường, artifact, runner/toolchain hoặc môi trường triển khai; hoặc khi có bằng chứng kết quả trước không đáng tin cậy/flaky. Phải nêu rõ thay đổi nào làm mất hiệu lực và chỉ chạy lại bước bị ảnh hưởng cùng downstream cần thiết.
 8. **Phân biệt lỗi gốc với lỗi dây chuyền:** Job downstream bị skipped, blocked hoặc aggregate gate báo FAIL chỉ vì job upstream thất bại không được kết luận là lỗi độc lập của downstream. Sửa và xác nhận upstream trước, sau đó mới chạy downstream. Chỉ mở một nhánh sửa riêng nếu có log/bằng chứng chứng minh downstream có nguyên nhân độc lập.
-9. **Áp dụng không ngoại lệ theo module/app:** Quy tắc tiếp tục từ điểm lỗi áp dụng cho mọi module TMS M01–M10, mọi module Super Admin SA01–SA10, Shared Database/Integration/CI và mọi pipeline. Vẫn phải giữ cô lập module/app, required checks và toàn bộ gate theo phạm vi thực sự bị ảnh hưởng tại main/release/Production theo mục 12. Không dùng quy tắc này để bỏ qua required check hoặc cổng phát hành bắt buộc; chỉ tránh chạy lại các bước PASS còn hợp lệ.
+9. **Áp dụng không ngoại lệ theo module/app:** Quy tắc tiếp tục từ điểm lỗi áp dụng cho mọi module TMS M01–M10, mọi module Super Admin SA01–SA11, Shared Database/Integration/CI và mọi pipeline. Vẫn phải giữ cô lập module/app, required checks và toàn bộ gate theo phạm vi thực sự bị ảnh hưởng tại main/release/Production theo mục 12. Không dùng quy tắc này để bỏ qua required check hoặc cổng phát hành bắt buộc; chỉ tránh chạy lại các bước PASS còn hợp lệ.
 10. **Thứ tự thao tác bắt buộc:** (a) đọc log và xác định bước FAIL đầu tiên; (b) phân loại lỗi thật, lỗi hạ tầng/flaky, test sai ngữ cảnh hay lỗi downstream dây chuyền; (c) sửa nguyên nhân gốc; (d) rerun đúng bước lỗi; (e) nếu PASS, chạy tiếp chuỗi phụ thuộc; (f) lặp lại tại điểm lỗi mới nếu phát sinh. Ghi nhận job được kế thừa PASS, job chạy lại, lý do invalidation (nếu có) và bằng chứng kết quả. Không reset toàn bộ chỉ vì một bước thất bại.
 1. **Chỉ lỗi hạ tầng/flaky, không có diff code/config/dependency:** chỉ rerun job thất bại hoặc bị gián đoạn; không rerun toàn pipeline.
 2. **Có commit sửa code/test/config/dependency:** chạy lại mọi job có path filter khớp file thay đổi và mọi job phụ thuộc file dùng chung bị ảnh hưởng. Không rerun job không liên quan nếu không có dependency kỹ thuật.
@@ -220,7 +237,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 6. **Không chạy lại bước PASS một cách máy móc:** Các bước PASS trước điểm lỗi được bảo toàn nếu commit, code, cấu hình, dữ liệu đầu vào, môi trường và dependency mà bước đó sử dụng không thay đổi. Không chạy lại chúng chỉ để tạo một lượt pipeline mới hoặc để làm đẹp lịch sử CI.
 7. **Khi nào kết quả PASS mất hiệu lực:** Chỉ chạy lại một bước đã PASS khi có bằng chứng thay đổi mới tác động đến đầu vào/điều kiện thực thi của bước đó, gồm code/test/config/dependency dùng chung, migration/schema/seed, biến môi trường, artifact, runner/toolchain hoặc môi trường triển khai; hoặc khi có bằng chứng kết quả trước không đáng tin cậy/flaky. Phải nêu rõ thay đổi nào làm mất hiệu lực và chỉ chạy lại bước bị ảnh hưởng cùng downstream cần thiết.
 8. **Phân biệt lỗi gốc với lỗi dây chuyền:** Job downstream bị skipped, blocked hoặc aggregate gate báo FAIL chỉ vì job upstream thất bại không được kết luận là lỗi độc lập của downstream. Sửa và xác nhận upstream trước, sau đó mới chạy downstream. Chỉ mở một nhánh sửa riêng nếu có log/bằng chứng chứng minh downstream có nguyên nhân độc lập.
-9. **Áp dụng không ngoại lệ theo module/app:** Quy tắc tiếp tục từ điểm lỗi áp dụng cho mọi module TMS M01–M10, mọi module Super Admin SA01–SA10, Shared Database/Integration/CI và mọi pipeline. Vẫn phải giữ cô lập module/app, required checks và toàn bộ gate theo phạm vi thực sự bị ảnh hưởng tại main/release/Production theo mục 12. Không dùng quy tắc này để bỏ qua required check hoặc cổng phát hành bắt buộc; chỉ tránh chạy lại các bước PASS còn hợp lệ.
+9. **Áp dụng không ngoại lệ theo module/app:** Quy tắc tiếp tục từ điểm lỗi áp dụng cho mọi module TMS M01–M10, mọi module Super Admin SA01–SA11, Shared Database/Integration/CI và mọi pipeline. Vẫn phải giữ cô lập module/app, required checks và toàn bộ gate theo phạm vi thực sự bị ảnh hưởng tại main/release/Production theo mục 12. Không dùng quy tắc này để bỏ qua required check hoặc cổng phát hành bắt buộc; chỉ tránh chạy lại các bước PASS còn hợp lệ.
 10. **Thứ tự thao tác bắt buộc:** (a) đọc log và xác định bước FAIL đầu tiên; (b) phân loại lỗi thật, lỗi hạ tầng/flaky, test sai ngữ cảnh hay lỗi downstream dây chuyền; (c) sửa nguyên nhân gốc; (d) rerun đúng bước lỗi; (e) nếu PASS, chạy tiếp chuỗi phụ thuộc; (f) lặp lại tại điểm lỗi mới nếu phát sinh. Ghi nhận job được kế thừa PASS, job chạy lại, lý do invalidation (nếu có) và bằng chứng kết quả. Không reset toàn bộ chỉ vì một bước thất bại.
 ### 12.3. Path filter phải đầy đủ
 Mỗi job filter phải bao gồm thư mục riêng của job và mọi dependency dùng chung mà job tiêu thụ, tối thiểu xem xét:
@@ -426,7 +443,7 @@ Các mã trên là định danh chính thức để phân loại code path, issu
 
 **Phạm vi:** Super Admin là ứng dụng độc lập với TMS tenant theo mục 7A. Super Admin có danh mục module riêng, mã định danh riêng và tracking PR riêng. Không dùng M01–M10 của TMS để phân loại chức năng Super Admin.
 
-### 20.1. Danh mục chính thức 10 module Super Admin
+### 20.1. Danh mục chính thức 11 module Super Admin
 
 1. **SA01 – Quản lý Tenant:** tạo tenant/nhà xe, thông tin nền tảng, trạng thái hoạt động, kích hoạt/tạm ngưng, hostname/domain và vòng đời tenant. Chỉ quản lý metadata nền tảng; không đọc hoặc sửa dữ liệu nghiệp vụ bên trong tenant.
 2. **SA02 – Gói dịch vụ và thuê bao:** Trial, Basic, Premium, thời hạn, gia hạn, hạn mức, trạng thái thuê bao và chính sách tính năng theo gói.
@@ -438,8 +455,9 @@ Các mã trên là định danh chính thức để phân loại code path, issu
 8. **SA08 – Bảo mật nền tảng:** RBAC, tenant isolation, chính sách truy cập, secrets/Vault, OTP/MFA, chống đăng nhập sai, kiểm soát quyền và các kiểm tra bảo mật cấp nền tảng.
 9. **SA09 – Tích hợp và di dời hệ thống:** tích hợp dịch vụ ngoài, adapter/provider, kết nối nền tảng và trung tâm di dời server; backup, dry-run, kiểm thử, cutover và rollback theo phê duyệt.
 10. **SA10 – Dashboard và báo cáo nền tảng:** tổng quan số liệu metadata tenant, trạng thái dịch vụ, chỉ số vận hành nền tảng và báo cáo quản trị. Không hiển thị dữ liệu nghiệp vụ hoặc nội dung riêng tư của tenant.
+11. **SA11 – TMS Wallet & SMS Billing:** ví nền tảng, nạp tiền đã xác thực, đơn giá và lịch sử SMS OTP, sổ cái append-only. Chỉ Super Admin quản lý; tenant chỉ khởi tạo OTP, không xem số dư hoặc thông tin nạp.
 
-**Tổng số module Super Admin là 10 (SA01–SA10).** Đây là danh mục module độc lập, ngang cấp về phân loại với 10 module TMS nhưng không phải phần mở rộng của TMS.
+**Tổng số module Super Admin là 11 (SA01–SA11).** Đây là danh mục module độc lập, ngang cấp về phân loại với 10 module TMS nhưng không phải phần mở rộng của TMS.
 
 ### 20.2. Đối chiếu với cấu trúc mã nguồn hiện tại
 
@@ -462,7 +480,7 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 ### 20.3. Tracking PR, CI và nghiệm thu riêng
 
-- Mỗi module SA01–SA10 có thể có tracking PR riêng khi chủ đầu tư đã chỉ định hoặc PR đã tồn tại; không tự mở PR mới nếu chưa được chủ đầu tư cho phép. Không dùng chung tracking PR với M01–M10 của TMS.
+- Mỗi module SA01–SA11 có thể có tracking PR riêng khi chủ đầu tư đã chỉ định hoặc PR đã tồn tại; không tự mở PR mới nếu chưa được chủ đầu tư cho phép. Không dùng chung tracking PR với M01–M10 của TMS.
 - Trước khi sửa Super Admin, xác định module SA sở hữu và PR/branch theo dõi tương ứng; cập nhật đúng PR đó. Không đưa thay đổi TMS vào PR Super Admin hoặc ngược lại.
 - Không tạo PR trùng nếu module đã có tracking PR. Nếu chưa xác định được PR chính, rà soát PR/branch hiện có trước khi tạo mới.
 - Build, E2E, runtime, deploy và nghiệm thu Super Admin phải được ghi nhận riêng theo mục 7A. Kết quả TMS không thay thế bằng chứng Super Admin.
@@ -476,7 +494,7 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 - Super Admin không được đọc, tìm kiếm, xuất, sửa hoặc khôi phục dữ liệu nghiệp vụ, dữ liệu nhân sự, vé, giao dịch, tài liệu, camera, QR, lịch sử AI hoặc nội dung vận hành riêng của tenant.
 - Chủ nhà xe có toàn quyền quản trị dữ liệu và hoạt động trong tenant của mình theo RBAC/RLS; quyền đó không mở rộng sang tenant khác hoặc quyền quản trị nền tảng.
 - Dùng chung database không đồng nghĩa dùng chung quyền, session, dữ liệu hoặc lịch sử AI. Mọi truy cập phải được backend/database xác thực và giới hạn theo đúng phạm vi.
-- SA01–SA10 không được triển khai theo cách tạo quyền truy cập vượt qua ranh giới này.
+- SA01–SA11 không được triển khai theo cách tạo quyền truy cập vượt qua ranh giới này.
 
 
 ### 20.5. Kiến trúc AI Self-Healing có kiểm soát – định hướng bắt buộc
@@ -515,7 +533,7 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 **Tiêu chí nghiệm thu năng lực:** chỉ công nhận một cấp năng lực đã hoàn thành khi có bằng chứng tái lập được từ môi trường kiểm thử cô lập; ghi rõ PASS/FAIL/NOT RUN, commit, artifact, log và phạm vi. Test mô phỏng hoặc sửa trên bản sao source chỉ chứng minh năng lực trong fixture/bản sao, không được coi là đã tự sửa source Production. Chỉ nâng cấp từ phát hiện → chẩn đoán → sửa → kiểm chứng → phát hành khi từng cổng trước đó PASS.
 
 
-**Quy tắc ưu tiên:** TMS có 10 module M01–M10; Super Admin có 10 module SA01–SA10. Hai danh mục độc lập, mỗi module có tracking PR, CI và nghiệm thu đúng ứng dụng/phạm vi sở hữu.
+**Quy tắc ưu tiên:** TMS có 10 module M01–M10; Super Admin có 11 module SA01–SA11. Hai danh mục độc lập, mỗi module có tracking PR, CI và nghiệm thu đúng ứng dụng/phạm vi sở hữu.
 
 ### 20.6. Tiêu chuẩn giao việc và vòng tự sửa cho MỌI AI WORKER (BẮT BUỘC)
 

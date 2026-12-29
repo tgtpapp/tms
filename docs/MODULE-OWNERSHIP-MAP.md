@@ -40,7 +40,7 @@
 - OCR/soạn tài liệu là M06 về nghiệp vụ hồ sơ; AI provider/worker là dependency M09. Chỉ kiểm tra cả hai khi thay đổi hợp đồng AI↔tài liệu.
 - Tích hợp Zalo/Drive/Fanpage là adapter M10; màn hình/công việc tiêu thụ adapter vẫn thuộc M04/M06/M08 tùy nghiệp vụ. Không gán toàn bộ consumer thành M10.
 
-## 3. Bản đồ SA01–SA10 (Super Admin)
+## 3. Bản đồ SA01–SA11 (Super Admin)
 
 | Mã | Chủ sở hữu | Code hiện có | Ghi chú ranh giới |
 |---|---|---|---|
@@ -54,6 +54,7 @@
 | **SA08** | Bảo mật nền tảng: platform RBAC, OTP/MFA, login lockout, audit, secret vault | `AdminLogin.tsx`, `SuperAdminAccounts.tsx`, `SuperAdminAudit.tsx`; platform-auth/admin-users và migrations platform RBAC/audit/OTP | Là cross-cutting security scope; không đồng nhất với M07 tenant RBAC |
 | **SA09** | Tích hợp nền tảng và di dời server | `screens/SuperAdminMigration.tsx`, Edge Function `platform-migration`, migration adapter và `lib/superAdmin.ts` | Backup/dry-run/cutover/rollback; hành động thật cần approval theo CLAUDE |
 | **SA10** | Dashboard/báo cáo metadata nền tảng | `screens/SuperAdminOverview.tsx`, `lib/superAdmin.ts`, `platform-health` | Cùng màn hình SA06; phân loại theo phần health vs tenant/platform metrics |
+| **SA11** | TMS Wallet & SMS Billing: quản lý số dư nền tảng, nạp VietQR, xác nhận tiền vào, cấu hình đơn giá SMS, sổ cái bất biến, hạn mức và lịch sử gửi OTP | `screens/SuperAdminWallet.tsx`, `supabase/functions/platform-wallet/index.ts`, `lib/platformWallet.ts`; RPC/migration và SMS gateway vẫn chờ backend database | Chỉ Super Admin xem/quản lý tài chính nền tảng; TMS tenant chỉ gọi luồng xác minh SMS và nhận kết quả, không có UI ví/số dư/nạp tiền. Không tự cộng tiền khi chỉ quét QR; chỉ ghi có sau webhook/giao dịch ngân hàng xác thực. |
 
 **App boundary:** `web/admin.html` + `web/src/admin.tsx` là entrypoint riêng. `SuperAdminControlCenter.tsx` là điều hướng dùng bởi cổng này. Không gán các file này vào M07 hoặc M09 tenant chỉ vì có tên Admin/AI.
 
@@ -82,7 +83,7 @@
   - M03: `lenh`.
   - M10 adapters: `drive`, `fanpage`, `youtube`, `zalo`.
   - Shared tenant runtime/integration cần phân rã caller: `app-install`, `push`, `qr-login`, `support`; không gán các function này cho toàn bộ module.
-  - Super Admin: `platform-auth` (SA03/SA08), `admin-users` (SA03/SA08; phải xác minh các action platform và tenant), `platform-health` (SA06/SA10), `platform-infrastructure` (SA04/SA07/SA08), `platform-migration` (SA09), `platform-self-heal` (SA05).
+  - Super Admin: `platform-auth` (SA03/SA08), `admin-users` (SA03/SA08; phải xác minh các action platform và tenant), `platform-health` (SA06/SA10), `platform-infrastructure` (SA04/SA07/SA08), `platform-migration` (SA09), `platform-self-heal` (SA05), `platform-wallet` (SA11; API ví Super Admin, deploy chỉ khi DB backend được xác minh sẵn sàng).
   - Owner ở đây là phân loại chức năng ban đầu, không thay thế xác minh import, action, JWT, role và caller trước khi bật filter.
 - Database test có owner theo nghiệp vụ khi tên test rõ; các test `01/02/30/31/65/67/99` về quyền/RLS, `96/108/109` về platform isolation/auth và các test tổng hợp phải nằm trong Shared Security/DB gate, không được gán độc quyền cho một module UI.
 
@@ -108,12 +109,12 @@
 
 ### 6.1. Đã triển khai
 
-- Manifest `.github/module-ownership.json` phân loại **M01–M10, SA01–SA10**, Shared Core, Shared Database, Shared Integration/Edge, Shared CI, app-shell, shared-auth và shared-admin-e2e.
+- Manifest `.github/module-ownership.json` phân loại **M01–M10, SA01–SA11**, Shared Core, Shared Database, Shared Integration/Edge, Shared CI, app-shell, shared-auth và shared-admin-e2e.
 - Lần kiểm kê hiện tại: **944/944 tệp Git-tracked có owner; 0 tệp chưa phân loại**. Đây là độ phủ đường dẫn, không phải độ phủ test nghiệp vụ.
-- Classifier `.github/scripts/classify-module-scope.mjs` và test `.github/scripts/classify-module-scope.test.mjs` xác minh glob, unknown fallback, 20 module, toàn bộ tracked files, app boundary, shared-auth, Super Admin E2E riêng và ma trận không chọn nhầm app.
+- Classifier `.github/scripts/classify-module-scope.mjs` và test `.github/scripts/classify-module-scope.test.mjs` xác minh glob, unknown fallback, 21 module, toàn bộ tracked files, app boundary, shared-auth, Super Admin E2E riêng và ma trận không chọn nhầm app.
 - Workflow syntax contract `.github/workflows/ci-workflow-syntax.yml` parse mọi workflow YAML, chạy actionlint, kiểm tra classifier, ownership matrix và Edge deploy inventory.
 - TMS tenant và Super Admin có build job, app gate và Preview độc lập. Super Admin có smoke E2E riêng, không khởi động TMS tenant khi chỉ sửa SA module.
-- Tenant và Super Admin có **hai module matrix riêng**: M01–M10 và SA01–SA10. Test file chỉ chạy theo owner; module thiếu test được ghi **NOT COVERED**, không mượn test module khác.
+- Tenant và Super Admin có **hai module matrix riêng**: M01–M10 và SA01–SA11. Test file chỉ chạy theo owner; module thiếu test được ghi **NOT COVERED**, không mượn test module khác.
 - Shared có bốn gate độc lập: `shared-core-gate`, `shared-database-gate`, `shared-integration-gate`, `shared-ci-gate`; `shared-gates-gate` tổng hợp chúng. `ci-gate` là cổng nghiệm thu tổng hợp cho merge/Production.
 - Preview tenant chỉ phụ thuộc tenant gate và Shared gates; Preview Super Admin chỉ phụ thuộc Super Admin gate và Shared gates. Lỗi app riêng không tự chặn Preview của app còn lại. Shared gate thất bại thì cả hai Preview bị chặn.
 - Main push chạy full regression; PR chạy selective matrix theo owner. Production deploy không tự chạy theo push; chỉ workflow dispatch với `deploy_production=true`, đúng phạm vi và gate PASS mới đủ điều kiện.
@@ -126,8 +127,8 @@
 | Một module Mxx | Chỉ tenant matrix của module đó, build/gate TMS tenant |
 | Một module SAxx | Chỉ Super Admin matrix của module đó, build/gate và smoke E2E Super Admin |
 | Shared-auth | M07, SA03, SA08 và E2E đăng nhập/quyền liên ứng dụng |
-| App-shell tenant | M01–M10 và kiểm thử TMS tenant; không tự chọn SA01–SA10 |
-| App-shell Super Admin | SA01–SA10 và smoke E2E Super Admin; không tự chọn M01–M10 |
+| App-shell tenant | M01–M10 và kiểm thử TMS tenant; không tự chọn SA01–SA11 |
+| App-shell Super Admin | SA01–SA11 và smoke E2E Super Admin; không tự chọn M01–M10 |
 | Shared Core | Shared Core gate và regression cho các consumer |
 | Shared Database | Shared Database gate, migration/pgTAP khi có thay đổi backend |
 | Shared Integration/Edge | Shared Integration gate, Deno check các Edge Function bị ảnh hưởng; `_shared` kiểm tra rộng |
@@ -165,7 +166,7 @@ Các cặp SA01/SA02, SA03/SA08 và SA06/SA10 là dependency đã khai báo, kh�
 | SA01, SA02, SA03, SA04, SA06, SA07, SA08, SA09, SA10 | 0 mỗi module | NOT COVERED |
 | SA05 | 4 (scanner, opencode dispatch, opencodeTaskPrompts, taxonomy) | Có test riêng |
 
-Build/smoke E2E không thay thế kiểm thử nghiệp vụ. Vì vậy **đã chứng minh được cơ chế chọn job và ranh giới app**, nhưng chưa thể tuyên bố đủ độ phủ nghiệp vụ cho tất cả 20 module. Còn thiếu unit test riêng cho M01, M04, M05 và SA01–SA04, SA06–SA10. Riêng **SA05 đã có unit test** (scanner, opencode dispatch, opencodeTaskPrompts) và taxonomy test (Python, 6/6 PASS); các cấp năng lực sửa/kiểm chứng/phát hành của SA05 mới dừng ở mã + thiết kế, cần 1 lần chạy live có kiểm soát để có bằng chứng nghiệm thu tái lập.
+Build/smoke E2E không thay thế kiểm thử nghiệp vụ. Vì vậy **đã chứng minh được cơ chế chọn job và ranh giới app**, nhưng chưa thể tuyên bố đủ độ phủ nghiệp vụ cho tất cả 21 module. Còn thiếu unit test riêng cho M01, M04, M05 và SA01–SA04, SA06–SA11. Riêng **SA05 đã có unit test** (scanner, opencode dispatch, opencodeTaskPrompts) và taxonomy test (Python, 6/6 PASS); các cấp năng lực sửa/kiểm chứng/phát hành của SA05 mới dừng ở mã + thiết kế, cần 1 lần chạy live có kiểm soát để có bằng chứng nghiệm thu tái lập.
 
 ### 6.5. Các khoảng trống còn lại
 

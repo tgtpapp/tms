@@ -7,7 +7,6 @@ import { supabase, type AccountContext } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { UiSettings } from '../components/UiSettings';
 import { MyDevices } from '../components/MyDevices';
-import { IconPackSettings } from '../components/IconPackSettings';
 
 /** Chuẩn hóa số nội địa Việt Nam sang E.164 cho Supabase Auth. */
 function toAuthPhone(value: string): string {
@@ -32,7 +31,7 @@ export function AccountScreen({ ctx, canManage = false }: { ctx: AccountContext;
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [staffId, setStaffId] = useState<string | null | undefined>(undefined);
-  const [tab, setTab] = useState<'tt' | 'gd' | 'tb' | 'bm' | 'ic'>('tt');
+  const [tab, setTab] = useState<'tt' | 'gd' | 'tb' | 'bm'>('tt');
   const [authPhone, setAuthPhone] = useState('');
   const [phoneConfirmed, setPhoneConfirmed] = useState(false);
   const [claimOtp, setClaimOtp] = useState('');
@@ -148,8 +147,7 @@ export function AccountScreen({ ctx, canManage = false }: { ctx: AccountContext;
   }
 
   const TABS: { k: typeof tab; label: string }[] = [
-    { k: 'tt', label: 'Thông tin' }, { k: 'gd', label: 'Giao diện' }, { k: 'tb', label: 'Thông báo' }, { k: 'bm', label: 'Bảo mật' },
-    { k: 'ic', label: 'Tùy chỉnh icon' },
+    { k: 'tt', label: 'Thông tin' }, { k: 'gd', label: 'Giao diện & icon' }, { k: 'tb', label: 'Thông báo' }, { k: 'bm', label: 'Bảo mật' },
   ];
   return (
     <>
@@ -158,9 +156,8 @@ export function AccountScreen({ ctx, canManage = false }: { ctx: AccountContext;
           <button key={t.k} type="button" role="tab" aria-selected={tab === t.k} className={tab === t.k ? 'on' : ''} onClick={() => setTab(t.k)}>{t.label}</button>
         ))}
       </div>
-      {tab === 'gd' && <UiSettings />}
+      {tab === 'gd' && <UiSettings userId={ctx.user_id ?? null} />}
       {tab === 'tb' && <NotifySettings />}
-      {tab === 'ic' && <IconPackSettings userId={ctx.user_id ?? null} />}
       {tab === 'tt' && <section className="card">
         <div className="item-head">
           <div>

@@ -14,9 +14,10 @@ import { SuperAdminAiModels } from './SuperAdminAiModels';
 import { SuperAdminAccounts } from './SuperAdminAccounts';
 import { SuperAdminAudit } from './SuperAdminAudit';
 import { SuperAdminSelfHealing } from './SuperAdminSelfHealing';
+import { SuperAdminWallet } from './SuperAdminWallet';
 import './SuperAdminControlCenter.css';
 
-type Tab = 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration' | 'accounts' | 'audit' | 'self_healing';
+type Tab = 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration' | 'accounts' | 'audit' | 'self_healing' | 'wallet';
 
 const NAV_GROUPS: { label: string; items: { key: Tab; label: string; hint: string; icon: string }[] }[] = [
   {
@@ -41,6 +42,12 @@ const NAV_GROUPS: { label: string; items: { key: Tab; label: string; hint: strin
     ],
   },
   {
+    label: 'Tài chính nền tảng',
+    items: [
+      { key: 'wallet', label: 'TMS Wallet & SMS', hint: 'Số dư nền tảng, nạp tiền và chi phí OTP SMS', icon: '₫' },
+    ],
+  },
+  {
     label: 'AI & tự động hóa',
     items: [
       { key: 'ai_models', label: 'Nhà cung cấp & mô hình AI', hint: 'Danh mục mô hình và thứ tự dự phòng', icon: '✳' },
@@ -58,6 +65,7 @@ const SCREEN: Record<Tab, ComponentType> = {
   accounts: SuperAdminAccounts,
   audit: SuperAdminAudit,
   self_healing: SuperAdminSelfHealing,
+  wallet: SuperAdminWallet,
 };
 
 export function SuperAdminControlCenter() {
@@ -108,6 +116,18 @@ export function SuperAdminControlCenter() {
             onChange={(event) => choosePreset(event.target.value)}
           >
             {PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+          </select>
+          <select
+            className="sa-motion-select"
+            aria-label="Hiệu ứng chuyển động"
+            title="Hiệu ứng chuyển động · giảm hiệu ứng để tiết kiệm pin và hạn chế kích thích thị giác"
+            value={ui.motion}
+            onChange={(event) => setUi({ ...ui, motion: event.target.value as typeof ui.motion })}
+          >
+            <option value="system">Chuyển động: Theo thiết bị</option>
+            <option value="full">Chuyển động: Đầy đủ</option>
+            <option value="reduced">Chuyển động: Giảm</option>
+            <option value="off">Chuyển động: Tắt</option>
           </select>
           <button
             type="button"

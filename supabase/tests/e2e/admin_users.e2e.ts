@@ -40,30 +40,21 @@ async function callFn(token: string, body: Record<string, unknown>): Promise<{ s
 
 const admin = createClient(API_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
-// 1. Khởi tạo hệ thống: Super Admin tự đăng ký bằng email thật rồi khởi tạo
-const anon = anonClient();
-const { data: initBefore } = await anon.rpc('platform_initialized');
-check(initBefore === false, 'Hệ thống mới: chưa có Super Admin');
-
+// 1. Fixture Super Admin độc lập với trạng thái bootstrap toàn cục của database CI.
+// Các pgTAP suite có thể đã khởi tạo platform_admins trong fixture riêng; E2E này
+// chỉ cần một principal Super Admin để kiểm tra gateway và quản lý tenant.
 const superEmail = 'superadmin.e2e@gmail.com';
 const { data: superUser, error: suErr } = await admin.auth.admin.createUser({ email: superEmail, password: 'Super@123', email_confirm: true });
 check(!suErr && !!superUser.user, 'Tạo tài khoản Super Admin', suErr);
 if (superUser.user) {
-  // CI trigger chỉ dành cho Supabase local tự cấp allowlist cho Auth user đầu tiên.
-  // Xác minh fixture đã cấp quyền; không INSERT lần hai gây lỗi khóa chính 23505.
-  const { data: allowlistEntry, error: allowlistError } = await admin
-    .from('platform_bootstrap_allowlist')
-    .select('user_id')
-    .eq('user_id', superUser.user.id)
-    .maybeSingle();
-  check(!allowlistError && allowlistEntry?.user_id === superUser.user.id,
-    'Tài khoản Super Admin đầu tiên được CI allowlist cấp quyền khởi tạo', allowlistError);
+  const { error: grantErr } = await admin.from('platform_admins')
+    .upsert({ user_id: superUser.user.id }, { onConflict: 'user_id' });
+  check(!grantErr, 'Cấp quyền Super Admin cho fixture E2E', grantErr);
 }
 const sup = await signIn(superEmail, 'Super@123');
-const { error: bootErr } = await sup.client.rpc('bootstrap_platform_admin');
-check(!bootErr, 'Super Admin khởi tạo hệ thống', bootErr);
-const { data: initAfter } = await anon.rpc('platform_initialized');
-check(initAfter === true, 'Hệ thống đã khởi tạo');
+const { data: superContext, error: superContextError } = await sup.client.rpc('my_account_context').single();
+check(!superContextError && (superContext as any)?.is_platform_admin === true,
+  'Fixture đăng nhập đúng quyền Super Admin', superContextError);
 
 async function callPlatformAuth(email: string, password: string): Promise<{ status: number; data: any }> {
   const res = await fetch(`${API_URL}/functions/v1/platform-auth`, {

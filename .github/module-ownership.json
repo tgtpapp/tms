@@ -407,6 +407,7 @@
         "web/src/lib/offline.ts",
         "web/src/styles.css",
         "web/src/styles.premium.css",
+        "web/src/motion.css",
         "web/vite.config.ts"
       ]
     },
@@ -484,7 +485,8 @@
         "web/package.json",
         "web/package-lock.json",
         "web/tsconfig.json",
-        "web/playwright.config.ts"
+        "web/playwright.config.ts",
+        ".github/actions/**"
       ]
     },
     {
@@ -1456,6 +1458,19 @@
       ],
       "paths": [
         "web/src/design-tokens.css"
+      ]
+    },
+    {
+      "scope": "SA11",
+      "app": "super-admin",
+      "paths": [
+        "web/src/screens/SuperAdminWallet.tsx",
+        "web/src/lib/platformWallet.ts",
+        "supabase/functions/platform-wallet/**",
+        "supabase/functions/platform-sms/**",
+        "supabase/tests/database/sa11_wallet_sms.test.sql",
+        "web/tests/unit/platformWallet.test.ts",
+        "supabase/tests/sa11_wallet_rls_test.sql"
       ]
     }
   ]

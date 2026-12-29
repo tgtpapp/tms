@@ -1,0 +1,116 @@
+name: TMS Node setup (dependency cache dùng chung)
+description: >-
+  Cài Node + dependency frontend một lần cho mọi workflow TMS. Nếu khóa cache
+  (lockfile + phiên bản Node + hệ điều hành) còn hợp lệ và node_modules còn đúng
+  khóa thì BỎ QUA `npm ci`; nếu không thì cài sạch rồi lưu lại cache.
+  Đây là mảnh ghép của docs/TEST_ENVIRONMENT.md, không phải hệ cache thứ hai:
+  khóa Playwright vẫn dùng đúng tiền tố `playwright-<os>-<hash>` như trước.
+
+inputs:
+  node-version:
+    description: Phiên bản Node
+    required: false
+    default: '22'
+  install:
+    description: >-
+      Có cài dependency không (false = chỉ setup Node + xuất khóa cache, dùng cho
+      job chỉ cần chạy script Node).
+    required: false
+    default: 'true'
+  playwright:
+    description: Cài trình duyệt Playwright chromium (dùng cache riêng, khóa theo phiên bản Playwright)
+    required: false
+    default: 'false'
+  cache-node-modules:
+    description: Bật cache web/node_modules (tắt khi job chỉ cần `npm cache`)
+    required: false
+    default: 'true'
+
+outputs:
+  cache-hit:
+    description: 'true khi dependency được lấy từ cache và không phải chạy npm ci'
+    value: ${{ steps.marker.outputs.hit }}
+  fingerprint:
+    description: Khóa dấu vân tay dependency
+    value: ${{ steps.fp.outputs.fingerprint-deps }}
+  node-modules-key:
+    description: Khóa cache node_modules
+    value: ${{ steps.fp.outputs.cache-key-node-modules }}
+  playwright-key:
+    description: Khóa cache trình duyệt Playwright
+    value: ${{ steps.fp.outputs.cache-key-playwright }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node ${{ inputs.node-version }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: npm
+        cache-dependency-path: web/package-lock.json
+
+    - name: Tính khóa dấu vân tay (lockfile + Node + OS)
+      id: fp
+      shell: bash
+      run: node .github/scripts/test-env/cli.mjs fingerprint --github-output
+
+    - name: Khôi phục node_modules theo khóa dấu vân tay
+      id: modules
+      if: inputs.cache-node-modules == 'true' && inputs.install == 'true'
+      uses: actions/cache@v4
+      with:
+        path: web/node_modules
+        key: ${{ steps.fp.outputs.cache-key-node-modules }}
+
+    - name: Xác minh node_modules khôi phục đúng khóa
+      id: marker
+      if: inputs.install == 'true'
+      shell: bash
+      run: |
+        key="${{ steps.fp.outputs.cache-key-node-modules }}"
+        marker="web/node_modules/.tms-node-modules-key"
+        hit=false
+        if [ -f "$marker" ] && [ "$(cat "$marker")" = "$key" ] && [ -f web/node_modules/.package-lock.json ]; then
+          # Xác minh thêm cây dependency thực tế: marker đúng nhưng gói bị thiếu/hỏng
+          # (cache cắt cụt) vẫn phải cài sạch, không được báo "đã cài".
+          if (cd web && npm ls --depth=0 --silent >/dev/null 2>&1); then
+            hit=true
+            echo "node_modules hợp lệ theo khóa $key — bỏ qua npm ci"
+          else
+            echo "::warning::Marker khớp khóa nhưng cây dependency không hợp lệ; cài lại sạch."
+            rm -rf web/node_modules
+          fi
+        elif [ "${{ steps.modules.outputs.cache-hit }}" = "true" ]; then
+          # Cache trúng khóa nhưng nội dung không khớp (bị cắt cụt/hỏng) → cài sạch.
+          echo "::warning::Cache node_modules trúng khóa nhưng nội dung không hợp lệ; cài lại sạch."
+          rm -rf web/node_modules
+        fi
+        echo "hit=$hit" >> "$GITHUB_OUTPUT"
+
+    - name: Cài dependencies (npm ci) khi cache không dùng được
+      if: inputs.install == 'true' && steps.marker.outputs.hit != 'true'
+      shell: bash
+      working-directory: web
+      run: |
+        npm ci --no-audit --no-fund
+        echo "${{ steps.fp.outputs.cache-key-node-modules }}" > node_modules/.tms-node-modules-key
+
+    - name: Khôi phục trình duyệt Playwright
+      id: browsers
+      if: inputs.playwright == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ steps.fp.outputs.cache-key-playwright }}
+
+    - name: Cài trình duyệt khi cache miss
+      if: inputs.playwright == 'true' && steps.browsers.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: web
+      run: |
+        npx playwright install --with-deps chromium
+
+branding:
+  icon: package
+  color: blue

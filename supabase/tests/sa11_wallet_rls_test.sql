@@ -1,0 +1,43 @@
+begin;
+select plan(33);
+select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_ledger'::regclass),'ledger RLS enabled');
+select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_deposit_intents'::regclass),'deposit intents RLS enabled');
+select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_sms_pricing'::regclass),'SMS pricing RLS enabled');
+select ok(not has_table_privilege('anon','public.platform_wallet_ledger','SELECT,INSERT,UPDATE,DELETE'),'anon has no ledger access');
+select ok(not has_table_privilege('authenticated','public.platform_wallet_ledger','SELECT,INSERT,UPDATE,DELETE'),'authenticated has no direct ledger access');
+select ok(not has_table_privilege('anon','public.platform_wallet_deposit_intents','SELECT,INSERT,UPDATE,DELETE'),'anon has no deposit access');
+select ok(not has_table_privilege('authenticated','public.platform_wallet_deposit_intents','SELECT,INSERT,UPDATE,DELETE'),'authenticated has no direct deposit access');
+select ok(not has_table_privilege('anon','public.platform_wallet_sms_pricing','SELECT,INSERT,UPDATE,DELETE'),'anon has no pricing access');
+select ok(not has_table_privilege('authenticated','public.platform_wallet_sms_pricing','SELECT,INSERT,UPDATE,DELETE'),'authenticated has no direct pricing access');
+select ok(not has_function_privilege('anon','public.platform_wallet_summary()','EXECUTE'),'anon cannot execute wallet summary');
+select ok(has_function_privilege('authenticated','public.platform_wallet_summary()','EXECUTE'),'authenticated may call guarded wallet RPC');
+select ok((select count(*)=1 from pg_policies where schemaname='public' and tablename='platform_wallet_ledger' and policyname='platform_wallet_ledger_deny_direct_access'),'ledger has explicit deny policy');
+select ok((select count(*)=1 from pg_policies where schemaname='public' and tablename='platform_wallet_deposit_intents' and policyname='platform_wallet_deposit_intents_deny_direct_access'),'deposit intents have explicit deny policy');
+select ok((select count(*)=1 from pg_policies where schemaname='public' and tablename='platform_wallet_sms_pricing' and policyname='platform_wallet_sms_pricing_deny_direct_access'),'SMS pricing has explicit deny policy');
+select throws_ok('select public.platform_wallet_summary()','42501',null,'non-admin context is denied by RPC');
+select throws_ok('select public.platform_wallet_sms_pricing_set(1000,''test'')','42501',null,'non-admin cannot set SMS pricing');
+insert into public.platform_wallet_ledger(entry_type,amount_vnd,reference_type,reference_id,idempotency_key,description)
+values ('adjustment',1,'pgtap','rollback-only','sa11-pgtap-immutable','test row rolled back');
+select throws_ok($$update public.platform_wallet_ledger set description='tampered' where idempotency_key='sa11-pgtap-immutable'$$,'55000',null,'ledger rows cannot be updated');
+select throws_ok($$delete from public.platform_wallet_ledger where idempotency_key='sa11-pgtap-immutable'$$,'55000',null,'ledger rows cannot be deleted');
+
+select ok(has_function_privilege('service_role','public.platform_wallet_sms_hold(text,text,bigint,jsonb)','EXECUTE'),'service role may reserve SMS fees');
+select ok(not has_function_privilege('anon','public.platform_wallet_sms_hold(text,text,bigint,jsonb)','EXECUTE'),'anon cannot reserve SMS fees');
+select ok(not has_function_privilege('authenticated','public.platform_wallet_sms_hold(text,text,bigint,jsonb)','EXECUTE'),'tenant users cannot call reservation RPC');
+insert into public.platform_wallet_ledger(entry_type,amount_vnd,reference_type,reference_id,idempotency_key,description)
+values ('adjustment',1000,'pgtap','seed','sa11-pgtap-seed','rollback-only wallet funding');
+select set_config('request.jwt.claim.role','service_role',true);
+select extensions.ok((public.platform_wallet_sms_hold('pgtap-settle','sa11-pgtap-hold1',300)->>'ok')::boolean,'first hold succeeds');
+select extensions.ok((public.platform_wallet_sms_hold('pgtap-settle','sa11-pgtap-hold1',300)->>'duplicate')::boolean,'repeated hold is idempotent');
+select extensions.ok((public.platform_wallet_sms_settle('pgtap-settle',200,'sa11-pgtap-charge1')->>'ok')::boolean,'settlement succeeds');
+select extensions.ok((select sum(amount_vnd)=800 from public.platform_wallet_ledger where reference_id in ('seed','pgtap-settle','pgtap-release')),'settlement releases remainder and charges actual amount');
+select extensions.ok((select -coalesce(sum(amount_vnd) filter (where entry_type in ('sms_hold','hold_release')),0)=0 from public.platform_wallet_ledger where reference_id in ('pgtap-settle','pgtap-release')),'settled and released holds are excluded from active holds');
+select extensions.ok((public.platform_wallet_sms_settle('pgtap-settle',200,'sa11-pgtap-charge1')->>'duplicate')::boolean,'repeated settlement is idempotent');
+select extensions.ok((public.platform_wallet_sms_hold('pgtap-release','sa11-pgtap-hold2',100)->>'ok')::boolean,'second hold succeeds');
+select extensions.ok((public.platform_wallet_sms_release('pgtap-release','sa11-pgtap-release1')->>'ok')::boolean,'failed SMS releases held amount');
+select extensions.ok((public.platform_wallet_sms_release('pgtap-release','sa11-pgtap-release1')->>'duplicate')::boolean,'repeated release is idempotent');
+select extensions.ok((public.platform_wallet_sms_hold('pgtap-zero','sa11-pgtap-holdzero',50)->>'ok')::boolean,'zero-cost test hold succeeds');
+select extensions.ok((public.platform_wallet_sms_settle('pgtap-zero',0,'sa11-pgtap-chargezero')->>'ok')::boolean and (public.platform_wallet_sms_settle('pgtap-zero',0,'sa11-pgtap-chargezero')->>'duplicate')::boolean,'zero-cost settlement is idempotent');
+select extensions.throws_ok('select public.platform_wallet_sms_hold(''pgtap-insufficient'',''sa11-pgtap-hold3'',1000)','P0001',null,'wallet cannot be overdrawn');
+select * from finish();
+rollback;

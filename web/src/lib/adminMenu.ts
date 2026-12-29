@@ -18,7 +18,7 @@ const KHAC = 'Khác';
  * Biểu tượng riêng cho từng chức năng (không mục nào dùng chung biểu tượng với mục khác).
  * Trước đây Vị trí xe / Việc của tôi / tab Điều xe dùng chung `marker`, Điều hành / Lịch 24h dùng chung
  * `calendar`, Hợp đồng / Hợp đồng lao động dùng chung `document`: nhìn nhanh trên màn hình nhỏ rất dễ lẫn.
- * Tên đều có trong bộ Uicons đã sinh (web/scripts/gen-icon-svgs.py kiểm tra lại).
+ * Tên được ánh xạ sang các component Lucide trong MenuIcon.tsx.
  */
 export const MENU_ICONS: Record<string, string> = {
   trips: 'calendar-day',        // Điều hành (lịch chạy trong ngày)

@@ -7,8 +7,8 @@ import { globToRegExp } from './classify-module-scope.mjs';
 
 const moduleId = process.argv[2];
 const listOnly = process.argv.includes('--list');
-if (!/^(M(0[1-9]|10)|SA(0[1-9]|10))$/.test(moduleId ?? '')) {
-  console.error('Usage: node run-module-unit-tests.mjs M01|...|M10|SA01|...|SA10 [--list]');
+if (!/^(M(0[1-9]|10)|SA(0[1-9]|1[01]))$/.test(moduleId ?? '')) {
+  console.error('Usage: node run-module-unit-tests.mjs M01|...|M10|SA01|...|SA11 [--list]');
   process.exit(2);
 }
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');

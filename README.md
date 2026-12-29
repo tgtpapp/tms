@@ -104,13 +104,20 @@ Lệnh thường dùng (trong thư mục `web/`):
 | `npm run check` | Kiểm tra icon + typecheck + build (phải đạt trước khi đưa lên) |
 | `npm run test:ui` | Kiểm thử trình duyệt (cần Supabase chạy trên máy) |
 
-Kiểm thử database và Edge Function (cần Docker và Supabase CLI 3.2.0):
+Kiểm thử database và Edge Function (cần Docker và Supabase CLI 3.2.0). Cách khuyến
+nghị: dùng môi trường kiểm thử dùng chung — nó cấp cổng riêng, workdir riêng, cài
+một lần rồi dùng lại cho các lần sau:
 
 ```bash
-supabase start            # khởi động Supabase trên máy
-supabase test db          # kiểm thử phân quyền, cách ly nhà xe
-deno test supabase/tests/unit/
+node .github/scripts/test-env/cli.mjs bootstrap   # cài dependency (bỏ qua nếu đã đúng khóa)
+node .github/scripts/test-env/cli.mjs start       # Supabase local cách ly cho môi trường này
+node .github/scripts/test-env/cli.mjs health --expect-stack
+node .github/scripts/test-env/cli.mjs test --tier unit   # hoặc db | edge | e2e | all
+node .github/scripts/test-env/cli.mjs stop
 ```
+
+Quy trình đầy đủ, khóa cache, cô lập dữ liệu và bảo vệ Production:
+[`docs/TEST_ENVIRONMENT.md`](docs/TEST_ENVIRONMENT.md).
 
 ## Môi trường
 

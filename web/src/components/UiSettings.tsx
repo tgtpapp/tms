@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ACC, DEF, FONTS, PRESETS, useUi, type Mode, type UiCfg } from '../lib/theme';
 import { canSpeak, saveVoiceCfg, speak, viVoices, voiceCfg, type VoiceCfg } from '../lib/voice';
 import { getExperienceMode, setExperienceMode, type ExperienceMode } from '../lib/experience';
+import { IconPackSettings } from './IconPackSettings';
 
 /** Giọng đọc của Trợ lý giọng nói (app lái xe): chọn giọng, tốc độ, âm lượng, tự đọc tin mới */
 function VoiceSettings() {
@@ -46,7 +47,7 @@ function Seg<T extends string | number>({ label, value, opts, onPick }: { label:
   );
 }
 
-export function UiSettings() {
+export function UiSettings({ userId }: { userId: string | null }) {
   const [c, save] = useUi();
   const [experience, setExperience] = useState<ExperienceMode>(getExperienceMode);
   useEffect(() => {
@@ -91,13 +92,17 @@ export function UiSettings() {
             );
           })}
         </div></div>
-      <div className="ux-sec"><h4>Màu nhấn</h4>
+      <div className="ux-sec"><h4>Bộ icon</h4>
+        <IconPackSettings userId={userId} />
+      </div>
+      <div className="ux-sec"><h4>Tùy biến chi tiết</h4>
+      <h4>Màu nhấn</h4>
         <div className="ux-acc">
           {ACC.map((a) => <button key={a.id} type="button" title={a.name} aria-label={`Màu ${a.name}`} className={c.acc === a.id ? 'on' : ''} style={{ ['--sw' as string]: a.c }} onClick={() => set({ acc: a.id })} />)}
           <label className={c.acc === 'custom' ? 'ux-cust on' : 'ux-cust'} title="Tự chọn màu">
             <input type="color" aria-label="Tự chọn màu" value={c.custom || '#635bff'} onChange={(e) => set({ acc: 'custom', custom: e.target.value })} /><span>Tự chọn</span>
           </label>
-        </div></div>
+        </div>
       <div className="ux-2 ux-sec">
         <div><h4>Font chữ</h4>
           <select aria-label="Font chữ" value={c.font} onChange={(e) => set({ font: e.target.value })}>
@@ -114,6 +119,12 @@ export function UiSettings() {
         <div><h4>Dùng ngoài trời</h4>
           <label className="ux-sw"><input type="checkbox" checked={c.out} onChange={(e) => set({ out: e.target.checked })} />Tương phản cao, chữ to hơn khi xem dưới nắng</label></div>
       </div>
+      <div className="ux-sec"><h4>Hiệu ứng chuyển động</h4>
+        <Seg<UiCfg['motion']> label="Hiệu ứng chuyển động" value={c.motion} opts={[
+          ['system', 'Theo thiết bị'], ['full', 'Đầy đủ'], ['reduced', 'Giảm chuyển động'], ['off', 'Tắt hiệu ứng'],
+        ]} onPick={(motion) => set({ motion })} />
+        <p className="small muted">Theo thiết bị tự nhận cài đặt giảm chuyển động của hệ điều hành. Giảm hoặc tắt hiệu ứng giúp hạn chế hoạt ảnh, tiết kiệm pin và phù hợp người nhạy cảm với chuyển động. Không thay đổi bố cục hay chức năng.</p>
+      </div>
       <div className="ux-sec"><h4>Hoạt cảnh đón khách (Bán vé)</h4>
         <label className="ux-sw"><input type="checkbox" checked={c.anim} onChange={(e) => set({ anim: e.target.checked })} />
           Chuyến đang xem trên Bán vé: khách được báo đã lên xe → hoạt cảnh 10 giây (mở cửa, xếp hành lý, khách lên xe, xe chạy); lái xe ghi kết quả gọi khách → cảnh xe đang tới điểm đón kèm lời gọi. Mỗi lần một tình huống ngẫu nhiên</label>
@@ -122,6 +133,7 @@ export function UiSettings() {
       </div>
       <VoiceSettings />
       <p className="small muted">Lưu riêng trên máy này, không ảnh hưởng người khác; bản in luôn nền trắng.</p>
+      </div>
     </section>
   );
 }

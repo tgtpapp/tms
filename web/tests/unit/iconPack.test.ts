@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ICON_PACK_CHANGED_EVENT, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail } from '../../src/lib/iconPack.ts';
+import { ICON_PACKS, ICON_PACK_DEF, ICON_PACK_CHANGED_EVENT, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail } from '../../src/lib/iconPack.ts';
 
 test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện khi chọn/khôi phục', () => {
   const originalGlobals = new Map<string, PropertyDescriptor | undefined>();
@@ -29,27 +29,53 @@ test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện kh
       changes.push((event as CustomEvent<IconPackChangeDetail>).detail);
     });
 
-    setIconPack('user-a', 'solid');
-    setIconPack('user-b', 'colored');
-    assert.equal(getIconPack('user-a'), 'solid');
-    assert.equal(getIconPack('user-b'), 'colored');
-    assert.equal(attributes.get('data-icon-pack'), 'colored');
+    setIconPack('user-a', 'ai-holographic');
+    setIconPack('user-b', 'ai-soft-clay-3d');
+    assert.equal(getIconPack('user-a'), 'ai-holographic');
+    assert.equal(getIconPack('user-b'), 'ai-soft-clay-3d');
+    assert.equal(attributes.get('data-icon-pack'), 'ai-soft-clay-3d');
     assert.deepEqual(changes, [
-      { userId: 'user-a', pack: 'solid' },
-      { userId: 'user-b', pack: 'colored' },
+      { userId: 'user-a', pack: 'ai-holographic' },
+      { userId: 'user-b', pack: 'ai-soft-clay-3d' },
     ]);
 
     resetIconPack('user-a');
-    assert.equal(getIconPack('user-a'), 'outline');
-    assert.equal(getIconPack('user-b'), 'colored');
+    assert.equal(getIconPack('user-a'), 'material-rounded');
+    assert.equal(getIconPack('user-b'), 'ai-soft-clay-3d');
     assert.equal(values.has('tms_icon_pack_user-a'), false);
-    assert.equal(values.get('tms_icon_pack_user-b'), 'colored');
-    assert.equal(attributes.get('data-icon-pack'), 'outline');
-    assert.deepEqual(changes[2], { userId: 'user-a', pack: 'outline' });
+    assert.equal(values.get('tms_icon_pack_user-b'), 'ai-soft-clay-3d');
+    assert.equal(attributes.get('data-icon-pack'), 'material-rounded');
+    assert.deepEqual(changes[2], { userId: 'user-a', pack: 'material-rounded' });
   } finally {
     for (const [key, descriptor] of originalGlobals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else Reflect.deleteProperty(globalThis, key);
     }
+  }
+});
+
+
+test('icon pack: giữ Material Symbols làm mặc định và đủ 10 bộ preview theo đúng thứ tự', () => {
+  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ['ai-outline', 'ai-solid', 'ai-3d-realistic', 'ai-glassy-pastel', 'ai-chrome-3d', 'ai-holographic', 'ai-liquid-glass', 'ai-sculpted-ceramic', 'ai-iridescent-titanium', 'ai-soft-clay-3d']);
+  assert.equal(ICON_PACK_DEF, 'material-rounded');
+  assert.equal(ICON_PACKS.length, 10);
+  assert.equal(ICON_PACKS[0]!.name, '01 · AI Outline');
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const legacyPacks = ['outline', 'solid', 'rounded', 'colored', 'ai-neural', 'glassy'];
+  const values = new Map<string, string>(legacyPacks.map((pack) => [`tms_icon_pack_${pack}-user`, pack] as const));
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); },
+  }});
+  try {
+    for (const pack of legacyPacks) {
+      const userId = `${pack}-user`;
+      assert.equal(getIconPack(userId), 'material-rounded', `legacy pack ${pack} should normalize to Material Symbols Rounded`);
+      assert.equal(values.get(`tms_icon_pack_${userId}`), 'material-rounded');
+    }
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
   }
 });

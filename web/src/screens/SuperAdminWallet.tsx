@@ -1,0 +1,258 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
+
+type WalletSection = 'overview' | 'deposits' | 'sms' | 'ledger';
+type WalletSummary = {
+  balance_vnd?: number;
+  active_holds_vnd?: number;
+  total_credited_vnd?: number;
+  total_sms_charged_vnd?: number;
+  currency?: string;
+};
+type LedgerRow = {
+  id: string;
+  entry_type: string;
+  amount_vnd: number;
+  reference_id: string;
+  created_at: string;
+  status?: string;
+};
+type DepositIntent = { id?: string; reference?: string; amount_vnd?: number; status?: string };
+
+const sections: { key: WalletSection; label: string }[] = [
+  { key: 'overview', label: 'Tổng quan ví' },
+  { key: 'deposits', label: 'Yêu cầu nạp tiền' },
+  { key: 'sms', label: 'Cước SMS' },
+  { key: 'ledger', label: 'Sổ cái & lịch sử' },
+];
+
+const panelStyle: React.CSSProperties = {
+  background: 'var(--sa-card, var(--surface, #fff))',
+  border: '1px solid var(--sa-border, var(--border, #e5e7eb))',
+  borderRadius: 16,
+  padding: 20,
+};
+
+const money = (value?: number) => Number.isSafeInteger(value)
+  ? new Intl.NumberFormat('vi-VN').format(Number(value)) + ' ₫'
+  : '—';
+
+export function SuperAdminWallet() {
+  const [section, setSection] = useState<WalletSection>('overview');
+  const [summary, setSummary] = useState<WalletSummary | null>(null);
+  const [ledger, setLedger] = useState<LedgerRow[]>([]);
+  const [pricing, setPricing] = useState<Record<string, unknown> | null>(null);
+  const [smsPrice, setSmsPrice] = useState('');
+  const [amount, setAmount] = useState('100000');
+  const [deposit, setDeposit] = useState<DepositIntent | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const invoke = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
+    const { data, error: invokeError } = await supabase.functions.invoke('platform-wallet', {
+      body: { action, ...extra },
+    });
+    if (invokeError) {
+      const payload = invokeError instanceof Error ? invokeError.message : 'Lỗi kết nối dịch vụ ví';
+      throw new Error(payload);
+    }
+    if (data && typeof data === 'object' && 'error' in data) {
+      throw new Error(String((data as { error: string }).error));
+    }
+    return data as unknown;
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [summaryData, ledgerData, pricingData] = await Promise.all([
+        invoke('summary'),
+        invoke('ledger', { limit: 50 }),
+        invoke('sms_pricing'),
+      ]);
+      setSummary((summaryData && typeof summaryData === 'object' ? summaryData : null) as WalletSummary | null);
+      setLedger(Array.isArray(ledgerData) ? ledgerData as LedgerRow[] : []);
+      const pricingRecord = pricingData && typeof pricingData === 'object' ? pricingData as Record<string, unknown> : null;
+      setPricing(pricingRecord);
+      if (pricingRecord && Number.isSafeInteger(pricingRecord.price_per_otp_vnd)) setSmsPrice(String(pricingRecord.price_per_otp_vnd));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không tải được dữ liệu ví');
+    } finally {
+      setLoading(false);
+    }
+  }, [invoke]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  async function createDeposit() {
+    const amountVnd = Number(amount);
+    if (!Number.isSafeInteger(amountVnd) || amountVnd < 10000 || amountVnd > 500000000) {
+      setError('Số tiền nạp phải từ 10.000 đến 500.000.000 đồng.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    setNotice('');
+    try {
+      const idempotencyKey = globalThis.crypto?.randomUUID?.();
+      if (!idempotencyKey) throw new Error('Thiết bị không hỗ trợ tạo mã yêu cầu an toàn.');
+      const { data, error: invokeError } = await supabase.functions.invoke('platform-wallet', {
+        body: { action: 'create_deposit_intent', amount_vnd: amountVnd },
+        headers: { 'Idempotency-Key': idempotencyKey },
+      });
+      if (invokeError) throw new Error(invokeError.message);
+      if (data && typeof data === 'object' && 'error' in data) throw new Error(String((data as { error: string }).error));
+      setDeposit(data as DepositIntent);
+      setNotice('Đã tạo yêu cầu nạp chờ xác nhận. Số dư chưa thay đổi.');
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không tạo được yêu cầu nạp');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveSmsPricing() {
+    const price = Number(smsPrice);
+    if (!Number.isSafeInteger(price) || price < 1 || price > 100000) {
+      setError('Đơn giá OTP phải là số nguyên từ 1 đến 100.000 VND.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    setNotice('');
+    try {
+      await invoke('sms_pricing_update', { price_per_otp_vnd: price, reason: 'Cập nhật đơn giá SMS OTP tại Super Admin' });
+      setNotice('Đã gửi yêu cầu cập nhật đơn giá. Backend sẽ ghi audit và áp dụng phiên bản giá mới.');
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không cập nhật được đơn giá SMS');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section aria-label="TMS Wallet và SMS Billing" style={{ display: 'grid', gap: 18 }}>
+      <div style={{ ...panelStyle, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.08em', opacity: .65 }}>SA11 · PLATFORM FINANCE</div>
+          <h2 style={{ margin: '8px 0 6px', fontSize: 22 }}>TMS Wallet & SMS Billing</h2>
+          <p style={{ margin: 0, opacity: .72, maxWidth: 720 }}>
+            Ví cấp nền tảng do Super Admin quản lý. Ứng dụng TMS nhà xe chỉ gửi yêu cầu OTP xác minh,
+            không hiển thị số dư, đơn giá hoặc thông tin nạp tiền.
+          </p>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ borderRadius: 999, padding: '7px 11px', background: summary ? '#e8f6ed' : '#fff4d6', color: summary ? '#17643a' : '#805500', fontSize: 12, fontWeight: 700 }}>
+            {summary ? 'BACKEND ĐÃ KẾT NỐI' : error ? 'BACKEND CHƯA SẴN SÀNG' : 'ĐANG KIỂM TRA'}
+          </span>
+          <button type="button" onClick={() => void refresh()} disabled={loading}
+            style={{ border: '1px solid var(--sa-border, #d9dee7)', borderRadius: 10, padding: '9px 14px', cursor: 'pointer' }}>
+            {loading ? 'Đang tải…' : 'Làm mới dữ liệu'}
+          </button>
+        </div>
+      </div>
+
+      {error && <div role="alert" style={{ ...panelStyle, borderColor: '#c66', color: '#a22' }}>{error}</div>}
+      {notice && <div role="status" style={panelStyle}>{notice}</div>}
+
+      <nav aria-label="Phân hệ ví nền tảng" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {sections.map((item) => (
+          <button key={item.key} type="button" onClick={() => setSection(item.key)}
+            aria-pressed={section === item.key}
+            style={{ border: '1px solid var(--sa-border, #d9dee7)', borderRadius: 10, padding: '9px 14px', cursor: 'pointer',
+              background: section === item.key ? 'var(--sa-accent, #183b67)' : 'transparent',
+              color: section === item.key ? '#fff' : 'inherit', fontWeight: 650 }}>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      {section === 'overview' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
+          {[
+            ['Số dư khả dụng', money(summary?.balance_vnd)],
+            ['Tiền đang giữ', money(summary?.active_holds_vnd)],
+            ['Tổng nạp', money(summary?.total_credited_vnd)],
+            ['Tổng đã chi SMS', money(summary?.total_sms_charged_vnd)],
+          ].map(([label, value]) => (
+            <div key={label} style={panelStyle}>
+              <div style={{ fontSize: 13, opacity: .68 }}>{label}</div>
+              <div style={{ marginTop: 12, fontSize: 19, fontWeight: 750 }}>{value}</div>
+              <div style={{ marginTop: 6, fontSize: 12, opacity: .6 }}>Nguồn: sổ cái nền tảng SA11</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {section === 'deposits' && (
+        <div style={panelStyle}>
+          <h3 style={{ marginTop: 0 }}>Tạo yêu cầu nạp tiền</h3>
+          <p>Yêu cầu nạp chỉ tạo mã tham chiếu chờ xác nhận. Chưa cấu hình tài khoản ngân hàng hoặc nguồn xác thực giao dịch nên chưa hiển thị QR nhận tiền.</p>
+          <label htmlFor="sa11-deposit-amount" style={{ display: 'block', marginBottom: 6, fontWeight: 650 }}>Số tiền (VND)</label>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <input id="sa11-deposit-amount" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value)}
+              style={{ minWidth: 180, padding: 10, borderRadius: 9, border: '1px solid var(--sa-border, #d9dee7)' }} />
+            <button type="button" onClick={() => void createDeposit()} disabled={loading}
+              style={{ border: 0, borderRadius: 9, padding: '10px 16px', background: 'var(--sa-accent, #183b67)', color: '#fff', fontWeight: 700 }}>
+              Tạo yêu cầu nạp
+            </button>
+          </div>
+          {deposit && <div role="status" style={{ marginTop: 14, padding: 12, borderRadius: 10, background: 'var(--sa-muted, #f3f5f8)' }}>
+            <strong>Yêu cầu nạp đang chờ</strong>
+            <div>Mã tham chiếu: {deposit.reference ?? deposit.id ?? 'Đã tạo'}</div>
+            <div>Số tiền: {money(deposit.amount_vnd ?? Number(amount))}</div>
+            <div>Trạng thái: {deposit.status ?? 'pending'}</div>
+          </div>}
+          <p style={{ marginBottom: 0, marginTop: 14, fontWeight: 650 }}>Quét QR, ảnh chuyển khoản hoặc nội dung do người dùng nhập không làm tăng số dư. Chỉ webhook/ngân hàng xác thực mới được ghi có.</p>
+        </div>
+      )}
+
+      {section === 'sms' && (
+        <div style={panelStyle}>
+          <h3 style={{ marginTop: 0 }}>Đơn giá và kiểm soát SMS</h3>
+          <p>Trạng thái cấu hình: {pricing?.configured === true ? 'Đã cấu hình cước SMS' : 'Chưa có đơn giá OTP được cấu hình'}.
+            {pricing && Number.isSafeInteger(pricing.price_per_otp_vnd) ? ` Đơn giá hiện hành: ${money(Number(pricing.price_per_otp_vnd))}.` : ''}</p>
+          <label htmlFor="sa11-sms-price" style={{ display: 'block', marginBottom: 6, fontWeight: 650 }}>Đơn giá nội bộ mỗi OTP (VND)</label>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+            <input id="sa11-sms-price" inputMode="numeric" value={smsPrice} onChange={(event) => setSmsPrice(event.target.value)}
+              placeholder="Ví dụ: 1.000" style={{ minWidth: 180, padding: 10, borderRadius: 9, border: '1px solid var(--sa-border, #d9dee7)' }} />
+            <button type="button" onClick={() => void saveSmsPricing()} disabled={loading}
+              style={{ border: 0, borderRadius: 9, padding: '10px 16px', background: 'var(--sa-accent, #183b67)', color: '#fff', fontWeight: 700 }}>
+              Lưu đơn giá
+            </button>
+          </div>
+          <p style={{ fontSize: 12, opacity: .68 }}>Mỗi lần đổi giá phải được backend ghi phiên bản và nhật ký kiểm toán; giá mới chỉ áp dụng cho yêu cầu OTP phát sinh sau thời điểm hiệu lực.</p>
+          <ul>
+            <li>Chỉ phục vụ OTP xác minh số điện thoại.</li>
+            <li>Kiểm tra số dư và giữ phí nguyên tử trước khi gửi.</li>
+            <li>Hết số dư thì dừng gửi; không cho phép số dư âm.</li>
+            <li>Không ghi trùng phí khi nhà cung cấp gửi lại callback.</li>
+          </ul>
+          <p style={{ marginBottom: 0, opacity: .7 }}>Kết nối nhà cung cấp được thiết kế mở; chưa chọn nhà cung cấp và chưa lưu API key.</p>
+        </div>
+      )}
+
+      {section === 'ledger' && (
+        <div style={panelStyle}>
+          <h3 style={{ marginTop: 0 }}>Sổ cái và lịch sử giao dịch</h3>
+          {ledger.length === 0 ? <p>Chưa có bút toán hoặc backend sổ cái chưa được kích hoạt.</p> : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 560 }}>
+                <thead><tr><th align="left">Thời gian</th><th align="left">Loại</th><th align="left">Tham chiếu</th><th align="right">Số tiền</th></tr></thead>
+                <tbody>{ledger.map((row) => <tr key={row.id} style={{ borderTop: '1px solid var(--sa-border, #e5e7eb)' }}>
+                  <td>{new Date(row.created_at).toLocaleString('vi-VN')}</td>
+                  <td>{row.entry_type}</td><td>{row.reference_id}</td><td align="right">{money(row.amount_vnd)}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+          )}
+          <p style={{ marginBottom: 0, marginTop: 12 }}>Sổ cái chỉ ghi nối tiếp; không sửa hoặc xóa bút toán cũ. Sai sót được xử lý bằng bút toán đảo.</p>
+        </div>
+      )}
+    </section>
+  );
+}

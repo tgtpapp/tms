@@ -83,7 +83,7 @@
   - M03: `lenh`.
   - M10 adapters: `drive`, `fanpage`, `youtube`, `zalo`.
   - Shared tenant runtime/integration cần phân rã caller: `app-install`, `push`, `qr-login`, `support`; không gán các function này cho toàn bộ module.
-  - Super Admin: `platform-auth` (SA03/SA08), `admin-users` (SA03/SA08; phải xác minh các action platform và tenant), `platform-health` (SA06/SA10), `platform-infrastructure` (SA04/SA07/SA08), `platform-migration` (SA09), `platform-self-heal` (SA05).
+  - Super Admin: `platform-auth` (SA03/SA08), `admin-users` (SA03/SA08; phải xác minh các action platform và tenant), `platform-health` (SA06/SA10), `platform-infrastructure` (SA04/SA07/SA08), `platform-migration` (SA09), `platform-self-heal` (SA05), `platform-wallet` (SA11; API ví Super Admin, deploy chỉ khi DB backend được xác minh sẵn sàng).
   - Owner ở đây là phân loại chức năng ban đầu, không thay thế xác minh import, action, JWT, role và caller trước khi bật filter.
 - Database test có owner theo nghiệp vụ khi tên test rõ; các test `01/02/30/31/65/67/99` về quyền/RLS, `96/108/109` về platform isolation/auth và các test tổng hợp phải nằm trong Shared Security/DB gate, không được gán độc quyền cho một module UI.
 

@@ -1,3 +1,4 @@
+import { supabase } from './supabase';
 // Danh mục 10 bộ icon theo đúng ảnh phác họa do người dùng cung cấp.
 export const ICON_PACKS = [
   { id: 'ai-outline', name: '01 · AI Outline', desc: 'Tinh tế, tối giản, hiện đại.' },
@@ -41,4 +42,47 @@ export function setIconPack(uid: string, id: IconPackId): void {
 export function resetIconPack(uid: string): void {
   try { localStorage.removeItem(keyOf(uid)); } catch { /* đổi trong phiên hiện tại */ }
   applyIconPack(ICON_PACK_DEF); emitIconPackChange(uid, ICON_PACK_DEF);
+}
+
+
+/** Đọc lựa chọn từ metadata của tài khoản để đồng bộ giữa các thiết bị.
+ * Local storage chỉ là cache/offline fallback, không còn là nguồn dữ liệu chính.
+ */
+export async function loadIconPackForAccount(uid: string): Promise<IconPackId> {
+  try {
+    const { data, error } = await supabase.auth.getUser();
+    if (error) throw error;
+    if (!data.user || data.user.id !== uid) return getIconPack(uid);
+    const remote = data.user.user_metadata?.tms_icon_pack;
+    if (ICON_PACKS.some((pack) => pack.id === remote) || remote === ICON_PACK_DEF) {
+      const pack = remote as IconPackId;
+      setIconPack(uid, pack);
+      return pack;
+    }
+    // Tự nâng cấp lựa chọn cũ từ localStorage lên tài khoản một lần.
+    const local = getIconPack(uid);
+    if (local !== ICON_PACK_DEF) {
+      const { error: saveError } = await supabase.auth.updateUser({
+        data: { ...(data.user.user_metadata ?? {}), tms_icon_pack: local },
+      });
+      if (saveError) throw saveError;
+    }
+    return local;
+  } catch (error) {
+    // Khi mất mạng, tiếp tục dùng cache cục bộ và không làm hỏng giao diện.
+    return getIconPack(uid);
+  }
+}
+
+/** Ghi vào metadata tài khoản trước, chỉ cập nhật giao diện sau khi server xác nhận. */
+export async function saveIconPackForAccount(uid: string, pack: IconPackId): Promise<void> {
+  const { data, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  if (!data.user || data.user.id !== uid) throw new Error('Phiên đăng nhập đã thay đổi. Vui lòng tải lại trang.');
+  const { error: saveError } = await supabase.auth.updateUser({
+    data: { ...(data.user.user_metadata ?? {}), tms_icon_pack: pack },
+  });
+  if (saveError) throw saveError;
+  if (pack === ICON_PACK_DEF) resetIconPack(uid);
+  else setIconPack(uid, pack);
 }

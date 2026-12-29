@@ -211,9 +211,27 @@ jobs:
           key: tms-test-env-state-${{ matrix.env_id }}-${{ hashFiles('web/package-lock.json', 'supabase/config.toml', 'supabase/migrations/**') }}
           restore-keys: |
             tms-test-env-state-${{ matrix.env_id }}-
+      - name: Lấy dấu vân tay làm khóa cache (một nguồn duy nhất)
+        id: fingerprint
+        run: node .github/scripts/test-env/cli.mjs fingerprint
+      - name: Nhớ node_modules theo lockfile + phiên bản Node/npm
+        uses: actions/cache@v4
+        with:
+          path: web/node_modules
+          key: ${{ steps.fingerprint.outputs.cache-key-node-modules }}
+          restore-keys: |
+            tms-test-env-node-modules-
+      - name: Nhớ trình duyệt Playwright (chỉ khi tầng cần browser)
+        if: env.TIER == 'e2e' || env.TIER == 'all'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/Library/Caches/ms-playwright
+          key: ${{ steps.fingerprint.outputs.cache-key-playwright }}
       - name: Lấy khóa cấu hình (bảo vệ Production trước khi làm gì khác)
         run: node .github/scripts/test-env/cli.mjs doctor
-      - name: Bootstrap môi trường (lần 1 — cài khi cần)
+      - name: Bootstrap môi trường (lần 1 — cài khi cần, tái sử dụng cache nếu hợp lệ)
         run: node .github/scripts/test-env/cli.mjs bootstrap
       - name: Bootstrap lần 2 — chứng minh tái sử dụng, không cài lại
         run: node .github/scripts/test-env/cli.mjs bootstrap --assert-reuse

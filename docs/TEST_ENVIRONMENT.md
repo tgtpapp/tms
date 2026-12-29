@@ -205,6 +205,19 @@ Khóa cache là **dấu vân tay nội dung**, không phải tên nhánh.
 | `edge` | `supabase/functions/**`, `deno.json`, `deno.lock`, `supabase/config.toml` | sửa Edge Function hoặc manifest Deno |
 | `tooling` | `.github/scripts/test-env/` | sửa chính bộ công cụ |
 
+Nơi dùng đúng các khóa này:
+
+| Nơi dùng | Cache | Khóa |
+| --- | --- | --- |
+| `tms-test-env.yml` (job môi trường) | `web/node_modules` | `steps.fingerprint.outputs.cache-key-node-modules` |
+| `tms-test-env.yml` (tầng e2e) | `~/.cache/ms-playwright` | `cache-key-playwright` |
+| `tms-test-env.yml` | trạng thái `.tms-test-env/envs/<envId>` | `tms-test-env-state-<envId>-<hash>` + `restore-keys` |
+| `ci.yml` + mọi job Node | `web/node_modules`, `~/.npm`, browser | đầu ra `fingerprint` của `.github/actions/tms-node-setup` |
+
+Nhờ đó lần chạy thứ hai của cùng một commit (hoặc PR không đổi lockfile) khôi
+phục nguyên `node_modules` thay vì `npm ci`, và `bootstrap --assert-reuse` xác
+nhận điều đó thay vì tin vào suy đoán.
+
 Quy tắc an toàn:
 
 1. Khóa hẹp: đổi migration **không** làm mất cache dependency; đổi mã nguồn web

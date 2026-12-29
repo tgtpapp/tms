@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getIconPack, ICON_PACK_CHANGED_EVENT } from '../lib/iconPack';
+import { ICON_PACK_CHANGED_EVENT, type IconPackId } from '../lib/iconPack';
 import { PreviewIcon } from './IconPackSettings';
 
 const ICONS: Record<string, string> = {
@@ -17,7 +17,7 @@ const ICONS: Record<string, string> = {
   volume: 'volume_up', mobile: 'smartphone', 'mobile-notch': 'smartphone', 'sign-out-alt': 'logout',
   download: 'download', search: 'search',
 };
-const readAppliedPack = () => (typeof document !== 'undefined' ? (document.documentElement.getAttribute('data-icon-pack') as ReturnType<typeof getIconPack> | null) : null) ?? 'material-rounded';
+const readAppliedPack = () => (typeof document !== 'undefined' ? (document.documentElement.getAttribute('data-icon-pack') as IconPackId | null) : null) ?? 'material-rounded';
 const AI_SHAPE: Record<string, string> = {
   'calendar-day': 'calendar', 'location-arrow': 'location', 'steering-wheel': 'bus',
   ticket: 'ticket', 'file-signature': 'document', 'shield-exclamation': 'shield',

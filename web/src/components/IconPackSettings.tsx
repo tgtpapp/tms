@@ -1,9 +1,9 @@
-// Tab Tài khoản → Tùy chỉnh icon: chọn bộ icon của tài khoản đang đăng nhập; đổi là thấy ngay trên toàn giao diện.
+// Tab Tài khoản → Bộ icon giao diện: chọn bộ icon của tài khoản đang đăng nhập; đổi là thấy ngay trên toàn giao diện.
 import { useLayoutEffect, useState } from 'react';
 import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
 import { MenuIcon } from './MenuIcon';
 
-/** Icon mẫu lấy trực tiếp từ Uicons, không dùng SVG tự vẽ. */
+/** Icon mẫu lấy từ bộ Lucide mới, không dùng glyph Uicons cũ. */
 const SAMPLE = ['ticket', 'calendar-day', 'route', 'bus', 'folder', 'settings'];
 
 export function IconPackSettings({ userId }: { userId: string | null }) {
@@ -34,7 +34,7 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
           <h2>Tùy chỉnh icon</h2>
           <button type="button" className="btn small" onClick={reset}>Khôi phục mặc định</button>
         </div>
-        <p className="muted small">Bộ icon Uicons Pastel đồng nhất toàn hệ thống; dùng glyph font chính thức, không dùng hình vẽ SVG tự tạo.</p>
+        <p className="muted small">Bộ Lucide Modern: hình dáng icon mới, nét outline đồng nhất; không dùng glyph Uicons cũ hay chỉ phủ màu lên icon cũ.</p>
       </header>
       <div className="ip-grid" role="radiogroup" aria-label="Bộ icon">
         {ICON_PACKS.map((p) => (

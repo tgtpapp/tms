@@ -56,7 +56,7 @@ const NAV_GROUPS: { label: string; items: { key: Tab; label: string; hint: strin
   },
 ];
 
-const SCREEN: Record<Tab, ComponentType> = {
+const SCREEN: Record<Tab, ComponentType<{ onNavigate?: (tab: Tab) => void }>> = {
   overview: SuperAdminOverview,
   tenants: SuperAdminTenants,
   infrastructure: SuperAdminInfrastructure,
@@ -199,7 +199,7 @@ export function SuperAdminControlCenter() {
             <div className="sa-page-meta"><span className="sa-live-dot" />Không gian nền tảng</div>
           </div>
           <div className="sa-content super-admin-content">
-            <Screen />
+            <Screen onNavigate={(next) => setTab(next)} />
           </div>
           <footer className="sa-main-footer">
             <span>TMS AI · Hệ sinh thái điều hành bằng trí tuệ nhân tạo</span>

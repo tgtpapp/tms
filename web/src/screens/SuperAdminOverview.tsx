@@ -1,42 +1,49 @@
-/** Tổng quan nền tảng (Platform Overview).
- *  Dữ liệu lấy từ hệ thống thực tế: RPC platform_tenants() (chỉ Super Admin) +
- *  Edge Function platform-health (service_role đọc app.platform_stats).
- *  Không dùng số liệu giả.
+/** Tổng quan nền tảng (Platform Overview) – trung tâm giám sát và điều hành toàn bộ hệ sinh thái TMS.
+ *
+ *  dữ liệu lấy từ các nguồn thực tế (fetchPlatformOverviewSources):
+ *   - RPC platform_tenants_admin_list (danh sách nhà xe, chỉ Super Admin)
+ *   - RPC platform_health_stats (telemetry app.platform_stats)
+ *   - RPC platform_storage_stats (dung lượng database/Storage thật)
+ *   - RPC platform_infrastructure_list (danh mục hạ tầng SV1/SV2/Cloudflare)
+ *   - RPC platform_self_heal_settings_get / platform_self_heal_runs_list (AI Workforce, SA05)
+ *   - RPC platform_audit_logs_list (nhật ký nền tảng)
+ *   - RPC platform_ai_model_registry_list (danh mục model)
+ *  Không dùng số liệu giả. Thiếu nguồn dữ liệu ghi UNKNOWN/UNAVAILABLE, không tự chuyển thành PASS.
+ *
+ *  Giao diện: Premium Enterprise là chính; Classic là phương án thay thế. Hai giao diện dùng chung
+ *  logic và dữ liệu (buildOverview).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useToast } from '../lib/toast';
-import { listTenants, fetchPlatformHealth, type TenantRow, type PlatformHealth } from '../lib/superAdmin';
+import { config } from '../config';
+import { fetchPlatformOverviewSources } from '../lib/superAdmin';
+import {
+  buildOverview, levelLabel, type OverviewData, type TabKey,
+} from '../lib/platformOverview';
+import {
+  AlertCenterPanel, AiWorkforcePanel, ActivityPanel, CapacityPanel,
+  PlatformHealthPanel, SecurityPanel, ServerInfraPanel, TenantOverviewPanel,
+} from '../components/PlatformOverviewPanels';
+import './SuperAdminOverview.css';
 
-function statCard(title: string, value: string, sub: string, ok: boolean) {
-  return (
-    <div className="card super-stat">
-      <div className="super-stat-body">
-        <div className="super-stat-value">{value}</div>
-        <div className="super-stat-title">{title}</div>
-        <div className={`super-stat-sub ${ok ? 'ok' : 'warn'}`}>{sub}</div>
-      </div>
-    </div>
-  );
-}
+type ViewMode = 'premium' | 'classic';
 
-export function SuperAdminOverview() {
+export function SuperAdminOverview({ onNavigate }: { onNavigate?: (tab: TabKey) => void }) {
   const toast = useToast();
-  const [tenants, setTenants] = useState<TenantRow[]>([]);
-  const [health, setHealth] = useState<PlatformHealth | null>(null);
+  const [view, setView] = useState<ViewMode>('premium');
+  const [data, setData] = useState<OverviewData | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setBusy(true);
+    setLoadError(null);
     try {
-      const [tenantResult, healthResult] = await Promise.allSettled([listTenants(), fetchPlatformHealth()]);
-      if (tenantResult.status === 'fulfilled') setTenants(tenantResult.value);
-      else toast('error', 'Không tải được danh sách nhà xe: ' + (tenantResult.reason instanceof Error ? tenantResult.reason.message : String(tenantResult.reason)));
-      if (healthResult.status === 'fulfilled') setHealth(healthResult.value);
-      else {
-        setHealth(null);
-        toast('error', 'Không lấy được sức khỏe hệ thống: ' + (healthResult.reason instanceof Error ? healthResult.reason.message : String(healthResult.reason)));
-      }
+      const sources = await fetchPlatformOverviewSources();
+      setData(buildOverview(sources, { dbLimitMb: config.dbLimitMb, fileLimitMb: config.fileLimitMb }));
     } catch (e) {
+      setData(null);
+      setLoadError(e instanceof Error ? e.message : String(e));
       toast('error', 'Không tải được tổng quan nền tảng: ' + (e instanceof Error ? e.message : String(e)));
     } finally {
       setBusy(false);
@@ -47,44 +54,104 @@ export function SuperAdminOverview() {
     void load();
   }, [load]);
 
-  const total = tenants.length;
-  const active = tenants.filter((t) => t.status === 'active').length;
-  const suspended = tenants.filter((t) => t.status === 'suspended').length;
-  const pending = tenants.filter((t) => t.status === 'pending').length;
-  const withoutOwner = tenants.filter((t) => !t.has_owner).length;
+  // Mốc thời gian ổn định trong kỳ dữ liệu hiện tại: tránh tính lại lọc/biểu đồ mỗi render.
+  const nowMs = useMemo(() => Date.now(), [data]);
 
-  const statusLabel = (h: PlatformHealth['backend']) =>
-    h === 'ok' ? 'Bình thường' : h === 'degraded' ? 'Suy giảm' : h === 'down' ? 'Ngừng hoạt động' : 'Chưa có dữ liệu';
+  const failedSources = (data?.sources ?? []).filter((s) => !s.ok);
 
   return (
-    <section className="card">
-      <div className="item-head">
-        <h2>Tổng quan nền tảng</h2>
-        <button className="btn small" onClick={() => void load()}>Tải lại</button>
+    <section className="card po-overview">
+      <div className="item-head po-overview-head">
+        <div style={{ minWidth: 0 }}>
+          <h2>Tổng quan nền tảng</h2>
+          <p className="muted small" style={{ margin: '4px 0 0' }}>
+            {data
+              ? `Cập nhật ${new Date(data.loadedAt).toLocaleString('vi-VN')} · ${data.health.length} thành phần giám sát · tổng hợp mức ${levelLabel(data.overall.level)}`
+              : 'Tải dữ liệu thực tế từ các nguồn nền tảng…'}
+          </p>
+        </div>
+        <div className="po-overview-actions">
+          <div className="po-view-toggle" role="tablist" aria-label="Chế độ giao diện">
+            <button
+              type="button" role="tab" aria-selected={view === 'premium'}
+              className={view === 'premium' ? 'is-active' : ''}
+              onClick={() => setView('premium')}
+            >Premium</button>
+            <button
+              type="button" role="tab" aria-selected={view === 'classic'}
+              className={view === 'classic' ? 'is-active' : ''}
+              onClick={() => setView('classic')}
+            >Classic</button>
+          </div>
+          <button type="button" className="btn small" onClick={() => void load()} disabled={busy}>
+            {busy ? 'Đang tải…' : 'Tải lại'}
+          </button>
+        </div>
       </div>
-      {busy && <p className="muted small">Đang tải…</p>}
-      <div className="super-stats">
-        {statCard('Tổng số doanh nghiệp', String(total), `${active} hoạt động · ${suspended} tạm ngưng · ${pending} chờ kích hoạt`, true)}
-        {statCard('Doanh nghiệp chưa có Chủ', String(withoutOwner), withoutOwner === 0 ? 'Mọi nhà xe đều có Chủ' : 'Cần tạo Chủ nhà xe', withoutOwner === 0)}
-        {statCard('Dịch vụ máy chủ', statusLabel(health?.backend ?? 'unknown'), 'Cổng API · Hàm xử lý phía máy chủ', health?.backend === 'ok')}
-        {statCard('Cơ sở dữ liệu', statusLabel(health?.database ?? 'unknown'), 'Supabase · Phân quyền theo hàng dữ liệu · Phân quyền theo vai trò', health?.database === 'ok')}
-        {statCard('Lưu trữ', statusLabel(health?.storage ?? 'unknown'), 'Kho lưu trữ · tệp · bản sao lưu', health?.storage === 'ok')}
-        {statCard('Xác thực', statusLabel(health?.auth ?? 'unknown'), 'Supabase Auth · phiên đăng nhập · xác thực nhiều lớp', health?.auth === 'ok')}
-        {statCard('Dịch vụ AI', statusLabel(health?.ai ?? 'unknown'), 'Trợ lý đa phương thức · tạo biểu ngữ', health?.ai === 'ok')}
-        {statCard('Sao lưu', statusLabel(health?.backup ?? 'unknown'), 'Sao lưu ban đêm · Neon · kho lưu trữ', health?.backup === 'ok')}
-      </div>
-      {health && health.updated_at && (
-        <div className="super-updated">
-          Cập nhật sức khỏe hệ thống: {new Date(health.updated_at).toLocaleString('vi-VN')}
-          {health.updated_at && new Date().getTime() - new Date(health.updated_at).getTime() > 6 * 60 * 60 * 1000 && (
-            <span className="muted small" style={{ marginLeft: 10 }}>⚠ Dữ liệu sức khỏe có thể chưa mới.</span>
-          )}
+
+      {loadError && (
+        <div className="notice notice-error" role="alert">
+          <b>Không tải được tổng quan nền tảng.</b>
+          <p>{loadError}. Không hiển thị số liệu giả để thay thế.</p>
         </div>
       )}
-      {health && !health.updated_at && <p className="muted small">Chưa có telemetry được ghi nhận cho các dịch vụ phụ trợ; hệ thống không tự đánh dấu các dịch vụ này là bình thường.</p>}
-      {!health && (
-        <p className="muted small">Chức năng sức khỏe hệ thống cần Edge Function `platform-health` được triển khai lên Supabase. Số liệu doanh nghiệp đã tải từ database.</p>
+
+      {failedSources.length > 0 && (
+        <div className="notice notice-warn" role="status">
+          <b>Một số nguồn dữ liệu không lấy được:</b>
+          <p>{failedSources.map((s) => `${s.name} (${s.error ?? 'lỗi'})`).join(' · ')} — các thành phần liên quan được ghi UNKNOWN/UNAVAILABLE, không đánh giá PASS.</p>
+        </div>
       )}
+
+      {busy && !data && <p className="muted small">Đang tải dữ liệu nền tảng…</p>}
+
+      {data && view === 'premium' && (
+        <div className="po-layout">
+          <PlatformHealthPanel components={data.health} onNavigate={onNavigate} />
+          <TenantOverviewPanel data={data} onNavigate={onNavigate} />
+          <CapacityPanel capacity={data.capacity} />
+          <ServerInfraPanel servers={data.servers} />
+          <SecurityPanel security={data.security} />
+          <AiWorkforcePanel ai={data.aiWorkforce} />
+          <AlertCenterPanel alerts={data.alerts} onNavigate={onNavigate} />
+          <ActivityPanel activity={data.activity} nowMs={nowMs} />
+        </div>
+      )}
+
+      {data && view === 'classic' && <ClassicOverview data={data} />}
     </section>
+  );
+}
+
+/** Phương án Classic: các thẻ thống kê cũ (giữ nguyên chức năng), dùng chung dữ liệu thật. */
+function ClassicOverview({ data }: { data: OverviewData }) {
+  const byId = new Map(data.health.map((h) => [h.id, h]));
+  const card = (title: string, value: string, sub: string, level: OverviewData['health'][number]['level']) => (
+    <div className="card super-stat" key={title}>
+      <div className="super-stat-body">
+        <div className="super-stat-value">{value}</div>
+        <div className="super-stat-title">{title}</div>
+        <div className={`super-stat-sub ${level === 'HEALTHY' ? 'ok' : level === 'UNKNOWN' ? 'warn' : 'err'}`}>{sub}</div>
+      </div>
+    </div>
+  );
+  const t = data.tenants;
+  const tenantSub = `${t.active} hoạt động · ${t.suspended} tạm ngưng · ${t.pending} chờ kích hoạt`;
+  return (
+    <>
+      <div className="super-stats">
+        {card('Tổng số doanh nghiệp', String(t.total), tenantSub, 'HEALTHY')}
+        {card('Doanh nghiệp chưa có Chủ', String(t.withoutOwner), t.withoutOwner === 0 ? 'Mọi nhà xe đều có Chủ' : 'Cần tạo Chủ nhà xe', t.withoutOwner === 0 ? 'HEALTHY' : 'WARNING')}
+        {card('Dịch vụ máy chủ', byId.get('tms-tenant') ? levelLabel(byId.get('tms-tenant')!.level) : 'UNKNOWN', 'Cổng API · Hàm xử lý phía máy chủ', byId.get('tms-tenant')?.level ?? 'UNKNOWN')}
+        {card('Cơ sở dữ liệu', byId.get('supabase-sv1') ? levelLabel(byId.get('supabase-sv1')!.level) : 'UNKNOWN', 'Supabase · Phân quyền theo hàng dữ liệu · Phân quyền theo vai trò', byId.get('supabase-sv1')?.level ?? 'UNKNOWN')}
+        {card('Lưu trữ', byId.get('supabase-sv1') ? levelLabel(byId.get('supabase-sv1')!.level) : 'UNKNOWN', 'Kho lưu trữ · tệp · bản sao lưu', byId.get('supabase-sv1')?.level ?? 'UNKNOWN')}
+        {card('Xác thực', byId.get('super-admin') ? levelLabel(byId.get('super-admin')!.level) : 'UNKNOWN', 'Supabase Auth · phiên đăng nhập · xác thực nhiều lớp', byId.get('super-admin')?.level ?? 'UNKNOWN')}
+        {card('Dịch vụ AI', data.aiWorkforce.stateLabel, 'OpenCode · Self-Healing · AI Error Detective', data.aiWorkforce.state === 'FAIL' ? 'CRITICAL' : data.aiWorkforce.state === 'BLOCKED' ? 'BLOCKED' : 'HEALTHY')}
+        {card('Sao lưu', levelLabel(data.security.backup.level), 'Sao lưu ban đêm · Neon · kho lưu trữ', data.security.backup.level)}
+      </div>
+      <p className="super-updated">
+        Cập nhật: {new Date(data.loadedAt).toLocaleString('vi-VN')} · Giao diện Classic dùng chung logic và dữ liệu với Premium.
+      </p>
+    </>
   );
 }

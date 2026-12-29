@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(28);
 select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_ledger'::regclass),'ledger RLS enabled');
 select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_deposit_intents'::regclass),'deposit intents RLS enabled');
 select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_sms_pricing'::regclass),'SMS pricing RLS enabled');
@@ -20,5 +20,21 @@ insert into public.platform_wallet_ledger(entry_type,amount_vnd,reference_type,r
 values ('adjustment',1,'pgtap','rollback-only','sa11-pgtap-immutable','test row rolled back');
 select throws_ok($$update public.platform_wallet_ledger set description='tampered' where idempotency_key='sa11-pgtap-immutable'$$,'55000',null,'ledger rows cannot be updated');
 select throws_ok($$delete from public.platform_wallet_ledger where idempotency_key='sa11-pgtap-immutable'$$,'55000',null,'ledger rows cannot be deleted');
+
+select ok(has_function_privilege('service_role','public.platform_wallet_sms_hold(text,text,bigint,jsonb)','EXECUTE'),'service role may reserve SMS fees');
+select ok(not has_function_privilege('anon','public.platform_wallet_sms_hold(text,text,bigint,jsonb)','EXECUTE'),'anon cannot reserve SMS fees');
+select ok(not has_function_privilege('authenticated','public.platform_wallet_sms_hold(text,text,bigint,jsonb)','EXECUTE'),'tenant users cannot call reservation RPC');
+insert into public.platform_wallet_ledger(entry_type,amount_vnd,reference_type,reference_id,idempotency_key,description)
+values ('adjustment',1000,'pgtap','seed','sa11-pgtap-seed','rollback-only wallet funding');
+select set_config('request.jwt.claim.role','service_role',true);
+select extensions.ok((public.platform_wallet_sms_hold('pgtap-settle','sa11-pgtap-hold1',300)->>'ok')::boolean,'first hold succeeds');
+select extensions.ok((public.platform_wallet_sms_hold('pgtap-settle','sa11-pgtap-hold1',300)->>'duplicate')::boolean,'repeated hold is idempotent');
+select extensions.ok((public.platform_wallet_sms_settle('pgtap-settle',200,'sa11-pgtap-charge1')->>'ok')::boolean,'settlement succeeds');
+select extensions.ok((select sum(amount_vnd)=800 from public.platform_wallet_ledger where reference_type='pgtap' or reference_type='sms_request'),'settlement releases remainder and charges actual amount');
+select extensions.ok((public.platform_wallet_sms_settle('pgtap-settle',200,'sa11-pgtap-charge1')->>'duplicate')::boolean,'repeated settlement is idempotent');
+select extensions.ok((public.platform_wallet_sms_hold('pgtap-release','sa11-pgtap-hold2',100)->>'ok')::boolean,'second hold succeeds');
+select extensions.ok((public.platform_wallet_sms_release('pgtap-release','sa11-pgtap-release1')->>'ok')::boolean,'failed SMS releases held amount');
+select extensions.ok((public.platform_wallet_sms_release('pgtap-release','sa11-pgtap-release1')->>'duplicate')::boolean,'repeated release is idempotent');
+select extensions.throws_ok($select public.platform_wallet_sms_hold('pgtap-insufficient','sa11-pgtap-hold3',1000)$,'P0001',null,'wallet cannot be overdrawn');
 select * from finish();
 rollback;

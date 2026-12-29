@@ -117,6 +117,20 @@ if (rasterEntries.length !== rasterValues.length) {
   console.error('Raster manifest entries must use the explicit pack -> glyph -> local path structure.');
   process.exit(1);
 }
+// A pack is considered independently complete only when all five approved reference glyphs exist.
+const coreRasterGlyphs = ['home','ticket','bus','chart','settings'];
+const rasterGlyphsByPack = new Map();
+for (const { pack, glyph } of rasterEntries) {
+  if (!rasterGlyphsByPack.has(pack)) rasterGlyphsByPack.set(pack, new Set());
+  rasterGlyphsByPack.get(pack).add(glyph);
+}
+for (const [pack, glyphs] of rasterGlyphsByPack) {
+  const missingCore = coreRasterGlyphs.filter((glyph) => !glyphs.has(glyph));
+  if (missingCore.length) {
+    console.error(`Raster pack ${pack} is incomplete; missing approved core glyphs: ${missingCore.join(', ')}`);
+    process.exit(1);
+  }
+}
 const rasterPaths = rasterEntries.map((entry) => entry.assetPath);
 if (new Set(rasterPaths).size !== rasterPaths.length) {
   console.error('Duplicate raster artwork paths found; each pack/glyph needs its own asset.');

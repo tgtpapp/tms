@@ -41,7 +41,7 @@ const aiBody = iconSource.match(/const AI_SHAPE[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?
 const aiMap = new Map([...aiBody.matchAll(/(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*'([^']+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
 const missingAiKeys = [...mapped].filter((name) => !aiMap.has(name));
 const artworkSource = readFileSync('src/components/IconPackArtwork.tsx', 'utf8');
-const rasterManifestDeclarations = [...artworkSource.matchAll(/const RASTER_ARTWORK\\b/g)].length;
+const rasterManifestDeclarations = [...artworkSource.matchAll(/const RASTER_ARTWORK\b/g)].length;
 if (rasterManifestDeclarations !== 1) {
   console.error(`Expected exactly one local raster artwork manifest declaration; found ${rasterManifestDeclarations}.`);
   process.exit(1);
@@ -80,9 +80,8 @@ if (rasterManifestDeclarations !== 1) {
   process.exit(1);
 }
 const allowedRasterPacks = new Set(expectedPacks);
-const allowedRasterGlyphs = new Set(['home', 'ticket', 'bus', 'chart', 'settings', ...Object.keys(Object.fromEntries(
-  [...artworkSource.matchAll(/^\s{2}(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*\{/gm)].map((m) => [m[1] ?? m[2], true])
-))]);
+const shapeKeys = new Set([...artworkSource.matchAll(/^\s{2}(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*\{/gm)].map((m) => m[1] ?? m[2]));
+const allowedRasterGlyphs = new Set(shapeKeys);
 const rasterEntries = [];
 const rasterPackBlocks = [...rasterManifest.matchAll(/^\s{2}'([^']+)'\s*:\s*\{([\s\S]*?)^\s{2}\},?\s*$/gm)];
 for (const packMatch of rasterPackBlocks) {
@@ -123,7 +122,6 @@ for (const { assetPath } of rasterEntries) {
     process.exit(1);
   }
 }
-const shapeKeys = new Set([...artworkSource.matchAll(/^\s{2}(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*\{/gm)].map((m) => m[1] ?? m[2]));
 const missingAiShapes = [...aiMap].filter(([, glyph]) => !shapeKeys.has(glyph)).map(([name, glyph]) => `${name} -> ${glyph}`);
 const legacyRendered = [];
 const appIconNames = new Set();

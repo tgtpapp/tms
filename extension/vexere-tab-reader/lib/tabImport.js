@@ -11,14 +11,16 @@ function parseVexere(txt) {
   const warn = [];
   const hdr = {};
   const cnt = {};
+  const remaining = {};
   const dm = T.match(/(\d{2})\/(\d{2})\/(\d{4})/) ?? T.match(/(\d{2})-(\d{2})-(\d{4})/);
   const ngay = dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : "";
   const plateRe = /^\d{2}[A-ZĐ]{1,2}-\d{3,4}\.\d{2}$/i;
   const tmRe = /^(?:Đổi giờ)?\s*(\d{1,2}):(\d{2})$/;
   const chon = /^Chọn loại xe$/i;
-  const NOISE = /^(Chưa (?:xếp|có) (?:xe|lái)|Chuyến bán vé|Chuyến chở hàng|Chuyến chạy|Ẩn\b|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB)/i;
+  const NOISE = /^(Chưa (?:xếp|có) (?:xe|lái)|Chuyến bán vé|Chuyến chở hàng|Chuyến chạy|Ẩn\b|Vị trí xe|AUTO$|-$|Ghế ngồi|Giường|Chọn loại|Ẩn các|Giờ\b|Tuyến đường|Nhóm tuyến|ĐHX|Đổi giờ$|Chưa XB|Đã XB|Đã xuất bến|Đã hủy|Hủy)/i;
   const out = [];
   let route = "";
+  let pendingHeader = null;
   let cand = "";
   let cur = null;
   const isRouteName = (x) => !NOISE.test(x) && x.length <= 80 && !/\d/.test(x) && x.split(" - ").length === 2;
@@ -26,6 +28,17 @@ function parseVexere(txt) {
     let k = i + 1;
     while (k < L.length && !L[k]) k++;
     return k < L.length ? L[k] : "";
+  };
+  const setHeader = (name, header) => {
+    const existing = hdr[name];
+    if (existing) {
+      if (existing.n !== header.n || existing.h !== header.h) {
+        warn.push(`Tuy\u1EBFn ${name}: Vexere l\u1EB7p header nh\u01B0ng t\u1ED5ng chuy\u1EBFn kh\xF4ng nh\u1EA5t qu\xE1n; c\u1EA7n ki\u1EC3m tra ngu\u1ED3n.`);
+      }
+      return;
+    }
+    hdr[name] = header;
+    remaining[name] = header.n;
   };
   for (let i = 0; i < L.length; i++) {
     const s = L[i];
@@ -37,30 +50,48 @@ function parseVexere(txt) {
     if (chon.test(nextNon(i))) {
       route = s;
       cand = s;
+      if (pendingHeader) {
+        setHeader(route, pendingHeader);
+        pendingHeader = null;
+      }
       cur = null;
       continue;
     }
-    if (isRouteName(s)) cand = s;
+    if (isRouteName(s)) {
+      cand = s;
+      if (pendingHeader) {
+        route = s;
+        setHeader(route, pendingHeader);
+        pendingHeader = null;
+      }
+    }
     const h = s.match(/^(\d+)\s+Chuyến\s*\(([^)]*)\)/i);
     if (h) {
       const prev = L.slice(0, i).reverse().find((x) => x) ?? "";
+      const header = { n: +h[1], h: +(h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1] };
       if (cand) route = cand;
       else if (prev && !NOISE.test(prev) && !/\d/.test(prev) && !chon.test(prev)) route = prev;
+      else route = "";
       cand = "";
-      if (route) hdr[route] = { n: +h[1], h: +(h[2].match(/(\d+)\s*Hủy/i) ?? [0, 0])[1] };
+      if (route) {
+        setHeader(route, header);
+      } else {
+        pendingHeader = header;
+      }
       cur = null;
       continue;
     }
     const t = s.match(tmRe);
-    if (t && route) {
-      cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: "", lai: "", fin: false, huy: false, cho: 0, xacNhanChuaXe: false, xacNhanChuaLai: false };
-      out.push(cur);
-      cnt[route] = (cnt[route] ?? 0) + 1;
+    if (t) {
+      if (route && (remaining[route] ?? 0) > 0) {
+        cur = { tuyen: route, gio: `${pad(+t[1])}:${t[2]}`, bks: "", lai: "", fin: false, huy: false, cho: 0, xacNhanChuaXe: false, xacNhanChuaLai: false };
+        out.push(cur);
+        cnt[route] = (cnt[route] ?? 0) + 1;
+        remaining[route]--;
+      }
       continue;
     }
     if (!cur) continue;
-    // Trạng thái chuyến có thể nằm sau dòng thống kê vé (dòng này đã đặt fin=true).
-    // Phải đọc Hủy trước khi bỏ qua phần còn lại của một chuyến đã kết thúc.
     if (/^(đã\s*)?hủy\b/i.test(s)) {
       cur.huy = true;
       cur.fin = true;
@@ -128,7 +159,7 @@ var msg = (e) => e instanceof Error ? e.message : String(e);
 var todayVn = () => (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE", { timeZone: TZ });
 async function importNewTrips(text, db, today, tuyChon = {}) {
   const ngayTuongLai = today > todayVn();
-  const huyChuyenCon = ngayTuongLai ? false : (tuyChon.huyChuyenCon ?? true);
+  const huyChuyenCon = ngayTuongLai ? false : tuyChon.huyChuyenCon ?? true;
   const P = parseVexere(text);
   const canCoLich = P.items.length > 0 || P.kind === "vexere" && P.routeNames.length > 0;
   if (!canCoLich) {
@@ -236,7 +267,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       if (chiThieuMotPhanCong) {
         matched.add(mo.id);
         partialUnassignedTrips.add(mo.id);
-        out.can_sua.push(`${label} (chỉ thiếu xe hoặc lái; giữ nguyên phân công hiện tại, cần kiểm tra thủ công)`);
+        out.can_sua.push(`${label} (ch\u1EC9 thi\u1EBFu xe ho\u1EB7c l\xE1i; gi\u1EEF nguy\xEAn ph\xE2n c\xF4ng hi\u1EC7n t\u1EA1i, c\u1EA7n ki\u1EC3m tra th\u1EE7 c\xF4ng)`);
         continue;
       }
       matched.add(mo.id);
@@ -248,7 +279,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       if (hoanToanChuaPhanCong) continue;
       if (chiThieuMotPhanCong) {
         partialUnassignedTrips.add(huy.id);
-        out.can_sua.push(`${label} (chỉ thiếu xe hoặc lái; giữ trạng thái hủy, không tự mở lại)`);
+        out.can_sua.push(`${label} (ch\u1EC9 thi\u1EBFu xe ho\u1EB7c l\xE1i; gi\u1EEF tr\u1EA1ng th\xE1i h\u1EE7y, kh\xF4ng t\u1EF1 m\u1EDF l\u1EA1i)`);
         continue;
       }
       reopens.push({ trip: huy, veh: v.id, drv: e.id, label });
@@ -259,14 +290,14 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       continue;
     }
     if (chiThieuMotPhanCong) {
-      out.can_sua.push(`${label} (chỉ có xe hoặc lái; không tự tạo chuyến thiếu phân công)`);
+      out.can_sua.push(`${label} (ch\u1EC9 c\xF3 xe ho\u1EB7c l\xE1i; kh\xF4ng t\u1EF1 t\u1EA1o chuy\u1EBFn thi\u1EBFu ph\xE2n c\xF4ng)`);
       continue;
     }
     adds.push({ route, time: it.gio, veh: v.id, drv: e.id, label });
   }
   const nhom = /* @__PURE__ */ new Map();
   for (const t of trips) {
-    if (t.status !== "mo" || matched.has(t.id) || explicitUnassigned.has(t.id) || partialUnassignedTrips.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
+    if (t.status !== "mo" || matched.has(t.id) || explicitUnassigned.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
     const k = `${t.route_id}|${t.direction}`;
     const g = nhom.get(k) ?? { trips: [], adds: [] };
     g.trips.push(t);
@@ -377,10 +408,10 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   } catch (err) {
     const code = typeof err === "object" && err !== null && "code" in err ? String(err.code ?? "") : "";
     if (/^[0-9A-Z]{5}$/.test(code)) {
-      out.loi.push(`Đồng bộ ngày ${ngay} bị CSDL từ chối (SQLSTATE ${code}); giao dịch đã rollback toàn bộ ngày: ${msg(err)}. Không có thay đổi nào được xác nhận.`);
+      out.loi.push(`\u0110\u1ED3ng b\u1ED9 ng\xE0y ${ngay} b\u1ECB CSDL t\u1EEB ch\u1ED1i (SQLSTATE ${code}); giao d\u1ECBch \u0111\xE3 rollback to\xE0n b\u1ED9 ng\xE0y: ${msg(err)}. Kh\xF4ng c\xF3 thay \u0111\u1ED5i n\xE0o \u0111\u01B0\u1EE3c x\xE1c nh\u1EADn.`);
       return out;
     }
-    out.loi.push(`Không xác nhận được kết quả đồng bộ ngày ${ngay}: ${msg(err)}. Hãy tải lại dữ liệu và kiểm tra trước khi thử lại; giao dịch có thể đã được ghi.`);
+    out.loi.push(`Kh\xF4ng x\xE1c nh\u1EADn \u0111\u01B0\u1EE3c k\u1EBFt qu\u1EA3 \u0111\u1ED3ng b\u1ED9 ng\xE0y ${ngay}: ${msg(err)}. H\xE3y t\u1EA3i l\u1EA1i d\u1EEF li\u1EC7u v\xE0 ki\u1EC3m tra tr\u01B0\u1EDBc khi th\u1EED l\u1EA1i; giao d\u1ECBch c\xF3 th\u1EC3 \u0111\xE3 \u0111\u01B0\u1EE3c ghi.`);
   }
   try {
     const readBackTrips = await db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, cancel_reason, departed_at", { service_date: ngay });
@@ -437,7 +468,7 @@ function summarizeImport(r) {
   if (r.bo_sung) parts.push(`\u0111i\u1EC1n xe / l\xE1i cho ${r.bo_sung} chuy\u1EBFn ch\u01B0a x\u1EBFp`);
   if (r.cap_nhat) parts.push(`c\u1EADp nh\u1EADt xe / l\xE1i theo Vexere cho ${r.cap_nhat} chuy\u1EBFn`);
   if (r.huy.length) parts.push(`h\u1EE7y m\u1EC1m v\xE0 \u1EA9n ${r.huy.length} chuy\u1EBFn thi\u1EBFu xe/l\xE1i ho\u1EB7c kh\xF4ng c\xF2n tr\xEAn Vexere; v\xE9 v\xE0 d\u1EEF li\u1EC7u giao d\u1ECBch v\u1EABn \u0111\u01B0\u1EE3c gi\u1EEF: ${r.huy.slice(0, 5).join("; ")}`);
-  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuyến có vé nên không tự hủy/khôi phục, giữ nguyên: ${r.giu_ve.slice(0, 5).join("; ")}`);
+  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuy\u1EBFn c\xF3 v\xE9 n\xEAn kh\xF4ng t\u1EF1 h\u1EE7y/kh\xF4i ph\u1EE5c, gi\u1EEF nguy\xEAn: ${r.giu_ve.slice(0, 5).join("; ")}`);
   if (r.can_sua.length) parts.push(`${r.can_sua.length} chuy\u1EBFn c\u1EA7n s\u1EEDa tay (ch\u01B0a thay \u0111\u1ED5i): ${r.can_sua.slice(0, 5).join("; ")}`);
   if (r.khong_khop.length) parts.push(`${r.khong_khop.length} d\xF2ng kh\xF4ng kh\u1EDBp trong app: ${r.khong_khop.slice(0, 5).join("; ")}`);
   if (r.loi.length) parts.push(`${r.loi.length} l\u1ED7i: ${r.loi.slice(0, 3).join("; ")}`);

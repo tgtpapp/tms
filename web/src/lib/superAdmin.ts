@@ -1,6 +1,9 @@
 // Helpers gọi RPC / Edge Function dành cho Super Admin (platform level).
 // Mọi hàm đều kiểm tra is_platform_admin phía database trước khi thực hiện.
 import { supabase, rpc, adminUsers, errMsg } from './supabase';
+import type {
+  OverviewSources, PlatformStorageStats, SelfHealRun, SelfHealSettings,
+} from './platformOverview';
 
 export interface PlatformAiModel {
   id: string;
@@ -321,6 +324,60 @@ export async function platformWriteAudit({
     p_entity_id: entityId ?? null,
     p_detail: detail ?? {},
   });
+}
+
+/** Thống kê dung lượng nền tảng (chỉ Super Admin): database + storage thật. */
+export async function fetchPlatformStorageStats(): Promise<PlatformStorageStats> {
+  const data = await rpc<PlatformStorageStats>('platform_storage_stats');
+  return data;
+}
+
+/** Cấu hình tự bảo trì AI (chỉ Super Admin). */
+export async function fetchSelfHealSettings(): Promise<SelfHealSettings> {
+  const data = await rpc<SelfHealSettings>('platform_self_heal_settings_get');
+  return data;
+}
+
+/** Lịch sử lượt bảo trì SA05 gần đây (chỉ Super Admin; backend giới hạn 30 lượt mới nhất). */
+export async function fetchSelfHealRuns(): Promise<SelfHealRun[]> {
+  return rpc<SelfHealRun[]>('platform_self_heal_runs_list');
+}
+
+async function timed<T>(fn: () => Promise<T>): Promise<{ ok: true; value: T; elapsedMs: number } | { ok: false; error: string; elapsedMs: number }> {
+  const started = Date.now();
+  try {
+    const value = await fn();
+    return { ok: true, value, elapsedMs: Date.now() - started };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e), elapsedMs: Date.now() - started };
+  }
+}
+
+/** Nạp tất cả nguồn dữ liệu thực tế cho Tổng quan nền tảng; mỗi nguồn được ghi trạng thái riêng.
+ *  Thành phần nào không lấy được dữ liệu sẽ được logic thuần ghi UNKNOWN/UNAVAILABLE, không giả lập. */
+export async function fetchPlatformOverviewSources(): Promise<OverviewSources> {
+  const [tenants, healthStats, storageStats, infrastructure, selfHealSettings, selfHealRuns, auditLogs, aiModels] =
+    await Promise.all([
+      timed(() => listTenants()),
+      timed(() => rpc<Array<{ key: string; value: unknown; updated_at: string }>>('platform_health_stats')),
+      timed(() => fetchPlatformStorageStats()),
+      timed(() => listInfrastructure()),
+      timed(() => fetchSelfHealSettings()),
+      timed(() => fetchSelfHealRuns()),
+      timed(() => listPlatformAuditLogs({ limit: 200 })),
+      timed(() => listPlatformAiModels()),
+    ]);
+  return {
+    now: new Date().toISOString(),
+    tenants: tenants.ok ? { ok: true, value: tenants.value, elapsedMs: tenants.elapsedMs } : { ok: false, value: null, error: tenants.error, elapsedMs: tenants.elapsedMs },
+    healthStats: healthStats.ok ? { ok: true, value: healthStats.value, elapsedMs: healthStats.elapsedMs } : { ok: false, value: null, error: healthStats.error, elapsedMs: healthStats.elapsedMs },
+    storageStats: storageStats.ok ? { ok: true, value: storageStats.value, elapsedMs: storageStats.elapsedMs } : { ok: false, value: null, error: storageStats.error, elapsedMs: storageStats.elapsedMs },
+    infrastructure: infrastructure.ok ? { ok: true, value: infrastructure.value, elapsedMs: infrastructure.elapsedMs } : { ok: false, value: null, error: infrastructure.error, elapsedMs: infrastructure.elapsedMs },
+    selfHealSettings: selfHealSettings.ok ? { ok: true, value: selfHealSettings.value, elapsedMs: selfHealSettings.elapsedMs } : { ok: false, value: null, error: selfHealSettings.error, elapsedMs: selfHealSettings.elapsedMs },
+    selfHealRuns: selfHealRuns.ok ? { ok: true, value: selfHealRuns.value, elapsedMs: selfHealRuns.elapsedMs } : { ok: false, value: null, error: selfHealRuns.error, elapsedMs: selfHealRuns.elapsedMs },
+    auditLogs: auditLogs.ok ? { ok: true, value: auditLogs.value, elapsedMs: auditLogs.elapsedMs } : { ok: false, value: null, error: auditLogs.error, elapsedMs: auditLogs.elapsedMs },
+    aiModels: aiModels.ok ? { ok: true, value: aiModels.value, elapsedMs: aiModels.elapsedMs } : { ok: false, value: null, error: aiModels.error, elapsedMs: aiModels.elapsedMs },
+  };
 }
 
 export { errMsg };

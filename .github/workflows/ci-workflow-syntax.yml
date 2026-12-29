@@ -26,7 +26,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check module classifier syntax
+          cache: npm
+          cache-dependency-path: web/package-lock.json      - name: Check module classifier syntax
         run: node --check .github/scripts/classify-module-scope.mjs
       - name: Check CI deployment and self-heal contracts
         run: node --test .github/scripts/ci-deploy-contract.test.mjs

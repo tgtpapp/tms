@@ -20,11 +20,39 @@
 6. **Admin controls**: chỉ `app.is_platform_admin()` được đọc dashboard, chỉnh đơn giá, tạo QR và xem sổ cái. Mọi thao tác thay đổi đơn giá/đối soát đều audit.
 7. **Tenant boundary**: wallet là tài sản cấp nền tảng, không phải ví của tenant; tenant chỉ được phép yêu cầu OTP qua gateway và không được đọc balance/ledger.
 
+## Thiết kế adapter kết nối sau (provider-agnostic)
+
+Không chọn hoặc khóa cứng nhà cung cấp SMS/ngân hàng ở giai đoạn này. Xây hợp đồng adapter nội bộ để có thể cắm nhà cung cấp sau mà không đổi giao diện ví hoặc luồng nghiệp vụ:
+
+- `SmsProvider.sendOtp({ phoneE164, message, idempotencyKey, callbackUrl? })` trả về `providerMessageId`, trạng thái và chi phí/đơn vị tiền nếu nhà cung cấp cung cấp. Không nhận API key từ client.
+- `SmsProvider.getDeliveryStatus(providerMessageId)` chuẩn hóa trạng thái queued/sent/delivered/failed/unknown. Webhook phải xác thực chữ ký, timestamp, nonce và chống replay.
+- `BankFeed.verifyDeposit({ reference, amount, currency, bankTransactionId, occurredAt, signature })` là cổng duy nhất để xác minh tiền vào. Mỗi bank transaction ID chỉ được ghi có một lần.
+- Adapter cấu hình qua secrets phía server; tuyệt đối không lưu credential trong source, frontend, log, hoặc bảng có thể đọc bởi tenant.
+- Trước khi chọn provider, dùng mock adapter trong unit tests; mock không được bật ở Production hoặc ghi có tiền thật.
+
+### API nội bộ đề xuất
+
+- `POST /functions/v1/platform-sms-otp` — yêu cầu gửi OTP; xác thực caller, chuẩn hóa E.164, kiểm tra rate limit và số dư, giữ phí nguyên tử, gọi adapter, finalize/rollback giữ phí.
+- `POST /functions/v1/platform-sms-status` — nhận webhook trạng thái SMS đã xác thực; cập nhật trạng thái gửi, đối soát phí và hoàn chênh lệch.
+- `POST /functions/v1/platform-wallet-deposit-webhook` — nhận sự kiện ngân hàng; xác minh chữ ký, giao dịch, mã tham chiếu, số tiền, tiền tệ và chống replay trước khi ghi có.
+- `GET /functions/v1/platform-wallet-summary` — chỉ Super Admin; trả số dư, số dư đang giữ, tổng nạp/chi và cảnh báo.
+- `POST /functions/v1/platform-wallet-deposit-intent` — chỉ Super Admin; tạo QR và mã tham chiếu nạp tiền, trạng thái pending.
+
+### Các quyết định an toàn bắt buộc
+
+- Lưu tiền theo số nguyên đơn vị nhỏ nhất (VND đồng); không dùng floating point. Đơn giá có phiên bản và được snapshot vào từng giao dịch.
+- Giao dịch ví thực hiện bằng RPC/transaction nguyên tử; kiểm tra số dư và tạo hold trong cùng transaction để không thể chi vượt số dư khi có hai OTP đồng thời.
+- Idempotency key duy nhất theo request; provider retry không tạo thêm khoản giữ hoặc gửi SMS lặp.
+- Ledger append-only; điều chỉnh bằng bút toán đảo/điều chỉnh mới, không UPDATE/DELETE lịch sử tài chính.
+- Có giới hạn gửi theo số điện thoại, IP, tenant/account, mục đích và cửa sổ thời gian; không cho phép dùng gateway làm dịch vụ SMS tùy ý.
+- Không ghi OTP, nội dung nhạy cảm, API key hoặc thông tin ngân hàng đầy đủ vào log.
+- Khi provider không trả chi phí thực tế, áp dụng đơn giá TMS đã cấu hình; ghi rõ đây là phí nội bộ, không giả làm chi phí nhà cung cấp.
+
 ## Trạng thái tích hợp
 
-- Chưa có wallet/ledger/SMS gateway trong code hiện tại.
-- OTP Super Admin hiện dùng Supabase Auth `signInWithOtp` trực tiếp; luồng này chưa có bước pre-check ví TMS và không thể tự động chuyển phí vào ví chỉ bằng cách thêm màn hình quản trị.
-- Cần thay bằng gateway OTP có kiểm soát trước khi gửi, hoặc tích hợp một Auth SMS hook có khả năng kiểm tra số dư trước khi provider gửi.
+- Chưa có wallet/ledger/SMS gateway trong code hiện tại; tài liệu này xác định hợp đồng để triển khai độc lập với nhà cung cấp.
+- OTP Super Admin hiện dùng Supabase Auth `signInWithOtp` trực tiếp; luồng này chưa có bước pre-check ví TMS. Không tuyên bố SMS OTP của Supabase Auth đã được trừ từ ví TMS cho tới khi chuyển qua gateway kiểm soát hoặc Auth hook phù hợp.
+- Chưa kết nối nhà cung cấp SMS hay nguồn giao dịch ngân hàng; không yêu cầu người dùng cung cấp credential ở giai đoạn thiết kế.
 - QR VietQR chỉ tạo lệnh thanh toán; cần kết nối nguồn xác nhận giao dịch ngân hàng/provider để tự động ghi có an toàn.
 
 ## Cổng phát hành

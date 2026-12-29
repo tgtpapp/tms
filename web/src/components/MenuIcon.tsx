@@ -1,7 +1,7 @@
 import {
   AlertTriangle, BarChart3, Building2, Bus, CalendarCheck, CalendarDays, Camera, Car,
   ChevronRight, ClipboardList, Clock, Copy, Download, Eye, FileCheck, Info, FileSignature, Folder, HelpCircle,
-  Fuel, Headphones, History, Contact, LayoutGrid, Lock, LogOut, Map, MapPin, Maximize, Minimize, Monitor, Network, Play, Plus,
+  Fuel, Headphones, History, Contact, LayoutGrid, Lock, LogOut, Map, MapPin, Maximize, Minimize, Monitor, Network, Play, Plus, Route,
   QrCode, Search, Settings, ShieldAlert, ShieldCheck, Smartphone, StopCircle, Ticket, User, Users, Video, Volume2, VolumeX, WifiOff, Wrench, RefreshCw,
 } from 'lucide-react';
 
@@ -9,7 +9,7 @@ import {
 const ICONS = {
   'calendar-day': CalendarDays,
   'location-arrow': MapPin,
-  'steering-wheel': CarFront,
+  'steering-wheel': Car,
   ticket: Ticket,
   'file-signature': FileSignature,
   'shield-exclamation': ShieldAlert,
@@ -18,7 +18,7 @@ const ICONS = {
   tools: Wrench,
   'chart-histogram': BarChart3,
   bus: Bus,
-  route: Map,
+  route: Route,
   'id-badge': Contact,
   'clipboard-list': ClipboardList,
   'calendar-check': CalendarCheck,

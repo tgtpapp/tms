@@ -8,7 +8,7 @@ permissions:
 jobs:
   import-artwork:
     if: >-
-      ${{ github.event.issue.number == 683 &&
+      \${{ github.event.issue.number == 683 &&
           github.event.issue.pull_request &&
           contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
           contains(github.event.comment.body, 'IMPORT_ICON_ARTWORK:') }}
@@ -17,12 +17,12 @@ jobs:
       - name: Validate attachment URL
         id: source
         env:
-          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_BODY: \${{ github.event.comment.body }}
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import os, re, urllib.parse
           body = os.environ["COMMENT_BODY"]
-          matches = re.findall(r'IMPORT_ICON_ARTWORK:\\s*(https://github\\.com/user-attachments/assets/[A-Za-z0-9-]+)', body)
+          matches = re.findall(r'IMPORT_ICON_ARTWORK:\s*(https://github\.com/user-attachments/assets/[A-Za-z0-9-]+)', body)
           if len(matches) != 1:
               raise SystemExit("Expected exactly one GitHub user-attachments URL.")
           u = urllib.parse.urlparse(matches[0])
@@ -36,7 +36,7 @@ jobs:
           persist-credentials: true
       - name: Download and validate original artwork
         env:
-          SOURCE_URL: ${{ steps.source.outputs.url }}
+          SOURCE_URL: \${{ steps.source.outputs.url }}
         run: |
           set -euo pipefail
           mkdir -p web/public/assets/ai-icon-artwork

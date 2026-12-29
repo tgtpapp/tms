@@ -60,15 +60,19 @@ test('icon pack: chỉ giữ duy nhất bộ Kính mờ Pastel và chuẩn hóa 
   assert.equal(ICON_PACK_DEF, 'glassy');
   assert.match(ICON_PACKS[0]!.desc, /kính mờ/);
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  const values = new Map<string, string>([['tms_icon_pack_legacy-user', 'ai-neural']]);
+  const legacyPacks = ['outline', 'solid', 'rounded', 'colored', 'ai-neural'];
+  const values = new Map<string, string>(legacyPacks.map((pack) => [`tms_icon_pack_${pack}-user`, pack]));
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => { values.set(key, value); },
     removeItem: (key: string) => { values.delete(key); },
   }});
   try {
-    assert.equal(getIconPack('legacy-user'), 'glassy');
-    assert.equal(values.get('tms_icon_pack_legacy-user'), 'glassy');
+    for (const pack of legacyPacks) {
+      const userId = `${pack}-user`;
+      assert.equal(getIconPack(userId), 'glassy', `legacy pack ${pack} should normalize to Glassy`);
+      assert.equal(values.get(`tms_icon_pack_${userId}`), 'glassy');
+    }
   } finally {
     if (original) Object.defineProperty(globalThis, 'localStorage', original);
     else Reflect.deleteProperty(globalThis, 'localStorage');

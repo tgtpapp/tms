@@ -29,8 +29,10 @@ async function moMenu(page: Page) {
 async function mo(page: Page, name: string) {
   // Dựa trên navigation thực sự đang hiển thị, không hard-code breakpoint 720px:
   // tablet 820px có thể dùng menu đáy dù viewport đã lớn hơn ngưỡng mobile cũ.
-  const sideNav = page.locator('.side-nav');
-  const hasVisibleSidebar = await sideNav.isVisible().catch(() => false);
+  // Sidebar là container thực sự được ẩn/hiện theo breakpoint; .side-nav chỉ là vùng con
+  // và có thể bị ẩn tạm bởi layout/animation, khiến desktop bị nhận nhầm thành mobile.
+  const sidebar = page.locator('.sidebar');
+  const hasVisibleSidebar = await sidebar.isVisible().catch(() => false);
   if (!hasVisibleSidebar) {
     await moMenu(page);
     const groups = page.locator('section.adm-grp');
@@ -2265,7 +2267,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   await login(page, '0901000001', 'chu123');
 
   await page.locator('.sidebar').getByRole('button', { name: 'Tài khoản của tôi', exact: true }).click();
-  await page.getByRole('tab', { name: 'Giao diện', exact: true }).click();
+  await page.getByRole('tablist', { name: 'Tài khoản của tôi' }).getByRole('tab', { name: 'Giao diện', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Giao diện của tôi' })).toBeVisible();
 
   // :text-is so khớp CHÍNH XÁC nhãn gốc trong DOM. Không dùng name:/regex/ vì màn Cài đặt

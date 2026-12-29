@@ -24,6 +24,7 @@ const inputs = [
   '.github/scripts/classify-module-scope.mjs',
   '.github/scripts/run-module-unit-tests.mjs',
   '.github/scripts/module-test-fingerprint.mjs',
+  '.github/workflows/ci.yml',
   'web/package-lock.json',
   'deno.lock',
   ...owned

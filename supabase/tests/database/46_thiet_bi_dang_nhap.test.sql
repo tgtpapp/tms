@@ -109,6 +109,7 @@ update public.tenant_settings set value = 'true' where key = 'bao_mat.duyet_thie
 select ok(app.device_exempt('00000000-0000-0000-0000-0000000000c1'), 'Nhà xe B chưa bật: không phải duyệt');
 
 -- ---------------------------------------------------------------- Đăng nhập máy tính bằng mã QR
+select set_config('request.headers', '{"cf-connecting-ip":"198.51.100.42"}', true);
 set local role anon;
 select set_config('t.qr', public.qr_start('Edge · Windows')::text, true);
 select set_config('t.qr_expired', public.qr_start('QR hết hạn')::text, true);

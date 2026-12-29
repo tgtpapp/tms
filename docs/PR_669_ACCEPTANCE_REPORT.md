@@ -171,6 +171,7 @@ Nhánh `arena/568451da-tms` (PR #669 mở, base `main@f22b4331`).
 | Workflow | Run | Commit | Kết luận |
 | --- | --- | --- | --- |
 | `ci.yml` (`workflow_dispatch`, `base_sha=f22b4331`, `deploy_production=false`) | `52507848292` | `17f0a69c` | **success — 23/23 job xanh**, gồm `Shared dependency regression` (bước E2E theo spec module, secret-scan, kiểm tra kiểu bộ E2E), 24 job kiểm thử module TMS/SA, `Gate Shared CI` / `Gate Shared Database` / `Cổng nghiệm thu CI tổng hợp` |
+| `ci.yml` (lần chạy lại trên đúng tip cuối) | `52512943175` | `82f07105` | **success — 29 job xanh + 1 job `skipped` theo thiết kế** (`Build riêng TMS tenant app`, chỉ chạy khi có thay đổi tenant app) |
 | `tms-test-env.yml` (`push`) | `52490014395` | `76dccc18` | **success** — bootstrap tái sử dụng, `health` 14 check, `sa11` migration + pgTAP, phục hồi khi cache/trạng thái hỏng |
 | `tms-test-env.yml` (`workflow_dispatch`, `tier=all`, `isolation_probe=true`) | `52509866724` | `17f0a69c` | job `Kiểm thử bộ công cụ` + `Lập kế hoạch` success; job môi trường chạy **toàn bộ** Playwright suite (không chọn theo module) thì 2 test mobile đỏ ⇒ 4 test desktop phụ thuộc bị bỏ chạy. Xem ghi chú so sánh với `main` ngay dưới. |
 

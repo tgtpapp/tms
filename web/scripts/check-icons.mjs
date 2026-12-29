@@ -109,6 +109,10 @@ for (const packMatch of rasterPackBlocks) {
       console.error(`Raster artwork path must match its pack/glyph and use local PNG/WebP: ${assetPath}`);
       process.exit(1);
     }
+    if (rasterEntries.some((entry) => entry.pack === pack && entry.glyph === glyph)) {
+      console.error(`Duplicate raster artwork glyph: ${pack}/${glyph}`);
+      process.exit(1);
+    }
     rasterEntries.push({ pack, glyph, assetPath });
   }
 }
@@ -136,9 +140,93 @@ if (new Set(rasterPaths).size !== rasterPaths.length) {
   console.error('Duplicate raster artwork paths found; each pack/glyph needs its own asset.');
   process.exit(1);
 }
-for (const { assetPath } of rasterEntries) {
-  try { readFileSync(`public${assetPath}`); } catch {
+// Validate real raster bytes, dimensions, structural integrity and declared transparency.
+const crc32 = (buffer) => {
+  let crc = 0xffffffff;
+  for (const byte of buffer) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+};
+const validatePng = (data, assetPath) => {
+  if (data.length < 45 || !data.subarray(0, 8).equals(pngSignature)) throw new Error('invalid PNG signature or truncated file');
+  let offset = 8, width = 0, height = 0, colorType = -1, sawHeader = false, sawData = false, sawEnd = false, hasTransparency = false;
+  while (offset + 12 <= data.length) {
+    const length = data.readUInt32BE(offset);
+    const type = data.toString('ascii', offset + 4, offset + 8);
+    const end = offset + 12 + length;
+    if (end > data.length) throw new Error(`truncated PNG ${type} chunk`);
+    const payload = data.subarray(offset + 8, offset + 8 + length);
+    const expectedCrc = data.readUInt32BE(offset + 8 + length);
+    if (crc32(data.subarray(offset + 4, offset + 8 + length)) !== expectedCrc) throw new Error(`PNG ${type} CRC mismatch`);
+    if (!sawHeader) {
+      if (type !== 'IHDR' || length !== 13) throw new Error('PNG IHDR must be the first valid 13-byte chunk');
+      width = payload.readUInt32BE(0); height = payload.readUInt32BE(4); colorType = payload[9]; sawHeader = true;
+    } else if (type === 'IHDR') throw new Error('PNG contains duplicate IHDR');
+    if (type === 'IDAT') sawData = true;
+    if (type === 'tRNS') hasTransparency = true;
+    if (type === 'IEND') {
+      if (length !== 0) throw new Error('PNG IEND chunk must be empty');
+      sawEnd = true;
+      if (end !== data.length) throw new Error('PNG contains trailing bytes after IEND');
+      break;
+    }
+    offset = end;
+  }
+  if (!sawHeader || !sawData || !sawEnd) throw new Error('PNG is missing IHDR, IDAT or IEND');
+  if (!width || !height || width < 64 || height < 64) throw new Error(`PNG must be at least 64x64; received ${width}x${height}`);
+  if (![4, 6].includes(colorType) && !hasTransparency) throw new Error('PNG must contain an alpha channel or tRNS transparency');
+  return { width, height };
+};
+const validateWebp = (data) => {
+  if (data.length < 30 || data.toString('ascii', 0, 4) !== 'RIFF' || data.toString('ascii', 8, 12) !== 'WEBP') throw new Error('invalid or truncated WebP RIFF container');
+  if (data.readUInt32LE(4) + 8 !== data.length) throw new Error('WebP RIFF size does not match file length');
+  let offset = 12, width = 0, height = 0, hasAlpha = false, sawImage = false;
+  while (offset + 8 <= data.length) {
+    const type = data.toString('ascii', offset, offset + 4);
+    const length = data.readUInt32LE(offset + 4);
+    const payloadStart = offset + 8, end = payloadStart + length;
+    if (end > data.length) throw new Error(`truncated WebP ${type} chunk`);
+    if (type === 'VP8X') {
+      if (length < 10) throw new Error('invalid VP8X chunk');
+      const flags = data[payloadStart];
+      hasAlpha ||= Boolean(flags & 0x10);
+      width = 1 + data.readUIntLE(payloadStart + 4, 3);
+      height = 1 + data.readUIntLE(payloadStart + 7, 3);
+    } else if (type === 'ALPH') hasAlpha = true;
+    else if (type === 'VP8L') {
+      if (length < 5 || data[payloadStart] !== 0x2f) throw new Error('invalid VP8L image header');
+      const bits = data.readUInt32LE(payloadStart + 1);
+      width ||= 1 + (bits & 0x3fff);
+      height ||= 1 + ((bits >>> 14) & 0x3fff);
+      hasAlpha ||= Boolean(bits & 0x10000000);
+      sawImage = true;
+    } else if (type === 'VP8 ') {
+      if (length < 10 || data[payloadStart + 3] !== 0x9d || data[payloadStart + 4] !== 0x01 || data[payloadStart + 5] !== 0x2a) throw new Error('invalid VP8 image header');
+      width ||= data.readUInt16LE(payloadStart + 6) & 0x3fff;
+      height ||= data.readUInt16LE(payloadStart + 8) & 0x3fff;
+      sawImage = true;
+    }
+    if (type === 'VP8X') sawImage = true;
+    offset = end + (length & 1);
+  }
+  if (offset !== data.length || !sawImage) throw new Error('WebP chunks are incomplete or malformed');
+  if (!width || !height || width < 64 || height < 64) throw new Error(`WebP must be at least 64x64; received ${width}x${height}`);
+  if (!hasAlpha) throw new Error('WebP must declare an alpha channel');
+  return { width, height };
+};
+for (const { pack, glyph, assetPath } of rasterEntries) {
+  let data;
+  try { data = readFileSync(`public${assetPath}`); } catch {
     console.error(`Raster artwork file is missing: public${assetPath}`);
+    process.exit(1);
+  }
+  try {
+    const dimensions = assetPath.toLowerCase().endsWith('.png') ? validatePng(data, assetPath) : validateWebp(data);
+    console.log(`Raster OK: ${pack}/${glyph} ${dimensions.width}x${dimensions.height}`);
+  } catch (error) {
+    console.error(`Invalid raster artwork public${assetPath}: ${error.message}`);
     process.exit(1);
   }
 }

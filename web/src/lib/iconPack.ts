@@ -24,9 +24,7 @@ export function getIconPack(uid: string | null | undefined): IconPackId {
   if (!uid) return ICON_PACK_DEF;
   try {
     const value = localStorage.getItem(keyOf(uid));
-    if (value === ICON_PACK_DEF) return value;
-    if (value !== null) localStorage.setItem(keyOf(uid), ICON_PACK_DEF);
-    return ICON_PACK_DEF;
+    return (ICON_PACKS.some((pack) => pack.id === value) || value === ICON_PACK_DEF) ? value as IconPackId : ICON_PACK_DEF;
   } catch { return ICON_PACK_DEF; }
 }
 export function applyIconPack(id: IconPackId): void { document.documentElement.setAttribute('data-icon-pack', id); }
@@ -34,8 +32,7 @@ function emitIconPackChange(userId: string, pack: IconPackId) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<IconPackChangeDetail>(ICON_PACK_CHANGED_EVENT, { detail: { userId, pack } }));
 }
 export function setIconPack(uid: string, id: IconPackId): void {
-  // Các bộ mới chỉ xem trước; không tự ý kích hoạt khi chưa được người dùng xác nhận.
-  if (id !== ICON_PACK_DEF) return;
+  // Chỉ lưu bộ sau khi người dùng nhấn nút xác nhận trong màn hình cài đặt.
   try { localStorage.setItem(keyOf(uid), id); } catch { /* đổi trong phiên hiện tại */ }
   applyIconPack(id); emitIconPackChange(uid, id);
 }

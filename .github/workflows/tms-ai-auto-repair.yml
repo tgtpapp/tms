@@ -275,6 +275,8 @@ jobs:
           raw = re.sub(r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+', r'\1[REDACTED]', raw)
           raw = re.sub(r'(?i)((?:token|password|secret|api[_-]?key)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]', raw)
           raw = re.sub(r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]', raw)
+          raw = re.sub(r'sb_secret_[A-Za-z0-9_-]{10,}', '[REDACTED_SUPABASE_SECRET]', raw)
+          raw = re.sub(r'AIza[0-9A-Za-z_-]{30,}', '[REDACTED_GEMINI_KEY]', raw)
           raw = re.sub(r'sk-[A-Za-z0-9_-]{20,}', '[REDACTED_API_KEY]', raw)
           pathlib.Path(sys.argv[2]).write_text(raw[-120000:], encoding="utf-8")
           PY

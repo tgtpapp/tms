@@ -3,6 +3,13 @@
   "description": "Explicit ownership map for selective CI. Unmatched paths must never be skipped; they set unknown=true.",
   "rules": [
     {
+      "scope": "app-shell",
+      "app": "tms-tenant",
+      "paths": [
+        "web/scripts/check-icons.mjs"
+      ]
+    },
+    {
       "scope": "M01",
       "app": "tms-tenant",
       "paths": [
@@ -1244,7 +1251,6 @@
       "scope": "shared-ci",
       "app": "shared-ci",
       "paths": [
-        "web/scripts/check-icons.mjs",
         "web/scripts/gen-icon-svgs.py"
       ]
     },

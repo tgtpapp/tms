@@ -44,18 +44,28 @@ const artworkSource = readFileSync('src/components/IconPackArtwork.tsx', 'utf8')
 const shapeKeys = new Set([...artworkSource.matchAll(/^\s{2}([A-Za-z][\w]*)\s*:\s*\{/gm)].map((m) => m[1]));
 const missingAiShapes = [...aiMap].filter(([, glyph]) => !shapeKeys.has(glyph)).map(([name, glyph]) => `${name} -> ${glyph}`);
 const legacyRendered = [];
+const appIconNames = new Set();
 const scanJsx = (dir) => readdirSync(dir).forEach((file) => {
   const path = join(dir, file);
   if (statSync(path).isDirectory()) return scanJsx(path);
   if (!/\.tsx?$/.test(file)) return;
   const source = readFileSync(path, 'utf8');
   if (/<i\b[^>]*className=\{?["'`][^"'`}]*\bfi(?:-rr)?-[a-z0-9-]+/i.test(source)) legacyRendered.push(path);
+  for (const match of source.matchAll(/<AppIcon\b[^>]*\bname=(?:"([^"]+)"|'([^']+)'|\{([^}]+)\})/gs)) {
+    if (match[1] || match[2]) appIconNames.add(match[1] ?? match[2]);
+    else for (const literal of match[3].matchAll(/'([^']+)'|"([^"]+)"/g)) {
+      const name = literal[1] ?? literal[2];
+      if (mapped.has(name) || aiMap.has(name)) appIconNames.add(name);
+    }
+  }
 });
 scanJsx('src');
-if (missingAiKeys.length || missingAiShapes.length || legacyRendered.length) {
+const missingAppIcons = [...appIconNames].filter((name) => !aiMap.has(name));
+if (missingAiKeys.length || missingAiShapes.length || legacyRendered.length || missingAppIcons.length) {
   if (missingAiKeys.length) console.error('AI pack mappings missing:', missingAiKeys.join(', '));
   if (missingAiShapes.length) console.error('AI artwork glyphs missing:', missingAiShapes.join(', '));
+  if (missingAppIcons.length) console.error('AppIcon usages missing AI artwork:', missingAppIcons.join(', '));
   if (legacyRendered.length) console.error('Legacy rendered font icons remain:', legacyRendered.join(', '));
   process.exit(1);
 }
-console.log(`Icons OK: ${mapped.size} Material Symbols mappings, ${aiMap.size} AI mappings, ${shapeKeys.size} artwork glyphs, ${menuIcons.size} navigation icons, ${used.size} legacy aliases.`);
+console.log(`Icons OK: ${mapped.size} Material Symbols mappings, ${aiMap.size} AI mappings, ${shapeKeys.size} artwork glyphs, ${menuIcons.size} navigation icons, ${appIconNames.size} app-wide AppIcon usages, ${used.size} legacy aliases.`);

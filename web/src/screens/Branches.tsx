@@ -1,4 +1,5 @@
 import { Modal } from '../components/Modal';
+import { AppIcon } from '../components/MenuIcon';
 import { DeleteButton } from '../components/DeleteButton';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Permissions } from '../lib/permissions';
@@ -212,12 +213,12 @@ function PlaceRow(props: { place: Place; canEdit: boolean; canViewInfo: boolean;
       <div className="actions branch-place-actions">
         {(canViewCamera || canEditCamera) && (
           <button className="btn small primary" data-testid="open-camera" onClick={() => onOpenCamera(canViewCamera ? 'camera' : 'info')}>
-            <i className="fi fi-rr-camera" aria-hidden="true" /> Camera
+            <AppIcon name="camera" /> Camera
           </button>
         )}
         {canViewInfo && (
           <button className="btn small" data-testid="open-place-info" onClick={() => onOpenCamera('info')}>
-            <i className="fi fi-rr-info" aria-hidden="true" /> Thông tin
+            <AppIcon name="info" /> Thông tin
           </button>
         )}
         {canEdit && (

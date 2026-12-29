@@ -88,7 +88,7 @@ html[data-ui='premium'][data-experience='premium'] .side-link {
   transition: background-color var(--ease), color var(--ease), transform var(--ease);
 }
 /* Keep per-item business icon colors above Premium sidebar text/hover colors. */
-html[data-ui='premium'][data-experience='premium'] .side-link .fi {
+html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon {
   color: var(--nav-icon, var(--muted)) !important;
 }
 html[data-ui='premium'][data-experience='premium'] .side-link.on .fi {
@@ -2434,7 +2434,7 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
     box-shadow: none;
   }
   /* ICON: bỏ ô vuông nền, bỏ bóng, nét mảnh 20px */
-  html[data-ui='premium'][data-experience='premium'] .side-link .fi {
+  html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon {
     width: 20px;
     height: 20px;
     min-width: 20px;
@@ -2449,7 +2449,7 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
     transition: color 140ms ease;
   }
   /* Bộ icon "Kính mờ" cũng phải phẳng trong thanh bên (nếu người dùng chọn bộ đó) */
-  html[data-ui='premium'][data-experience='premium'] .side-link .fi[class*='fi-rr-'] {
+  html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon {
     width: 20px;
     height: 20px;
     border: 0;
@@ -2662,8 +2662,8 @@ html[data-ui='premium'][data-experience='premium'] .side-brand b { color: var(--
 html[data-ui='premium'][data-experience='premium'] .side-brand small { color: var(--muted); }
 html[data-ui='premium'][data-experience='premium'] .side-group-title { color: var(--muted); }
 html[data-ui='premium'][data-experience='premium'] .side-link { color: var(--text); }
-html[data-ui='premium'][data-experience='premium'] .side-link .fi,
-html[data-ui='premium'][data-experience='premium'] .side-link .fi[class*='fi-rr-'] { color: var(--muted); }
+html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon { color: var(--muted); }
 html[data-ui='premium'][data-experience='premium'] .side-link:hover {
   background: color-mix(in srgb, var(--primary) 7%, transparent);
   color: var(--text);
@@ -2702,8 +2702,8 @@ html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-brand
 html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-brand small { color: rgba(255, 255, 255, .72); }
 html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-group-title { color: rgba(255, 255, 255, .38); }
 html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link { color: #cbd5e1; }
-html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link .fi,
-html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link .fi[class*='fi-rr-'] { color: #94a3b8; }
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link .tms-menu-icon { color: #94a3b8; }
 html[data-ui='premium'][data-experience='premium'][data-mode='dark'] .side-link:hover {
   background: rgba(255, 255, 255, .06);
   color: #fff;
@@ -2739,8 +2739,8 @@ html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-b
 html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-brand small { color: rgba(255, 255, 255, .72); }
 html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-group-title { color: rgba(255, 255, 255, .45); }
 html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link { color: rgba(255, 255, 255, .85); }
-html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link .fi,
-html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link .fi[class*='fi-rr-'] { color: rgba(255, 255, 255, .7); }
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link .tms-menu-icon { color: rgba(255, 255, 255, .7); }
 html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-link:hover {
   background: rgba(255, 255, 255, .1);
   color: #fff;
@@ -2795,8 +2795,8 @@ html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-p
 
 
 /* Shared navigation tokens: giữ màu nhận diện nghiệp vụ trong cả hai experience. */
-html[data-ui='premium'][data-experience='premium'] .side-link .fi,
-html[data-ui='premium'][data-experience='premium'] .side-link .fi[class*='fi-rr-'] {
+html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon {
   color: var(--nav-icon, #cbd5e1);
   transition: color var(--tms-motion-standard, 180ms ease), transform var(--tms-motion-standard, 180ms ease), filter var(--tms-motion-standard, 180ms ease);
 }
@@ -2808,7 +2808,7 @@ html[data-ui='premium'][data-experience='premium'] .side-link:hover .fi[class*='
 html[data-ui='premium'][data-experience='premium'] .side-link.on .fi,
 html[data-ui='premium'][data-experience='premium'] .side-link.on .fi[class*='fi-rr-'] { color: #fff; }
 @media (prefers-reduced-motion: reduce) {
-  .side-link .fi { transition: none !important; }
+  .side-link .tms-menu-icon { transition: none !important; }
   .side-link:hover .fi { transform: none !important; filter: none !important; }
 }
 

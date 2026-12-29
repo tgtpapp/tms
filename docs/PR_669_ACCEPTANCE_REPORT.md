@@ -167,6 +167,11 @@ Nhánh `arena/568451da-tms` (không có PR riêng; #669 thuộc nhánh `feat/reu
 
 Ghi chú trung thực: **không có lần chạy CI nào xanh toàn bộ trên nhánh này**, và nguyên nhân duy nhất là lỗi có sẵn của `main` ở §6b — không phải thay đổi của nhánh.
 
+Commit cuối của nhánh (ghi báo cáo này) khác commit đã được CI chạy `094beeaf` **chỉ ở `docs/`**:
+`git diff --stat 094beeaf HEAD` → 2 tệp tài liệu. Mã nguồn đã kiểm không đổi. Bản clone sạch tại
+đúng commit cuối (không `node_modules`, không `.tms-test-env`) chạy `node --test .github/scripts/test-env/*.test.mjs`
+→ **124/124 đạt**.
+
 ## 9. Kết luận và việc cần người quyết định
 
 - **Tiêu chí 1–9: PASS** với bằng chứng chạy thật tại chỗ và/hoặc log CI; 7 lỗi trong phạm vi đã được sửa và có test chặn tái diễn.

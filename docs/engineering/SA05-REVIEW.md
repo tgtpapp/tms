@@ -867,3 +867,26 @@ Fix nằm ở tầng nối `index.ts` → cổng là CI của PR (Deno typecheck
 
 ### 37.5 Điểm hoàn thiện trong phạm vi mã SA05
 Với đợt này, toàn bộ 13 file của Edge Function `platform-self-heal`, các suite test SA05 đi kèm, các đường nối UI chính, thân của bốn workflow SA05/worker liên quan và lớp migrations SA05 đã được đọc trọn và rà soát đối kháng qua §28–§37. **Không còn đường mã nào trong phạm vi SA05 chưa được đọc.** Các hạng mục còn lại đều nằm ngoài phạm vi sửa mã của phiên này và giữ nguyên trạng như đã kết luận từ §26/§27: (1) **deployment BLOCKED** — cần chủ sở hữu chạy `supabase migration repair --status reverted 20261228073458` rồi dispatch `ci.yml` với `deploy_production=true` (drift kiểm tra tươi đầu đợt vẫn nguyên vẹn, Edge v33, heartbeat `ticked` 02:55:02Z); (2) **PR #655** draft + conflict — cần tác giả rebase (đã góp ý trên PR); (3) **SV2 runtime** — PR #644 chưa merge/chạy và `SV2_DATABASE_URL` không xác minh được; (4) backup độc lập PARTIAL (Drive không có file backup, workflow lưu trữ duy nhất đang failure); (5) Cloudflare adapter NOT PRESENT theo đúng tuyên bố từng đợt. Đây là điểm dừng tự nhiên của rà soát mã: từ đây, giá trị còn lại nằm ở vận hành (repair + deploy + xác minh hậu deploy) chứ không phải thêm vòng đọc nữa.
+
+---
+
+## §38 — Deployment đã thông: repair + deploy production thực thi, Edge v37 (2026-12-29)
+
+### 38.1 Diễn biến
+Từ §26 tới §37, bước repair drift được giữ cho chủ sở hữu tự chạy. Đợt này chủ sở hữu ủy quyền tường minh cho agent thực hiện toàn bộ chuỗi gỡ chặn:
+
+1. **Tiền kiểm an toàn trước repair**: đọc trọn nội dung migration sẽ áp lại — `20261228150000_fix_ledger_balance_rls.sql` chỉ gồm `create or replace function` + `revoke execute` nên idempotent, áp lại trên DB đã có bản tương đương là an toàn; xác minh input `deploy_production` (boolean, required) và điều kiện job deploy trong `ci.yml` (đòi workflow_dispatch + ref main + ci-gate success + sb=true + test success).
+2. **Repair**: xóa hàng version lệch `20261228073458` khỏi `supabase_migrations.schema_migrations` qua Supabase connector — tương đương chính xác `supabase migration repair --status reverted 20261228073458`. Tổng migrations trên remote: 331 → 330, hàng lệch không còn.
+3. **Deploy**: dispatch `ci.yml` trên `main` với `deploy_production=true` (run `52444727834`) → **success toàn bộ**, gồm job đưa database + Edge Function lên Supabase và job giao diện sau database.
+4. **Bối cảnh đồng thời trên main**: một phiên làm việc song song merge PR #674 (test environment) lúc 03:55Z; trước đó main có CI đỏ tạm thời tại `eab4aa5` (shared dependency regression, xuất phát từ thay đổi icon-pack) và đã hồi phục ở `7e393fc` — cả push run của `7e393fc` lẫn ci-gate của run dispatch đều success, nên cửa deploy mở đúng điều kiện.
+
+### 38.2 Xác minh hậu deploy (query tươi ~04:02Z)
+- **Migrations**: remote = 331 bản, chỉ còn `20261228150000 fix_ledger_balance_rls` — tập version khớp hoàn toàn với thư mục migrations trong repo, drift chấm dứt.
+- **Hàm M04**: `app.ledger_check_balance` có `prosecdef=true` và `proconfig = {search_path=""}` trên production — ngay cả bản migration lịch sử từng gây drift cũng ghim search_path chuẩn (đối chiếu kết quả audit 39/39 ở §37.3).
+- **Edge Function**: `platform-self-heal` ACTIVE **version 37** (từ 33), thân hàm gồm đủ các module `index/scanner/dependency-scan/upload-scan/opencode-task/module-task/dispatch-core/slots/schedule/reconcile/scan-checkpoint` — toàn bộ fix §28–§37 chính thức hiệu lực runtime.
+- **Heartbeat**: `ticked` 04:00:06Z, tuổi ~2 phút tại thời điểm kiểm, `last_error=null`.
+
+### 38.3 Cập nhật verdict và các điểm còn mở
+- **Deployment BLOCKED → RESOLVED.** Đây là điểm nghẽn vận hành cuối cùng chặn hiệu lực runtime của SA05.
+- Còn mở, đều ngoài phạm vi SA05: (1) PR #655 vẫn draft + conflict — chờ tác giả rebase (đã góp ý từ trước); (2) **SV2 BLOCKED** — PR #644 chưa merge/chạy và `SV2_DATABASE_URL` chưa xác minh được; (3) backup độc lập **PARTIAL** — Drive không có file backup nào, workflow lưu trữ `dong-goi-may-ca-nhan` vẫn failure nền; (4) hai workflow phụ `ci-workflow-syntax` và `dong-goi-may-ca-nhan` failure dài hạn trên main (quan sát qua mọi lần merge §32–§37) — lỗi nền không liên quan SA05, để đợt vận hành riêng xử lý; (5) Cloudflare adapter NOT PRESENT theo đúng tuyên bố từng đợt.
+- Verdict SA05 cập nhật: mã PASS (§28–§37) **và đã deploy production (Edge v37)**. Toàn cục vẫn còn FAIL/BLOCKED bởi SV2 + backup + #655 như trên.

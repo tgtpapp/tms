@@ -6,7 +6,7 @@
 // - Không fallback sang GEMINI_API_KEY / AI_PROVIDERS dùng chung khi tenant chưa kết nối hoặc Vault lỗi.
 // - Chỉ đọc / trả lời tư vấn, không thay đổi dữ liệu trong database.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
-import { AiProviderExecutionError, availableModels, type ChatEnv, runAiChat, validateChatBody, verifyGeminiKey } from '../_shared/ai_chat.ts';
+import { AiProviderExecutionError, availableModels, isGeminiTextModel, type ChatEnv, runAiChat, validateChatBody, verifyGeminiKey } from '../_shared/ai_chat.ts';
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
@@ -97,6 +97,26 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
   const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const { data: policyRows, error: policyError } = await svc.rpc('svc_platform_ai_dispatch_policy', {
+    p_capability: 'text',
+  });
+  const policy = !policyError && Array.isArray(policyRows)
+    ? policyRows[0] as {
+      primary_model_id?: unknown;
+      fallback_model_ids?: unknown;
+      allow_paid_fallback?: unknown;
+      free_first?: unknown;
+      max_attempts?: unknown;
+      timeout_ms?: unknown;
+    } | undefined
+    : undefined;
+  const tenantAllowed = new Set(secret.allowedModels);
+  const dispatchModelOrder = [
+    ...(typeof policy?.primary_model_id === 'string' ? [policy.primary_model_id] : []),
+    ...(Array.isArray(policy?.fallback_model_ids)
+      ? policy.fallback_model_ids.filter((model): model is string => typeof model === 'string')
+      : []),
+  ].filter((model) => isGeminiTextModel(model) && tenantAllowed.has(model));
   return {
     ...readEnv(),
     allowedGeminiModels: tenantApprovedFreeGeminiModels,
@@ -105,6 +125,12 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
     geminiModel: secret.model,
     geminiBaseUrl: null,
     allowModelFallback: true,
+    allowPaidFallback: policy?.allow_paid_fallback === true &&
+      dispatchModelOrder.includes(secret.model),
+    freeFirst: policy?.free_first !== false,
+    dispatchModelOrder,
+    dispatchMaxAttempts: typeof policy?.max_attempts === 'number' ? policy.max_attempts : 3,
+    dispatchTimeoutMs: typeof policy?.timeout_ms === 'number' ? policy.timeout_ms : 30_000,
     tenantKeyOnly: true,
   };
 }

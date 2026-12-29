@@ -130,7 +130,7 @@ export function orderDispatchCandidates(
       c.capability === capability &&
       c.enabled &&
       c.productionAllowed &&
-      (c.costStatus !== 'paid' || policy.allowPaid)
+      (policy.allowPaid || c.costStatus === 'free_verified' || c.costStatus === 'free_quota')
     )
     .slice()
     .sort((a, b) => {

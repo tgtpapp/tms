@@ -13,10 +13,17 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000e001","r
 select lives_ok($$ select public.bootstrap_platform_admin() $$, 'bootstrap platform admin for SA04 test');
 
 -- Catalog theo nhà cung cấp: model_id có '/' của Groq hợp lệ, mặc định chưa xác minh chi phí.
-select lives_ok($$
+select lives_ok($
   select public.platform_ai_model_registry_upsert('groq','openai/gpt-oss-20b','text',false,false,100,null,
     'GPT OSS 20B (Groq)','unknown','https://console.groq.com/docs/models',null,null,null,null,false)
-$$, 'admin can register catalog model with slash in model id, disabled and not production');
+$, 'admin can register catalog model with slash in model id, disabled and not production');
+select lives_ok($
+  select public.platform_ai_model_registry_upsert('groq','openai/gpt-oss-20b','text',false,true,100,null,
+    'GPT OSS 20B (Groq)','unknown','https://console.groq.com/docs/models',null,null,null,null,true)
+$, 'catalog-only Groq model may be marked Production but must not enter current Gemini-only runtime');
+select throws_ok($
+  select public.platform_ai_dispatch_policy_set('text','openai/gpt-oss-20b',array[]::text[],false,true,3,30000)
+$, '22023', null, 'provider without an accepted M09 runtime adapter cannot be dispatched');
 select is(
   (select cost_status || '/' || production_allowed::text from public.platform_ai_model_registry_list()
     where provider='groq' and model_id='openai/gpt-oss-20b'),

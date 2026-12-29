@@ -1,5 +1,5 @@
 begin;
-select plan(28);
+select plan(30);
 select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_ledger'::regclass),'ledger RLS enabled');
 select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_deposit_intents'::regclass),'deposit intents RLS enabled');
 select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_sms_pricing'::regclass),'SMS pricing RLS enabled');

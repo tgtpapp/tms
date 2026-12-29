@@ -1,5 +1,5 @@
 begin;
-select plan(30);
+select plan(31);
 select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_ledger'::regclass),'ledger RLS enabled');
 select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_deposit_intents'::regclass),'deposit intents RLS enabled');
 select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_sms_pricing'::regclass),'SMS pricing RLS enabled');
@@ -31,6 +31,7 @@ select extensions.ok((public.platform_wallet_sms_hold('pgtap-settle','sa11-pgtap
 select extensions.ok((public.platform_wallet_sms_hold('pgtap-settle','sa11-pgtap-hold1',300)->>'duplicate')::boolean,'repeated hold is idempotent');
 select extensions.ok((public.platform_wallet_sms_settle('pgtap-settle',200,'sa11-pgtap-charge1')->>'ok')::boolean,'settlement succeeds');
 select extensions.ok((select sum(amount_vnd)=800 from public.platform_wallet_ledger where reference_id in ('seed','pgtap-settle','pgtap-release')),'settlement releases remainder and charges actual amount');
+select extensions.ok((select -coalesce(sum(amount_vnd) filter (where entry_type in ('sms_hold','hold_release')),0)=0 from public.platform_wallet_ledger where reference_id in ('pgtap-settle','pgtap-release')),'settled and released holds are excluded from active holds');
 select extensions.ok((public.platform_wallet_sms_settle('pgtap-settle',200,'sa11-pgtap-charge1')->>'duplicate')::boolean,'repeated settlement is idempotent');
 select extensions.ok((public.platform_wallet_sms_hold('pgtap-release','sa11-pgtap-hold2',100)->>'ok')::boolean,'second hold succeeds');
 select extensions.ok((public.platform_wallet_sms_release('pgtap-release','sa11-pgtap-release1')->>'ok')::boolean,'failed SMS releases held amount');

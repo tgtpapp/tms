@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { REPO_ROOT } from './helpers.mjs';
-import { assertProjectPolicy, loadProjectPolicy, POLICY_SOURCES, POLICY_VERSION } from './lib/policy.mjs';
+import { assertProjectPolicy, loadProjectPolicy, POLICY_SOURCES, POLICY_VERSION, REPAIR_LOOP } from './lib/policy.mjs';
 
 test('môi trường nạp đủ nguồn quy tắc chuẩn của TMS', () => {
   const policy = assertProjectPolicy(REPO_ROOT);
@@ -15,6 +15,13 @@ test('môi trường nạp đủ nguồn quy tắc chuẩn của TMS', () => {
   assert.equal(policy.modules.superAdmin.length, 11);
   assert.equal(policy.fingerprint.length, 64);
   assert.ok(policy.domains.length >= 8);
+  assert.deepEqual(policy.repairLoop, REPAIR_LOOP);
+  assert.equal(policy.repairLoop.steps.length, 8);
+  assert.ok(policy.repairLoop.steps.some((step) => step.startsWith('ROOT_CAUSE:')));
+  assert.ok(policy.repairLoop.steps.some((step) => step.startsWith('RETEST_A_TO_Z:')));
+  assert.ok(policy.repairLoop.rules.some((rule) => rule.includes('một module')));
+  assert.ok(policy.repairLoop.rules.some((rule) => rule.includes('PASS')));
+  assert.ok(policy.repairLoop.exit.some((state) => state.startsWith('BLOCKED:')));
 });
 
 test('thiếu nguồn quy tắc phải fail-closed', (t) => {

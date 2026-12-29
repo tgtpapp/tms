@@ -1,8 +1,8 @@
 // Tab Tài khoản → Tùy chỉnh icon: chọn bộ icon của tài khoản đang đăng nhập; đổi là thấy ngay trên toàn giao diện.
 import { useLayoutEffect, useState } from 'react';
-import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, glassyVars, resetIconPack, setIconPack, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
+import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
 
-/** Biểu tượng mẫu minh họa bộ nhận diện Pastel kính mờ duy nhất. */
+/** Biểu tượng mẫu của bộ SVG TMS, không dùng lớp phủ hiệu ứng. */
 const SAMPLE: { icon: string; group: string }[] = [
   { icon: 'ticket', group: 'Bán vé & điều hành' },
   { icon: 'calendar', group: 'Bán vé & điều hành' },
@@ -40,14 +40,14 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
           <h2>Tùy chỉnh icon</h2>
           <button type="button" className="btn small" onClick={reset}>Khôi phục mặc định</button>
         </div>
-        <p className="muted small">Bộ icon Pastel kính mờ được áp dụng thống nhất cho menu, thanh công cụ, cây thư mục và các nút thao tác.</p>
+        <p className="muted small">Bộ biểu tượng SVG được áp dụng thống nhất cho menu, thanh công cụ, cây thư mục và các nút thao tác; không phủ gradient hoặc bóng.</p>
       </header>
       <div className="ip-grid" role="radiogroup" aria-label="Bộ icon">
         {ICON_PACKS.map((p) => (
           <button key={p.id} type="button" role="radio" aria-checked={cur === p.id} className={cur === p.id ? 'ip-card on' : 'ip-card'} onClick={() => pick(p.id)}>
             <span className="ip-prev" data-ip-prev={p.id}>
               {SAMPLE.map((m) => (
-                <i key={m.icon} className={`fi fi-rr-${m.icon}`} aria-hidden="true" style={glassyVars(m.group)} />
+                <i key={m.icon} className={`fi fi-rr-${m.icon}`} aria-hidden="true"  />
               ))}
             </span>
             <b>{p.name}{p.id === ICON_PACK_DEF ? ' (mặc định)' : ''}</b>

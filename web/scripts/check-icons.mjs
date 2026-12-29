@@ -141,7 +141,7 @@ if (new Set(rasterPaths).size !== rasterPaths.length) {
   console.error('Duplicate raster artwork paths found; each pack/glyph needs its own asset.');
   process.exit(1);
 }
-// Validate real raster bytes, dimensions, structural integrity and declared transparency.
+// Validate raster structure and dimensions; PNG must contain genuinely transparent pixels, WebP must declare alpha support.
 const crc32 = (buffer) => {
   let crc = 0xffffffff;
   for (const byte of buffer) {
@@ -150,9 +150,9 @@ const crc32 = (buffer) => {
   }
   return (crc ^ 0xffffffff) >>> 0;
 };
-const validatePng = (data, assetPath) => {
+const validatePng = (data) => {
   if (data.length < 45 || !data.subarray(0, 8).equals(pngSignature)) throw new Error('invalid PNG signature or truncated file');
-  let offset = 8, width = 0, height = 0, colorType = -1, sawHeader = false, sawData = false, sawEnd = false, hasTransparency = false;
+  let offset = 8, width = 0, height = 0, bitDepth = 0, colorType = -1, interlace = -1, sawHeader = false, sawData = false, sawEnd = false;
   const compressedImageData = [];
   while (offset + 12 <= data.length) {
     const length = data.readUInt32BE(offset);
@@ -164,10 +164,10 @@ const validatePng = (data, assetPath) => {
     if (crc32(data.subarray(offset + 4, offset + 8 + length)) !== expectedCrc) throw new Error(`PNG ${type} CRC mismatch`);
     if (!sawHeader) {
       if (type !== 'IHDR' || length !== 13) throw new Error('PNG IHDR must be the first valid 13-byte chunk');
-      width = payload.readUInt32BE(0); height = payload.readUInt32BE(4); colorType = payload[9]; sawHeader = true;
+      width = payload.readUInt32BE(0); height = payload.readUInt32BE(4);
+      bitDepth = payload[8]; colorType = payload[9]; interlace = payload[12]; sawHeader = true;
     } else if (type === 'IHDR') throw new Error('PNG contains duplicate IHDR');
     if (type === 'IDAT') { sawData = true; compressedImageData.push(payload); }
-    if (type === 'tRNS') hasTransparency = true;
     if (type === 'IEND') {
       if (length !== 0) throw new Error('PNG IEND chunk must be empty');
       sawEnd = true;
@@ -177,9 +177,38 @@ const validatePng = (data, assetPath) => {
     offset = end;
   }
   if (!sawHeader || !sawData || !sawEnd) throw new Error('PNG is missing IHDR, IDAT or IEND');
-  try { inflateSync(Buffer.concat(compressedImageData)); } catch { throw new Error('PNG image data failed zlib integrity validation'); }
   if (!width || !height || width < 64 || height < 64) throw new Error(`PNG must be at least 64x64; received ${width}x${height}`);
-  if (![4, 6].includes(colorType) && !hasTransparency) throw new Error('PNG must contain an alpha channel or tRNS transparency');
+  if (![4, 6].includes(colorType) || bitDepth !== 8) throw new Error('PNG must use 8-bit grayscale-alpha or RGBA pixels so real transparency can be verified');
+  if (interlace !== 0) throw new Error('interlaced PNG is not supported for alpha-pixel verification; export a non-interlaced PNG');
+  const bytesPerPixel = colorType === 6 ? 4 : 2;
+  const stride = width * bytesPerPixel;
+  let decoded;
+  try { decoded = inflateSync(Buffer.concat(compressedImageData)); } catch { throw new Error('PNG image data failed zlib integrity validation'); }
+  if (decoded.length !== height * (stride + 1)) throw new Error('PNG decompressed pixel data length does not match its dimensions');
+  let previous = Buffer.alloc(stride), hasTransparentPixel = false, cursor = 0;
+  for (let y = 0; y < height; y++) {
+    const filter = decoded[cursor++];
+    const row = Buffer.from(decoded.subarray(cursor, cursor + stride)); cursor += stride;
+    for (let i = 0; i < stride; i++) {
+      const left = i >= bytesPerPixel ? row[i - bytesPerPixel] : 0;
+      const above = previous[i];
+      const upperLeft = i >= bytesPerPixel ? previous[i - bytesPerPixel] : 0;
+      let predictor = 0;
+      if (filter === 1) predictor = left;
+      else if (filter === 2) predictor = above;
+      else if (filter === 3) predictor = Math.floor((left + above) / 2);
+      else if (filter === 4) {
+        const p = left + above - upperLeft;
+        const pa = Math.abs(p - left), pb = Math.abs(p - above), pc = Math.abs(p - upperLeft);
+        predictor = pa <= pb && pa <= pc ? left : pb <= pc ? above : upperLeft;
+      } else if (filter !== 0) throw new Error(`unsupported PNG row filter ${filter}`);
+      row[i] = (row[i] + predictor) & 0xff;
+    }
+    const alphaOffset = colorType === 6 ? 3 : 1;
+    for (let i = alphaOffset; i < stride; i += bytesPerPixel) if (row[i] < 255) { hasTransparentPixel = true; break; }
+    previous = row;
+  }
+  if (!hasTransparentPixel) throw new Error('PNG has an alpha channel but no actually transparent or translucent pixels');
   return { width, height };
 };
 const validateWebp = (data) => {
@@ -225,8 +254,8 @@ for (const { pack, glyph, assetPath } of rasterEntries) {
     process.exit(1);
   }
   try {
-    const dimensions = assetPath.toLowerCase().endsWith('.png') ? validatePng(data, assetPath) : validateWebp(data);
-    console.log(`Raster OK: ${pack}/${glyph} ${dimensions.width}x${dimensions.height}`);
+    const dimensions = assetPath.toLowerCase().endsWith('.png') ? validatePng(data) : validateWebp(data);
+    console.log(`Raster OK: ${pack}/${glyph} ${dimensions.width}x${dimensions.height} (alpha validated)`);
   } catch (error) {
     console.error(`Invalid raster artwork public${assetPath}: ${error.message}`);
     process.exit(1);

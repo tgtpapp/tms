@@ -16,7 +16,7 @@ const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 const rules = manifest.rules.filter((rule) => rule.scope === moduleId);
 if (!rules.length) throw new Error(`Missing ownership rule for ${moduleId}`);
 const patterns = rules.flatMap((rule) => rule.paths.map(globToRegExp));
-const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\\0').filter(Boolean);
+const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 const owned = tracked.filter((file) => patterns.some((pattern) => pattern.test(file))).sort();
 const hash = crypto.createHash('sha256');
 const inputs = [
@@ -30,9 +30,9 @@ const inputs = [
 ];
 for (const file of [...new Set(inputs)].sort()) {
   hash.update(file);
-  hash.update('\\0');
+  hash.update('\0');
   const fullPath = path.join(root, file);
   hash.update(fs.existsSync(fullPath) ? fs.readFileSync(fullPath) : '<deleted>');
-  hash.update('\\0');
+  hash.update('\0');
 }
 console.log(`hash=${hash.digest('hex')}`);

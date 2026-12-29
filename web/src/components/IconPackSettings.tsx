@@ -3,7 +3,7 @@ import { useLayoutEffect, useState } from 'react';
 import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
 import { MenuIcon } from './MenuIcon';
 
-/** Icon mẫu lấy từ bộ Lucide mới, không dùng glyph Uicons cũ. */
+/** Icon mẫu dùng trực tiếp Material Symbols Rounded. */
 const SAMPLE = ['ticket', 'calendar-day', 'route', 'bus', 'folder', 'settings'];
 
 export function IconPackSettings({ userId }: { userId: string | null }) {
@@ -34,7 +34,7 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
           <h2>Tùy chỉnh icon</h2>
           <button type="button" className="btn small" onClick={reset}>Khôi phục mặc định</button>
         </div>
-        <p className="muted small">Bộ Lucide Modern: hình dáng icon mới, nét outline đồng nhất; không dùng glyph Uicons cũ hay chỉ phủ màu lên icon cũ.</p>
+        <p className="muted small">Material Symbols Rounded: bộ icon bo tròn đồng bộ, thay glyph Pastel cũ bằng biểu tượng mới thực sự.</p>
       </header>
       <div className="ip-grid" role="radiogroup" aria-label="Bộ icon">
         {ICON_PACKS.map((p) => (

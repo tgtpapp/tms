@@ -13,7 +13,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  appendGithubOutput, appendStepSummary, ensureDir, formatMs, maskCredentials, readJson, rmrf, run, writeJsonAtomic, nowIso
+  appendGithubOutput, appendStepSummary, ensureDir, formatMs, maskCredentials, readJson, rmrf, run, which as whichBinary,
+  writeJsonAtomic, nowIso
 } from './lib/util.mjs';
 import { fingerprint, fingerprintSummary } from './lib/fingerprint.mjs';
 import {
@@ -472,6 +473,14 @@ async function cmdStart() {
     detail: healthSummaryLines(health).filter((line) => line.startsWith('FAIL')).join(' · ') || 'tất cả thành phần đạt'
   });
 
+  // Môi trường kiểm thử cần quyền bootstrap Super Admin đầu tiên cho fixture pgTAP/E2E
+  // (ci.yml cũng làm bước này ngay sau `supabase start`). Chỉ áp dụng cho database cục bộ.
+  const fixture = applyFixtureBootstrap(ctx, ports);
+  addStep(report, fixture);
+  if (fixture.status === 'failed') {
+    console.error(`::error::Không áp được fixture bootstrap: ${fixture.detail}`);
+  }
+
   const statusEnv = captureStatusEnv(ctx);
   markComponent(ctx.state, 'supabase', {
     key: fp.keys.database,
@@ -483,7 +492,34 @@ async function cmdStart() {
   });
   saveState(ctx);
   finishReport(ctx, report);
-  return health.ok ? 0 : 1;
+  // Fail-closed: thiếu fixture thì tầng db/e2e chắc chắn đỏ, báo ngay tại `start`.
+  return health.ok && fixture.status !== 'failed' ? 0 : 1;
+}
+
+/**
+ * Áp trigger allowlist cho Super Admin đầu tiên (fixture pgTAP/E2E cần).
+ * Không áp được cũng không làm hỏng `start`; khi đó chỉ tầng db/e2e bị thiếu fixture
+ * và sẽ báo lỗi rõ ràng.
+ */
+function applyFixtureBootstrap(ctx, ports) {
+  if (!whichBinary('psql')) {
+    return { name: 'fixture bootstrap', status: 'skipped', detail: 'không có psql trong PATH' };
+  }
+  try {
+    assertLocalOnly({ action: 'áp fixture bootstrap', env: { DB_URL: supabaseUrls(ports).db } });
+  } catch (error) {
+    return { name: 'fixture bootstrap', status: 'failed', detail: error.message };
+  }
+  const result = run('psql', [supabaseUrls(ports).db, '-v', 'ON_ERROR_STOP=1', '-f', BOOTSTRAP_SQL], {
+    logFile: path.join(ctx.logs, 'start-bootstrap.log'),
+    timeoutMs: 120_000
+  });
+  return {
+    name: 'fixture bootstrap',
+    status: result.status === 0 ? 'ok' : 'failed',
+    durationMs: result.durationMs,
+    detail: result.status === 0 ? 'trigger allowlist Super Admin đầu tiên đã tạo' : tail(result.stdout + result.stderr)
+  };
 }
 
 /** Lưu biến môi trường do `supabase status -o env` sinh ra (khóa local, không phải bí mật Production). */

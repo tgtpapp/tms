@@ -254,6 +254,10 @@ Trình tự thực tế: `supabase db reset` trong **workdir của môi trườn
 `.github/scripts/test-env/sql/ci-bootstrap-allowlist.sql` (để fixture pgTAP/E2E
 tạo được Super Admin đầu tiên) → health check lại Auth/DB.
 
+`start` cũng áp trigger đó ngay sau khi stack sẵn sàng (giống bước tương ứng trong
+`ci.yml`), nên `test --tier db` và `test --tier e2e` có đúng fixture. Thiếu `psql`
+thì bước này được báo `SKIP`, và pgTAP/E2E sẽ đỏ với lỗi rõ ràng thay vì xanh giả.
+
 Chốt an toàn:
 
 - `reset` từ chối chạy nếu chưa có stack của chính môi trường đó.

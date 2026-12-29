@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-export const POLICY_VERSION = 'tms-project-policy-v2';
+export const POLICY_VERSION = 'tms-project-policy-v3';
 
 // Vòng lặp sửa lỗi là hợp đồng bắt buộc cho agent/worker và người vận hành.
 // Đây là quy trình điều phối; CLI kiểm tra và công bố hợp đồng, không tự cấp
@@ -26,6 +26,8 @@ export const REPAIR_LOOP = Object.freeze({
   rules: [
     'Một worker/repair branch mặc định chỉ sở hữu một module; 2–3 module chỉ khi có dependency chứng minh được; trên 3 module phải xin chủ đầu tư duyệt.',
     'Quét và nghiệm thu tuần tự từng module; module chưa PASS không được tuyên bố hoàn tất.',
+    'KHÓA PASS: phần đã sửa và kiểm thử PASS phải được giữ nguyên; không tự ý sửa, viết lại, refactor hoặc tối ưu hóa phần đó trong các vòng lặp sau.',
+    'Chỉ được mở khóa PASS khi có lỗi mới được tái hiện, bằng chứng cho thấy kết quả PASS không còn hợp lệ, hoặc thay đổi khác ảnh hưởng trực tiếp; phải ghi rõ lý do, phạm vi bị mở khóa và test cần chạy lại.',
     'Giữ nguyên kết quả PASS còn hợp lệ; chỉ chạy lại khi code, dữ liệu, cấu hình, dependency hoặc phạm vi phụ thuộc bị thay đổi.',
     'Không bỏ test, vô hiệu hóa assertion, hạ tiêu chuẩn, che lỗi hoặc biến SKIP/NOT RUN thành PASS.',
     'Không tự tạo PR mới nếu chưa được chủ đầu tư cho phép; theo luồng cập nhật main đã được duyệt.',
@@ -116,7 +118,7 @@ export function loadProjectPolicy(repoRoot) {
       'vé, ghế, tiền và tính toàn vẹn giao dịch',
       'cách ly môi trường, cache và tái sử dụng',
       'Production guard, migration và rollback',
-      'Vòng lặp sửa lỗi A→Z: scan, classify, root-cause, fix, retest, evidence, iterate',
+      'Vòng lặp sửa lỗi A→Z: scan, classify, root-cause, fix, retest, evidence, iterate, khóa PASS',
       'root-cause, fail-fast và giữ kết quả PASS hợp lệ',
       'SV1/SV2 parity, replication, fencing và failover',
       'deploy, smoke test và giám sát hậu triển khai',

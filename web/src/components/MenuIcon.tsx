@@ -67,24 +67,7 @@ export function AppIcon({ name, size = 20, className = '' }: { name: string; siz
   return <span className={['material-symbols-rounded tms-menu-icon', className].filter(Boolean).join(' ')} aria-hidden="true">{symbol}</span>;
 }
 
-export function MenuIcon({ name }: { name: string }) {
-  const [pack, setPack] = useState(readAppliedPack);
-  useEffect(() => {
-    const sync = () => setPack(readAppliedPack());
-    window.addEventListener(ICON_PACK_CHANGED_EVENT, sync);
-    const onStorage = () => setPack(readAppliedPack());
-    window.addEventListener('storage', onStorage);
-    // TenantShell applies the active account's saved pack to the root attribute.
-    sync();
-    return () => {
-      window.removeEventListener(ICON_PACK_CHANGED_EVENT, sync);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, []);
-  const shape = AI_SHAPE[name];
-  if (pack !== 'material-rounded' && shape) return <span className="tms-menu-icon tms-ai-menu-icon" aria-hidden="true"><PreviewIcon pack={pack} name={shape} size={24}/></span>;
-  return <span className="material-symbols-rounded tms-menu-icon" aria-hidden="true">{ICONS[name] ?? 'help'}</span>;
-}
+export function MenuIcon({ name }: { name: string }) { return <AppIcon name={name} size={24} />; }
 export function Chevron() {
   return <span className="adm-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg></span>;
 }

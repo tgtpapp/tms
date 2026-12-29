@@ -795,3 +795,28 @@ Harness Node nạp module thật `module-task.ts`: **5/5 PASS** (input hợp l�
 
 ### 34.5 Deployment
 Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`; heartbeat `ticked` 01:55:02Z từ Edge v33; PR #655 vẫn draft chưa rebase. Các fix §30–§34 chỉ hiệu lực runtime sau remedy của chủ sở hữu (repair + re-dispatch `deploy_production=true`, Edge > v33) và xác minh hậu deploy.
+
+---
+
+## §35 — Rà soát sâu vòng 8: vá NaN-sort bản sao ở `slots.ts`, lockfile YAML lọt ứng viên nguồn oversized (2026-12-29)
+
+### 35.1 Phạm vi rà vòng này
+Đọc trọn `scanner.ts` (304 dòng: `globMatches`, `selectScanFiles`, `scanTextFile` theo occurrence, `scanContentSignals`, `partitionScanFindings`/`parseScanAllowlist`), trọn `scan-checkpoint.ts` (218 dòng), trọn `slots.ts` (158 dòng: `normalizeOpenCodeTaskScope`, `decideSlotReleases`, `summarizeStopEvidence`), và đầu vào + mẫu claim của ba workflow worker (`tms-self-heal-worker.yml`, `tms-main-self-heal.yml`, `tms-ai-auto-repair.yml`).
+
+### 35.2 Hai fix
+1. **`slots.ts` còn bản sao chưa vá của lỗi sort NaN (§33).** Hàm riêng `openCodeRunForIssue` trong `slots.ts` sao chép logic chọn run-theo-Issue channel nhưng vẫn trừ `Date.parse(created_at)` thô: ngày thiếu/hỏng → `NaN` → thứ tự không xác định, sweep có thể nhả slot theo run cũ hơn (kết luận sai `run_success` thay vì `run_failure`). Vá đồng bộ `(Date.parse(...) || 0)` như §33 và thêm test quyết định: run ngày hợp lệ (failure) phải thắng run ngày hỏng (success). Bài học lặp lại: mỗi bản sao logic là một nơi lỗi trú ẩn — vá một bản phải tìm bản sao.
+2. **Lockfile YAML lọt vào danh sách ứng viên nguồn.** Bộ lọc trong `selectScanFiles` chỉ loại `(package-lock|pnpm-lock|yarn).json` và đuôi `.lock`; `pnpm-lock.yaml` (định dạng thật của pnpm) thỏa `SOURCE_EXTENSIONS` (`.yaml`) nên thành ứng viên quét theo dòng: lớn hơn 500KB sẽ đếm vào `oversizedSourceFiles`, kích hoạt `hasPermanentCoverageBlocker` → mọi lượt quét kết thúc `terminal_partial` vĩnh viễn, dù lockfile vẫn được quét riêng ở lớp dependency. Repo hiện chưa có `pnpm-lock.yaml` (đã kiểm tra bằng `find`) nên đây là vectơ tiềm ẩn khi đổi package manager. Vá: regex mở rộng `(?:json|yaml|yml)` + test hồi quy (cả `pnpm-lock.yaml` 900KB lẫn `package-lock.json` 900KB đều không thành eligible/oversized/unowned).
+
+### 35.3 Đã rà và đạt (không sửa)
+- **`globMatches`**: escape đầy đủ gồm `?` (vá từ thời §23), `**` → `.*` còn `*` → `[^/]*` đúng ngữ nghĩa thư mục.
+- **`selectScanFiles`**: ứng viên bị loại M07 trước tiên ở mọi bộ đếm; `unowned`/`oversized` là hai rào cản độc lập và trung thực; sắp xếp theo đường dẫn rồi cắt theo giới hạn nên truncation xác định.
+- **`partitionScanFindings`/`parseScanAllowlist`**: hạn hết hiệu lực bắt buộc, critical miễn suppress, entry rỗng/hỏng bị bỏ — fail-safe giữ finding.
+- **`scan-checkpoint.ts`**: `finalizeScanOutcome` chỉ complete khi mọi tệp eligible đọc thành công và không cắt cụt/không rào cản cố định; `decideScanContinuation` chặn lặp vô hạn bằng trần invocation; `canAdoptCheckpoint` đòi khớp commit+depth và hạn 24h (đồng hồ lệch tương lai vẫn trong cửa sổ nhưng bị ràng buộc bởi khớp commit nên chấp nhận được).
+- **`normalizeOpenCodeTaskScope`**: SHA-256 rút 128-bit trên canonical `module + NUL + prompt đã chuẩn hóa khoảng trắng` — ổn định để chống trùng, không lộ prompt.
+- **Workflows**: đầu vào `workflow_dispatch` đều là string và được server validate (UUID ở `worker_claim`, pin audience/ref/event ở OIDC); job được gated `refs/heads` + `id-token: write`; mẫu claim lặp tại các chốt trước hoạt động/giống các đường đã xác minh ở Edge.
+
+### 35.4 Kiểm chứng
+Harness Node nạp module thật `slots.ts` + `scanner.ts`: **5/5 PASS** (lockfile YAML/JSON không thành blocker; NaN-guard chọn đúng run có ngày; hồi quy newest-wins bình thường vẫn đúng). Test Deno hồi quy mới ở hai suite chạy tại CI. Cân bằng ngoặc 0 cả bốn file; secret-grep sạch.
+
+### 35.5 Deployment
+Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`; heartbeat `ticked` 02:10:03Z từ Edge v33; PR #655 vẫn draft chưa rebase. Các fix §30–§35 chỉ hiệu lực runtime sau remedy của chủ sở hữu (repair + re-dispatch `deploy_production=true`, Edge > v33) và xác minh hậu deploy.

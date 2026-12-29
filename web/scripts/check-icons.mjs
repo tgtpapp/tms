@@ -54,9 +54,9 @@ try { readFileSync(referenceSpritePath); } catch {
   console.error('Investor reference sprite is missing from the public runtime assets.');
   process.exit(1);
 }
-const referenceMapBody = artworkSource.match(/const REFERENCE_TILE_CENTERS[^=]*= \\{([\\s\\S]*?)\\n\\};/)?.[1] ?? '';
-const referencePacks = [...referenceMapBody.matchAll(/^\\s*'([^']+)': \\[(.*)\\],?$/gm)];
-const referenceMap = new Map(referencePacks.map((m) => [m[1], [...m[2].matchAll(/\\[\\d+,\\d+\\]/g)].length]));
+const referenceMapBody = artworkSource.match(/const REFERENCE_TILE_CENTERS[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? '';
+const referencePacks = [...referenceMapBody.matchAll(/^\s*'([^']+)': \[(.*)\],?$/gm)];
+const referenceMap = new Map(referencePacks.map((m) => [m[1], [...m[2].matchAll(/\[\d+,\d+\]/g)].length]));
 const missingReferenceTiles = expectedPacks.filter((id) => referenceMap.get(id) !== 5);
 if (missingReferenceTiles.length) {
   console.error('Investor artwork sprite must map exactly five core glyphs for each pack:', missingReferenceTiles.join(', '));

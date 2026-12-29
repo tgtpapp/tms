@@ -1,6 +1,6 @@
 // Preview vector SVG riêng cho 10 bộ icon AI theo ảnh tham chiếu. Không phụ thuộc font icon.
 import { useLayoutEffect, useState } from 'react';
-import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, resetIconPack, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
+import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
 
 const ICON_PATHS: Record<string, string[]> = {
   home: ['M4 11.5 12 4l8 7.5', 'M6.5 10.5V20h11v-9.5', 'M10 20v-6h4v6'],
@@ -29,15 +29,17 @@ function PreviewIcon({ pack, name, size=38 }: { pack: string; name: string; size
 }
 const ITEMS = [{id:'home',label:'Trang chủ'},{id:'ticket',label:'Vé'},{id:'bus',label:'Xe buýt'},{id:'chart',label:'Báo cáo'},{id:'settings',label:'Cài đặt'}];
 export function IconPackSettings({ userId }: { userId: string | null }) {
-  const [, setCur] = useState<IconPackId>(() => getIconPack(userId));
+  const [current, setCurrent] = useState<IconPackId>(() => getIconPack(userId));
+  const [selected, setSelected] = useState<IconPackId>(() => getIconPack(userId));
   useLayoutEffect(() => {
-    setCur(getIconPack(userId));
+    setCurrent(getIconPack(userId));
+    setSelected(getIconPack(userId));
     const onPackChange = (event: Event) => {
       const change = (event as CustomEvent<IconPackChangeDetail>).detail;
-      if (change?.userId === userId) setCur(change.pack);
+      if (change?.userId === userId) { setCurrent(change.pack); setSelected(change.pack); }
     };
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || (userId && event.key === `tms_icon_pack_${userId}`)) setCur(getIconPack(userId));
+      if (event.key === null || (userId && event.key === `tms_icon_pack_${userId}`)) setCurrent(getIconPack(userId)); setSelected(getIconPack(userId));
     };
     window.addEventListener(ICON_PACK_CHANGED_EVENT, onPackChange);
     window.addEventListener('storage', onStorage);
@@ -47,15 +49,16 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
     };
   }, [userId]);
   if (!userId) return <section className="card form"><p className="muted">Tài khoản chưa xác định nên chưa lưu được bộ icon.</p></section>;
-  const reset = () => { resetIconPack(userId); setCur(ICON_PACK_DEF); };
+  const reset = () => { resetIconPack(userId); setCurrent(ICON_PACK_DEF); setSelected(ICON_PACK_DEF); };
+  const confirm = () => { setIconPack(userId, selected); setCurrent(selected); };
   return <section className="card form ip-wrap">
     <header className="ip-heading">
       <div className="ip-heading-row"><h2>10 bộ icon AI</h2><button type="button" className="btn small" onClick={reset}>Khôi phục bộ đang dùng</button></div>
       <p className="muted small">Bản xem trước vector SVG theo đúng 10 phong cách trong ảnh tham chiếu. Chưa thay đổi icon đang chạy trong ứng dụng.</p>
-      <p className="small"><b>Đang áp dụng:</b> Material Symbols Rounded</p>
+      <p className="small"><b>Đang áp dụng:</b> {ICON_PACKS.find((p) => p.id === current)?.name ?? 'Material Symbols Rounded'}</p>
     </header>
     <div className="ip-grid" role="group" aria-label="10 bộ icon AI">
-      {ICON_PACKS.map((p,i) => <article key={p.id} className="ip-card" data-ip-prev={p.id} style={{ background:PACK[p.id].bg, color:p.id==='ai-holographic'||p.id==='ai-iridescent-titanium'?'#fff':'#101b49', borderRadius:22, padding:14, border:'1px solid #ffffff', boxShadow:'0 5px 16px #344a8730', minWidth:0 }}>
+      {ICON_PACKS.map((p,i) => <button type="button" key={p.id} className="ip-card" data-ip-prev={p.id} aria-pressed={selected === p.id} onClick={() => setSelected(p.id)} style={{ background:PACK[p.id].bg, color:p.id==='ai-holographic'||p.id==='ai-iridescent-titanium'?'#fff':'#101b49', borderRadius:22, padding:14, border:selected === p.id ? '3px solid #2563eb' : '1px solid #ffffff', boxShadow:selected === p.id ? '0 0 0 3px #2563eb30, 0 5px 16px #344a8730' : '0 5px 16px #344a8730', minWidth:0, width:'100%', textAlign:'inherit', cursor:'pointer', font:'inherit' }}>
         <div className="ip-card-title" style={{ textAlign:'center', marginBottom:12 }}><b>{p.name}</b><small style={{display:'block',marginTop:4}}>{p.desc}</small></div>
         <div style={{ background:PACK[p.id].bg==='#061d55'||PACK[p.id].bg==='#241b65'?'#07163d':'#ffffffa8', borderRadius:16, padding:'14px 7px', boxShadow:'inset 0 1px 8px #64748b30' }}>
           <div style={{display:'flex',justifyContent:'space-around',alignItems:'center',gap:3,minHeight:54}}>
@@ -66,8 +69,8 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
           {ITEMS.map(item=><span key={item.id} title={item.label}><PreviewIcon pack={p.id} name={item.id} size={21}/></span>)}
         </div>
         <small style={{display:'block',textAlign:'center',marginTop:10}}>Xem trước · Chưa kích hoạt</small>
-      </article>)}
+      </button>)}
     </div>
-    <p className="small muted">Đây là bộ hình vector SVG độc lập theo từng phong cách; hiệu ứng 3D được mô phỏng bằng đổ bóng và phối màu, không phải mô hình 3D tương tác. Bộ đang dùng chỉ đổi khi bạn xác nhận.</p>
+    <div className="actions" style={{justifyContent:'center', marginTop:8}}><button type="button" className="btn primary" onClick={confirm} disabled={selected === current}>✓ Xác nhận chọn bộ {String(ICON_PACKS.findIndex((p) => p.id === selected) + 1).padStart(2,'0')}</button><button type="button" className="btn" onClick={() => setSelected(current)}>Hủy chọn</button></div><p className="small muted">Chạm một thẻ để chọn, sau đó nhấn Xác nhận. Lựa chọn được lưu riêng theo tài khoản.</p>
   </section>;
 }

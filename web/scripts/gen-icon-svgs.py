@@ -21,10 +21,7 @@ UIC = os.path.join(WEB, 'node_modules/@flaticon/flaticon-uicons/css')
 SRC = os.path.join(WEB, 'src')
 # id bộ, file CSS gốc của Uicons, tiền tố lớp
 PACKS = [
-    ('outline', 'regular/straight.css', 'rs'),   # Nét mảnh hiện đại (mặc định)
-    ('solid', 'solid/rounded.css', 'sr'),        # Đổ đầy rõ nét
-    ('rounded', 'regular/rounded.css', 'rr'),    # Bo tròn thân thiện
-    ('colored', 'bold/rounded.css', 'br'),       # Đa sắc phân nhóm
+    ('glassy', 'regular/straight.css', 'rs'),  # Bộ duy nhất: glyph nét rõ + lớp kính mờ Pastel trong styles.css
 ]
 
 
@@ -74,14 +71,14 @@ def main():
             var = f'--ipm-{pid}-{n}'
             vars_css.append(f'{var}:{uri}')
             sels = [f'html[data-icon-pack="{pid}"] .fi-rr-{n}:before', f'[data-ip-prev="{pid}"] .fi-rr-{n}:before']
-            if pid == 'outline':  # mặc định khi chưa chọn bộ nào
+            if pid == 'glassy':  # bộ duy nhất, mặc định toàn hệ thống
                 sels.append(f'html .fi-rr-{n}:before')
             rules.append(f'{",".join(sels)}{{-webkit-mask:var({var}) center/contain no-repeat;mask:var({var}) center/contain no-repeat}}')
         print(f'{pid}: {len(names)}/{len(names)} icon là SVG')
 
     header = (
         '/* Bộ icon theo tài khoản — sinh bởi web/scripts/gen-icon-svgs.py, không sửa tay.\n'
-        '   Hình lấy từ font Uicons (Flaticon) rồi chuyển thành SVG vector: không phụ thuộc font, không hiện ô vuông.\n'
+        '   Hình glyph SVG vector; bộ duy nhất được phủ nhận diện kính mờ Pastel bằng CSS.\n'
         '   Màu icon = màu chữ (currentColor). Thẻ chọn bộ dùng [data-ip-prev]; giao diện dùng html[data-icon-pack]. */\n'
     )
     base = '.fi[class*="fi-rr-"]::before{content:"";display:block;width:1em;height:1em;background:currentColor}\n'

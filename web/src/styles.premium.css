@@ -87,6 +87,13 @@ html[data-ui='premium'][data-experience='premium'] .side-link {
   color: rgba(255, 255, 255, .8);
   transition: background-color var(--ease), color var(--ease), transform var(--ease);
 }
+/* Keep per-item business icon colors above Premium sidebar text/hover colors. */
+html[data-ui='premium'][data-experience='premium'] .side-link .fi {
+  color: var(--nav-icon, var(--muted)) !important;
+}
+html[data-ui='premium'][data-experience='premium'] .side-link.on .fi {
+  color: var(--nav-icon, #fff) !important;
+}
 html[data-ui='premium'][data-experience='premium'] .side-link:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 html[data-ui='premium'][data-experience='premium'] .side-link.on {
   background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 92%, #fff 8%), var(--primary));
@@ -2398,7 +2405,7 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
   /* Mục menu: hàng phẳng, bo 8px, không viền */
   html[data-ui='premium'][data-experience='premium'] .side-link {
     gap: 12px;
-    min-height: 38px;
+    min-height: 42px;
     padding: 0 12px;
     margin: 1px 0;
     border-radius: 8px;
@@ -2809,4 +2816,12 @@ html[data-ui='premium'][data-experience='premium'] .side-link.on .fi[class*='fi-
 html[data-ui='premium'][data-experience='premium'] {
   --tms-radius-control: 10px;
   --tms-radius-card: var(--pe-radius-lg, 14px);
+}
+
+
+/* Glassy active navigation icon must keep the selected theme accent in Premium too.
+   This rule is intentionally after Premium's legacy white active-icon rule. */
+html[data-ui='premium'][data-experience='premium'][data-icon-pack='glassy'] .side-link.on .fi,
+html[data-ui='premium'][data-experience='premium'][data-icon-pack='glassy'] .side-link.on .fi[class*='fi-rr-'] {
+  color: var(--primary) !important;
 }

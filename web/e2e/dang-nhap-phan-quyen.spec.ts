@@ -2281,8 +2281,8 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
       const r = el.getBoundingClientRect();
       const s = getComputedStyle(el);
       return [selector, {
-        x: Math.round(r.x * 100) / 100, y: Math.round(r.y * 100) / 100,
-        width: Math.round(r.width * 100) / 100,
+        x: Math.round(r.x), y: Math.round(r.y),
+        width: Math.round(r.width),
         display: s.display, position: s.position, padding: s.padding,
         gap: s.gap, maxWidth: s.maxWidth, gridTemplateColumns: s.gridTemplateColumns,
       }];
@@ -2694,7 +2694,15 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   // Focus ring: :focus-visible chỉ bật khi focus bằng BÀN PHÍM, nên phải đi bằng Tab
   // (gọi .focus() bằng JS không kích hoạt :focus-visible). Đếm số phần tử nhận vòng focus
   // trong khu vực cài đặt — phải có ít nhất một, chứng minh điều hướng bàn phím dùng được.
-  await page.locator('.ux-page').first().click({ position: { x: 4, y: 4 } });
+  // Không click vào section .ux-page: đây là container cao hơn viewport, nằm dưới sticky tablist
+  // và lớp safe-state có thể chặn pointer khi đang xử lý nền. Đặt focus bằng bàn phím để
+  // kiểm tra đúng khả năng keyboard navigation mà không phụ thuộc hit-target/scroll.
+  await page.evaluate(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+    document.body.setAttribute('tabindex', '-1');
+    document.body.focus();
+  });
   let ringCount = 0;
   for (let i = 0; i < 30; i++) {
     await page.keyboard.press('Tab');

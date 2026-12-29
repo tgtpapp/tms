@@ -860,10 +860,14 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
-      - name: Cài trình duyệt khi cache miss
+      - name: Cài thư viện hệ thống cho Playwright
+        if: needs.changes.outputs.e2e == 'true'
+        working-directory: web
+        run: npx playwright install-deps chromium
+      - name: Cài browser Playwright khi cache miss
         if: needs.changes.outputs.e2e == 'true' && steps.e2e-playwright-cache.outputs.cache-hit != 'true'
         working-directory: web
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
       - name: Build giao diện trỏ vào Supabase local
         if: needs.changes.outputs.e2e == 'true'
         working-directory: web

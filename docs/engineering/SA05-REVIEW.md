@@ -774,3 +774,24 @@ Harness Node nạp module thật `opencode-task.ts`: **7/7 PASS** (prompt hợp 
 
 ### 33.5 Deployment
 Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`; heartbeat `ticked` 01:30:04Z từ Edge v33; PR #655 vẫn draft chưa rebase. Lưu ý nền: main đã nhích lên `b768026` bởi commit của team khác trong lúc rà vòng này; PR §33 dựa trên nền cũ hơn và được CI/`mergeable` của GitHub xác nhận độc lập.
+
+---
+
+## §34 — Rà soát sâu vòng 7: `dispatch-core` / `module-task` / `upload-scan` đạt chuẩn; vá lệch parity secret-shape (2026-12-29)
+
+### 34.1 Phạm vi rà vòng này
+Đọc trọn `dispatch-core.ts` (155 dòng), `module-task.ts` (283 dòng) kèm test `platform_self_heal_module_task.test.ts`, và `upload-scan.ts` (222 dòng: sniff magic bytes, parse ZIP header, quy tắc cây repo, disposition).
+
+### 34.2 Fix — lệch parity `SECRET_SHAPES` ở bản sao thứ hai
+`module-task.ts` giữ bản sao riêng của danh sách secret-shape (đường giao việc theo module), trong khi §33 đã bổ sung AWS `AKIA…` và Slack `xox*…` cho bản ở `opencode-task.ts` (đường SA05 trực tiếp). Hệ quả: cùng một prompt dán nhầm khóa AWS/Slack bị chặn ở đường trực tiếp nhưng lọt qua đường module-task rồi lên GitHub Issue. Đây chính là hệ quả của trùng-lặp logic từng gây lỗi ở §30 — chỉ khác là lệch *nội dung* thay vì lệch cấu trúc. Sửa: đồng bộ hai pattern vào `module-task.ts` và thêm mẫu vào vòng lặp parity sẵn có trong test (vốn đã mang thông điệp "phải bị chặn đồng bộ với đường SA05 trực tiếp"). Ghi nhận hướng dài hạn: cân nhắc gộp một nguồn shape dùng chung khi chạm vào hai file này lần tới; đợt này giữ nguyên cấu trúc độc lập có chủ đích (kiểm thử không phụ thuộc ngoài) và đồng bộ bằng test.
+
+### 34.3 Đã rà và đạt (không sửa)
+- **`dispatch-core.ts`**: thứ tự chốt đúng nguyên tắc — stop fail-closed (settings null → 503) → identity → `countActiveRuns` null → 502 → claim slot nguyên tử *trước* khi tạo Issue → mọi nhánh lỗi sau đó đều đóng Issue + giải phóng slot (không Issue mồ côi) → recheck stop ngay trước dispatch bằng điều kiện `!== false` (chặn cả null lẫn true) → stop chen ngay sau dispatch thì hủy run vừa kích hoạt, đóng Issue, nhả slot, trả 409. Giới hạn đồng thời ép 1–3 ở server.
+- **`module-task.ts`**: validate đầy đủ (UUID, allowlist M01–M10/SYSTEM, độ dài, HTML comment/marker, depth enum, khóa `branch_strategy=new_branch`); dedup đúng ngữ nghĩa (có `issue_url` → reuse và refresh xác minh live; failed/blocked chưa có Issue → tạo lại; đang tạo dở → `in_progress`); `findOpenDraftModuleTaskPullRequest` khớp chính xác branch `opencode/task-<n>`, base `main`, open+draft, body tham chiếu `#<n>` ở biên không phải chữ số, và `html_url` bị regex chặt của repo này — không tín được URL lưu trữ; `mapOpenCodeTaskStatus` để cột `cancelled` thắng mọi details cũ và cố ý không tin `draft_pr_ready` đã lưu. Giá trị mặc định `"queued"` cho `runStatus` lạ được *giữ có chủ đích*: ở caller `refreshModuleTaskStatus`, trạng thái lạ không early-return mà đi tiếp tới xác minh live GitHub, nên nhãn đoán không bao giờ chốt trạng thái cuối.
+- **`upload-scan.ts`**: nhận diện loại thật bằng magic bytes thay vì đuôi/MIME khai báo; trình đọc ZIP dừng và đánh dấu `unverifiable` tại data-descriptor thay vì nhảy mù theo size khai báo; phát hiện traversal/tuyệt đối/`..`, entry lồng, quá nhiều entry; kết luận ZIP-bomb chỉ khi header kiểm chứng được (archive data-descriptor hợp lệ nhận mức medium kèm nhãn unverifiable chứ không bị cách ly oan — đánh đổi đã cân nhắc); SVG/PDF quét cửa sổ 200KB đầu (polyglot nằm sau cửa sổ là residual đã biết, đánh đổi hiệu năng); `decideUploadDisposition` thuần: critical → reject, high → quarantine.
+
+### 34.4 Kiểm chứng
+Harness Node nạp module thật `module-task.ts`: **5/5 PASS** (input hợp lệ qua; AKIA + Slack bị từ chối sau vá; hồi quy `ghp_` bị từ chối; module lạ bị từ chối). Test Deno mở rộng trong `platform_self_heal_module_task.test.ts` chạy ở CI. Cân bằng ngoặc = 0; secret-grep hai file = 0 khớp.
+
+### 34.5 Deployment
+Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`; heartbeat `ticked` 01:55:02Z từ Edge v33; PR #655 vẫn draft chưa rebase. Các fix §30–§34 chỉ hiệu lực runtime sau remedy của chủ sở hữu (repair + re-dispatch `deploy_production=true`, Edge > v33) và xác minh hậu deploy.

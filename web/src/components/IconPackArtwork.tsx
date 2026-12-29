@@ -58,12 +58,12 @@ const EXTRA_ICON_SHAPES = {
   unlock: { body: 'M5 10h14v11H5z', detail: ['M8 10V7a4 4 0 0 1 7.6-1.7','M12 14v3'] },
   'more-vertical': { body: 'M12 4a1.7 1.7 0 1 0 0 3.4A1.7 1.7 0 0 0 12 4z M12 10.3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z M12 16.6a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z', detail: [] },
   'more-horizontal': { body: 'M4 12a1.7 1.7 0 1 0 3.4 0A1.7 1.7 0 0 0 4 12z M10.3 12a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 0 0-3.4 0z M16.6 12a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 0 0-3.4 0z', detail: [] },
-  close: { body: 'M5 5l14 14 M19 5 5 19', detail: [] },
+  close: { body: 'M6 4l6 6 6-6 2 2-6 6 6 6-2 2-6-6-6 6-2-2 6-6-6-6z', detail: [] },
   'new-chat': { body: 'M4 3.5h11.5v17H4z', detail: ['M7 8h5','M7 12h4','M15 15l5-5 2 2-5 5-3 1z'] },
   'thumb-up': { body: 'M7 10.8v9.2H4.6A1.6 1.6 0 0 1 3 18.4v-6a1.6 1.6 0 0 1 1.6-1.6H7z', detail: ['M7 10.8l4.1-7A1.75 1.75 0 0 1 14.3 5.6L13.5 10h5.6a2 2 0 0 1 2 2.4l-1.3 5.6a2 2 0 0 1-2 1.6H7'] },
   'thumb-down': { body: 'M17 13.2V4h2.4A1.6 1.6 0 0 1 21 5.6v6a1.6 1.6 0 0 1-1.6 1.6H17z', detail: ['M17 13.2l-4.1 7a1.75 1.75 0 0 1-3.2-1.8l.8-4.4H5a2 2 0 0 1-2-2.4l1.3-5.6a2 2 0 0 1 2-1.6H17'] },
   mic: { body: 'M12 15a3.5 3.5 0 0 0 3.5-3.5V6a3.5 3.5 0 0 0-7 0v5.5A3.5 3.5 0 0 0 12 15z', detail: ['M18 11.5a6 6 0 0 1-12 0','M12 17.5V21'] },
-  'arrow-up': { body: 'M12 19V5', detail: ['M6 11l6-6 6 6'] },
+  'arrow-up': { body: 'M11 10h2v10h-2z', detail: ['M6 11l6-6 6 6'] },
   headset: { body: 'M4 13V11a8 8 0 0 1 16 0v2', detail: ['M4 12h3v7H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2z','M20 12h-3v7h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2z'] },
 };
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);

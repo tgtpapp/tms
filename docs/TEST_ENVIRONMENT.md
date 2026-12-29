@@ -380,3 +380,49 @@ Số job được bỏ qua hợp lệ / thực sự chạy của từng PR nằm
   không tăng thời gian CI.
 - Cache `web/node_modules` (~283 MB) chỉ dùng cho job kiểm thử; job triển khai
   luôn cài sạch để bản phát hành không phụ thuộc cache.
+
+
+---
+
+## 10. Áp dụng bộ quy tắc dự án bắt buộc
+
+Mọi lệnh vận hành của CLI môi trường (ngoại trừ `help`) phải nạp và xác thực
+đầy đủ các nguồn quy tắc chuẩn trước khi thực thi:
+
+- `CLAUDE.md`: quyền chỉ đạo, quy tắc nghiệp vụ, bảo mật, module, kiểm thử,
+  CI/CD, root-cause, triển khai và giám sát.
+- `AGENTS.md`: thứ tự đọc bắt buộc và quy tắc điều phối agent.
+- `docs/MODULE-REGISTRY.md`: ownership và phạm vi M01–M10.
+- `docs/rules/TMS-DOC-BASELINE-01.md`: quy tắc văn bản/chứng từ có điều kiện
+  cho tác vụ thuộc M06.
+- Tài liệu này: hợp đồng tái sử dụng, cache, cách ly, reset và bảo vệ Production.
+
+Bộ kiểm tra nằm tại `.github/scripts/test-env/lib/policy.mjs`. Nếu thiếu tài liệu,
+tài liệu rỗng, thiếu mục bắt buộc hoặc danh mục module không đầy đủ, CLI phải
+**fail-closed** trước khi bootstrap/start/test/reset/stop hay lập kế hoạch.
+
+Dấu vân tay `policy` được đưa vào fingerprint của môi trường. Mọi thay đổi quy
+tắc sẽ được ghi nhận trong kế hoạch và báo cáo; không được coi một môi trường
+đang dùng là đã kiểm tra theo bộ quy tắc mới nếu policy fingerprint chưa được
+đọc lại. `doctor` hiển thị phiên bản, fingerprint, số module TMS/Super Admin
+và các miền quy tắc đang áp dụng.
+
+Các miền quy tắc được gắn vào môi trường gồm:
+
+1. Quyền chủ đầu tư và thứ tự ưu tiên chỉ đạo.
+2. Ownership, phạm vi module và ranh giới TMS tenant / Super Admin.
+3. Multi-tenant, RLS/RBAC, Auth, secrets và quyền truy cập.
+4. Tính toàn vẹn vé, ghế, tiền, idempotency và sổ cái.
+5. Tái sử dụng cache/toolchain/service nhưng cô lập dữ liệu theo môi trường.
+6. Production guard, migration, backup/rollback và chống thao tác phá hủy.
+7. Root-cause, fail-fast, kiểm thử theo phạm vi và bảo toàn kết quả PASS còn hợp lệ.
+8. SV1/SV2 version parity, replication, fencing, drift và failover.
+9. Deploy đúng ứng dụng, smoke test và giám sát hậu triển khai.
+10. Self-Healing/AI worker: giới hạn phạm vi, quyền, quota, vòng lặp và emergency stop.
+
+**Giới hạn quan trọng:** policy preflight xác nhận nguồn quy tắc hiện diện, đầy đủ
+và gắn fingerprint vào môi trường; nó không tự chứng minh mọi điều khoản đã được
+tự động hóa thành assertion. Các guard chuyên biệt hiện có (đặc biệt Production
+write guard, cách ly Supabase, health check và test scope) tiếp tục là cơ chế thực
+thi. Quy tắc nào chưa có guard tự động phải được đánh dấu là kiểm tra thủ công/
+NOT RUN, không được báo PASS giả.

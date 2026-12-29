@@ -99,7 +99,7 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
   await expect(page.locator('.sa-theme-select option')).toHaveCount(9);
   await page.getByRole('button', { name: 'TMS Wallet & SMS', exact: true }).click();
   await expect(page.locator('.sa-page-heading h1')).toHaveText('TMS Wallet & SMS');
-  await page.getByRole('button', { name: 'Nạp tiền VietQR', exact: true }).click();
+  await page.getByRole('button', { name: 'Yêu cầu nạp tiền', exact: true }).click();
   await expect(page.getByText(/Chưa cấu hình tài khoản ngân hàng/)).toBeVisible();
   await page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).click();
   await expect(page.locator('.sa-page-heading h1')).toHaveText('Quản lý doanh nghiệp');

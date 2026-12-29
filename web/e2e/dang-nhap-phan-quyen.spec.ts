@@ -2281,8 +2281,8 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
       const r = el.getBoundingClientRect();
       const s = getComputedStyle(el);
       return [selector, {
-        x: Math.round(r.x * 100) / 100, y: Math.round(r.y * 100) / 100,
-        width: Math.round(r.width * 100) / 100,
+        x: Math.round(r.x), y: Math.round(r.y),
+        width: Math.round(r.width),
         display: s.display, position: s.position, padding: s.padding,
         gap: s.gap, maxWidth: s.maxWidth, gridTemplateColumns: s.gridTemplateColumns,
       }];

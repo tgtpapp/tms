@@ -22,7 +22,7 @@ const SURFACES: Record<string, string> = {
   'ai-iridescent-titanium': '#241b65', 'ai-soft-clay-3d': '#e8f1fa',
 };
 export function IconPackSettings({ userId }: { userId: string | null }) {
-  const [cur, setCur] = useState<IconPackId>(() => getIconPack(userId));
+  const [, setCur] = useState<IconPackId>(() => getIconPack(userId));
   useLayoutEffect(() => {
     setCur(getIconPack(userId));
     const onPackChange = (event: Event) => {

@@ -890,3 +890,30 @@ Từ §26 tới §37, bước repair drift được giữ cho chủ sở hữu t
 - **Deployment BLOCKED → RESOLVED.** Đây là điểm nghẽn vận hành cuối cùng chặn hiệu lực runtime của SA05.
 - Còn mở, đều ngoài phạm vi SA05: (1) PR #655 vẫn draft + conflict — chờ tác giả rebase (đã góp ý từ trước); (2) **SV2 BLOCKED** — PR #644 chưa merge/chạy và `SV2_DATABASE_URL` chưa xác minh được; (3) backup độc lập **PARTIAL** — Drive không có file backup nào, workflow lưu trữ `dong-goi-may-ca-nhan` vẫn failure nền; (4) hai workflow phụ `ci-workflow-syntax` và `dong-goi-may-ca-nhan` failure dài hạn trên main (quan sát qua mọi lần merge §32–§37) — lỗi nền không liên quan SA05, để đợt vận hành riêng xử lý; (5) Cloudflare adapter NOT PRESENT theo đúng tuyên bố từng đợt.
 - Verdict SA05 cập nhật: mã PASS (§28–§37) **và đã deploy production (Edge v37)**. Toàn cục vẫn còn FAIL/BLOCKED bởi SV2 + backup + #655 như trên.
+
+---
+
+## §39 — Rà sâu đợt 2: parity khử secret trong log còn thiếu ở 4 vị trí (2026-12-29)
+
+### 39.1 Phạm vi đợt
+Đọc trọn lần đầu toàn vẹn hai workflow trước đây mới đọc một phần: `ci-auto-repair.yml` (192 dòng) và `tms-main-self-heal.yml` (553 dòng). Kiểm tra `module-ownership.json` trên `main` sau khi PR #674 (test-environment, phiên song song) thay đổi file này — entry SA05 (`supabase/functions/platform-self-heal/**`) nguyên vẹn, diff không có dòng SA05 nào lệch. Tái xác minh hai residual đã phân loại ở §37.2.4 (`markTerminal` của luồng module-task và các write trong `refreshModuleTaskStatus`): đối chiếu trực tiếp cho thấy write lỗi vẫn tự hội tụ ở lần làm mới kế tiếp nhờ live re-verify từ GitHub (lookup PR + workflow run), slot được giải phóng ở mọi chuyển trạng thái cuối và TTL sweep là chốt chặn cuối — phân loại giữ nguyên, không phát sinh defect mới. Điểm chính của đợt là kiểm kê toàn bộ bản sao của khối khử secret khỏi log (mẫu đã từng lệch ở §34 cho bản sao TypeScript).
+
+### 39.2 Defect — parity khử secret thiếu pattern `sb_secret_` / `AIza` (đã sửa)
+Bộ pattern canonical gồm 5 mẫu: header authorization, gán khóa dạng `token/password/secret/api-key`, token GitHub `gh[pousr]_…`, khóa Supabase `sb_secret_…`, khóa Gemini `AIza…`. Kiểm kê mọi khối chứa `REDACTED` trong 4 workflow SA05 và script rotation cho thấy 4 vị trí thiếu pattern:
+
+1. **`tms-ai-auto-repair.yml`** (khối khử log CI gửi model): thiếu cả `sb_secret_` lẫn `AIza` (chỉ có 4 pattern, kèm mẫu `sk-…` riêng).
+2. **`tms-self-heal-worker.yml`** — khối khử log test-failure trong vòng sửa: thiếu `sb_secret_`.
+3. **`tms-self-heal-worker.yml`** — khối khử log CI ở bước re-scan bằng chứng: thiếu `sb_secret_`.
+4. **`.github/scripts/opencode_free_model_rotation.py`** (`_safe_cli_output`): thiếu `sb_secret_` — đầu ra CLI sau khử được ghi vào step summary và log của job.
+
+Tác động: ở các bước đó, một khóa `sb_secret_…` (định dạng đã bổ sung ở §33) hoặc `AIza…` xuất hiện trong log/output sẽ lọt nguyên văn vào ngữ cảnh gửi OpenCode hoặc step summary, trong khi các workflow còn lại đều chặn. GitHub tự mask giá trị secret đã đăng ký trong log nên xác suất thực tế thấp, nhưng parity là lớp phòng thủ chiều sâu đã áp dụng nhất quán từ §33/§34 — lệch một bản sao là lệch cả lớp.
+
+**Cách sửa**: bổ sung đúng hai pattern còn thiếu vào vị trí 1 (giữ thêm mẫu `sk-…` riêng của file đó — siêu tập hợp hợp lệ), pattern `sb_secret_` vào vị trí 2, 3, 4 theo đúng thứ tự canonical. Đồng thời thêm test hồi quy **`.github/tests/test_workflow_log_redaction.py`**: quét mọi khối `REDACTED` trong 4 workflow + rotation script và buộc mỗi khối chứa đủ 5 marker canonical — test chạy trong đường `unittest discover` của `ci.yml` và worker nên lệch tương lai sẽ đỏ CI ngay từ PR.
+
+### 39.3 Đã rà và đạt (không sửa)
+- **`ci-auto-repair.yml` trọn**: chống fork bằng điều kiện `head_repository` cùng repo; checkout đúng `head_sha` của run nguồn với `persist-credentials: false`; phân loại qua `ci_recovery.py`, nhánh retry chỉ rerun job thất bại và không gọi OpenCode; khôi phục baseline từ artifact `ci-source-baseline` của đúng run nguồn, kiểm định dạng SHA + ancestor, chặn scope M07 trước khi khởi agent; fingerprint lỗi khử đủ 5 pattern rồi mới băm; budget chống lặp đếm marker trong commit history và bỏ qua khi main đã tiến; dispatch sang `tms-main-self-heal.yml` bằng payload JSON truyền qua subprocess (không nội suy shell).
+- **`tms-main-self-heal.yml` trọn**: bốn Emergency Stop gates (trước checkout, trước trao đổi credential, ngay trước khi AI sửa, ngay trước publish) đều theo mẫu OIDC claim fail-closed; `main_guard` kiểm 8 điều kiện của run nguồn + bắt `base_sha` khớp artifact + buộc `repair_id` khớp fingerprint thật tính từ log (chống dispatch tay đặt fingerprint giả để reset budget); danh sách deny read/edit đối xứng đầy đủ (M07, workflows, CLAUDE/AGENTS, `.env`/khóa) và deny shell/subagent/web; vòng sửa 3 lượt dừng ngay khi rotation lỗi; publish chặn đường bảo vệ và SQL phá hủy trong migration, guard nhánh nguồn chưa tiến, chống trùng PR theo branch, chỉ Draft PR và dispatch CI tường minh cho commit ứng viên.
+- **Residual ghi nhận, không sửa**: bộ đếm budget của intake chỉ nhìn 100 commit gần nhất — lỗi tái diễn sau quãng >100 commit có thể reset bộ đếm; chu kỳ lặp thực tế diễn ra nhanh nên nằm trong cửa sổ, chấp nhận như hiện trạng.
+
+### 39.4 Kiểm chứng
+Test parity mới PASS; toàn bộ `.github/tests` chạy discover như CI: **50/50 OK**; `py_compile` script rotation sạch; validate cú pháp YAML do job chuyên trách của PR đảm nhiệm. Thay đổi chỉ nằm ở workflow/script (chạy từ `main` sau merge) — Edge production v37 và migrations không bị ảnh hưởng.

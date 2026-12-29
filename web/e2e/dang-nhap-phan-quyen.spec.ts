@@ -27,8 +27,11 @@ async function moMenu(page: Page) {
 
 /** Chọn cách điều hướng theo breakpoint của ứng dụng, không suy luận từ isVisible() của locator. */
 async function mo(page: Page, name: string) {
-  const isMobile = await page.evaluate(() => window.innerWidth < 720);
-  if (isMobile) {
+  // Dựa trên navigation thực sự đang hiển thị, không hard-code breakpoint 720px:
+  // tablet 820px có thể dùng menu đáy dù viewport đã lớn hơn ngưỡng mobile cũ.
+  const sideNav = page.locator('.side-nav');
+  const hasVisibleSidebar = await sideNav.isVisible().catch(() => false);
+  if (!hasVisibleSidebar) {
     await moMenu(page);
     const groups = page.locator('section.adm-grp');
     // So khớp chính xác nhãn menu; tránh "Xe" vô tình khớp "Vị trí xe".
@@ -2033,12 +2036,9 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   await typeItem.getByRole('button', { name: 'Đóng', exact: true }).click();
   for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
     await page.setViewportSize({ width: w, height: h });
-    const mobileNav = await page.evaluate(() => {
-      const bar = document.querySelector<HTMLElement>('.mtab-bar');
-      return !!bar && getComputedStyle(bar).display !== 'none';
-    });
-    if (mobileNav) await mo(page, 'Xe');
-    else await page.locator('.side-nav button.side-link').evaluateAll((els) => { const el = els.find((node) => node.querySelector('span')?.textContent?.trim() === 'Xe'); if (!el) throw new Error('Không tìm thấy mục menu Xe trong sidebar'); (el as HTMLButtonElement).click(); });
+    // Chọn theo navigation đang hiển thị (mobile/tablet/desktop), không theo
+    // sự tồn tại của .mtab-bar vì thanh này có thể còn mounted ở breakpoint tablet.
+    await mo(page, 'Xe');
     await expect(page.getByRole('heading', { name: 'Thêm xe', exact: true })).toBeVisible();
     const item = page.locator('li.item').filter({ hasText: 'E2E Premium 4 chỗ' });
     await expect(item).toBeVisible();

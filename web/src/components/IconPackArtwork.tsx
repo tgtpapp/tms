@@ -76,6 +76,7 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
   const shape = ICON_SHAPES[name];
   if (!shape) return null;
   const uid = `ip-${pack}-${name}`.replace(/[^a-z0-9-]/gi,'');
+  const faceOpacity = p.mode === 'liquid' ? .68 : 1;
   if (p.mode === 'outline') return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={p.edge} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{filter:'drop-shadow(0 2px 2px #8ebaff)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body}/>{shape.detail.map((d,i)=><path key={i} d={d}/>)}</svg>;
   if (p.mode === 'solid') {
     return (
@@ -95,15 +96,40 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
   }
   return <svg width={size} height={size} viewBox="0 0 24 24" style={{overflow:'visible',filter:`drop-shadow(0 3px 2px ${p.side}) drop-shadow(0 0 4px ${p.glow})`,flex:'0 0 auto'}} aria-hidden="true">
     <defs>
-      <linearGradient id={uid+'-face'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={p.top}/><stop offset=".42" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/></linearGradient>
-      <linearGradient id={uid+'-side'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/></linearGradient>
+      <linearGradient id={uid+'-face'} x1="0" y1="0" x2="1" y2="1">
+        {p.mode === 'holo' || p.mode === 'iridescent' ? <>
+          <stop offset="0" stopColor={p.mode === 'holo' ? '#39f7ff' : '#57f5ed'}/>
+          <stop offset=".24" stopColor={p.mode === 'holo' ? '#4e7bff' : '#8a67ff'}/>
+          <stop offset=".48" stopColor={p.mode === 'holo' ? '#c25cff' : '#f05fc8'}/>
+          <stop offset=".72" stopColor={p.mode === 'holo' ? '#43e8df' : '#f4c36a'}/>
+          <stop offset="1" stopColor={p.mode === 'holo' ? '#2262d8' : '#55b7ff'}/>
+        </> : p.mode === 'chrome' ? <>
+          <stop offset="0" stopColor="#ffffff"/><stop offset=".16" stopColor="#71849a"/>
+          <stop offset=".3" stopColor="#f8fbff"/><stop offset=".52" stopColor="#9aabba"/>
+          <stop offset=".68" stopColor="#ffffff"/><stop offset=".84" stopColor="#52677f"/>
+          <stop offset="1" stopColor="#e8f0f8"/>
+        </> : p.mode === 'ceramic' ? <>
+          <stop offset="0" stopColor="#fffdf8"/><stop offset=".55" stopColor="#eee1d0"/><stop offset="1" stopColor="#c5b09a"/>
+        </> : p.mode === 'clay' ? <>
+          <stop offset="0" stopColor="#fff0a8"/><stop offset=".45" stopColor="#ffad45"/><stop offset="1" stopColor="#df6b25"/>
+        </> : p.mode === 'liquid' ? <>
+          <stop offset="0" stopColor="#ffffff" stopOpacity=".96"/><stop offset=".38" stopColor="#b9f1ff" stopOpacity=".58"/><stop offset="1" stopColor="#4a9ee7" stopOpacity=".78"/>
+        </> : <>
+          <stop offset="0" stopColor={p.top}/><stop offset=".42" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/>
+        </>}
+      </linearGradient>
+      <linearGradient id={uid+'-side'} x1="0" y1="0" x2="0" y2="1">
+        {p.mode === 'chrome' ? <><stop offset="0" stopColor="#9aaabd"/><stop offset=".45" stopColor="#263b55"/><stop offset="1" stopColor="#dce6f1"/></> :
+         p.mode === 'holo' || p.mode === 'iridescent' ? <><stop offset="0" stopColor="#2c6ee9"/><stop offset=".5" stopColor="#7b36c9"/><stop offset="1" stopColor="#13b9c7"/></> :
+         <><stop offset="0" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/></>}
+      </linearGradient>
       <linearGradient id={uid+'-shine'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".98"/><stop offset=".45" stopColor="#fff" stopOpacity=".3"/><stop offset="1" stopColor="#fff" stopOpacity="0"/></linearGradient>
     </defs>
     {/* Extruded sidewall: offset silhouette plus a dark lower bevel. */}
     <path d={shape.body} transform="translate(0 2.15)" fill={p.side} stroke={p.edge} strokeWidth="1.25" strokeLinejoin="round"/>
     <path d={shape.body} transform="translate(0 1.05)" fill={`url(#${uid}-side)`} stroke={p.edge} strokeWidth=".75" strokeLinejoin="round"/>
     {/* Main sculpted face with material-specific gradient. */}
-    <path d={shape.body} fill={`url(#${uid}-face)`} stroke={p.edge} strokeWidth={p.mode==='chrome'?'1.35':'1'} strokeLinejoin="round"/>
+    <path d={shape.body} fill={`url(#${uid}-face)`} fillOpacity={faceOpacity} stroke={p.edge} strokeWidth={p.mode==='chrome'?'1.35':p.mode==='ceramic'?'1.15':'1'} strokeLinejoin="round"/>
     {/* Broad specular reflection and fine rim light. */}
     <path d={shape.body} fill="none" stroke={`url(#${uid}-shine)`} strokeWidth="1.5" strokeLinejoin="round" transform="translate(-.35 -.4)"/>
     {p.mode === 'chrome' && <path d={shape.body} fill="none" stroke="#fff" strokeOpacity=".95" strokeWidth=".65" strokeLinejoin="round" transform="translate(-.7 -.7)"/>}

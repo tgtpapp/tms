@@ -3,7 +3,7 @@
 //
 // Ghi chú: đây là kiểm thử giao diện — không kiểm tra nghiệp vụ, không kiểm tra dữ liệu.
 import { expect, test, type Page } from '@playwright/test';
-import { expectColor } from './helpers';
+import { expectIconColor } from './helpers';
 
 const SIZES = [
   { w: 390, h: 844, ten: 'điện thoại' },
@@ -66,7 +66,7 @@ test.describe('Giao diện Premium Enterprise', () => {
       // Markup phải giống ứng dụng thật: từ khi đổi bộ icon, mục thanh bên render
       // <span class="tms-menu-icon">…</span> (ligature), không còn <i class="fi">.
       shell.id = 'e2e-premium-shell';
-      shell.innerHTML = '<aside class="sidebar"><nav class="side-nav"><button class="side-link" style="--nav-icon:#22c55e" title="Bán vé"><span class="material-symbols-rounded tms-menu-icon" aria-hidden="true">confirmation_number</span><span>Bán vé</span></button></nav></aside>';
+      shell.innerHTML = '<aside class="sidebar"><nav class="side-nav"><button class="side-link" style="--nav-icon:#22c55e;--ic:#22c55e" title="Bán vé"><span class="material-symbols-rounded tms-menu-icon" aria-hidden="true">confirmation_number</span><span>Bán vé</span></button></nav></aside>';
       document.body.append(shell);
     });
 
@@ -75,7 +75,7 @@ test.describe('Giao diện Premium Enterprise', () => {
       for (const { w, h, ten } of SIZES.slice(0, 3)) {
         await page.setViewportSize({ width: w, height: h });
         const icon = page.locator('#e2e-premium-shell .side-link .tms-menu-icon');
-        await expectColor(icon, 'rgb(34, 197, 94)', `Màu icon nghiệp vụ ở ${w}px (${mode})`);
+        await expectIconColor(icon, 'rgb(34, 197, 94)', `Màu icon nghiệp vụ ở ${w}px (${mode})`);
         const minHeight = await page.locator('#e2e-premium-shell .side-link').evaluate((el) => getComputedStyle(el).minHeight);
         if (w <= 480) expect(minHeight, ten).toBe('50px');
         else if (w <= 899) expect(minHeight, ten).toBe('62px');

@@ -81,3 +81,33 @@ export function expectColorValue(actualValue: string, expected: string, message?
   const close = got.every((channel, index) => Math.abs(channel - want[index]) <= 1);
   expect(close, `${message ?? 'màu không khớp'}: mong đợi ${expected} (${want.join(',')}), nhận ${actualValue} (${got.join(',')})`).toBe(true);
 }
+
+/**
+ * Màu nghiệp vụ của icon thanh bên: ứng dụng tô màu theo hai cơ chế tuỳ bộ icon / trải nghiệm —
+ * nền ô icon (`background: var(--ic)`, bộ icon mặc định) hoặc màu nét (`color: var(--nav-icon)`,
+ * Lucide/Premium). Khẳng định đúng điều người dùng thấy: màu đó có mặt trên icon, ở một trong hai.
+ */
+export async function expectIconColor(locator: Locator, expected: string, message?: string): Promise<void> {
+  const want = colorChannels(expected);
+  if (!want) throw new Error(`Màu mong đợi không đọc được: ${expected}`);
+  let actual = { color: '', backgroundColor: '' };
+  try {
+    await expect
+      .poll(async () => {
+        actual = await locator.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return { color: style.color, backgroundColor: style.backgroundColor };
+        });
+        return [actual.color, actual.backgroundColor].some((value) => {
+          const got = colorChannels(value);
+          return !!got && got.every((channel, index) => Math.abs(channel - want[index]) <= 1);
+        });
+      })
+      .toBe(true);
+  } catch {
+    throw new Error(
+      `${message ?? 'màu icon không khớp'}: mong đợi ${expected} ở color hoặc background-color, ` +
+        `nhận color=${actual.color || '?'} background=${actual.backgroundColor || '?'}`
+    );
+  }
+}

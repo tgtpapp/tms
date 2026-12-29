@@ -69,26 +69,55 @@ if (missingReferenceTiles.length) {
 }
 
 // Validate optional independent raster artwork overrides. Empty is valid until real assets are approved.
-const rasterManifest = artworkSource.match(/const RASTER_ARTWORK[^=]*= \{([\s\S]*?)\n\};/)?.[1];
+const rasterManifest = artworkSource.match(/const RASTER_ARTWORK[^=]*= \\{([\\s\\S]*?)\\n\\};/)?.[1];
 if (rasterManifest === undefined) {
   console.error('Local raster artwork manifest is missing.');
   process.exit(1);
 }
-const rasterValues = [...rasterManifest.matchAll(/:\s*['"]([^'"]+)['"]/g)].map((match) => match[1]);
-const rasterPaths = rasterValues.filter((value) => value.startsWith('/assets/ai-icon-packs/'));
-if (rasterPaths.length !== rasterValues.length) {
-  console.error('Every raster manifest value must be a local /assets/ai-icon-packs/ path; external URLs are forbidden.');
+const rasterManifestDeclarations = [...artworkSource.matchAll(/const RASTER_ARTWORK\\b/g)].length;
+if (rasterManifestDeclarations !== 1) {
+  console.error(`Expected exactly one local raster artwork manifest declaration; found ${rasterManifestDeclarations}.`);
   process.exit(1);
 }
+const allowedRasterPacks = new Set(expectedPacks);
+const allowedRasterGlyphs = new Set(['home', 'ticket', 'bus', 'chart', 'settings', ...Object.keys(Object.fromEntries(
+  [...artworkSource.matchAll(/^\\s{2}(?:'([^']+)'|([A-Za-z][\\w-]*))\\s*:\\s*\\{/gm)].map((m) => [m[1] ?? m[2], true])
+))]);
+const rasterEntries = [];
+const rasterPackBlocks = [...rasterManifest.matchAll(/^\\s{2}'([^']+)'\\s*:\\s*\\{([\\s\\S]*?)^\\s{2}\\},?\\s*$/gm)];
+for (const packMatch of rasterPackBlocks) {
+  const pack = packMatch[1];
+  if (!allowedRasterPacks.has(pack)) {
+    console.error(`Unknown raster artwork pack: ${pack}`);
+    process.exit(1);
+  }
+  const glyphEntries = [...packMatch[2].matchAll(/^\\s{4}'([^']+)'\\s*:\\s*['"]([^'"]+)['"],?\\s*$/gm)];
+  for (const glyphMatch of glyphEntries) {
+    const glyph = glyphMatch[1];
+    const assetPath = glyphMatch[2];
+    if (!allowedRasterGlyphs.has(glyph)) {
+      console.error(`Unknown raster artwork glyph for ${pack}: ${glyph}`);
+      process.exit(1);
+    }
+    const expectedPath = new RegExp(`^/assets/ai-icon-packs/${pack}/${glyph}\\\\.(png|webp)$`, 'i');
+    if (!expectedPath.test(assetPath) || assetPath.includes('..')) {
+      console.error(`Raster artwork path must match its pack/glyph and use local PNG/WebP: ${assetPath}`);
+      process.exit(1);
+    }
+    rasterEntries.push({ pack, glyph, assetPath });
+  }
+}
+const rasterValues = [...rasterManifest.matchAll(/:\\s*['"]([^'"]+)['"]/g)].map((match) => match[1]);
+if (rasterEntries.length !== rasterValues.length) {
+  console.error('Raster manifest entries must use the explicit pack -> glyph -> local path structure.');
+  process.exit(1);
+}
+const rasterPaths = rasterEntries.map((entry) => entry.assetPath);
 if (new Set(rasterPaths).size !== rasterPaths.length) {
   console.error('Duplicate raster artwork paths found; each pack/glyph needs its own asset.');
   process.exit(1);
 }
-for (const assetPath of rasterPaths) {
-  if (assetPath.includes('..') || !/\.(png|webp)$/i.test(assetPath)) {
-    console.error(`Raster artwork must use a safe local PNG/WebP path: ${assetPath}`);
-    process.exit(1);
-  }
+for (const { assetPath } of rasterEntries) {
   try { readFileSync(`public${assetPath}`); } catch {
     console.error(`Raster artwork file is missing: public${assetPath}`);
     process.exit(1);

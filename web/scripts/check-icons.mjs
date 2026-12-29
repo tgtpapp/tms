@@ -233,6 +233,7 @@ const validateWebp = (data) => {
       width = 1 + data.readUIntLE(payloadStart + 4, 3);
       height = 1 + data.readUIntLE(payloadStart + 7, 3);
     } else if (type === 'ALPH') {
+      if (length < 1) throw new Error('WebP ALPH chunk must contain its alpha header');
       if (sawAlphaChunk || sawImage || !sawVp8x) throw new Error('WebP ALPH must appear once before a lossy VP8 image in an extended container');
       sawAlphaChunk = true;
     }

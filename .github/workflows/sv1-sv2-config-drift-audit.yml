@@ -1,0 +1,129 @@
+name: SV1 → SV2 configuration drift audit
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sv1-sv2-config-drift-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Compare canonical SV1 and secondary SV2 migration history
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SV1_DATABASE_URL: ${{ secrets.SV1_DATABASE_URL }}
+      SV2_DATABASE_URL: ${{ secrets.SV2_DATABASE_URL }}
+      SV1_PROJECT_REF: vnqkmaauqygnckgtshus
+      SV2_PROJECT_REF: lczdfvxxjrzlqdtiepti
+    steps:
+      - name: Checkout exact successful CI commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+
+      - name: Validate both database targets and compare migration history
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -n "$SV1_DATABASE_URL" ] || { echo "::error::Missing SV1_DATABASE_URL GitHub secret."; exit 1; }
+          [ -n "$SV2_DATABASE_URL" ] || { echo "::error::Missing SV2_DATABASE_URL GitHub secret."; exit 1; }
+
+          python3 - <<'PY'
+          import os
+          from urllib.parse import unquote, urlsplit
+
+          expected = {
+              "SV1_DATABASE_URL": os.environ["SV1_PROJECT_REF"],
+              "SV2_DATABASE_URL": os.environ["SV2_PROJECT_REF"],
+          }
+          for key, project_ref in expected.items():
+              raw = os.environ[key]
+              parsed = urlsplit(raw)
+              if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname:
+                  raise SystemExit(f"{key} is not a valid PostgreSQL URL.")
+              username = unquote(parsed.username or "")
+              direct_host = parsed.hostname.lower() == f"db.{project_ref}.supabase.co"
+              pooler_host = parsed.hostname.lower().endswith(".pooler.supabase.com") and project_ref in username
+              if not (direct_host or pooler_host):
+                  raise SystemExit(f"{key} does not target the expected Supabase project; refusing to connect.")
+          print("Both database URLs match their pinned project refs.")
+          PY
+
+          python3 - <<'PY'
+          import os, pathlib, subprocess, sys
+
+          def remote_versions(key):
+              sql = "select version::text from supabase_migrations.schema_migrations order by version"
+              p = subprocess.run(
+                  ["psql", os.environ[key], "-X", "-v", "ON_ERROR_STOP=1", "-At", "-c", sql],
+                  text=True, capture_output=True
+              )
+              if p.returncode:
+                  print(f"::error::{key}: unable to read migration history. Check connectivity and permissions.")
+                  print(p.stderr[-3000:])
+                  sys.exit(p.returncode)
+              return {line.strip() for line in p.stdout.splitlines() if line.strip()}
+
+          local = set()
+          for path in pathlib.Path("supabase/migrations").glob("*.sql"):
+              prefix = path.name.split("_", 1)[0]
+              if prefix.isdigit():
+                  local.add(prefix)
+
+          if not local:
+              raise SystemExit("No timestamped SQL migrations found in supabase/migrations.")
+
+          sv1 = remote_versions("SV1_DATABASE_URL")
+          sv2 = remote_versions("SV2_DATABASE_URL")
+
+          sv1_not_in_repo = sorted(sv1 - local)
+          repo_not_on_sv1 = sorted(local - sv1)
+          sv2_missing = sorted(sv1 - sv2)
+          sv2_extra = sorted(sv2 - sv1)
+
+          print(f"Repository migration files: {len(local)}")
+          print(f"SV1 recorded migrations: {len(sv1)}")
+          print(f"SV2 recorded migrations: {len(sv2)}")
+          print(f"SV1 migrations absent from repository: {len(sv1_not_in_repo)}")
+          print(f"Repository migrations absent from SV1: {len(repo_not_on_sv1)}")
+          print(f"SV2 missing migrations compared with SV1: {len(sv2_missing)}")
+          print(f"SV2 extra migrations compared with SV1: {len(sv2_extra)}")
+
+          for label, values in (
+              ("SV1_ONLY_NOT_IN_REPO", sv1_not_in_repo),
+              ("REPO_NOT_RECORDED_ON_SV1", repo_not_on_sv1),
+              ("SV2_MISSING_FROM_SV1", sv2_missing),
+              ("SV2_EXTRA_VERSIONS", sv2_extra),
+          ):
+              if values:
+                  print(f"\n{label}:")
+                  for value in values:
+                      print(f"  - {value}")
+
+          if sv1_not_in_repo or repo_not_on_sv1 or sv2_missing or sv2_extra:
+              print("\n::error::Migration history drift detected. No database writes were performed.")
+              sys.exit(1)
+
+          print("\nPASS: SV1, SV2, and repository migration histories match exactly.")
+          PY
+
+      - name: Safety boundary
+        if: always()
+        run: |
+          echo "Audit-only workflow: no migrations applied, no functions deployed, no secrets copied."
+          echo "Tenant data, Auth users, Storage objects, server-local credentials and signing keys are never synchronized here."

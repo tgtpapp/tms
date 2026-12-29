@@ -100,10 +100,12 @@ jobs:
       - name: Validate target branch and immutable source SHA
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
           SOURCE_BRANCH: ${{ inputs.source_branch }}
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
+          [[ "$RUN_ID" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || { echo "::error::run_id không hợp lệ."; exit 1; }
           [[ "$SOURCE_BRANCH" != "main" ]]
           [[ "$SOURCE_BRANCH" != release/* && "$SOURCE_BRANCH" != production/* ]]
           [[ "$SOURCE_BRANCH" =~ ^[A-Za-z0-9._/-]{1,180}$ ]]
@@ -118,7 +120,7 @@ jobs:
           fi
           git fetch --no-tags origin "$SOURCE_SHA"
           git checkout --detach "$SOURCE_SHA"
-          repair_branch="ai/self-heal-${{ inputs.run_id }}-${SOURCE_SHA:0:8}"
+          repair_branch="ai/self-heal-$RUN_ID-${SOURCE_SHA:0:8}"
           git checkout -b "$repair_branch"
           echo "REPAIR_BRANCH=$repair_branch" >> "$GITHUB_ENV"
           echo "SOURCE_BRANCH=$SOURCE_BRANCH" >> "$GITHUB_ENV"
@@ -1101,8 +1103,10 @@ jobs:
             echo "::error::Nhánh nguồn đã tiến lên; không tạo PR từ nền cũ."
             exit 1
           fi
-          git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
-          git push origin "HEAD:refs/heads/$REPAIR_BRANCH"
+          git remote set-url origin "https://github.com/$GITHUB_REPOSITORY.git"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$REPAIR_BRANCH"
+          unset auth
           gh pr create --repo "$GITHUB_REPOSITORY" --base "$SOURCE_BRANCH" --head "$REPAIR_BRANCH" --draft --title "fix(self-heal): CI repair for $SOURCE_BRANCH" --body "## TMS AI Self-Healing\n- Source: \`$SOURCE_BRANCH@$SOURCE_SHA\`\n- Repair scope: ${{ inputs.scope }}\n- Failed CI run: $CI_RUN_ID\n- Request: $RUN_ID\n- Repair rounds: $SELF_HEAL_ROUNDS\n- Elapsed seconds: $SELF_HEAL_ELAPSED\n- Targeted tests: $SELF_HEAL_TESTS\n- Isolated repair branch; no auto-merge or Production deploy.\n\nReview and run CI before merging."
 
 
@@ -1255,7 +1259,9 @@ jobs:
               --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
             unset oidc
             jq -e '.claimed == true' <<< "$response" >/dev/null
-            git push origin "HEAD:refs/heads/$REPAIR_BRANCH"
+            auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+            git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$REPAIR_BRANCH"
+            unset auth
             used=$((used + 1))
             echo "SELF_HEAL_ROUNDS=$used" >> "$GITHUB_ENV"
             echo "Đã đẩy vòng sửa $used; tiếp tục theo dõi CI commit mới."

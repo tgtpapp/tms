@@ -29,23 +29,23 @@ test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện kh
       changes.push((event as CustomEvent<IconPackChangeDetail>).detail);
     });
 
-    setIconPack('user-a', 'modern');
-    setIconPack('user-b', 'modern');
-    assert.equal(getIconPack('user-a'), 'modern');
-    assert.equal(getIconPack('user-b'), 'modern');
-    assert.equal(attributes.get('data-icon-pack'), 'modern');
+    setIconPack('user-a', 'material-rounded');
+    setIconPack('user-b', 'material-rounded');
+    assert.equal(getIconPack('user-a'), 'material-rounded');
+    assert.equal(getIconPack('user-b'), 'material-rounded');
+    assert.equal(attributes.get('data-icon-pack'), 'material-rounded');
     assert.deepEqual(changes, [
-      { userId: 'user-a', pack: 'modern' },
-      { userId: 'user-b', pack: 'modern' },
+      { userId: 'user-a', pack: 'material-rounded' },
+      { userId: 'user-b', pack: 'material-rounded' },
     ]);
 
     resetIconPack('user-a');
-    assert.equal(getIconPack('user-a'), 'modern');
-    assert.equal(getIconPack('user-b'), 'modern');
+    assert.equal(getIconPack('user-a'), 'material-rounded');
+    assert.equal(getIconPack('user-b'), 'material-rounded');
     assert.equal(values.has('tms_icon_pack_user-a'), false);
-    assert.equal(values.get('tms_icon_pack_user-b'), 'modern');
-    assert.equal(attributes.get('data-icon-pack'), 'modern');
-    assert.deepEqual(changes[2], { userId: 'user-a', pack: 'modern' });
+    assert.equal(values.get('tms_icon_pack_user-b'), 'material-rounded');
+    assert.equal(attributes.get('data-icon-pack'), 'material-rounded');
+    assert.deepEqual(changes[2], { userId: 'user-a', pack: 'material-rounded' });
   } finally {
     for (const [key, descriptor] of originalGlobals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -55,10 +55,10 @@ test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện kh
 });
 
 
-test('icon pack: chỉ giữ duy nhất bộ Lucide Modern và chuẩn hóa lựa chọn cũ', () => {
-  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ['modern']);
-  assert.equal(ICON_PACK_DEF, 'modern');
-  assert.match(ICON_PACKS[0]!.desc, /Lucide/);
+test('icon pack: chỉ giữ duy nhất bộ Material Symbols Rounded và chuẩn hóa lựa chọn cũ', () => {
+  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ['material-rounded']);
+  assert.equal(ICON_PACK_DEF, 'material-rounded');
+  assert.match(ICON_PACKS[0]!.desc, /Material Symbols/);
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const legacyPacks = ['outline', 'solid', 'rounded', 'colored', 'ai-neural', 'glassy'];
   const values = new Map<string, string>(legacyPacks.map((pack) => [`tms_icon_pack_${pack}-user`, pack] as const));
@@ -70,8 +70,8 @@ test('icon pack: chỉ giữ duy nhất bộ Lucide Modern và chuẩn hóa lự
   try {
     for (const pack of legacyPacks) {
       const userId = `${pack}-user`;
-      assert.equal(getIconPack(userId), 'modern', `legacy pack ${pack} should normalize to Glassy`);
-      assert.equal(values.get(`tms_icon_pack_${userId}`), 'modern');
+      assert.equal(getIconPack(userId), 'material-rounded', `legacy pack ${pack} should normalize to Material Symbols Rounded`);
+      assert.equal(values.get(`tms_icon_pack_${userId}`), 'material-rounded');
     }
   } finally {
     if (original) Object.defineProperty(globalThis, 'localStorage', original);

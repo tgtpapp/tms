@@ -2,7 +2,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { ReaderError } from '../_shared/doc_reader.ts';
 import { loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
-import { AiProviderExecutionError, type ChatEnv, runAiChat } from '../_shared/ai_chat.ts';
+import { AiProviderExecutionError, isGeminiTextModel, type ChatEnv, runAiChat } from '../_shared/ai_chat.ts';
 import { loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
 import { knowledgeContextText, knowledgeSourceLines, loadAiIntelligenceContext, loadAiKnowledgeContext, persistKnowledgeSources } from '../_shared/ai_phase_context.ts';
@@ -377,11 +377,38 @@ Deno.serve(async (req) => {
         });
       },
     );
-    // Tất cả model Free đã xác minh được thử trước; model cấu hình tenant là phương án cuối.
+    const { data: policyRows, error: policyError } = await service!.rpc('svc_platform_ai_dispatch_policy', {
+      p_capability: 'text',
+    });
+    const policy = !policyError && Array.isArray(policyRows)
+      ? policyRows[0] as {
+        primary_model_id?: unknown;
+        fallback_model_ids?: unknown;
+        allow_paid_fallback?: unknown;
+        free_first?: unknown;
+        max_attempts?: unknown;
+        timeout_ms?: unknown;
+      } | undefined
+      : undefined;
+    const tenantAllowed = new Set(secret.allowedModels);
+    const dispatchModelOrder = [
+      ...(typeof policy?.primary_model_id === 'string' ? [policy.primary_model_id] : []),
+      ...(Array.isArray(policy?.fallback_model_ids)
+        ? policy.fallback_model_ids.filter((model): model is string => typeof model === 'string')
+        : []),
+    ].filter((model) => isGeminiTextModel(model) && tenantAllowed.has(model));
+    // Worker dùng cùng policy SA04; model trả phí chỉ được thêm khi policy bật rõ ràng
+    // và model đó nằm trong allowlist riêng của nhà xe.
     const env: ChatEnv = {
       geminiApiKey: secret.apiKey,
       geminiModel: secret.model,
       allowedGeminiModels: approvedFreeGeminiModels,
+      allowPaidFallback: policy?.allow_paid_fallback === true &&
+        dispatchModelOrder.includes(secret.model),
+      freeFirst: policy?.free_first !== false,
+      dispatchModelOrder,
+      dispatchMaxAttempts: typeof policy?.max_attempts === 'number' ? policy.max_attempts : 3,
+      dispatchTimeoutMs: typeof policy?.timeout_ms === 'number' ? policy.timeout_ms : 30_000,
       tenantKeyOnly: true,
       allowModelFallback: true,
       timeoutMs: 45_000,

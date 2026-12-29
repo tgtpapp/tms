@@ -5821,3 +5821,21 @@ html .side-link:not(.on):not(.nav-alert) .fi {
 }
 
 
+
+
+/* Mobile menu must reserve space in the actual scrolling menu, not only .main (Premium uses display:contents). */
+@media (max-width: 719px) {
+  .adm {
+    /* The fixed .mtab-bar overlays the document. Keep every final menu row
+       scrollable above it even when body.has-ai-fab is absent. */
+    padding-bottom: calc(160px + env(safe-area-inset-bottom)) !important;
+    scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .adm-row {
+    scroll-margin-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  body.has-music .adm { padding-bottom: calc(240px + env(safe-area-inset-bottom)) !important; }
+  body.has-music-big .adm { padding-bottom: calc(380px + env(safe-area-inset-bottom)) !important; }
+  body.has-ai-fab.has-music .adm { padding-bottom: calc(260px + env(safe-area-inset-bottom)) !important; }
+  body.has-ai-fab.has-music-big .adm { padding-bottom: calc(400px + env(safe-area-inset-bottom)) !important; }
+}

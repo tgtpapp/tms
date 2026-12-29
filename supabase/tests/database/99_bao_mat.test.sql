@@ -27,9 +27,19 @@ select is(array(select distinct p.tablename::text from pg_policies p
                 where p.schemaname = 'public' and p.cmd in ('INSERT', 'ALL', 'UPDATE')
                   and coalesce(p.with_check, p.qual, '') !~ '(current_tenant_id|is_platform_admin|auth\.uid)' order by 1), '{}'::text[],
           'Chính sách thêm / sửa của bảng nhà xe đều ép đúng nhà xe');
+-- Policy explicit-deny (USING false / WITH CHECK false) không cấp quyền truy cập;
+-- chỉ báo lỗi khi policy anon/public có ít nhất một nhánh thực sự cho phép truy cập.
 select is(array(select p.tablename || '.' || p.policyname from pg_policies p
-                where p.schemaname = 'public' and ('anon' = any (p.roles) or 'public' = any (p.roles)) order by 1), '{}'::text[],
-          'Không có chính sách RLS mở cho anon / public');
+                where p.schemaname = 'public' and ('anon' = any (p.roles) or 'public' = any (p.roles))
+                  and not (
+                    (p.cmd in ('SELECT', 'DELETE') and coalesce(p.qual, 'true') = 'false')
+                    or (p.cmd = 'INSERT' and coalesce(p.with_check, 'true') = 'false')
+                    or (p.cmd in ('UPDATE', 'ALL')
+                        and coalesce(p.qual, 'true') = 'false'
+                        and coalesce(p.with_check, p.qual, 'true') = 'false')
+                  )
+                order by 1), '{}'::text[],
+          'Không có chính sách RLS mở cho anon / public (policy explicit-deny được phép)');
 
 -- 4. Hàm SECURITY DEFINER phải dùng search_path rỗng; event trigger hệ thống chỉ dùng pg_catalog.
 -- Không chỉ kiểm tra có cấu hình: search_path=public hoặc schema khác vẫn có thể bị giả mạo đối tượng.

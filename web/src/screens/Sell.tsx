@@ -1,6 +1,7 @@
 // Bán vé tại quầy: chọn chuyến → chọn chặng → bấm ghế (giữ ngay, chống bán trùng) → thông tin khách →
 // thu tiền ngay hoặc đặt chỗ trả sau → in vé. Danh sách khách theo chuyến, tiền mặt đã thu hôm nay.
 import { SeatNameCtx, useSeatName, useSeatNames } from '../lib/seatNames';
+import { AppIcon } from '../components/MenuIcon';
 import { TRIP_COLOR_VARS } from '../lib/tripColor';
 import { PrintHead } from '../components/PrintHead';
 import { RouteCards, RouteViewToggle, useRouteView } from '../components/RouteCards';
@@ -337,7 +338,7 @@ export function SellScreen({ ctx, perms }: { ctx: AccountContext; perms: Permiss
       {/* Thanh tìm kiếm toàn cục: cùng lưới cột với khung lịch (.vx) để ô tìm kiếm + dropdown căn thẳng mép trái/phải với lịch */}
       <div className="gs-bar">
         <div className="gs-find">
-          <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
+          <label className="dv-sbar"><AppIcon name="search" />
             <input type="search" autoComplete="off" value={finding}
                    onChange={(e) => { setFinding(e.target.value); setGsOpen(true); }}
                    onFocus={() => setGsOpen(true)}
@@ -2081,9 +2082,7 @@ function TicketHistory({ bookingId, stopName }: { bookingId: string; stopName: (
 
 function PrinterIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M6 9V3h12v6" /><rect x="3" y="9" width="18" height="8" rx="2" /><path d="M6 14h12v7H6z" />
-    </svg>
+    <AppIcon name="printer" size={14} />
   );
 }
 

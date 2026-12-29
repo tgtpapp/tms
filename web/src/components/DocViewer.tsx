@@ -1,6 +1,7 @@
 // Xem hồ sơ như app cũ: cửa sổ có tiêu đề, ảnh xem trước của tài liệu, nút "Xem lớn", "Tải về", "Đóng".
 // PDF scan / PDF do app tạo: lấy ảnh từng trang (JPEG) ngay trong file để xem trước, không cần thư viện.
 import { useEffect, useMemo, useState } from 'react';
+import { AppIcon } from './MenuIcon';
 import { pdfPageImages } from '../lib/pdfImages';
 import { pdfAllPages, pdfThumb } from '../lib/pdfRender';
 import { Modal } from './Modal';
@@ -116,8 +117,8 @@ export function DocViewer({ title, name, mime, b64, onClose }: { title: string; 
           </button>
         ) : <div className="doc-thumb empty"><span>{isPdf ? 'PDF' : (name.split('.').pop() ?? '').toUpperCase() || 'Tệp'}</span><small>{name}</small></div>}
         <div className="actions">
-          <button className="btn" onClick={openBig}><i className="fi fi-rr-eye" aria-hidden="true" /> Xem lớn</button>
-          <button className="btn" onClick={() => openBase64(name, mime, b64, true)}><i className="fi fi-rr-download" aria-hidden="true" /> Tải về</button>
+          <button className="btn" onClick={openBig}><AppIcon name="eye" /> Xem lớn</button>
+          <button className="btn" onClick={() => openBase64(name, mime, b64, true)}><AppIcon name="download" /> Tải về</button>
         </div>
         <button className="btn doc-close" onClick={onClose}>Đóng</button>
       </div>

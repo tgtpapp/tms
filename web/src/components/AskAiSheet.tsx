@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import './AskAiSheet.css';
+import { AppIcon } from './MenuIcon';
 
 /* ============================================================================
    AskAiSheet — khung "Hỏi AI" kiểu Gemini Overlay Sheet (bottom sheet mobile,
@@ -69,95 +70,16 @@ function SparkIcon({ size = 22 }: { size?: number }) {
   );
 }
 
-function IconDotsV() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <circle cx="12" cy="5.6" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="12" cy="18.4" r="1.7" />
-    </svg>
-  );
-}
-
-function IconX({ size = 18 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  );
-}
-
-/** Sổ + bút: hội thoại mới */
-function IconNewChat() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3.5" y="3.5" width="13.5" height="17" rx="2.5" />
-      <path d="M7.5 3.5v17" />
-      <path d="M14.6 15.2l5-5 2.2 2.2-5 5-2.9.7.7-2.9Z" />
-    </svg>
-  );
-}
-
-function IconThumbUp() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M7 10.8v9.2H4.6A1.6 1.6 0 0 1 3 18.4v-6a1.6 1.6 0 0 1 1.6-1.6H7Z" />
-      <path d="M7 10.8l4.1-7A1.75 1.75 0 0 1 14.3 5.6L13.5 10h5.6a2 2 0 0 1 2 2.4l-1.3 5.6a2 2 0 0 1-2 1.6H7" />
-    </svg>
-  );
-}
-
-function IconThumbDown() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M17 13.2V4H19.4A1.6 1.6 0 0 1 21 5.6v6a1.6 1.6 0 0 1-1.6 1.6H17Z" />
-      <path d="M17 13.2l-4.1 7a1.75 1.75 0 0 1-3.2-1.8l.8-4.4H5a2 2 0 0 1-2-2.4l1.3-5.6a2 2 0 0 1 2-1.6H17" />
-    </svg>
-  );
-}
-
-function IconRefresh() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M20 12a8 8 0 1 1-2.4-5.7" />
-      <path d="M20.4 2.8v4.2h-4.2" />
-    </svg>
-  );
-}
-
-function IconCopy() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15V6a2 2 0 0 1 2-2h9" />
-    </svg>
-  );
-}
-
-function IconDotsH() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" />
-    </svg>
-  );
-}
-
-function IconMic() {
-  return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 15a3.5 3.5 0 0 0 3.5-3.5V6a3.5 3.5 0 0 0-7 0v5.5A3.5 3.5 0 0 0 12 15Z" />
-      <path d="M18 11.5a6 6 0 0 1-12 0" />
-      <path d="M12 17.5V21" />
-    </svg>
-  );
-}
-
-function IconArrowUp() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 19V5" />
-      <path d="M6 11l6-6 6 6" />
-    </svg>
-  );
-}
+function IconDotsV() { return <AppIcon name="more-vertical" size={18} />; }
+function IconX({ size = 18 }: { size?: number }) { return <AppIcon name="close" size={size} />; }
+function IconNewChat() { return <AppIcon name="new-chat" size={18} />; }
+function IconThumbUp() { return <AppIcon name="thumb-up" size={16} />; }
+function IconThumbDown() { return <AppIcon name="thumb-down" size={16} />; }
+function IconRefresh() { return <AppIcon name="refresh" size={16} />; }
+function IconCopy() { return <AppIcon name="copy" size={16} />; }
+function IconDotsH() { return <AppIcon name="more-horizontal" size={16} />; }
+function IconMic() { return <AppIcon name="mic" size={19} />; }
+function IconArrowUp() { return <AppIcon name="arrow-up" size={18} />; }
 
 /* ---------------- Markdown sạch: render ra ReactNode (không dùng HTML injection) ---------------- */
 

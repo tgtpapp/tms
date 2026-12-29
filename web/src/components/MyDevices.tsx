@@ -1,5 +1,6 @@
 // Quản lý thiết bị đăng nhập (như Zalo): thiết bị này, thiết bị khác đang đăng nhập; đăng xuất từng thiết bị hoặc tất cả.
 import { useCallback, useEffect, useState } from 'react';
+import { AppIcon } from './MenuIcon';
 import { errMsg, rpc } from '../lib/supabase';
 import { useToast } from '../lib/toast';
 import { deviceName } from '../lib/device';
@@ -45,7 +46,7 @@ export function MyDevices() {
     const d = deviceName(s.user_agent);
     return (
       <li key={s.id} className="item dev-row">
-        <i className={`fi ${d.mobile ? 'fi-rr-mobile-notch' : 'fi-rr-computer'}`} aria-hidden="true" />
+        <AppIcon name={d.mobile ? 'mobile-notch' : 'computer'} />
         <div className="grow">
           <b>{d.name}</b>{s.is_current && <span className="badge">Thiết bị này</span>}
           <div className="small muted">Đăng nhập {new Date(s.created_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric', hour12: false })}
@@ -67,7 +68,7 @@ export function MyDevices() {
       <ul className="list">{cur.map(row)}</ul>
       <h3 className="section-title">Thiết bị khác đang đăng nhập ({others.length})</h3>
       {others.length === 0 ? <p className="muted small">Không có thiết bị nào khác.</p> : <ul className="list">{others.map(row)}</ul>}
-      {others.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => void out(null)}><i className="fi fi-rr-sign-out-alt" aria-hidden="true" /> Đăng xuất tất cả thiết bị khác</button>}
+      {others.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => void out(null)}><AppIcon name="sign-out-alt" /> Đăng xuất tất cả thiết bị khác</button>}
     </section>
   );
 }

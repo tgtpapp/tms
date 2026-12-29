@@ -54,6 +54,7 @@
 | **SA08** | Bảo mật nền tảng: platform RBAC, OTP/MFA, login lockout, audit, secret vault | `AdminLogin.tsx`, `SuperAdminAccounts.tsx`, `SuperAdminAudit.tsx`; platform-auth/admin-users và migrations platform RBAC/audit/OTP | Là cross-cutting security scope; không đồng nhất với M07 tenant RBAC |
 | **SA09** | Tích hợp nền tảng và di dời server | `screens/SuperAdminMigration.tsx`, Edge Function `platform-migration`, migration adapter và `lib/superAdmin.ts` | Backup/dry-run/cutover/rollback; hành động thật cần approval theo CLAUDE |
 | **SA10** | Dashboard/báo cáo metadata nền tảng | `screens/SuperAdminOverview.tsx`, `lib/superAdmin.ts`, `platform-health` | Cùng màn hình SA06; phân loại theo phần health vs tenant/platform metrics |
+| **SA11** | TMS Wallet & SMS Billing: quản lý số dư nền tảng, nạp VietQR, xác nhận tiền vào, cấu hình đơn giá SMS, sổ cái bất biến, hạn mức và lịch sử gửi OTP | `screens/SuperAdminWallet.tsx` (sẽ bổ sung), RPC/Edge contracts riêng cho wallet và SMS gateway (chưa triển khai) | Chỉ Super Admin xem/quản lý tài chính nền tảng; TMS tenant chỉ gọi luồng xác minh SMS và nhận kết quả, không có UI ví/số dư/nạp tiền. Không tự cộng tiền khi chỉ quét QR; chỉ ghi có sau webhook/giao dịch ngân hàng xác thực. |
 
 **App boundary:** `web/admin.html` + `web/src/admin.tsx` là entrypoint riêng. `SuperAdminControlCenter.tsx` là điều hướng dùng bởi cổng này. Không gán các file này vào M07 hoặc M09 tenant chỉ vì có tên Admin/AI.
 

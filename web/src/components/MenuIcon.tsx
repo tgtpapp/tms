@@ -20,17 +20,17 @@ const ICONS: Record<string, string> = {
 const readAppliedPack = () => (typeof document !== 'undefined' ? (document.documentElement.getAttribute('data-icon-pack') as IconPackId | null) : null) ?? 'material-rounded';
 const AI_SHAPE: Record<string, string> = {
   'calendar-day': 'calendar', 'location-arrow': 'location', 'steering-wheel': 'steering',
-  ticket: 'ticket', 'file-signature': 'signature', 'shield-exclamation': 'warning',
+  ticket: 'ticket', 'file-signature': 'signature', 'shield-exclamation': 'shieldWarning',
   'gas-pump': 'fuel', road: 'road', tools: 'tools', 'chart-histogram': 'chart',
   bus: 'bus', route: 'route', 'id-badge': 'badge', 'clipboard-list': 'clipboard',
   'calendar-check': 'timesheet', sitemap: 'network', building: 'building',
   'document-signed': 'document', folder: 'folder', camera: 'camera', users: 'users',
   'shield-check': 'shieldCheck', settings: 'settings', 'time-past': 'history',
   user: 'user', headset: 'headset', play: 'play', qrcode: 'qr', computer: 'computer',
-  'grid': 'grid', 'video-camera': 'video', compress: 'expand', expand: 'expand',
+  'grid': 'grid', 'video-camera': 'video', compress: 'compress', expand: 'expand',
   info: 'info', lock: 'lock', refresh: 'refresh', exclamation: 'warning', plus: 'plus',
-  copy: 'copy', eye: 'eye', 'stop-circle': 'stop', 'wifi-slash': 'wifi',
-  'volume-mute': 'volume', volume: 'volume', mobile: 'mobile', 'mobile-notch': 'mobile',
+  copy: 'copy', eye: 'eye', 'stop-circle': 'stop', 'wifi-slash': 'wifiOff',
+  'volume-mute': 'mute', volume: 'volume', mobile: 'mobile', 'mobile-notch': 'mobile',
   'sign-out-alt': 'logout', download: 'download', search: 'search', clock: 'clock',
 };
 export function MenuIcon({ name }: { name: string }) {
@@ -52,5 +52,5 @@ export function MenuIcon({ name }: { name: string }) {
   return <span className="material-symbols-rounded tms-menu-icon" aria-hidden="true">{ICONS[name] ?? 'help'}</span>;
 }
 export function Chevron() {
-  return <span className="material-symbols-rounded adm-chev" aria-hidden="true">chevron_right</span>;
+  return <span className="adm-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg></span>;
 }

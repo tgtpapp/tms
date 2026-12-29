@@ -1,0 +1,308 @@
+name: TMS Test Environment
+
+# Môi trường kiểm thử dùng chung, tái sử dụng: bootstrap → start → health → test → stop.
+# Workflow này KHÔNG thay thế cổng nghiệm thu trong ci.yml. Nó chứng minh môi trường
+# chuẩn (unit/db/e2e) hoạt động, đo khả năng tái sử dụng và kiểm tra cách ly giữa
+# hai môi trường chạy song song.
+# Quy trình và khóa cache: docs/TEST_ENVIRONMENT.md
+on:
+  workflow_call:
+    inputs:
+      env_id:
+        description: 'Mã môi trường (mặc định suy ra từ PR/ref). Dùng chung cho mọi job của lần gọi.'
+        required: false
+        type: string
+        default: ''
+      tier:
+        description: 'unit | edge | db | e2e | all'
+        required: false
+        type: string
+        default: 'unit'
+      full_stack:
+        description: 'Khởi động Supabase local và chạy health check đầy đủ'
+        required: false
+        type: boolean
+        default: false
+      isolation_probe:
+        description: 'Chạy hai môi trường song song để chứng minh cách ly'
+        required: false
+        type: boolean
+        default: false
+      recovery_probe:
+        description: 'Cố tình làm hỏng cache/trạng thái để kiểm tra khả năng phục hồi'
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      env_id:
+        description: Mã môi trường đã dùng
+        value: ${{ jobs.plan.outputs.env_id }}
+      tier:
+        description: Tầng kiểm thử đã chạy
+        value: ${{ jobs.plan.outputs.tier }}
+  pull_request:
+    paths:
+      - '.github/scripts/test-env/**'
+      - '.github/actions/**'
+      - '.github/workflows/tms-test-env.yml'
+      - 'docs/TEST_ENVIRONMENT.md'
+  workflow_dispatch:
+    inputs:
+      env_id:
+        description: 'Mã môi trường (để trống = suy ra từ ref)'
+        required: false
+        type: string
+        default: ''
+      tier:
+        description: 'Tầng kiểm thử'
+        required: true
+        type: choice
+        default: 'all'
+        options: [unit, edge, db, e2e, all]
+      isolation_probe:
+        description: 'Chạy hai môi trường song song'
+        required: false
+        type: boolean
+        default: false
+      recovery_probe:
+        description: 'Kiểm tra phục hồi khi cache/trạng thái hỏng'
+        required: false
+        type: boolean
+        default: false
+  schedule:
+    # 18:10 UTC = 01:10 giờ Việt Nam: kiểm tra môi trường chuẩn mỗi ngày.
+    - cron: '10 18 * * *'
+
+permissions:
+  contents: read
+
+# Hai lần chạy của CÙNG một môi trường không được chồng lên nhau; môi trường khác
+# nhau vẫn chạy song song. Khóa file trong CLI là lớp bảo vệ thứ hai (cùng máy).
+concurrency:
+  group: tms-test-env-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || inputs.env_id || github.ref_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SUPABASE_CLI_VERSION: 3.2.0
+  # Không bao giờ dùng secret Production trong môi trường thử nghiệm.
+  TMS_TEST_ENV_CI: 'true'
+
+jobs:
+  tooling-tests:
+    name: Kiểm thử bộ công cụ môi trường
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Kiểm tra cú pháp công cụ
+        run: |
+          node --check .github/scripts/test-env/cli.mjs
+          for file in .github/scripts/test-env/lib/*.mjs; do node --check "$file"; done
+      - name: Chạy kiểm thử bộ công cụ (không cần Docker/Supabase)
+        run: node --test .github/scripts/test-env/*.test.mjs
+      - name: Doctor — dấu vân tay và bảo vệ Production
+        run: node .github/scripts/test-env/cli.mjs doctor
+
+  plan:
+    name: Lập kế hoạch môi trường
+    needs: [tooling-tests]
+    runs-on: ubuntu-latest
+    outputs:
+      env_id: ${{ steps.plan.outputs.env_id }}
+      tier: ${{ steps.plan.outputs.tier }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Xác định mã môi trường và tầng kiểm thử
+        id: plan
+        env:
+          INPUT_ENV_ID: ${{ inputs.env_id }}
+          INPUT_TIER: ${{ inputs.tier }}
+        run: |
+          env_id="$INPUT_ENV_ID"
+          tier="${INPUT_TIER:-unit}"
+          if [ -z "$env_id" ]; then
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              env_id="pr-${{ github.event.pull_request.number }}"
+            else
+              env_id="${{ github.ref_name }}"
+            fi
+          fi
+          if [ "${{ github.event_name }}" = "schedule" ]; then tier="db"; fi
+          echo "env_id=$env_id" >> "$GITHUB_OUTPUT"
+          echo "tier=$tier" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.isolation_probe }}" = "true" ]; then
+            # Hai môi trường khác mã: mỗi bên có dải cổng, workdir và docker project riêng.
+            matrix="[\"$env_id-a\",\"$env_id-b\"]"
+          else
+            matrix="[\"$env_id\"]"
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "Môi trường: $env_id · tầng: $tier · ma trận: $matrix"
+      - name: Xuất dấu vân tay và khóa cache (đối chiếu giữa các lần chạy)
+        run: node .github/scripts/test-env/cli.mjs fingerprint
+      - name: In kế hoạch chạy (cổng, bước, tái sử dụng)
+        env:
+          PLAN_TIER: ${{ inputs.tier }}
+        run: |
+          tier="${PLAN_TIER:-unit}"
+          if [ "${{ github.event_name }}" = "schedule" ]; then tier="db"; fi
+          node .github/scripts/test-env/cli.mjs plan --tier "$tier" --env-id "${{ steps.plan.outputs.env_id }}"
+
+  environment:
+    name: Môi trường ${{ matrix.env_id }} · ${{ needs.plan.outputs.tier }}
+    needs: [plan]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        env_id: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TMS_TEST_ENV_ID: ${{ matrix.env_id }}
+      TIER: ${{ needs.plan.outputs.tier }}
+      FULL_STACK: ${{ (inputs.full_stack == true || needs.plan.outputs.tier == 'db' || needs.plan.outputs.tier == 'e2e' || needs.plan.outputs.tier == 'all' || github.event_name == 'schedule') && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node (không cài dependency — để CLI bootstrap quyết định)
+        uses: ./.github/actions/tms-node-setup
+        with:
+          install: 'false'
+      - name: Khôi phục trạng thái môi trường của lần chạy trước
+        uses: actions/cache@v4
+        with:
+          path: .tms-test-env/envs/${{ matrix.env_id }}
+          key: tms-test-env-state-${{ matrix.env_id }}-${{ hashFiles('web/package-lock.json', 'supabase/config.toml', 'supabase/migrations/**') }}
+          restore-keys: |
+            tms-test-env-state-${{ matrix.env_id }}-
+      - name: Lấy khóa cấu hình (bảo vệ Production trước khi làm gì khác)
+        run: node .github/scripts/test-env/cli.mjs doctor
+      - name: Bootstrap môi trường (lần 1 — cài khi cần)
+        run: node .github/scripts/test-env/cli.mjs bootstrap
+      - name: Bootstrap lần 2 — chứng minh tái sử dụng, không cài lại
+        run: node .github/scripts/test-env/cli.mjs bootstrap --assert-reuse
+      - name: Cài Supabase CLI và Deno khi tầng cần
+        if: env.FULL_STACK == 'true' || env.TIER == 'edge' || env.TIER == 'all'
+        uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - uses: denoland/setup-deno@v2
+        if: env.TIER == 'edge' || env.TIER == 'all'
+        with:
+          deno-version: v2.x
+          cache: true
+      - name: Cài trình duyệt Playwright (tầng e2e)
+        if: env.TIER == 'e2e' || env.TIER == 'all'
+        run: node .github/scripts/test-env/cli.mjs bootstrap --browsers
+      - name: Khởi động Supabase local cách ly (cổng/workdir riêng)
+        if: env.FULL_STACK == 'true'
+        run: node .github/scripts/test-env/cli.mjs start
+      - name: Health check toàn bộ thành phần
+        run: |
+          if [ "$FULL_STACK" = "true" ]; then
+            node .github/scripts/test-env/cli.mjs health --expect-stack --require supabase-cli,docker,psql
+          else
+            node .github/scripts/test-env/cli.mjs health
+          fi
+      - name: Chạy kiểm thử theo tầng
+        run: node .github/scripts/test-env/cli.mjs test --tier "$TIER"
+      - name: Reset dữ liệu kiểm thử (chứng minh reset an toàn, chỉ database cục bộ)
+        if: env.FULL_STACK == 'true'
+        run: |
+          node .github/scripts/test-env/cli.mjs reset
+          node .github/scripts/test-env/cli.mjs health --expect-stack --require supabase-api,supabase-db
+      - name: Trạng thái môi trường sau khi chạy
+        if: always()
+        run: node .github/scripts/test-env/cli.mjs status
+      - name: Dừng môi trường (không xoá dữ liệu dùng lại được)
+        if: always()
+        run: node .github/scripts/test-env/cli.mjs stop
+      - name: Lưu log và báo cáo để truy vết
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-env-${{ matrix.env_id }}
+          path: |
+            .tms-test-env/envs/${{ matrix.env_id }}/reports/*.json
+            .tms-test-env/envs/${{ matrix.env_id }}/logs/*.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  recovery:
+    name: Phục hồi khi cache/trạng thái hỏng
+    needs: [plan, environment]
+    if: >-
+      always() && (inputs.recovery_probe == true || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    env:
+      TMS_TEST_ENV_ID: ${{ needs.plan.outputs.env_id }}-recovery
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Bootstrap lần đầu
+        run: node .github/scripts/test-env/cli.mjs bootstrap
+      - name: Làm hỏng trạng thái và cache marker (mô phỏng cache hỏng)
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            fs.writeFileSync(".tms-test-env/envs/${{ needs.plan.outputs.env_id }}-recovery/state.json", "{corrupted");
+            if (fs.existsSync("web/node_modules/.tms-node-modules-key")) fs.rmSync("web/node_modules/.tms-node-modules-key");
+            fs.rmSync("web/node_modules/vite", { recursive: true, force: true });
+            console.log("Đã làm hỏng trạng thái + marker cache");
+          '
+      - name: Bootstrap phải tự phục hồi bằng cài sạch (không được báo xanh giả)
+        run: |
+          set -o pipefail
+          output="$(node .github/scripts/test-env/cli.mjs bootstrap 2>&1)"
+          echo "$output"
+          if echo "$output" | grep -q "REUSE dependencies"; then
+            echo "::error::Bootstrap đã tái sử dụng dependency trong khi node_modules bị hỏng."
+            exit 1
+          fi
+          test -f web/node_modules/vite/package.json
+          test -f web/node_modules/.tms-node-modules-key
+          echo "Phục hồi đúng: đã cài sạch lại và ghi lại khóa."
+      - name: Health lại sau phục hồi
+        run: node .github/scripts/test-env/cli.mjs health
+      - name: Lưu log phục hồi
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-env-recovery
+          path: .tms-test-env/envs/*/reports/*.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  gate:
+    name: Cổng nghiệm thu môi trường kiểm thử
+    needs: [tooling-tests, plan, environment, recovery]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Xác minh mọi job liên quan đều đạt
+        env:
+          TOOLING: ${{ needs.tooling-tests.result }}
+          PLAN: ${{ needs.plan.result }}
+          ENV_RESULT: ${{ needs.environment.result }}
+          RECOVERY: ${{ needs.recovery.result }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$TOOLING" = success ] || fail "Bộ công cụ môi trường không đạt: $TOOLING"
+          [ "$PLAN" = success ] || fail "Không lập được kế hoạch môi trường: $PLAN"
+          [ "$ENV_RESULT" = success ] || fail "Môi trường kiểm thử không đạt: $ENV_RESULT"
+          # recovery chỉ chạy theo lịch/dispatch; nếu chạy thì phải đạt.
+          [ "$RECOVERY" = success ] || [ "$RECOVERY" = skipped ] || fail "Phục hồi môi trường không đạt: $RECOVERY"
+          echo "TMS TEST ENVIRONMENT PASS — môi trường tái sử dụng, cách ly và phục hồi đều đạt."

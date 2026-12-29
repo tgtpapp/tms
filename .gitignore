@@ -172,3 +172,6 @@ web/.env.local
 # Local review tooling and Python test caches
 .gemini/
 __pycache__/
+
+# Môi trường kiểm thử tái sử dụng (trạng thái, workdir Supabase, log, báo cáo)
+.tms-test-env/

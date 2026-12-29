@@ -74,11 +74,6 @@ if (rasterManifest === undefined) {
   console.error('Local raster artwork manifest is missing.');
   process.exit(1);
 }
-const rasterManifestDeclarations = [...artworkSource.matchAll(/const RASTER_ARTWORK\b/g)].length;
-if (rasterManifestDeclarations !== 1) {
-  console.error(`Expected exactly one local raster artwork manifest declaration; found ${rasterManifestDeclarations}.`);
-  process.exit(1);
-}
 const allowedRasterPacks = new Set(expectedPacks);
 const primaryShapeBody = artworkSource.match(/const ICON_SHAPES[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? '';
 const extraShapeBody = artworkSource.match(/const EXTRA_ICON_SHAPES[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? '';

@@ -25,7 +25,7 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
     };
   }, [userId]);
   if (!userId) return <section className="card form"><p className="muted">Tài khoản chưa xác định nên chưa lưu được bộ icon.</p></section>;
-  const pick = (id: IconPackId) => { setIconPack(userId, id); setCur(id); };
+  const pick = (id: IconPackId) => { if (id !== ICON_PACK_DEF) return; setIconPack(userId, id); setCur(id); };
   const reset = () => { resetIconPack(userId); setCur(ICON_PACK_DEF); };
   return (
     <section className="card form ip-wrap">
@@ -34,16 +34,17 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
           <h2>Tùy chỉnh icon</h2>
           <button type="button" className="btn small" onClick={reset}>Khôi phục mặc định</button>
         </div>
-        <p className="muted small">Material Symbols Rounded: bộ icon bo tròn đồng bộ, thay glyph Pastel cũ bằng biểu tượng mới thực sự.</p>
+        <p className="muted small">Danh mục gồm 10 bộ đã yêu cầu xem trước. Các bộ 01–10 đang ở chế độ preview; chỉ Material Symbols Rounded hiện được tích hợp và áp dụng thực tế.</p>
       </header>
       <div className="ip-grid" role="radiogroup" aria-label="Bộ icon">
         {ICON_PACKS.map((p) => (
-          <button key={p.id} type="button" role="radio" aria-checked={cur === p.id} className={cur === p.id ? 'ip-card on' : 'ip-card'} onClick={() => pick(p.id)}>
+          <button key={p.id} type="button" role="radio" aria-checked={cur === p.id} aria-disabled={p.id !== ICON_PACK_DEF} disabled={p.id !== ICON_PACK_DEF} className={cur === p.id ? 'ip-card on' : 'ip-card'} onClick={() => pick(p.id)}>
             <span className="ip-prev" data-ip-prev={p.id}>
               {SAMPLE.map((name) => <MenuIcon key={name} name={name} />)}
             </span>
             <b>{p.name}{p.id === ICON_PACK_DEF ? ' (mặc định)' : ''}</b>
             <small>{p.desc}</small>
+            {p.id !== ICON_PACK_DEF && <small className="muted">Chưa kích hoạt · chờ hoàn thiện artwork và renderer riêng</small>}
           </button>
         ))}
       </div>

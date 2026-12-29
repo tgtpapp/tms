@@ -61,7 +61,7 @@ test('icon pack: chỉ giữ duy nhất bộ Kính mờ Pastel và chuẩn hóa 
   assert.match(ICON_PACKS[0]!.desc, /kính mờ/);
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const legacyPacks = ['outline', 'solid', 'rounded', 'colored', 'ai-neural'];
-  const values = new Map<string, string>(legacyPacks.map((pack) => [`tms_icon_pack_${pack}-user`, pack]));
+  const values = new Map<string, string>(legacyPacks.map((pack) => [`tms_icon_pack_${pack}-user`, pack] as const));
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => { values.set(key, value); },

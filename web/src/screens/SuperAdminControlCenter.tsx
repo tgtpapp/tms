@@ -42,6 +42,12 @@ const NAV_GROUPS: { label: string; items: { key: Tab; label: string; hint: strin
     ],
   },
   {
+    label: 'Tài chính nền tảng',
+    items: [
+      { key: 'wallet', label: 'TMS Wallet & SMS', hint: 'Số dư nền tảng, nạp tiền và chi phí OTP SMS', icon: '₫' },
+    ],
+  },
+  {
     label: 'AI & tự động hóa',
     items: [
       { key: 'ai_models', label: 'Nhà cung cấp & mô hình AI', hint: 'Danh mục mô hình và thứ tự dự phòng', icon: '✳' },
@@ -58,7 +64,8 @@ const SCREEN: Record<Tab, ComponentType> = {
   migration: SuperAdminMigration,
   accounts: SuperAdminAccounts,
   audit: SuperAdminAudit,
-  self_healing: SuperAdminSelfHealing,\n  wallet: SuperAdminWallet,
+  self_healing: SuperAdminSelfHealing,
+  wallet: SuperAdminWallet,
 };
 
 export function SuperAdminControlCenter() {

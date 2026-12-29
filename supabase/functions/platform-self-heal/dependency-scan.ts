@@ -86,16 +86,21 @@ export function scanPackageJson(path: string, content: string): ScanFinding[] {
   }
   // overrides (npm) / resolutions (yarn) cũng ghim được nguồn ngoài registry nên
   // phải kiểm tra như dependency thường. overrides lồng nhau nhiều cấp (hợp lệ
-  // trong npm để ghim dependency gián tiếp) được trải phẳng đệ quy — trải đúng
-  // một cấp như trước sẽ âm thầm bỏ qua spec từ cấp hai trở đi.
+  // trong npm để ghim dependency gián tiếp) được trải phẳng bằng stack lặp —
+  // không trần độ sâu (trần sẽ âm thầm bỏ qua spec sâu hơn trần), không đệ quy
+  // (tràn stack). Dữ liệu từ JSON.parse là cây hữu hạn không chu trình nên
+  // vòng lặp luôn kết thúc.
   const depSections = ["dependencies", "devDependencies", "optionalDependencies", "overrides", "resolutions"] as const;
-  const collectSpecs = (record: Record<string, unknown>, depth: number, out: Array<[string, unknown]>): void => {
-    if (depth > 8) return;
-    for (const [name, rawSpec] of Object.entries(record)) {
-      if (typeof rawSpec === "object" && rawSpec !== null && !Array.isArray(rawSpec)) {
-        collectSpecs(rawSpec as Record<string, unknown>, depth + 1, out);
-      } else {
-        out.push([name, rawSpec]);
+  const collectSpecs = (record: Record<string, unknown>, out: Array<[string, unknown]>): void => {
+    const stack: Array<Record<string, unknown>> = [record];
+    while (stack.length > 0) {
+      const current = stack.pop() as Record<string, unknown>;
+      for (const [name, rawSpec] of Object.entries(current)) {
+        if (typeof rawSpec === "object" && rawSpec !== null && !Array.isArray(rawSpec)) {
+          stack.push(rawSpec as Record<string, unknown>);
+        } else {
+          out.push([name, rawSpec]);
+        }
       }
     }
   };
@@ -103,7 +108,7 @@ export function scanPackageJson(path: string, content: string): ScanFinding[] {
     const deps = parsed[section];
     if (typeof deps !== "object" || deps === null || Array.isArray(deps)) continue;
     const flattened: Array<[string, unknown]> = [];
-    collectSpecs(deps as Record<string, unknown>, 0, flattened);
+    collectSpecs(deps as Record<string, unknown>, flattened);
     for (const [name, rawSpec] of flattened) {
       if (typeof rawSpec !== "string") continue;
       const line = lineOf(content, `"${name}"`);
@@ -140,7 +145,9 @@ function hostsFromResolvedUrls(content: string): Array<{ host: string; line: num
     // (opencollective/tidelift/github sponsors) không phải chuỗi cung ứng.
     if (!line.includes("resolved") && !line.includes("tarball:")) return;
     const match = line.match(/https?:\/\/([^\s"'/]+)/);
-    if (match) found.push({ host: match[1].toLowerCase(), line: index + 1 });
+    // Bỏ cổng (:443) trước khi đối chiếu host tin cậy — registry kèm cổng mặc
+    // định vẫn là registry; userinfo (user@host) không bị ảnh hưởng bởi luật này.
+    if (match) found.push({ host: match[1].toLowerCase().replace(/:\d+$/, ""), line: index + 1 });
   });
   return found;
 }

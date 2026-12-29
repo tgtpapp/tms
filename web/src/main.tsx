@@ -17,6 +17,7 @@ import './styles.css';
 import './motion.css';
 // Nạp cuối để màu pastel và glyph Uicons được áp dụng nhất quán, không dùng SVG tự vẽ.
 import './iconPacks.css';
+import 'lucide-react';
 // Lớp hoàn thiện giao diện Premium Enterprise: chỉ CSS, nạp sau styles.css để tinh chỉnh màu – khoảng cách – bảng – biểu mẫu.
 if (config.uiPremium) {
   document.documentElement.dataset.ui = 'premium';

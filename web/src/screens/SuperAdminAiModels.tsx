@@ -81,7 +81,7 @@ function buildDrafts(policies: PlatformAiDispatchPolicy[], rows: PlatformAiModel
   for (const cap of CAPABILITIES) {
     const policy = policies.find((p) => p.capability === cap);
     const eligible = rows
-      .filter((r) => r.capability === cap && r.enabled && r.production_allowed)
+      .filter((r) => r.provider === 'gemini' && r.capability === cap && r.enabled && r.production_allowed)
       .sort((a, b) => a.fallback_priority - b.fallback_priority || a.model_id.localeCompare(b.model_id))
       .map((r) => r.model_id);
     const ordered = [
@@ -597,7 +597,8 @@ export function SuperAdminAiModels() {
 
       {/* D. Điều phối AI */}
       <h3 className="sa04-h3">D. Điều phối AI</h3>
-      <p className="sa04-hint">Thứ tự chạy: model chính → dự phòng 1 → dự phòng 2 → tiếp theo. Chỉ fallback khi hết hạn mức, timeout, model không còn khả dụng hoặc lỗi máy chủ tạm thời; lỗi xác thực/quyền dừng ngay. Dùng nút lên/xuống để đổi thứ tự rồi xác nhận lưu.</p>
+      <p className="sa04-hint">Runtime M09 hiện chỉ nghiệm thu adapter Gemini và dùng khóa Gemini riêng của từng nhà xe. Groq, Cloudflare Workers AI và Mistral vẫn có thể đăng ký khóa/kiểm tra kết nối trong danh mục, nhưng chưa được đưa vào điều phối runtime cho đến khi adapter và kiểm thử cách ly dữ liệu được nghiệm thu. Chỉ model Gemini được phép xuất hiện trong thứ tự chính/dự phòng.</p>
+      <p className="sa04-hint">Thứ tự chạy: model chính → dự phòng 1 → dự phòng 2 → tiếp theo. Chỉ fallback khi hết hạn mức, timeout, model không còn khả dụng hoặc lỗi máy chủ tạm thời; lỗi xác thực/quyền dừng ngay. Model chưa xác minh miễn phí chỉ được dùng khi chính sách cho phép rõ ràng. Dùng nút lên/xuống để đổi thứ tự rồi xác nhận lưu.</p>
       {CAPABILITIES.map((cap) => {
         const draft = drafts?.[cap];
         if (!draft) return null;

@@ -727,3 +727,27 @@ Ba fix nằm ở tầng nối `index.ts`/UI (callback effectful, không có hàm
 
 ### 31.7 Deployment
 Vẫn **BLOCKED** y như §29/§30: kiểm tra tươi đầu vòng này remote vẫn chỉ có `20261228073458` ≡ repo `20261228150000_fix_ledger_balance_rls.sql`, Edge `platform-self-heal` vẫn v33 ACTIVE, heartbeat `ticked` 01:00:04Z (từ code v33 tiền §30). Các fix §30/§31 chỉ có hiệu lực runtime sau remedy của chủ sở hữu (repair + re-dispatch `deploy_production=true`, Edge > v33) rồi xác minh hậu deploy.
+
+---
+
+## §32 — Rà soát sâu vòng 5: `stop_status` có thể `verified_clear` giả khi RPC đếm slot lỗi (2026-12-29)
+
+### 32.1 Phạm vi rà vòng này
+Đọc đầu và đuôi `runRepositoryScan` (chọn tệp, adopt checkpoint, đối chiếu dependency advisory/CI, `finalizeScanOutcome`, nhánh lỗi giữ tiến độ), các helper lease (`claimScanLease` CAS, `releaseScanLease`), thân `stop_status` và đường `status` (race stale-scan, đối chiếu worker theo `display_title`), cùng toàn bộ mirror CLI `scan-local.ts` (202 dòng) để đối chiếu parity với đường Edge.
+
+### 32.2 Defect — bằng chứng dừng khẩn cấp xanh giả qua ép `?? 0`
+Trong `stop_status`: hai RPC `platform_self_heal_slot_active_count` chỉ lấy `.data` và ép `Number(data ?? 0)`. RPC lỗi (mạng/quyền/hàm hỏng) → `data` null → số slot active thành 0 tường minh giả; đủ điều kiện workflow trống là `summarizeStopEvidence` trả `verified_clear: true`, và UI (`verifyStop`) thông báo "Đã xác minh dừng: 0 workflow SA05 đang chạy, 0 slot hoạt động." trong khi chưa từng đếm được slot thật. Đây là dạng nguy hiểm nhất của lớp lỗi "không đọc được ≠ rỗng" (§30.3): bằng chứng *dừng khẩn cấp* — đường dùng để xác nhận lệnh Stop có hiệu lực — tự tạo xác nhận khi kênh đọc hỏng. Kèm theo: lượt đọc settings `stop_requested` cũng bỏ qua `error` (hiện UI chặn được nhờ cờ `stop_requested`, nhưng payload vẫn mang `verified_clear` không ngữ cảnh và trạng thái dừng sai).
+Sửa (fail-closed, nhất quán các đường 502 khác): settings đọc lỗi/thiếu row → 502 "từ chối kết luận đã dừng"; RPC đếm slot lỗi hoặc `data` không hữu hạn → 502 cùng thông điệp. UI `verifyStop` đã có sẵn `catch` → hiện thông báo lỗi thay vì kết luận. Hàm thuần `summarizeStopEvidence` tự thân đã an toàn (điều kiện `=== 0` loại NaN/số âm) nên không đổi; defect nằm ở call-site ép dữ liệu vắng mặt thành 0.
+
+### 32.3 Đã rà và đạt (không sửa)
+- **Đuôi `runRepositoryScan`**: Dependabot/CI không đọc được → `unavailable` trung thực và acceptance gates biến thành FAIL (§31); `complete` chỉ qua `finalizeScanOutcome` gồm cả `lockfileReadFailures`; nhánh lỗi cứng giữ nguyên tiến độ checkpoint đã lưu để lượt sau resume.
+- **`claimScanLease`**: CAS trên token cũ trong `details`, lỗi ghi → `{ error }` fail-closed; `releaseScanLease` có token guard (không xóa lease của tiến trình khác), best-effort với fallback tự hết hạn — đúng thiết kế.
+- **`status` stale-scan**: lease hết hạn + không có tiến độ checkpoint → `failure` tường minh kèm bằng chứng, không treo `running` vô hạn; có tiến độ → `partial` để tiếp tục. (Đường đọc checkpoint lỗi cũng rơi về `failure` — chiều cứng, chấp nhận được.)
+- **`scan-local.ts` parity**: bỏ qua symlink ở cả hai bộ thu thập (chống thoát thư mục), cổng M07 fail-closed giống Edge, công thức `complete` khớp Edge (gồm lockfile failures), chế độ baseline từ chối trên thay đổi M07/baseline chưa complete/tệp đổi chưa được bao phủ/phát hiện mới Critical-High, và ghi report ra đĩa *trước* khi throw khi chưa complete (bằng chứng tồn tại, exit code vẫn khác 0). Không phát hiện lệch parity nguy hiểm.
+- **`evaluateCronHealth(null)`**: heartbeat vắng mặt → `healthy: false` trung thực; đường heartbeat của `stop_status` vì thế không cần sửa.
+
+### 32.4 Kiểm chứng
+Fix nằm ở call-site `index.ts` (không có hàm thuần riêng) → cổng kiểm chứng là CI của PR (typecheck Deno + toàn bộ test SA05/web). Cân bằng ngoặc = 0; secret-grep file động = 0 khớp; consumer UI đã kiểm tra đường lỗi (nhận 502 → thông báo lỗi, không kết luận dừng).
+
+### 32.5 Deployment
+Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`, không version lạ nào sau `20270118`; heartbeat `ticked` 01:10:02Z từ Edge v33. Các fix §30–§32 chỉ có hiệu lực runtime sau remedy của chủ sở hữu (repair + re-dispatch `deploy_production=true`, Edge > v33) và xác minh hậu deploy.

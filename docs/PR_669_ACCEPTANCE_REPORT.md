@@ -2,8 +2,8 @@
 
 - **Ngày nghiệm thu:** 2026-12-29
 - **Phạm vi:** tiêu chí 1–9 trong [`docs/TEST_ENVIRONMENT.md`](TEST_ENVIRONMENT.md), cộng phần an toàn/bảo mật và hiệu năng.
-- **Nhánh nghiệm thu:** `arena/568451da-tms`, xuất phát từ `main@8a09d8cb` (= `f22b4331`, sau khi #674 đã merge).
-- **Kết luận ngắn:** **PASS 9/9 tiêu chí** với bằng chứng chạy thật; **7 lỗi được phát hiện và sửa trong đợt này** (2 lỗi nghiêm trọng: rò rỉ mật khẩu trong `status --json`, và unit test bị bỏ sót do danh sách cứng). Các tầng cần Docker/Supabase CLI/Deno (DB, migration, edge, E2E) **không chạy được trong sandbox nghiệm thu** — bằng chứng cho các tầng đó lấy từ log GitHub Actions, ghi rõ ở §6.
+- **Nhánh nghiệm thu:** `arena/568451da-tms`, dựa trên `origin/main@f22b4331` (main hiện tại khi nghiệm thu, đã chứa #674).
+- **Kết luận ngắn:** **PASS 9/9 tiêu chí** với bằng chứng chạy thật; **9 lỗi được phát hiện và sửa trong đợt này** (3 lỗi nghiêm trọng: rò rỉ mật khẩu trong `status --json`, unit test bị bỏ sót do danh sách cứng, và `cli.mjs plan` nổ vì gọi hàm đã xoá). Các tầng cần Docker/Supabase CLI/Deno (DB, migration, edge, E2E) **không chạy được trong sandbox nghiệm thu** — bằng chứng cho các tầng đó lấy từ log GitHub Actions, ghi rõ ở §6.
 
 ---
 
@@ -15,7 +15,7 @@ Nguyên tắc: **không chấp nhận mô tả, không chấp nhận "CI xanh" l
 2. **Thử phá** — cố tình tạo trạng thái sai (cache giả, lock đang giữ, tệp test hỏng, HTML không có dấu nhận dạng) và xác nhận hệ thống **báo đỏ**, không xanh giả.
 3. **Log CI thật** — run ID + job + kết luận, cho những tầng sandbox không chạy được.
 
-Bảy lỗi tìm thấy đều được sửa trong **một đợt** (§5), sau đó chạy lại toàn bộ kiểm thử trên bản đã sửa.
+Chín lỗi tìm thấy đều được sửa trong **một đợt** (§5), sau đó chạy lại toàn bộ kiểm thử trên bản đã sửa — và **chạy lại trong một bản clone sạch** (không `node_modules`, không trạng thái) để tái hiện đúng môi trường CI, vì lỗi #8 chỉ lộ ra khi lệnh thật sự được chạy.
 
 ---
 
@@ -37,7 +37,7 @@ Vì #669 tự nó không chứa mã, "nghiệm thu #669" được hiểu là **n
 | # | Tiêu chí | Kết luận | Bằng chứng chính |
 | --- | --- | --- | --- |
 | 1 | Sơ đồ môi trường + tài liệu bootstrap | **PASS** | `docs/TEST_ENVIRONMENT.md` §1 (sơ đồ ASCII có `bootstrap → verify-deps → start → health → test`), §3 (7 bước khởi tạo lần đầu). Chạy thật: `cli.mjs bootstrap` → exit 0, 5855 ms; `cli.mjs health` → exit 0, 14 check. |
-| 2 | Môi trường tái lập được | **PASS** | `plan`/`config` cho kết quả **byte-identical** qua nhiều lần chạy; cổng cấp theo dải xác định (`iso-a` 21930–21937, `iso-b` 25820–25827); `bootstrap --assert-reuse` → exit 0, 447 ms, `reuse · fingerprint-match`; contract test chặn đường dẫn tuyệt đối trong báo cáo/log. |
+| 2 | Môi trường tái lập được | **PASS** | `plan`/`config` chạy được và cho kết quả **byte-identical** qua nhiều lần chạy (sau khi sửa lỗi #8); cổng cấp theo dải xác định (`iso-a` 21930–21937, `iso-b` 25820–25827); `bootstrap --assert-reuse` → exit 0, 447 ms, `reuse · fingerprint-match`; contract test chặn đường dẫn tuyệt đối trong báo cáo/log. |
 | 3 | Tái sử dụng cache/dependency theo đúng fingerprint | **PASS** | Bộ xác minh duy nhất `.github/scripts/test-env/lib/installed-tree.mjs:49` (`verifyInstalledTree`), gọi từ `cli.mjs:243` (`cmdVerifyDeps`) và từ action `.github/actions/tms-node-setup/action.yml:76`. Thử phá 4 kiểu đều **bị từ chối** (thiếu cây, marker giả, marker lệch khóa, `npm ls` lỗi) — 7 test trong `installed-tree.test.mjs`. Đo: 5855 ms → **447 ms**. |
 | 4 | Chọn test không bỏ sót test bắt buộc | **PASS (sau khi sửa)** | `web/package.json:18` nay là `node --test "tests/unit/*.test.ts"`. Trước khi sửa: danh sách cứng 41 tệp → chạy **405** test, **bỏ sót `parcels.test.ts`**, liệt kê tệp không tồn tại `receipt.test.ts`. Sau khi sửa: **408/408 pass** (qua cả `npm run test:unit` và `cli.mjs test --tier unit`, log `test-unit-to-n-b.log`). Thử phá: thêm tệp test cố tình hỏng → `cli.mjs test --tier unit` exit 1, 9 dòng `::error::`, bước ghi `failed`. Contract test trong `contract.test.mjs` chặn quay lại danh sách cứng. |
 | 5 | Cô lập workspace/DB/dữ liệu khi chạy song song | **PASS** | Mỗi `TMS_TEST_ENV_ID` có thư mục riêng (`.tms-test-env/envs/<id>`), cổng riêng theo dải, DB/Storage/Studio tách theo cổng; khoá `deps-<id>`/`browsers-<id>`/`env-<id>` (`lib/lock.mjs:32`, `.tms-test-env/locks/<name>.lock/owner.json`). Kiểm: hai env `iso-a`/`iso-b` cấp cổng không giao nhau; giữ lock `deps-local` bằng tiến trình sống → `bootstrap` **từ chối** (in pid/host), lock quá 45 phút (`lock.mjs:11`) được thu hồi. 4 test trong `lock-guard.test.mjs`. |
@@ -71,7 +71,7 @@ Máy đo: sandbox Ubuntu, **Node 22.22.3**, đĩa cục bộ, cache npm đã ấ
 | `bootstrap` | **5855 ms** (`npm ci` 144 gói) | **447 ms** | `reuse · fingerprint-match` |
 | `verify-deps` | — | **~470 ms** | marker + `.package-lock.json` + `npm ls --depth=0` |
 | `test --tier unit` | **8036 ms** (408 test) | 8036 ms | kết quả test không bao giờ tái sử dụng |
-| Bộ công cụ `test-env` | **1.4 s** (106 test) | 1.4 s | chạy khi `.github/**` đổi |
+| Bộ công cụ `test-env` | **6.4 s** (121 test) | 6.4 s | chạy khi `.github/**` đổi |
 | Smoke test Preview | 0.3 s (6 test) | — | HTTP server cục bộ, không phụ thuộc mạng |
 | Kiểm tra YAML | **21 tệp hợp lệ** (20 workflow + 1 action) | — | trước khi sửa: 2 workflow không nạp được |
 
@@ -81,7 +81,7 @@ Máy đo: sandbox Ubuntu, **Node 22.22.3**, đĩa cục bộ, cache npm đã ấ
 
 | Chỉ số | Trước (`main`, `ci.yml` cũ) | Sau |
 | --- | --- | --- |
-| Job kiểm thử dùng chung | 121–142 s | 143 s (nay chạy thêm 106 test công cụ) |
+| Job kiểm thử dùng chung | 121–142 s | 143 s (nay chạy thêm 121 test công cụ) |
 | Toàn bộ run CI | 193–215 s | 211–220 s |
 | Số job `ci.yml` | 24 | **23** (gộp job trùng) |
 | `npm ci` trong job kiểm thử | 8 chỗ | 5 chỗ, đều thuộc job deploy/preview (cài sạch có chủ đích) |
@@ -102,6 +102,8 @@ Cách nói trung thực: **thời gian job không giảm rõ rệt** vì job đ�
 | 5 | Xác minh `node_modules` nằm rải trong YAML, dễ lệch nhau | Trung bình | `lib/installed-tree.mjs` + `cli.mjs verify-deps`, action gọi lại | 7 test; cache hỏng → xoá & cài lại |
 | 6 | `bootstrap`/`test --tier db` không khoá → hai tiến trình có thể giẫm nhau | Trung bình | Bọc `depsPhase`/`runSteps` trong lock theo env | 4 test `lock-guard.test.mjs`; lock sống → từ chối |
 | 7 | Tên báo cáo `test --tier unit.json` chứa **dấu cách** (dễ vỡ đường dẫn artifact) | Thấp | `writeReport(..., slug(command)+'.json')` (`cli.mjs:114`) | Tệp thật: `test-tier-unit.json`, `health.json`; test kiểm không có dấu cách |
+| 8 | **`cli.mjs plan` nổ** (`depsValid is not defined`) — lệnh mà CI chạy ở mọi lần chạy đều hỏng, bộ test đơn vị không chạm tới | Cao | `plan` dùng lại `verifyInstalledTree` như `bootstrap`/`verify-deps` | Trước: `::error::depsValid is not defined`, job "Lập kế hoạch môi trường" đỏ. Sau: `plan`, `plan --tier db --env-id pr-1`, `plan --json` đều exit 0; test mới `commands-smoke.test.mjs` chạy **mọi** lệnh chỉ đọc |
+| 9 | `verify-deps` không để lại báo cáo nên khi cache đỏ không có artifact nêu lý do | Thấp | `cmdVerifyDeps` ghi `reports/verify-deps.json` (kèm lý do) | Tệp `verify-deps.json` có `ok` + `detail`; test đọc lại |
 
 Ngoài ra: tài liệu `docs/TEST_ENVIRONMENT.md` được cập nhật theo đúng hành vi sau khi sửa (§1 sơ đồ có `verify-deps`, §4 phân biệt test công cụ với cache PASS của module, §5 mục Preview, §6 một bộ xác minh duy nhất, §7 tên lock kèm `owner.json`, §9 phạm vi `TARGET_ENV_VARS`, §11 cách bảo trì, §12 số liệu đo, §13 giới hạn).
 
@@ -137,7 +139,7 @@ Sandbox không có Docker, Supabase CLI, `psql`, Deno. Vì vậy các tầng sau
 Trạng thái được điền sau khi đẩy commit cuối của nhánh nghiệm thu (xem mục "CI xác nhận" trong bình luận PR #669 kèm số run). Bản ghi tại đây:
 
 - `ci.yml` — số job, PASS/SKIPPED/FAIL, thời lượng: _(điền từ run cuối)_
-- `ci-workflow-syntax.yml` — kiểm cú pháp + 106 test công cụ: _(điền)_
+- `ci-workflow-syntax.yml` — kiểm cú pháp + 121 test công cụ: _(điền)_
 - `tms-test-env.yml` — dựng môi trường, health, reset, DB: _(điền)_
 
 ---

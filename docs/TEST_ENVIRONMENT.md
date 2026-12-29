@@ -418,7 +418,7 @@ runner GitHub chậm hơn ở bước `npm ci`). Ngày đo: 2026-12-29.
 | `bootstrap` (dependency) | **5.9s** (`npm ci` 144 gói) | **0.45s** (bỏ qua cài, `reuse · fingerprint-match`) | cùng commit, cùng lockfile |
 | `cli.mjs verify-deps` | — | **0.45s** | marker + `.package-lock.json` + `npm ls --depth=0` |
 | `test --tier unit` | **8.0s** (408 test) | 8.0s | kết quả test không bao giờ tái sử dụng |
-| Kiểm thử bộ công cụ | **1.4s** (106 test) | 1.4s | chạy mỗi lần `.github/**` đổi |
+| Kiểm thử bộ công cụ | **6.4s** (121 test) | 6.4s | chạy mỗi lần `.github/**` đổi |
 | `health` | 0.1s (14 check) | — | fail-closed khi `--expect-stack` mà chưa `start` |
 | Smoke test Preview | 0.3s (6 test, HTTP server cục bộ) | — | không phụ thuộc mạng |
 | Kiểm tra YAML toàn bộ | **21 tệp hợp lệ** (20 workflow + 1 action) | — | trước khi sửa: 2 workflow không nạp được |
@@ -433,7 +433,7 @@ Số liệu CI (GitHub Actions, cùng phạm vi thay đổi `.github/**` + `supa
 
 | Chỉ số | Trước (main, `ci.yml` cũ) | Sau (nhánh môi trường) |
 | --- | --- | --- |
-| Job `Shared dependency regression` | 121–142s | 143s (kèm thêm 106 test công cụ) |
+| Job `Shared dependency regression` | 121–142s | 143s (kèm thêm 121 test công cụ) |
 | Toàn bộ run CI | 193–215s | 211–220s |
 | Số job trong `ci.yml` | 24 | **23** (gộp job trùng) |
 | `npm ci` trong job kiểm thử | 8 chỗ | còn 5 chỗ, đều thuộc job deploy/preview (cài sạch có chủ đích) |

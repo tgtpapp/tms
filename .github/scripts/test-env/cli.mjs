@@ -188,8 +188,11 @@ async function cmdPlan() {
   }
   const state = ctx.state;
   const ports = portsOf(state) ?? portsForEnv(ctx.envId);
+  // Cùng một bộ xác minh với `bootstrap`/`verify-deps`: kế hoạch chỉ được nói
+  // "tái sử dụng dependency" khi cây node_modules thật sự dùng được.
+  const depsTree = verifyInstalledTree({ repoRoot: REPO_ROOT, expectedKey: fp.cacheKeys.nodeModules });
   const reuse = {
-    deps: decideReuse({ record: state.components.deps, key: fp.keys.deps, valid: depsValid() }).reuse,
+    deps: decideReuse({ record: state.components.deps, key: fp.keys.deps, valid: depsTree.ok, invalidReason: depsTree.reason }).reuse,
     browsers: decideReuse({ record: state.components.browsers, key: fp.keys.browsers, valid: browsersValid() }).reuse,
     supabase: decideReuse({
       record: state.components.supabase,

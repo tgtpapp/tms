@@ -21,10 +21,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SV1_DATABASE_URL: ${{ secrets.SV1_DATABASE_URL }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       SV2_DATABASE_URL: ${{ secrets.SV2_DATABASE_URL }}
       SV1_PROJECT_REF: vnqkmaauqygnckgtshus
       SV2_PROJECT_REF: lczdfvxxjrzlqdtiepti
+      SUPABASE_REGION: ap-southeast-1
     steps:
       - name: Checkout exact successful CI commit
         uses: actions/checkout@v4
@@ -40,8 +41,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [ -n "$SV1_DATABASE_URL" ] || { echo "::error::Missing SV1_DATABASE_URL GitHub secret."; exit 1; }
-          [ -n "$SV2_DATABASE_URL" ] || { echo "::error::Missing SV2_DATABASE_URL GitHub secret."; exit 1; }
+          [ -n "$SUPABASE_DB_PASSWORD" ] || { echo "::error::Missing existing SUPABASE_DB_PASSWORD GitHub secret."; exit 1; }
+          [ -n "$SV2_DATABASE_URL" ] || { echo "::error::Missing SV2_DATABASE_URL GitHub secret (also used by SV2 schema bootstrap)."; exit 1; }
+
+          # Build SV1 connection using the existing CI password and its pinned project ref.
+          PW="$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"],safe=""))')"
+          SV1_DATABASE_URL=""
+          for host in "aws-1-${SUPABASE_REGION}.pooler.supabase.com" "aws-0-${SUPABASE_REGION}.pooler.supabase.com"; do
+            candidate="postgresql://postgres.${SV1_PROJECT_REF}:${PW}@${host}:5432/postgres"
+            if psql "$candidate" -X -v ON_ERROR_STOP=1 -Atc 'select 1' >/dev/null 2>&1; then
+              SV1_DATABASE_URL="$candidate"
+              break
+            fi
+          done
+          [ -n "$SV1_DATABASE_URL" ] || { echo "::error::Could not connect to pinned SV1 through its configured session pooler."; exit 1; }
+          echo "::add-mask::$SV1_DATABASE_URL"
+          echo "SV1_DATABASE_URL=$SV1_DATABASE_URL" >> "$GITHUB_ENV"
 
           python3 - <<'PY'
           import os

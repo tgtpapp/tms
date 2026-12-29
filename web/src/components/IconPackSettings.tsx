@@ -2,29 +2,41 @@
 import { useLayoutEffect, useState } from 'react';
 import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
 
-const ICON_PATHS: Record<string, string[]> = {
-  home: ['M4 11.5 12 4l8 7.5', 'M6.5 10.5V20h11v-9.5', 'M10 20v-6h4v6'],
-  ticket: ['M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a3 3 0 0 0 0 6v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a3 3 0 0 0 0-6z', 'M12 6v2', 'M12 10v2', 'M12 14v2'],
-  bus: ['M5 17V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v11', 'M5 13h14', 'M5 17h14', 'M7 20v-3', 'M17 20v-3', 'M7 8h10v4H7z', 'M7.5 15h1', 'M15.5 15h1'],
-  chart: ['M4 20h17', 'M7 17v-5h3v5', 'M12 17V8h3v9', 'M17 17V4h3v13'],
-  settings: ['M12 3.5 14 4l1 2.2 2 .8 2.2-.7 1.5 2.6-1.5 1.8v2.2l1.5 1.8-1.5 2.6-2.2-.7-2 .8-1 2.2-2 .5-2-.5-1-2.2-2-.8-2.2.7-1.5-2.6 1.5-1.8v-2.2L3.3 8.9l1.5-2.6 2.2.7 2-.8 1-2.2z', 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
+const ICON_SHAPES: Record<string, { body: string; detail: string[] }> = {
+  home: { body: 'M2.5 11.1 12 2.8l9.5 8.3-2.2 2.5-1.5-1.3V21h-5.2v-6.2H9.4V21H4.2v-8.7l-1.5 1.3z', detail: ['M9.4 21v-6.2h5.2V21'] },
+  ticket: { body: 'M4 4.5h16a1.8 1.8 0 0 1 1.8 1.8v3.1a3 3 0 0 0 0 5.2v3.1a1.8 1.8 0 0 1-1.8 1.8H4a1.8 1.8 0 0 1-1.8-1.8v-3.1a3 3 0 0 0 0-5.2V6.3A1.8 1.8 0 0 1 4 4.5z', detail: ['M12 6.5v2','M12 10.5v2','M12 14.5v2'] },
+  bus: { body: 'M6 2.8h12a3 3 0 0 1 3 3v11.5a2 2 0 0 1-2 2h-1V22h-3v-2.7H9V22H6v-2.7H5a2 2 0 0 1-2-2V5.8a3 3 0 0 1 3-3z', detail: ['M4 12.5h16','M6 6.2h12v4H6z','M6.5 15.5h1','M16.5 15.5h1'] },
+  chart: { body: 'M3 20.5h18v1.8H3z M5 12h4v8H5z M10.5 7h4v13h-4z M16 2.5h4V20h-4z', detail: ['M5 12h4v8H5z','M10.5 7h4v13h-4z','M16 2.5h4V20h-4z'] },
+  settings: { body: 'm12 2 2.1 1 .5 2.2 1.8 1 2.1-.6 1.5 2.6-1.4 1.8v2l1.4 1.8-1.5 2.6-2.1-.6-1.8 1-.5 2.2-2.1 1-2.1-1-.5-2.2-1.8-1-2.1.6L4 13.8l1.4-1.8v-2L4 8.2l1.5-2.6 2.1.6 1.8-1 .5-2.2z', detail: ['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'] },
 };
-const PACK: Record<string, { stroke: string; fill: string; bg: string; filter: string; width: number }> = {
-  'ai-outline': { stroke:'#0756d9', fill:'none', bg:'#edf5ff', filter:'drop-shadow(0 2px 2px #8ebaff)', width:2.1 },
-  'ai-solid': { stroke:'#0649cf', fill:'#1255df', bg:'#e5edff', filter:'drop-shadow(0 3px 2px #8aa9ec)', width:1.6 },
-  'ai-3d-realistic': { stroke:'#07518f', fill:'#18b9ff', bg:'#d9f1ff', filter:'drop-shadow(0 2px 0 #07518f) drop-shadow(0 5px 4px #3d8ac8)', width:1.8 },
-  'ai-glassy-pastel': { stroke:'#80caff', fill:'#67d8f2', bg:'#f0eaff', filter:'drop-shadow(0 2px 3px #a99cff) drop-shadow(0 0 5px #d9faff)', width:1.8 },
-  'ai-chrome-3d': { stroke:'#203754', fill:'#dbe8f5', bg:'#e3eaf3', filter:'drop-shadow(0 2px 0 #62758e) drop-shadow(0 4px 3px #64748b)', width:1.9 },
-  'ai-holographic': { stroke:'#58faff', fill:'#102c81', bg:'#061d55', filter:'drop-shadow(0 0 3px #00f0ff) drop-shadow(0 0 8px #a855f7)', width:1.9 },
-  'ai-liquid-glass': { stroke:'#1674d2', fill:'#83dfff', bg:'#e1f5ff', filter:'drop-shadow(0 2px 2px #fff) drop-shadow(0 5px 5px #70bfff)', width:1.8 },
-  'ai-sculpted-ceramic': { stroke:'#b9a38e', fill:'#fffaf3', bg:'#eee2d5', filter:'drop-shadow(0 2px 0 #c4b09b) drop-shadow(0 4px 3px #927b65)', width:1.8 },
-  'ai-iridescent-titanium': { stroke:'#6e50d9', fill:'#59dff5', bg:'#241b65', filter:'drop-shadow(2px 2px 3px #f05bff) drop-shadow(-2px -2px 3px #20e6ff) drop-shadow(0 4px 4px #172b69)', width:1.9 },
-  'ai-soft-clay-3d': { stroke:'#e57d1c', fill:'#ffb52e', bg:'#e8f1fa', filter:'drop-shadow(0 3px 0 #c66b22) drop-shadow(0 6px 4px #9eafc0)', width:1.8 },
+const PACK: Record<string, { top: string; mid: string; side: string; edge: string; bg: string; glow: string; mode: string }> = {
+  'ai-outline': { top:'#ffffff', mid:'#dcecff', side:'#9bb9e9', edge:'#0756d9', bg:'#edf5ff', glow:'#8ebaff', mode:'outline' },
+  'ai-solid': { top:'#4d8dff', mid:'#1456df', side:'#082f9d', edge:'#063ba8', bg:'#e5edff', glow:'#5b8cff', mode:'solid' },
+  'ai-3d-realistic': { top:'#b5f2ff', mid:'#20baff', side:'#07518f', edge:'#043c70', bg:'#d9f1ff', glow:'#3dcbff', mode:'3d' },
+  'ai-glassy-pastel': { top:'#ffffff', mid:'#a8e9ff', side:'#b79aff', edge:'#76caff', bg:'#f0eaff', glow:'#c4a7ff', mode:'glass' },
+  'ai-chrome-3d': { top:'#ffffff', mid:'#c7d6e8', side:'#52677f', edge:'#243b58', bg:'#e3eaf3', glow:'#ffffff', mode:'chrome' },
+  'ai-holographic': { top:'#73ffff', mid:'#275aff', side:'#9b43ff', edge:'#00eaff', bg:'#061d55', glow:'#00f0ff', mode:'holo' },
+  'ai-liquid-glass': { top:'#ffffff', mid:'#9ce8ff', side:'#398ddc', edge:'#1674d2', bg:'#e1f5ff', glow:'#a6e7ff', mode:'glass' },
+  'ai-sculpted-ceramic': { top:'#fffdf7', mid:'#f0e3d2', side:'#b9a38e', edge:'#8d7967', bg:'#eee2d5', glow:'#fff7e9', mode:'ceramic' },
+  'ai-iridescent-titanium': { top:'#8bffff', mid:'#8b72ff', side:'#ec63f4', edge:'#4c3db5', bg:'#241b65', glow:'#e879ff', mode:'iridescent' },
+  'ai-soft-clay-3d': { top:'#ffe17b', mid:'#ff9b35', side:'#dc641f', edge:'#b94b16', bg:'#e8f1fa', glow:'#ffd66b', mode:'clay' },
 };
-function PreviewIcon({ pack, name, size=38 }: { pack: string; name: string; size?: number }) {
-  const p = PACK[pack];
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={p.stroke} strokeWidth={p.width} strokeLinecap="round" strokeLinejoin="round" style={{ filter:p.filter, flex:'0 0 auto', overflow:'visible' }} aria-hidden="true">
-    {ICON_PATHS[name].map((d,i) => <path key={i} d={d} fill={i === 0 && name !== 'home' && name !== 'chart' ? p.fill : 'none'} />)}
+function PreviewIcon({ pack, name, size=42 }: { pack: string; name: string; size?: number }) {
+  const p = PACK[pack] ?? PACK['ai-outline'];
+  const shape = ICON_SHAPES[name];
+  const uid = `ip-${pack}-${name}`.replace(/[^a-z0-9-]/gi,'');
+  if (p.mode === 'outline') return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={p.edge} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{filter:'drop-shadow(0 2px 2px #8ebaff)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body}/>{shape.detail.map((d,i)=><path key={i} d={d}/>)}</svg>;
+  if (p.mode === 'solid') return <svg width={size} height={size} viewBox="0 0 24 24" style={{filter:'drop-shadow(0 3px 1px #082f9d)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body} fill={p.mid} stroke={p.edge} strokeWidth="1.2"/>{shape.detail.map((d,i)=><path key={i} d={d} fill="none" stroke="#dbeafe" strokeWidth="1.5" strokeLinecap="round"/>}</svg>;
+  return <svg width={size} height={size} viewBox="0 0 24 24" style={{overflow:'visible',filter:`drop-shadow(0 3px 2px ${p.side}) drop-shadow(0 0 4px ${p.glow})`,flex:'0 0 auto'}} aria-hidden="true">
+    <defs>
+      <linearGradient id={uid+'-face'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={p.top}/><stop offset=".42" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/></linearGradient>
+      <linearGradient id={uid+'-side'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/></linearGradient>
+      <linearGradient id={uid+'-shine'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".98"/><stop offset=".45" stopColor="#fff" stopOpacity=".3"/><stop offset="1" stopColor="#fff" stopOpacity="0"/></linearGradient>
+    </defs>
+    <path d={shape.body} transform="translate(0 2)" fill={p.side} stroke={p.edge} strokeWidth="1.05" strokeLinejoin="round"/>
+    <path d={shape.body} fill={`url(#${uid}-face)`} stroke={p.edge} strokeWidth={p.mode==='chrome'?'1.25':'0.9'} strokeLinejoin="round"/>
+    <path d={shape.body} fill="none" stroke={`url(#${uid}-shine)`} strokeWidth="1.05" strokeLinejoin="round" transform="translate(-.25 -.25)"/>
+    {shape.detail.map((d,i)=><g key={i}><path d={d} fill="none" stroke={p.side} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" transform="translate(0 .55)"/><path d={d} fill="none" stroke={p.edge} strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/><path d={d} fill="none" stroke="#fff" strokeOpacity=".88" strokeWidth=".55" strokeLinecap="round" transform="translate(-.25 -.25)"/></g>)}
   </svg>;
 }
 const ITEMS = [{id:'home',label:'Trang chủ'},{id:'ticket',label:'Vé'},{id:'bus',label:'Xe buýt'},{id:'chart',label:'Báo cáo'},{id:'settings',label:'Cài đặt'}];

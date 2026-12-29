@@ -5820,8 +5820,8 @@ html .side-link:not(.on):not(.nav-alert) .fi {
   color: var(--nav-icon, currentColor) !important;
 }
 
-/* Premium active navigation icon follows the active theme accent. */
-html[data-ui='premium'][data-experience='premium'] .side-link.on .fi {
+/* Active Glassy navigation icon follows the selected theme accent in Classic and Premium. */
+html[data-icon-pack='glassy'] .side-link.on .fi {
   color: var(--primary) !important;
 }
 

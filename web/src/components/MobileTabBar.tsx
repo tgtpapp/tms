@@ -7,6 +7,7 @@ export function MobileTabBar({ items, active, onPick }: { items: MenuItemIn[]; a
     <nav className="mtab-bar" aria-label="Điều hướng nhanh">
       {items.map((t) => (
         <button key={t.key} type="button" className={t.key === active ? 'mtab on' : 'mtab'}
+                data-nav-label={t.label}
                 aria-current={t.key === active ? 'page' : undefined} onClick={() => onPick(t.key)}>
           <MenuIcon name={t.icon} />
           <span>{t.label}</span>

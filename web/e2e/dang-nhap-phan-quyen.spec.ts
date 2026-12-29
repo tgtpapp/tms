@@ -2036,9 +2036,9 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   await typeItem.getByRole('button', { name: 'Đóng', exact: true }).click();
   for (const [w, h] of [[390, 844], [820, 1180], [1366, 800]] as const) {
     await page.setViewportSize({ width: w, height: h });
-    // Chọn theo navigation đang hiển thị (mobile/tablet/desktop), không theo
-    // sự tồn tại của .mtab-bar vì thanh này có thể còn mounted ở breakpoint tablet.
-    await mo(page, 'Xe');
+    // Đã ở module Xe từ bước tạo loại xe phía trên; đổi viewport không làm đổi route.
+    // Không mở lại menu rồi chọn chính module hiện tại: trên mobile thao tác này có thể
+    // đóng panel điều hướng nhưng không bảo đảm giữ nguyên màn hình Xe trong state E2E.
     await expect(page.getByRole('heading', { name: 'Thêm xe', exact: true })).toBeVisible();
     const item = page.locator('li.item').filter({ hasText: 'E2E Premium 4 chỗ' });
     await expect(item).toBeVisible();

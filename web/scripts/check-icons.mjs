@@ -152,7 +152,7 @@ const crc32 = (buffer) => {
 };
 const validatePng = (data) => {
   if (data.length < 45 || !data.subarray(0, 8).equals(pngSignature)) throw new Error('invalid PNG signature or truncated file');
-  let offset = 8, width = 0, height = 0, bitDepth = 0, colorType = -1, interlace = -1, sawHeader = false, sawData = false, sawEnd = false;
+  let offset = 8, width = 0, height = 0, bitDepth = 0, colorType = -1, interlace = -1, sawHeader = false, sawData = false, endedData = false, sawEnd = false;
   const compressedImageData = [];
   while (offset + 12 <= data.length) {
     const length = data.readUInt32BE(offset);
@@ -166,8 +166,17 @@ const validatePng = (data) => {
       if (type !== 'IHDR' || length !== 13) throw new Error('PNG IHDR must be the first valid 13-byte chunk');
       width = payload.readUInt32BE(0); height = payload.readUInt32BE(4);
       bitDepth = payload[8]; colorType = payload[9]; interlace = payload[12]; sawHeader = true;
+      if (payload[10] !== 0 || payload[11] !== 0) throw new Error('PNG uses an unsupported compression or filter method');
     } else if (type === 'IHDR') throw new Error('PNG contains duplicate IHDR');
-    if (type === 'IDAT') { sawData = true; compressedImageData.push(payload); }
+    if (type === 'IDAT') {
+      if (endedData) throw new Error('PNG IDAT chunks must be consecutive');
+      sawData = true;
+      compressedImageData.push(payload);
+    } else if (sawData && type !== 'IEND') endedData = true;
+    // Unknown critical chunks (uppercase first character) must not be silently ignored.
+    if (sawHeader && type !== 'IHDR' && type !== 'IDAT' && type !== 'IEND' && (type.charCodeAt(0) & 0x20) === 0) {
+      throw new Error(`unsupported critical PNG chunk ${type}`);
+    }
     if (type === 'IEND') {
       if (length !== 0) throw new Error('PNG IEND chunk must be empty');
       sawEnd = true;

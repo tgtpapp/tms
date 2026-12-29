@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { AppIcon } from './MenuIcon';
 import QRCode from 'qrcode';
 import { Modal } from './Modal';
 import type { Permissions } from '../lib/permissions';
@@ -146,7 +147,7 @@ export function BranchCamerasModal({ group, perms }: { group: CamGroupPlace; per
       <div className="cam-root" data-testid="cam-modal-root">
         <section className="cam-info-card" data-testid="cam-place-info" aria-label="Thông tin phòng vé">
           <div className="cam-info-title">
-            <h3><i className="fi fi-rr-info" aria-hidden="true" /> {group.kind === 'office' ? 'Thông tin phòng vé' : 'Thông tin chi nhánh / phòng vé'}</h3>
+            <h3><AppIcon name="info" /> {group.kind === 'office' ? 'Thông tin phòng vé' : 'Thông tin chi nhánh / phòng vé'}</h3>
             {group.branchName && group.kind === 'office' && <span className="small muted">Thuộc: {group.branchName}</span>}
           </div>
           <dl className="cam-info-grid">
@@ -167,12 +168,12 @@ export function BranchCamerasModal({ group, perms }: { group: CamGroupPlace; per
 
         <div className="cam-subnav" role="group" aria-label="Chế độ xem camera">
           <button type="button" className={'cam-subbtn' + (section === 'info' ? ' on' : '')} aria-pressed={section === 'info'} onClick={() => setSection('info')}>
-            <i className="fi fi-rr-info" aria-hidden="true" /> Thông tin
+            <AppIcon name="info" /> Thông tin
           </button>
           {canView && (
             <button type="button" className={'cam-subbtn' + (section === 'live' ? ' on' : '')} aria-pressed={section === 'live'}
                     onClick={() => { setSection('live'); void refreshCameraList(group); }}>
-              <i className="fi fi-rr-video-camera" aria-hidden="true" /> Luồng trực tiếp
+              <AppIcon name="video-camera" /> Luồng trực tiếp
             </button>
           )}
           {canEdit && (
@@ -181,7 +182,7 @@ export function BranchCamerasModal({ group, perms }: { group: CamGroupPlace; per
                       setSection('config');
                       void (canView ? refreshCameraList(group) : refreshCameraConfigList(group));
                     }}>
-              <i className="fi fi-rr-settings" aria-hidden="true" /> Cấu hình camera
+              <AppIcon name="settings" /> Cấu hình camera
             </button>
           )}
         </div>
@@ -207,7 +208,7 @@ export function BranchCamerasModal({ group, perms }: { group: CamGroupPlace; per
 
         {!canView && section !== 'config' && (
           <div className="cam-note-box" data-testid="cam-no-view-perm">
-            <i className="fi fi-rr-lock" aria-hidden="true" />
+            <AppIcon name="lock" />
             <p>Tài khoản của bạn chưa được cấp quyền xem camera (<code>office.view</code>) tại địa điểm này nên hệ thống không tải luồng trực tiếp.</p>
           </div>
         )}
@@ -222,7 +223,7 @@ export function BranchCamerasModal({ group, perms }: { group: CamGroupPlace; per
         )}
 
         <p className="cam-keepalive-tip small muted">
-          <i className="fi fi-rr-shield-check" aria-hidden="true" />{' '}
+          <AppIcon name="shield-check" />{' '}
           Luồng live vẫn phát liền mạch khi bạn chuyển kiểu lưới, xem ô đơn, mở tab phụ trong cửa sổ này, hoặc bấm đóng cửa sổ để chuyển sang màn hình khác của hệ thống (xem ở khung Camera nổi). Mất kết nối sẽ được tự động kết nối lại.
           {canEdit ? '' : ' Bạn đang ở chế độ chỉ xem theo quyền được cấp.'}
         </p>
@@ -310,19 +311,19 @@ function LiveGrid({ group, cams, sessions, loading, loadError, canEdit, onRefres
         <div className="cam-toolbar-act">
           {curLayout === '1x1' && (
             <button type="button" className="btn small" onClick={() => { setLayout('2x2'); setFocusId(null); }}>
-              <i className="fi fi-rr-grid" aria-hidden="true" /> Về lưới
+              <AppIcon name="grid" /> Về lưới
             </button>
           )}
           <button type="button" className="btn small" disabled={reloadBusy || loading} data-testid="cam-reload-all" onClick={() => void refreshAll()}>
-            <i className="fi fi-rr-refresh" aria-hidden="true" /> Làm mới
+            <AppIcon name="refresh" /> Làm mới
           </button>
           <button type="button" className={'btn small' + (dmssOpen ? ' primary' : '')} aria-pressed={dmssOpen}
                   data-testid="cam-toggle-dmss" onClick={() => setDmssOpen((v) => !v)}>
-            <i className="fi fi-rr-qrcode" aria-hidden="true" /> QR &amp; DMSS
+            <AppIcon name="qrcode" /> QR &amp; DMSS
           </button>
           <button type="button" className="btn small" data-testid="cam-grid-fullscreen" aria-label="Toàn màn hình lưới"
                   onClick={() => void toggleFullscreenOn(document.documentElement, stageFs)}>
-            <i className={`fi fi-rr-${stageFs ? 'compress' : 'expand'}`} aria-hidden="true" /> {stageFs ? 'Thu nhỏ' : 'Toàn màn hình'}
+            <AppIcon name={stageFs ? 'compress' : 'expand'} /> {stageFs ? 'Thu nhỏ' : 'Toàn màn hình'}
           </button>
         </div>
       </div>
@@ -353,7 +354,7 @@ function LiveGrid({ group, cams, sessions, loading, loadError, canEdit, onRefres
 
       {loadError && (
         <div className="cam-error-box" role="alert">
-          <span><i className="fi fi-rr-exclamation" aria-hidden="true" /> {loadError}</span>
+          <span><AppIcon name="exclamation" /> {loadError}</span>
           <button type="button" className="btn small" onClick={() => void onRefreshList()}>Thử tải lại</button>
         </div>
       )}
@@ -365,7 +366,7 @@ function LiveGrid({ group, cams, sessions, loading, loadError, canEdit, onRefres
           <p className="muted">Chưa có camera nào được cấu hình cho {group.kind === 'office' ? 'phòng vé' : 'địa điểm'} <b>{group.name}</b>.</p>
           {onAddFirst && (
             <button type="button" className="btn small primary" onClick={onAddFirst}>
-              <i className="fi fi-rr-plus" aria-hidden="true" /> Thêm camera đầu tiên
+              <AppIcon name="plus" /> Thêm camera đầu tiên
             </button>
           )}
         </div>
@@ -536,12 +537,12 @@ function CameraCard({ group, cam, sess, focused, onFocus }: CardProps) {
             {reason && <p>{reason}</p>}
             {cam.is_active && userStopped && (
               <button type="button" className="btn small primary" data-testid="cam-retry-one" onClick={() => retryOneCameraStream(cam.id)}>
-                <i className="fi fi-rr-play" aria-hidden="true" /> Tiếp tục
+                <AppIcon name="play" /> Tiếp tục
               </button>
             )}
             {cam.is_active && !userStopped && sess?.status === 'offline' && (
               <button type="button" className="btn small primary" data-testid="cam-retry-one" onClick={() => retryOneCameraStream(cam.id)}>
-                <i className="fi fi-rr-refresh" aria-hidden="true" /> Thử lại ngay
+                <AppIcon name="refresh" /> Thử lại ngay
               </button>
             )}
           </div>
@@ -553,7 +554,7 @@ function CameraCard({ group, cam, sess, focused, onFocus }: CardProps) {
         {cam.serial_no ? (
           <button type="button" className="cam-sn-chip" title="Sao chép Serial Number để thêm trong DMSS"
                   onClick={() => { void copyTextToClipboard(cam.serial_no).then((ok) => toast(ok ? 'ok' : 'error', ok ? `Đã sao chép Serial ${cam.serial_no}` : 'Không sao chép được — hãy bôi đen và chép thủ công')); }}>
-            SN: {cam.serial_no} <i className="fi fi-rr-copy" aria-hidden="true" />
+            SN: {cam.serial_no} <AppIcon name="copy" />
           </button>
         ) : null}
       </div>
@@ -565,22 +566,22 @@ function CameraCard({ group, cam, sess, focused, onFocus }: CardProps) {
           <i className={`fi fi-rr-${muted ? 'volume-mute' : 'volume'}`} aria-hidden="true" /> Âm thanh
         </button>
         <button type="button" className="btn small" disabled={!cam.is_active} onClick={() => void takeSnapshot()}>
-          <i className="fi fi-rr-camera" aria-hidden="true" /> Chụp màn hình
+          <AppIcon name="camera" /> Chụp màn hình
         </button>
         <button type="button" className="btn small" onClick={onFocus} title="Xem riêng camera này trong ô đơn">
-          <i className="fi fi-rr-eye" aria-hidden="true" /> {focused ? 'Đang ô đơn' : 'Ô đơn'}
+          <AppIcon name="eye" /> {focused ? 'Đang ô đơn' : 'Ô đơn'}
         </button>
         {cam.is_active && (
           <button type="button" className="btn small" disabled={userStopped} aria-label={fsHere ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
                   title={fsHere ? 'Thoát toàn màn hình' : 'Toàn màn hình kênh này'}
                   onClick={() => void toggleFullscreenOn(getCameraLayerElement(cam.id), fsHere)}>
-            <i className={`fi fi-rr-${fsHere ? 'compress' : 'expand'}`} aria-hidden="true" />
+            <AppIcon name={fsHere ? 'compress' : 'expand'} />
           </button>
         )}
         {cam.is_active && !userStopped && (
           <button type="button" className="btn small danger-text" data-testid="cam-stop-one" title="Dừng hẳn luồng camera này"
                   onClick={() => stopCameraStream(cam.id)}>
-            <i className="fi fi-rr-stop-circle" aria-hidden="true" /> Dừng
+            <AppIcon name="stop-circle" /> Dừng
           </button>
         )}
       </div>
@@ -803,7 +804,7 @@ function DmssGuidePanel({ group, cams, canEdit }: { group: CamGroupPlace; cams: 
 
   return (
     <section className="cam-dmss-box" data-testid="cam-dmss-panel" aria-label="Mở app DMSS và mã QR">
-      <h4><i className="fi fi-rr-mobile" aria-hidden="true" /> Xem trên điện thoại bằng app DMSS</h4>
+      <h4><AppIcon name="mobile" /> Xem trên điện thoại bằng app DMSS</h4>
       <div className="cam-dmss-grid">
         <div className="cam-qr-side">
           {qr && <img className="cam-qr-img" src={qr} alt="Mã QR mở trang web hệ thống TMS" width={180} height={180} />}
@@ -814,7 +815,7 @@ function DmssGuidePanel({ group, cams, canEdit }: { group: CamGroupPlace; cams: 
           {qr && <a className="btn small" href={qr} download="ma-qr-web-tms.png">Tải ảnh mã QR TMS</a>}
           <div className="cam-qr-import">
             <label className="btn small" htmlFor={`cam-device-qr-${group.id}`}>
-              <i className="fi fi-rr-camera" aria-hidden="true" /> {qrBusy ? 'Đang đọc QR…' : 'Quét / tải ảnh QR thiết bị'}
+              <AppIcon name="camera" /> {qrBusy ? 'Đang đọc QR…' : 'Quét / tải ảnh QR thiết bị'}
             </label>
             <input key={qrFileKey} id={`cam-device-qr-${group.id}`} type="file" accept="image/*" capture="environment"
                    hidden disabled={qrBusy}
@@ -852,7 +853,7 @@ function DmssGuidePanel({ group, cams, canEdit }: { group: CamGroupPlace; cams: 
               <code data-testid="cam-dmss-serial">{sel.serial_no || 'Chưa nhập Serial'}</code>
               <button type="button" className="btn small" disabled={!sel.serial_no}
                       onClick={() => { void copyTextToClipboard(sel.serial_no).then((ok) => toast(ok ? 'ok' : 'error', ok ? 'Đã sao chép Serial Number.' : 'Không sao chép được — hãy nhập tay trong DMSS')); }}>
-                <i className="fi fi-rr-copy" aria-hidden="true" /> Sao chép SN
+                <AppIcon name="copy" /> Sao chép SN
               </button>
             </div>
           )}
@@ -1056,9 +1057,9 @@ function CameraConfigPanel({ group, cams, canView, autoNewSignal, loading, loadE
   return (
     <section className="cam-cfg-box" data-testid="cam-config-panel" aria-label="Quản lý cấu hình camera">
       <div className="cam-cfg-head">
-        <h3><i className="fi fi-rr-settings" aria-hidden="true" /> Cấu hình camera cho {group.name}</h3>
+        <h3><AppIcon name="settings" /> Cấu hình camera cho {group.name}</h3>
         <button type="button" className="btn small primary" onClick={openNewForm}>
-          <i className="fi fi-rr-plus" aria-hidden="true" /> Thêm camera
+          <AppIcon name="plus" /> Thêm camera
         </button>
       </div>
       <p className="small muted">

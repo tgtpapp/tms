@@ -43,6 +43,31 @@ const missingAiKeys = [...mapped].filter((name) => !aiMap.has(name));
 const artworkSource = readFileSync('src/components/IconPackArtwork.tsx', 'utf8');
 const shapeKeys = new Set([...artworkSource.matchAll(/^\s{2}(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*\{/gm)].map((m) => m[1] ?? m[2]));
 const missingAiShapes = [...aiMap].filter(([, glyph]) => !shapeKeys.has(glyph)).map(([name, glyph]) => `${name} -> ${glyph}`);
+// The investor reference defines ten genuinely different material families.
+// Guard against regressions where a pack silently becomes a recolored generic SVG.
+const packBody = artworkSource.match(/export const PACK[^=]*= \{([\\s\\S]*?)\\n\};/)?.[1] ?? '';
+const packIds = [...packBody.matchAll(/^\\s*'?(ai-[a-z0-9-]+)'?: \\{/gm)].map((m) => m[1]);
+const packModes = [...packBody.matchAll(/mode:'([^']+)'/g)].map((m) => m[1]);
+const requiredModes = ['outline','solid','realistic','pastel','chrome','holo','liquid','ceramic','iridescent','clay'];
+const missingModes = requiredModes.filter((mode) => !packModes.includes(mode));
+const duplicateModes = packModes.filter((mode, i) => packModes.indexOf(mode) !== i);
+const requiredArtwork = [
+  ['ticket star', /ticket:[\\s\\S]*?l1\\.8-\\.95/],
+  ['bus windshield and front details', /bus:[\\s\\S]*?M5\\.2 11\\.2/],
+  ['chart rising trend', /chart:[\\s\\S]*?M5\\.2 11\\.2l4\\.1-3\\.5/],
+  ['realistic 3D material pass', /p\\.mode === 'realistic'/],
+  ['liquid-glass refraction pass', /p\\.mode === 'liquid'/],
+  ['chrome reflection pass', /p\\.mode === 'chrome'/],
+  ['ceramic material pass', /p\\.mode === 'ceramic'/],
+];
+const missingArtwork = requiredArtwork.filter(([, pattern]) => !pattern.test(artworkSource)).map(([label]) => label);
+if (packIds.length !== 10 || packModes.length !== 10 || missingModes.length || duplicateModes.length || missingArtwork.length) {
+  console.error('Investor-reference artwork contract failed:', {
+    packCount: packIds.length, modeCount: packModes.length, missingModes, duplicateModes, missingArtwork,
+  });
+  process.exit(1);
+}
+
 const legacyRendered = [];
 const appIconNames = new Set();
 const scanJsx = (dir) => readdirSync(dir).forEach((file) => {

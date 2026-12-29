@@ -3,17 +3,17 @@ import { supabase } from '../lib/supabase';
 
 type WalletSection = 'overview' | 'deposits' | 'sms' | 'ledger';
 type WalletSummary = {
-  available_vnd?: number;
-  held_vnd?: number;
+  balance_vnd?: number;
+  active_holds_vnd?: number;
   total_credited_vnd?: number;
-  total_debited_vnd?: number;
+  total_sms_charged_vnd?: number;
   currency?: string;
 };
 type LedgerRow = {
   id: string;
   entry_type: string;
   amount_vnd: number;
-  reference: string;
+  reference_id: string;
   created_at: string;
   status?: string;
 };
@@ -21,7 +21,7 @@ type DepositIntent = { id?: string; reference?: string; amount_vnd?: number; sta
 
 const sections: { key: WalletSection; label: string }[] = [
   { key: 'overview', label: 'Tổng quan ví' },
-  { key: 'deposits', label: 'Nạp tiền VietQR' },
+  { key: 'deposits', label: 'Yêu cầu nạp tiền' },
   { key: 'sms', label: 'Cước SMS' },
   { key: 'ledger', label: 'Sổ cái & lịch sử' },
 ];
@@ -174,10 +174,10 @@ export function SuperAdminWallet() {
       {section === 'overview' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
           {[
-            ['Số dư khả dụng', money(summary?.available_vnd)],
-            ['Tiền đang giữ', money(summary?.held_vnd)],
+            ['Số dư khả dụng', money(summary?.balance_vnd)],
+            ['Tiền đang giữ', money(summary?.active_holds_vnd)],
             ['Tổng nạp', money(summary?.total_credited_vnd)],
-            ['Tổng đã chi', money(summary?.total_debited_vnd)],
+            ['Tổng đã chi SMS', money(summary?.total_sms_charged_vnd)],
           ].map(([label, value]) => (
             <div key={label} style={panelStyle}>
               <div style={{ fontSize: 13, opacity: .68 }}>{label}</div>
@@ -245,7 +245,7 @@ export function SuperAdminWallet() {
                 <thead><tr><th align="left">Thời gian</th><th align="left">Loại</th><th align="left">Tham chiếu</th><th align="right">Số tiền</th></tr></thead>
                 <tbody>{ledger.map((row) => <tr key={row.id} style={{ borderTop: '1px solid var(--sa-border, #e5e7eb)' }}>
                   <td>{new Date(row.created_at).toLocaleString('vi-VN')}</td>
-                  <td>{row.entry_type}</td><td>{row.reference}</td><td align="right">{money(row.amount_vnd)}</td>
+                  <td>{row.entry_type}</td><td>{row.reference_id}</td><td align="right">{money(row.amount_vnd)}</td>
                 </tr>)}</tbody>
               </table>
             </div>

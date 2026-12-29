@@ -17,6 +17,7 @@ import {
   writeJsonAtomic, nowIso
 } from './lib/util.mjs';
 import { fingerprint, fingerprintSummary } from './lib/fingerprint.mjs';
+import { assertProjectPolicy } from './lib/policy.mjs';
 import {
   allocatePorts, portsForEnv, supabaseUrls
 } from './lib/ports.mjs';
@@ -127,6 +128,10 @@ async function cmdDoctor() {
   info('Môi trường kiểm thử TMS — doctor');
   info(`Repo: ${REPO_ROOT}`);
   info(`Node ${process.versions.node} · ${process.platform}/${process.arch}`);
+  const policy = assertProjectPolicy(REPO_ROOT);
+  info(`Quy tắc dự án: PASS · ${policy.version} · SHA256 ${policy.fingerprint}`);
+  info(`Phạm vi module: TMS ${policy.modules.tms.length} · Super Admin ${policy.modules.superAdmin.length}`);
+  for (const domain of policy.domains) info(`  - ${domain}`);
   info('');
   info('Đầu vào dấu vân tay:');
   for (const row of rows) info(`  ${row[0].padEnd(10)} ${String(row[1]).padStart(5)} tệp  ${row[2]}`);
@@ -214,7 +219,8 @@ async function cmdPlan() {
     ports,
     reuse,
     steps: describePlan(steps),
-    cacheKeys: fp.cacheKeys
+    cacheKeys: fp.cacheKeys,
+    policyFingerprint: fp.keys.policy
   };
   if (wantJson) console.log(JSON.stringify(plan, null, 2));
   else {
@@ -849,6 +855,9 @@ async function main() {
     console.error(`::error::Lệnh không tồn tại: ${command}`);
     return 2;
   }
+  // Mọi lệnh vận hành đều phải nạp và xác thực bộ quy tắc chuẩn trước khi chạy.
+  // Help vẫn đọc được khi checkout chưa hoàn chỉnh; mọi thao tác khác fail-closed.
+  assertProjectPolicy(REPO_ROOT);
   return handler();
 }
 

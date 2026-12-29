@@ -5815,3 +5815,9 @@ html[data-experience='premium'] .badge { font-weight: 600; }
   .docs-pick-templates { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .docs-pick-templates [role='menuitem'] { min-height: 48px; }
 }
+
+
+/* Preserve explicit per-item navigation colors across Classic and Premium styles. */
+html .side-link:not(.on):not(.nav-alert) .fi {
+  color: var(--nav-icon, currentColor) !important;
+}

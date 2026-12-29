@@ -53,7 +53,7 @@ export function classifyPaths(paths, manifest) {
       }
     }
     if (apps.has('super-admin')) {
-      for (let i = 1; i <= 10; i += 1) {
+      for (let i = 1; i <= 11; i += 1) {
         const sa = 'SA' + String(i).padStart(2, '0');
         scopes.add(sa); modules.add(sa);
       }

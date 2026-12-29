@@ -1,6 +1,7 @@
 // Danh mục 10 bộ icon đã yêu cầu xem trước. Chỉ Material Symbols Rounded hiện là bộ đang áp dụng trong giao diện.
 export const ICON_PACKS = [
-  { id: 'material-rounded', name: '01 · Lucide Modern', desc: 'Nét mảnh, tối giản, chuyên nghiệp. Bản xem trước; bộ đang áp dụng hiện tại vẫn là Material Symbols Rounded.' },
+  { id: 'material-rounded', name: 'Material Symbols Rounded · Đang dùng', desc: 'Bộ icon hiện đang được áp dụng trong TMS.' },
+  { id: 'lucide-modern', name: '01 · Lucide Modern', desc: 'Nét mảnh, tối giản, chuyên nghiệp. Bản xem trước.' },
   { id: 'phosphor', name: '02 · Phosphor', desc: 'Nhiều kiểu nét, hiện đại. Bản xem trước.' },
   { id: 'iconoir', name: '03 · Iconoir', desc: 'Thanh thoát, tinh tế. Bản xem trước.' },
   { id: 'tabler', name: '04 · Tabler', desc: 'Đồng đều, nhiều biểu tượng nghiệp vụ. Bản xem trước.' },

@@ -2565,7 +2565,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   expectColorValue(side.onIconColor, 'rgb(255, 255, 255)', 'Icon mục đang mở phải là màu trắng trên nền nhấn');
   expect(side.onBg, 'Mục đang mở không có nền nhấn').not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
   expect(side.onBg, 'Mục đang mở trùng nền với hàng thường').not.toBe(side.inactiveBg);
-  expect(side.onRadius, 'Mục đang mở phải bo góc như .side-link (10px)').toBe('10px');
+  expect(side.onRadius, 'Mục đang mở phải bo góc 8px (styles.premium.css)').toBe('8px');
   // Ẩn thanh cuộn nhưng vẫn cuộn được
   expect(side.navScrollbar).toBe('none');
   // Không mất tên menu khi mở rộng

@@ -1,0 +1,17 @@
+begin;
+select plan(13);
+select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_ledger'::regclass),'ledger RLS enabled');
+select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_deposit_intents'::regclass),'deposit intents RLS enabled');
+select ok((select relrowsecurity from pg_class where oid='public.platform_wallet_sms_pricing'::regclass),'SMS pricing RLS enabled');
+select ok(not has_table_privilege('anon','public.platform_wallet_ledger','SELECT,INSERT,UPDATE,DELETE'),'anon has no ledger access');
+select ok(not has_table_privilege('authenticated','public.platform_wallet_ledger','SELECT,INSERT,UPDATE,DELETE'),'authenticated has no direct ledger access');
+select ok(not has_table_privilege('anon','public.platform_wallet_deposit_intents','SELECT,INSERT,UPDATE,DELETE'),'anon has no deposit access');
+select ok(not has_table_privilege('authenticated','public.platform_wallet_deposit_intents','SELECT,INSERT,UPDATE,DELETE'),'authenticated has no direct deposit access');
+select ok(not has_table_privilege('anon','public.platform_wallet_sms_pricing','SELECT,INSERT,UPDATE,DELETE'),'anon has no pricing access');
+select ok(not has_table_privilege('authenticated','public.platform_wallet_sms_pricing','SELECT,INSERT,UPDATE,DELETE'),'authenticated has no direct pricing access');
+select ok(not has_function_privilege('anon','public.platform_wallet_summary()','EXECUTE'),'anon cannot execute wallet summary');
+select ok(has_function_privilege('authenticated','public.platform_wallet_summary()','EXECUTE'),'authenticated may call guarded wallet RPC');
+select throws_ok('select public.platform_wallet_summary()','42501',null,'non-admin context is denied by RPC');
+select throws_ok('select public.platform_wallet_sms_pricing_set(1000,''test'')','42501',null,'non-admin cannot set SMS pricing');
+select * from finish();
+rollback;

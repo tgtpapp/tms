@@ -3,7 +3,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { REPO_ROOT } from '../helpers.mjs';
+import { REPO_ROOT } from './helpers.mjs';
 import { assertProjectPolicy, loadProjectPolicy, POLICY_SOURCES, POLICY_VERSION } from './lib/policy.mjs';
 
 test('môi trường nạp đủ nguồn quy tắc chuẩn của TMS', () => {

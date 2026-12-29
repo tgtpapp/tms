@@ -41,7 +41,7 @@ const aiBody = iconSource.match(/const AI_SHAPE[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?
 const aiMap = new Map([...aiBody.matchAll(/(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*'([^']+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
 const missingAiKeys = [...mapped].filter((name) => !aiMap.has(name));
 const artworkSource = readFileSync('src/components/IconPackArtwork.tsx', 'utf8');
-const shapeKeys = new Set([...artworkSource.matchAll(/^\s{2}([A-Za-z][\w]*)\s*:\s*\{/gm)].map((m) => m[1]));
+const shapeKeys = new Set([...artworkSource.matchAll(/^\s{2}(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*\{/gm)].map((m) => m[1] ?? m[2]));
 const missingAiShapes = [...aiMap].filter(([, glyph]) => !shapeKeys.has(glyph)).map(([name, glyph]) => `${name} -> ${glyph}`);
 const legacyRendered = [];
 const appIconNames = new Set();

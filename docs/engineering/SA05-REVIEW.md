@@ -967,3 +967,32 @@ Bộ canonical §39 gồm 5 marker; `tms-ai-auto-repair.yml` và rotation helper
 
 ### 41.6 Kiểm chứng
 `python3 -m unittest discover -s .github/tests`: **55/55 OK** (52 test cũ + 3 test contract mới; test §39 nay khóa đủ 6 marker gồm `sk-`). Thay đổi chỉ nằm ở workflows/tests/docs (các workflow chạy từ `main` sau merge) — Edge production và migrations không bị ảnh hưởng bởi đợt này; validate YAML và toàn bộ pipeline do CI của PR đảm nhiệm.
+
+
+---
+
+## §42 — Rà sâu đợt 5: token GitHub lưu bền trong `.git/config` của worker; `run_id` không validate; `ci.yml` không phân loại được tag/release (2026-12-29)
+
+### 42.1 Phạm vi đợt
+Đọc trọn `tms-self-heal-worker.yml` (trước §41 chỉ đọc từ 749 và quét mục tiêu đoạn Configure — đợt này đọc đủ 55–749 gồm hai cổng Emergency Stop, validate nhánh/SHA và khối permissions expanded-JSON); đọc trọn `opencode-issue-agent.yml`; sweep contract RPC SQL↔TS cho toàn bộ 13 RPC SA05 mà TypeScript gọi; đọc logic baseline/phân loại của job `changes` trong `ci.yml`; truy vết tĩnh lỗi wide-E2E đang chặn deploy v38; snapshot production (341 migrations, latest `20270118000000`, heartbeat `ticked`, Edge v37).
+
+### 42.2 Defect 1 — worker lưu token GitHub bền vào `.git/config` (đã sửa)
+Bước publish của worker dùng `git remote set-url origin https://x-access-token:$GH_TOKEN@github.com/…` trong khi cả ba workflow agent còn lại (main-self-heal, ai-auto-repair, issue-agent) đều push bằng header `http.extraheader` thoáng qua. URL chứa token nằm trong `.git/config` suốt phần còn lại của job — kể cả các vòng follow-CI, nơi OpenCode chạy lại với quyền read trong workspace (`.git/config` không nằm trong deny patterns) — tức agent có thể đọc được `GITHUB_TOKEN` mang quyền contents/pull-requests trong phạm vi job. **Sửa**: cả hai điểm push (publish + follow-CI) chuyển sang header-auth thoáng qua kèm `unset auth`, remote URL sạch; sweep toàn bộ workflows xác nhận không còn mẫu token-trong-URL hay `persist-credentials: true`. Contract test `ci-deploy-contract.test.mjs` (subtest 21) ghim nguyên chuỗi push cũ nên từng đỏ đúng một assertion thứ tự — đã cập nhật needle, giữ nguyên ngữ nghĩa kiểm tra “deep scan và Emergency Stop phải trước push”.
+
+### 42.3 Defect 2 — `run_id` là input duy nhất không được validate, nội suy thẳng vào shell (đã sửa)
+Mọi input shell khác của worker đều có regex chặn (branch, SHA, ci_run_id, rounds, minutes, scope) nhưng `run_id` được chèn trực tiếp `${{ inputs.run_id }}` vào tên nhánh ngay trong run script — điểm nội suy biểu thức còn sót duy nhất của file. **Sửa**: truyền `run_id` qua env và regex `^[A-Za-z0-9._-]{1,64}$` ở bước Validate target (khớp định dạng uuid do DB sinh tại `platform_self_heal_runs.id`), tên repair branch dùng biến đã kiểm chứng.
+
+### 42.4 Defect 3 — `ci.yml` không phân loại được run tag/release (đã sửa)
+Workflow khai báo trigger `tags: ['v*']` và `release` nhưng job `changes` chỉ có baseline cho workflow_dispatch/pull_request/push-main; tag/release rơi vào `base=""` rồi lỗi fail-closed ở bước phân loại — mọi lần phát hành theo tag đều đỏ CI mà không chạy kiểm thử nào. **Sửa**: tag/release dùng baseline `HEAD^` (đúng ngữ nghĩa mặc định của workflow_dispatch khi để trống base_sha). Các deploy job vẫn chỉ chạy với `workflow_dispatch` + `deploy_production=true` nên thay đổi này không mở thêm bề mặt deploy nào.
+
+### 42.5 Đã rà và đạt (không sửa)
+- **Contract RPC**: cả 13 RPC SA05 phía TS đều có định nghĩa trong migrations `2027011*`; ba điểm lệch chữ ký bề mặt phân xử đạt nhờ `DEFAULT` trong SQL (`slot_claim` thiếu `p_run_id`/`p_issue_number`/`p_ttl_minutes`, `cron_heartbeat_record` thiếu `p_error`, `runs_reconcile_stale` gọi không tham số); `my_account_context` có định nghĩa ở migration `20261118`. Tham số bắt buộc khớp tên từng cái một (kể cả bộ 9 tham số của scan_checkpoint_upsert).
+- **Worker trọn vẹn**: Emergency Stop trước và sau checkout; validate nhánh khác main/release/production, SHA bất biến, nhánh không protected; token exchange có mask; Configure ghi permissions rồi `cp` sang `RUNNER_TEMP` để khôi phục đầu mỗi vòng repair; providers block chỉ cấp env `TMS_OPENCODE_TOKEN`.
+- **`opencode-issue-agent.yml` trọn**: chỉ workflow_dispatch bởi chính owner, issue mở đúng tác giả + marker dispatch + dòng `TMS_TASK_SCOPE` khớp scope allowlist; permissions tối thiểu kèm policies mirror; validate cứng path bảo vệ + ownership đúng scope; publish Draft PR bằng header-auth (mẫu mà defect 42.2 đưa worker về parity).
+- **Job `changes`**: baseline fail-closed kèm kiểm tra ancestor; `sb` bị chặn khi `unknown=true`; cờ backend/admin/tenant nhất quán với điều kiện của ba deploy job.
+
+### 42.6 Vận hành
+Deploy v38 vẫn bị chặn bởi lỗi wide-E2E thuộc phạm vi phiên song song (chi tiết ở bổ sung §41.5): main không đổi từ §41 nên đợt này không dispatch lại để tránh tốn run chắc chắn đỏ; attribution tĩnh thu hẹp được 5 tenant spec trong wide-diff nhưng log/artifact của run lỗi không tải được từ môi trường này (host ngoài allowlist) và `platformLocale` chỉ được các SuperAdmin screens import nên không quy được cho hai commit super-admin cuối — cần chủ sở hữu spec xử lý phía của họ, sau đó dispatch lại với `base_sha=27a05990…` như §41.5. Migration `20270119000000_fix_platform_gemini_aq_keys.sql` của phiên SA01/SA11 đã có trên main và sẽ được áp dụng ở lần deploy tới.
+
+### 42.7 Kiểm chứng
+Python discover **59/59 OK** (thêm 4 test `.github/tests/test_workflow_hardening.py` khóa ba defect trên); `classify-module-scope.test.mjs` exit 0; `ci-deploy-contract.test.mjs` exit 0 với 21 subtest (đã cô lập: subtest 21 từng đỏ đúng do needle push cũ trước khi cập nhật — không phải lỗi có từ trước trên main). Validate YAML và toàn bộ pipeline do CI của PR đảm nhiệm; thay đổi chỉ ở workflows/tests/docs nên Edge và migrations không bị ảnh hưởng.

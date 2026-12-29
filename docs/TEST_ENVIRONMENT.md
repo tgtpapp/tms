@@ -426,3 +426,39 @@ tự động hóa thành assertion. Các guard chuyên biệt hiện có (đặc
 write guard, cách ly Supabase, health check và test scope) tiếp tục là cơ chế thực
 thi. Quy tắc nào chưa có guard tự động phải được đánh dấu là kiểm tra thủ công/
 NOT RUN, không được báo PASS giả.
+
+
+---
+
+## 14. Vòng lặp sửa lỗi A→Z — bắt buộc
+
+Đây là quy trình sửa lỗi chuẩn của TMS, áp dụng cho người vận hành, OpenCode, AI worker và Self-Healing. **Không được dừng ở việc chỉ liệt kê lỗi.**
+
+### Chu trình bắt buộc
+
+1. **SCAN A→Z:** quét toàn bộ file, luồng, tiêu chí nghiệm thu và test thuộc module được giao; đối chiếu CLAUDE.md, AGENTS.md, MODULE-REGISTRY.md.
+2. **CLASSIFY:** phân loại lỗi theo module sở hữu, mức độ (Critical/High/Medium/Low), lớp (UI/API/DB/RLS/Auth/logic/build/runtime/security) và dependency.
+3. **ROOT CAUSE:** tái hiện lỗi, thu thập log/bằng chứng, truy nguyên nguyên nhân gốc. Không sửa triệu chứng, không phỏng đoán.
+4. **FIX:** sửa nguyên nhân gốc trong đúng module/ownership; sửa nhỏ nhất đủ triệt để; không đổi nghiệp vụ hoặc mở rộng phạm vi khi chưa được duyệt.
+5. **RETEST A→Z:** chạy lại toàn bộ bộ test bắt buộc của module sau sửa, không chỉ chạy riêng test vừa đỏ. Chạy thêm test module phụ thuộc/shared khi có ảnh hưởng.
+6. **VERIFY:** kiểm tra hồi quy, tenant isolation, RLS/RBAC, quyền, dữ liệu, build, responsive và E2E tương ứng với acceptance criteria của module.
+7. **EVIDENCE:** ghi từng tiêu chí là PASS / FAIL / NOT RUN, kèm lệnh, log, commit, phạm vi và lý do. SKIP/NOT RUN không được quy đổi thành PASS.
+8. **ITERATE:** nếu còn FAIL hoặc lỗi mới xuất hiện, quay lại CLASSIFY → ROOT CAUSE → FIX → RETEST. Lặp cho tới PASS hoặc BLOCKED có bằng chứng.
+
+### Quy tắc điều phối vòng lặp
+
+- Mặc định một worker và một repair branch chỉ phụ trách **một module**. Chỉ gộp 2–3 module khi có dependency kỹ thuật chứng minh được; trên 3 module phải có chủ đầu tư phê duyệt trước.
+- Xử lý module tuần tự: module chưa PASS thì không tuyên bố hoàn tất module đó hoặc chuyển sang nghiệm thu module kế tiếp trong cùng chuỗi.
+- Giữ kết quả PASS trước đó nếu code, dữ liệu, cấu hình, dependency và phạm vi liên quan không thay đổi. Nếu một trong các yếu tố này thay đổi thì chạy lại đúng các kiểm tra bị ảnh hưởng; không chạy lại vô ích toàn bộ phần không đổi.
+- Không bỏ test, disable assertion, nới tiêu chí, che lỗi, sửa snapshot để hợp thức hóa lỗi, hoặc báo PASS khi không có bằng chứng.
+- Không tự mở PR mới nếu chưa được chủ đầu tư cho phép. Tuân theo luồng cập nhật main đã được chủ đầu tư phê duyệt; mỗi thay đổi phải có commit và kiểm thử.
+- Nếu thiếu quyền, secret, dữ liệu, dịch vụ, quyết định nghiệp vụ hoặc phê duyệt: đánh dấu **BLOCKED**, chỉ rõ blocker và người/quyền cần có; không giả lập, không tự vượt rào bảo mật.
+- **Không deploy Production** khi còn tiêu chí bắt buộc FAIL/NOT RUN hoặc chưa có phê duyệt triển khai rõ ràng. Sau khi được phép deploy, phải smoke test và xác minh hậu triển khai; nếu lỗi thì dừng/rollback theo quy trình được duyệt.
+
+### Điều kiện kết thúc
+
+- **PASS:** toàn bộ tiêu chí bắt buộc của phạm vi có bằng chứng đạt; không còn lỗi chưa xử lý; hồi quy bắt buộc đạt.
+- **BLOCKED:** đã làm hết phần được phép nhưng còn phụ thuộc ngoài quyền truy cập; báo rõ bằng chứng, blocker, quyền/phê duyệt còn thiếu và bước tiếp theo.
+- **FAIL:** còn lỗi có thể sửa trong phạm vi được cấp; phải tiếp tục vòng lặp.
+
+Hợp đồng máy đọc được nằm tại .github/scripts/test-env/lib/policy.mjs (REPAIR_LOOP). doctor phải hiển thị chu trình và quy tắc; kiểm thử policy phải thất bại nếu hợp đồng hoặc tài liệu vòng lặp bị thiếu.

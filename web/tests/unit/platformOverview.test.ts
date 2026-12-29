@@ -185,6 +185,21 @@ test('alerts: run thất bại thành WARNING, có bằng chứng xử lý sau �
   assert.equal(fail!.status, 'đang xử lý');
 });
 
+test('alerts: id không trùng khi nhiều cảnh báo cùng thành phần/thời điểm (tránh trùng key React)', () => {
+  const alerts = buildAlerts({
+    capacity: [],
+    components: [
+      { id: 'backup', name: 'Backup & Restore', group: 'Bảo mật', level: 'WARNING', source: 'CACHED', lastCheckedAt: '2026-12-29T09:00:00Z', latencyMs: null, detail: 'd', message: 'm', errors: [], incidents: [], openIn: 'infrastructure' },
+    ],
+    tenants: { total: 2, active: 1, suspended: 1, pending: 0, withoutOwner: 2, expiringSoon: [], userStats: { level: 'UNKNOWN', source: 'UNAVAILABLE', detail: '' } },
+    runs: [], audit: [], backup: { level: 'WARNING', at: '2026-12-29T09:00:00Z' }, nowMs: Date.UTC(2026, 11, 29),
+  });
+  const ids = alerts.map((a) => a.id);
+  assert.equal(new Set(ids).size, ids.length, 'id cảnh báo phải độc nhất');
+  // Có đủ 3 cảnh báo: backup WARNING (component), backup WARNING (backup), quản lý nhà xe (không chủ + tạm ngưng)
+  assert.ok(alerts.length >= 3);
+});
+
 /* ---------- activity ---------- */
 
 test('activity: xây dựng, lọc theo thời gian/thành phần/mức độ và đếm theo ngày', () => {

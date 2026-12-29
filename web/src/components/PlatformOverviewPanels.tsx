@@ -24,16 +24,15 @@ export function SourceTagPill({ source }: { source: SourceTag }) {
   return <span className={`po-source ${source === 'LIVE' ? 's-live' : source === 'CACHED' ? 's-cached' : source === 'ESTIMATED' ? 's-est' : 's-unavail'}`}>{sourceLabel(source)}</span>;
 }
 
-export function SectionCard({ title, subtitle, hint, action, children, accent }: {
+export function SectionCard({ title, subtitle, hint, action, children }: {
   title: string;
   subtitle?: string;
   hint?: string;
   action?: ReactNode;
   children: ReactNode;
-  accent?: boolean;
 }) {
   return (
-    <section className={`card po-section ${accent ? 'po-section-accent' : ''}`}>
+    <section className="card po-section">
       <div className="item-head po-section-head">
         <div style={{ minWidth: 0 }}>
           <h2>{title}</h2>

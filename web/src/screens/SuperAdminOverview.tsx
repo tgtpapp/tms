@@ -13,7 +13,7 @@
  *  Giao diện: Premium Enterprise là chính; Classic là phương án thay thế. Hai giao diện dùng chung
  *  logic và dữ liệu (buildOverview).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useToast } from '../lib/toast';
 import { config } from '../config';
 import { fetchPlatformOverviewSources } from '../lib/superAdmin';
@@ -53,6 +53,9 @@ export function SuperAdminOverview({ onNavigate }: { onNavigate?: (tab: TabKey) 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Mốc thời gian ổn định trong kỳ dữ liệu hiện tại: tránh tính lại lọc/biểu đồ mỗi render.
+  const nowMs = useMemo(() => Date.now(), [data]);
 
   const failedSources = (data?.sources ?? []).filter((s) => !s.ok);
 
@@ -111,7 +114,7 @@ export function SuperAdminOverview({ onNavigate }: { onNavigate?: (tab: TabKey) 
           <SecurityPanel security={data.security} />
           <AiWorkforcePanel ai={data.aiWorkforce} />
           <AlertCenterPanel alerts={data.alerts} onNavigate={onNavigate} />
-          <ActivityPanel activity={data.activity} nowMs={Date.now()} />
+          <ActivityPanel activity={data.activity} nowMs={nowMs} />
         </div>
       )}
 

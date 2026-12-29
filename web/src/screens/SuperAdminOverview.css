@@ -64,6 +64,7 @@ html[data-mode='dark'] .po-source.s-unavail { color: #b8c4d8; background: #22304
 .po-health-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .po-health-msg { color: var(--sa-text); }
 .po-error-list { margin: 0; padding-left: 18px; color: #9b2222; font-size: 11px; }
+html[data-mode='dark'] .po-error-list { color: #f2a5a5; }
 .po-incidents { color: var(--sa-muted); }
 .po-incidents ul { margin: 4px 0 0; padding-left: 18px; }
 
@@ -99,6 +100,8 @@ html[data-mode='dark'] .po-cap-row.po-cap-warn { border-color: #6b5729; backgrou
 .po-stat-value { font-size: 24px; line-height: 1.1; }
 .po-stat-value.ok { color: #17643a; }
 .po-stat-value.warn { color: #b45309; }
+html[data-mode='dark'] .po-stat-value.ok { color: #8fe0b4; }
+html[data-mode='dark'] .po-stat-value.warn { color: #f0cf8e; }
 .po-stat-title { font-size: 11px; color: var(--sa-muted); font-weight: 600; }
 .po-stat-warn { border-color: #efd28a; }
 .po-stat-unavail { border-style: dashed; }
@@ -132,6 +135,7 @@ html[data-mode='dark'] .po-cap-row.po-cap-warn { border-color: #6b5729; backgrou
 .po-alert.al-crit { border-left-color: #e5484d; background: #fff5f5; }
 html[data-mode='dark'] .po-alert.al-crit { background: #2e1919; }
 .po-alert-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.po-alert-main { flex: 1 1 260px; min-width: 0; }
 
 /* ---------- H. Activity ---------- */
 .po-activity-filters { display: flex; gap: 8px; flex-wrap: wrap; }

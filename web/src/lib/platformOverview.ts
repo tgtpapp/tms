@@ -20,6 +20,8 @@ export type TabKey =
   | 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration'
   | 'accounts' | 'audit' | 'self_healing' | 'wallet';
 
+/** Trạng thái AI Workforce. TESTING là trạng thái dự phòng: chỉ xuất khi có bằng chứng
+ *  kiểm thử thật trong run; hiện tại backend chưa ghi tín hiệu test riêng ⇒ không tự chuyển. */
 export type AiWorkforceState =
   | 'IDLE' | 'RUNNING' | 'SCANNING' | 'REPAIRING' | 'TESTING' | 'PASS' | 'FAIL' | 'BLOCKED';
 
@@ -428,13 +430,16 @@ export function mapAiWorkforceState(
   }
   const active = runs.filter((r) => isActiveRun(r.status));
   if (active.length > 0) {
+    // SCANNING: run hoạt động có bằng chứng quét (scan/scan_depth) và trạng thái quét chưa hoàn tất/tạm dừng.
     const scanning = active.some((r) => {
-      const state = String(r.details?.scan_state ?? '');
-      return (state === 'running' || state === 'partial' || r.details?.scan === undefined) && (state === 'running' || state === 'partial' || isActiveRun(r.status));
+      const scanState = String(r.details?.scan_state ?? '');
+      const hasScan = r.details?.scan !== undefined || typeof r.details?.scan_depth === 'string';
+      return hasScan && (scanState === '' || scanState === 'running' || scanState === 'partial');
     });
-    if (scanning && active.some((r) => r.details?.scan !== undefined || typeof r.details?.scan_depth === 'string')) {
+    if (scanning) {
       return { state: 'SCANNING', detail: `${active.length} lượt quét/bảo trì đang hoạt động (tiến trình thật từ run SA05).` };
     }
+    // REPAIRING: run hoạt động có worker OpenCode hoặc nhánh đã giao sửa.
     const repairing = active.some((r) => Array.isArray(r.details?.worker_runs) || Array.isArray(r.details?.branches));
     if (repairing) {
       return { state: 'REPAIRING', detail: `${active.length} lượt sửa lỗi đang hoạt động với worker OpenCode thật.` };
@@ -542,8 +547,10 @@ export interface AlertInput {
 /** Trung tâm cảnh báo: chỉ tạo cảnh báo từ bằng chứng thật; không tự xóa lịch sử. */
 export function buildAlerts(input: AlertInput): PlatformAlert[] {
   const alerts: PlatformAlert[] = [];
+  // id duy nhất theo thứ tự sinh: tránh trùng key React khi nhiều cảnh báo cùng thành phần/thời điểm.
+  let seq = 0;
   const push = (a: Omit<PlatformAlert, 'id'>) => {
-    alerts.push({ id: `${a.level}|${a.component}|${a.at ?? 'na'}`, ...a });
+    alerts.push({ id: `alert-${++seq}`, ...a });
   };
   const rank: Record<AlertLevel, number> = { INFO: 0, WARNING: 1, CRITICAL: 2 };
 
@@ -825,10 +832,9 @@ export function buildOverview(
 
   // 6. AI Workforce – từ cấu hình và run SA05 thật.
   const aiState = mapAiWorkforceState(settings, runs);
-  const aiLevel: HealthLevel = aiState.state === 'FAIL' ? 'CRITICAL'
-    : aiState.state === 'BLOCKED' ? 'BLOCKED'
-    : aiState.state === 'IDLE' || aiState.state === 'PASS' ? 'HEALTHY'
-    : 'HEALTHY';
+  // FAIL = bằng chứng lỗi ⇒ CRITICAL; BLOCKED = dừng khẩn cấp; các trạng thái còn lại
+  // (IDLE/PASS/RUNNING/SCANNING/REPAIRING) là hoạt động bình thường theo tiến trình thật.
+  const aiLevel: HealthLevel = aiState.state === 'FAIL' ? 'CRITICAL' : aiState.state === 'BLOCKED' ? 'BLOCKED' : 'HEALTHY';
   health.push({
     id: 'ai-workforce', name: 'AI Workforce', group: 'AI',
     level: settings ? aiLevel : 'UNKNOWN',
@@ -871,7 +877,8 @@ export function buildOverview(
     latencyMs: null,
     detail: backup.detail,
     message: backup.level === 'HEALTHY' ? 'Sao lưu gần nhất bình thường' : backup.level === 'WARNING' ? 'Sao lưu cần kiểm tra' : 'Chưa có dữ liệu sao lưu',
-    errors: backup.level === 'WARNING' ? [backup.detail] : [],
+    // WARNING là trạng thái cần kiểm tra (detail mang lý do); không phải lỗi cụ thể ⇒ errors trống.
+    errors: [],
     incidents: [],
     openIn: 'infrastructure',
   });

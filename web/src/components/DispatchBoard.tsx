@@ -258,7 +258,7 @@ const GridTripCell = memo(function GridTripCell({ trip, route, direction, vehicl
       aria-pressed={selHl === 1 ? true : undefined}
       disabled={!canEdit || (trip.status !== 'mo' && trip.status !== 'huy')} onClick={() => onOpen(trip)}>
       {selHl === 1 && hlCount > 0 && <span className="dh-hl-count" aria-hidden="true">{hlCount} chuyến</span>}
-      <span className="dh-top"><span className="dh-t">{hhmm(trip.depart_at)}<AppIcon name={trip.departed_at && !trip.edit_unlocked_at ? 'lock' : 'unlock'} /></span><span className="dh-ve"><b>{sold}</b>/{capacity ?? '?'}</span></span>
+      <span className="dh-top"><span className="dh-t">{hhmm(trip.depart_at)}<AppIcon name={trip.departed_at && !trip.edit_unlocked_at ? 'lock' : 'unlock'} size={14} className="dh-lock-state" /></span><span className="dh-ve"><b>{sold}</b>/{capacity ?? '?'}</span></span>
       <span className="dh-pl">{vehicle ? vehicle.plate : '—'}</span>
       <span className="dh-who" onMouseEnter={() => onHover(driverIds[0] ?? null)} onMouseLeave={() => onHover(null)}>
         {driverName || '—'}{helperName && <small className="dh-helper">Phụ: {helperName}</small>}

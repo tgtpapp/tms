@@ -89,7 +89,7 @@ html[data-ui='premium'][data-experience='premium'] .side-link {
 }
 /* Material Symbols Rounded glyphs inherit the navigation foreground color. */
 html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon {
-  color: var(--ic, currentColor) !important;
+  color: var(--ic, var(--nav-icon, var(--muted))) !important;
 }
 html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon {
   color: var(--ic, #fff) !important;

@@ -80,8 +80,10 @@ function security(supabaseUrl: string, geocodeUrl: string, mapTiles: string, cam
   // generativelanguage.googleapis.com (+ wss): WebSocket phiên Gemini Live của Trợ lý AI Đa phương thức
   // (ephemeral token do Edge Function sinh — khóa API không bao giờ xuống máy khách)
   const LIVE_HOSTS = 'https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com';
+  // img.vietqr.io: ảnh mã QR nạp ví SHB (Super Admin Wallet). Thiếu origin này → CSP chặn ảnh, thẻ <img> vỡ.
+  const VIETQR_ORIGIN = 'https://img.vietqr.io';
   const csp = [
-    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", `img-src 'self' data: blob: https://i.ytimg.com https://*.wikimedia.org ${sb} ${tiles} ${cam}`.trimEnd(),
+    "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", `img-src 'self' data: blob: ${VIETQR_ORIGIN} https://i.ytimg.com https://*.wikimedia.org ${sb} ${tiles} ${cam}`.trimEnd(),
     "font-src 'self' data: https://fonts.gstatic.com", `connect-src 'self' data: blob: ${LIVE_HOSTS} ${sb} ${geo} ${AI_WORKER} ${cam}`.trimEnd(), `frame-src 'self' blob: https://www.youtube-nocookie.com https://www.youtube.com ${sb}`, "worker-src 'self'", `manifest-src 'self' ${sb}`,
     `media-src 'self' blob: ${sb} ${cam}`.trimEnd(), "object-src 'none'", "base-uri 'self'", "form-action 'self'",
   ].join('; ');

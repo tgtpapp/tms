@@ -1,4 +1,5 @@
 import { dirName } from '../lib/routes';
+import { AppIcon } from '../components/MenuIcon';
 import { confirmInApp } from '../lib/confirm';
 import { applyFilter, byPair, driverKeyOf, GridView, HlBar, RouteFilterBar, useBoardFilter, useTripSeats, vehicleKeyOf, VehicleUsage, type Group, type HlCellState, type HlMode, type HlSelState } from '../components/DispatchBoard';
 import { Modal } from '../components/Modal';
@@ -796,13 +797,7 @@ function TripDay(props: Ctx & { day: string; setDay: (d: string) => void }) {
                         <span className="rc-top">
                           <b className={i.huy ? 'huy' : undefined}>{hhmm(t.depart_at)}</b>
                           <span className="rc-top-meta">
-                            <svg className={`dh-lock-state ${t.departed_at && !t.edit_unlocked_at ? 'is-locked' : 'is-unlocked'}`} viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
-                              aria-label={t.departed_at && !t.edit_unlocked_at ? 'Đã khóa sửa' : 'Chưa khóa sửa'} role="img">
-                              <title>{t.departed_at && !t.edit_unlocked_at ? 'Đã khóa sửa chuyến' : 'Chưa khóa sửa chuyến'}</title>
-                              {t.departed_at && !t.edit_unlocked_at
-                                ? <><rect x="3" y="7" width="10" height="8" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>
-                                : <><path d="M5 7V5a3 3 0 0 1 5.8-1" /><rect x="3" y="7" width="10" height="8" rx="1.5" /></>}
-                            </svg>
+                            <AppIcon name={t.departed_at && !t.edit_unlocked_at ? 'lock' : 'unlock'} size={14} className="dh-lock-state" />
                             <small>{seats.sold[t.id] ?? 0}|{cap ?? '?'}</small>
                           </span>
                         </span>

@@ -1,5 +1,6 @@
 // Giai đoạn 6.3 – Gửi hàng: nhận hàng (thu cước), gắn chuyến, đã đến, giao hàng (thu cước người nhận + thu hộ), trả thu hộ, hủy.
 import { TRIP_COLOR_VARS } from '../lib/tripColor';
+import { AppIcon } from '../components/MenuIcon';
 import { personSign, type Sign } from '../lib/signatures';
 import { RouteCards, RouteViewToggle, useRouteView } from '../components/RouteCards';
 import { dirName, type Dir } from '../lib/routes';
@@ -512,7 +513,7 @@ export function ParcelsScreen({ ctx, shared }: { ctx: AccountContext; shared?: P
       {!shared && (
         <div className="gh-sbar">
           <div className="gs-find">
-            <label className="dv-sbar"><i className="fi fi-rr-search" aria-hidden="true" />
+            <label className="dv-sbar"><AppIcon name="search" />
               <input type="search" autoComplete="off" value={finding} onChange={(e) => setFinding(e.target.value)} aria-label="Tìm hàng"
                      placeholder="Tìm hàng theo số điện thoại người gửi / nhận, tên, mã phiếu…" />
               {finding && <button type="button" className="dv-sx" aria-label="Xóa tìm kiếm" onClick={() => setFinding('')}>✕</button>}

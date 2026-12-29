@@ -1,6 +1,7 @@
 // Điều hành: lọc theo tuyến đường / nhóm tuyến đường (như Vexere), dạng bảng (hàng = tuyến theo chiều, cột = giờ),
 // và danh sách xe chưa điều / đã điều trong ngày.
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { AppIcon } from './MenuIcon';
 import { Modal } from './Modal';
 import { dirName, type Dir } from '../lib/routes';
 import { errMsg, supabase } from '../lib/supabase';
@@ -257,11 +258,7 @@ const GridTripCell = memo(function GridTripCell({ trip, route, direction, vehicl
       aria-pressed={selHl === 1 ? true : undefined}
       disabled={!canEdit || (trip.status !== 'mo' && trip.status !== 'huy')} onClick={() => onOpen(trip)}>
       {selHl === 1 && hlCount > 0 && <span className="dh-hl-count" aria-hidden="true">{hlCount} chuyến</span>}
-      <span className="dh-top"><span className="dh-t">{hhmm(trip.depart_at)}<svg className={`dh-lock-state ${trip.departed_at && !trip.edit_unlocked_at ? 'is-locked' : 'is-unlocked'}`} viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-label={trip.departed_at && !trip.edit_unlocked_at ? 'Đang khóa sửa' : 'Đã mở khóa sửa'} role="img">
-        {trip.departed_at && !trip.edit_unlocked_at
-          ? <><rect x="3" y="7" width="10" height="8" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>
-          : <><path d="M5 7V5a3 3 0 0 1 5.8-1" /><rect x="3" y="7" width="10" height="8" rx="1.5" /></>}
-      </svg></span><span className="dh-ve"><b>{sold}</b>/{capacity ?? '?'}</span></span>
+      <span className="dh-top"><span className="dh-t">{hhmm(trip.depart_at)}<AppIcon name={trip.departed_at && !trip.edit_unlocked_at ? 'lock' : 'unlock'} size={14} className="dh-lock-state" /></span><span className="dh-ve"><b>{sold}</b>/{capacity ?? '?'}</span></span>
       <span className="dh-pl">{vehicle ? vehicle.plate : '—'}</span>
       <span className="dh-who" onMouseEnter={() => onHover(driverIds[0] ?? null)} onMouseLeave={() => onHover(null)}>
         {driverName || '—'}{helperName && <small className="dh-helper">Phụ: {helperName}</small>}

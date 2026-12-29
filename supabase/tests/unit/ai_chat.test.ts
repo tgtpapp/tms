@@ -150,6 +150,29 @@ Deno.test('Capability guard chặn model ảnh/âm thanh dù registry gắn nh�
   assertEquals(isGeminiTextModel('openai-gpt-mini'), false);
 });
 
+Deno.test('Tenant: không fallback sang model tenant chưa được SA04 cho phép khi model Free hết quota', async () => {
+  let calls = 0;
+  const error = await assertRejects(
+    () => runAiChat(
+      { model: 'gemini', message: 'phân tích' },
+      {
+        ...ENV,
+        tenantKeyOnly: true,
+        allowModelFallback: true,
+        allowPaidFallback: false,
+        allowedGeminiModels: ['gemini-3.1-flash-lite'],
+      },
+      () => {
+        calls++;
+        return Promise.resolve(new Response('{"error":{"message":"quota"}}', { status: 429 }));
+      },
+    ),
+    AiProviderExecutionError,
+  );
+  assertEquals(calls, 1, 'không gọi model tenant chưa được SA04 cho phép');
+  assertEquals(error.telemetry.attemptedModels, ['gemini-3.1-flash-lite']);
+});
+
 Deno.test('Tenant: thử model Free trước, sau đó mới dùng model tenant cấu hình; giữ nguyên khóa riêng', async () => {
   const calls: Array<{ url: string; key: string }> = [];
   const result = await runAiChat(
@@ -158,6 +181,8 @@ Deno.test('Tenant: thử model Free trước, sau đó mới dùng model tenant 
       ...ENV,
       tenantKeyOnly: true,
       allowModelFallback: true,
+      allowPaidFallback: true,
+      dispatchModelOrder: ['gemini-3.1-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash-lite', 'gemini-3.5-flash-lite'],
       allowedGeminiModels: ['gemini-3.1-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash-lite'],
     },
     (url, init) => {
@@ -208,6 +233,8 @@ Deno.test('Toàn bộ model lỗi: lưu telemetry đã thử, không lưu prompt
           ...ENV,
           tenantKeyOnly: true,
           allowModelFallback: true,
+          allowPaidFallback: true,
+          dispatchModelOrder: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'],
           allowedGeminiModels: ['gemini-3.1-flash-lite'],
         },
         () => {
@@ -330,6 +357,8 @@ Deno.test('RESOURCE_EXHAUSTED vẫn được xem là quota có thể fallback d�
       ...ENV,
       tenantKeyOnly: true,
       allowModelFallback: true,
+      allowPaidFallback: true,
+      dispatchModelOrder: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'],
       allowedGeminiModels: ['gemini-3.1-flash-lite'],
     },
     () => {

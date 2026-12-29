@@ -31,7 +31,7 @@ import { FuelPriceAlert } from '../components/FuelPriceAlert';
 import { FuelReportAlert } from '../components/FuelReportAlert';
 import { hasShare, takeSharedFiles } from '../lib/shareIn';
 import { brandApp, touchIconFromLogo } from '../lib/pwa';
-import { applyIconPack, getIconPack, GROUP_COLORS, ICON_PACK_CHANGED_EVENT, NEUTRAL_ICON, type IconPackChangeDetail } from '../lib/iconPack';
+import { applyIconPack, getIconPack, loadIconPackForAccount, GROUP_COLORS, ICON_PACK_CHANGED_EVENT, NEUTRAL_ICON, type IconPackChangeDetail } from '../lib/iconPack';
 const EntertainmentScreen = lazy(() => import('./Entertainment').then((m) => ({ default: m.EntertainmentScreen })));   // màn nạp khi mở, không nạp cùng lúc
 import { autoArchiveSafety } from '../lib/safety';
 const RepairsScreen = lazy(() => import('./Repairs').then((m) => ({ default: m.RepairsScreen })));   // màn nạp khi mở, không nạp cùng lúc
@@ -94,6 +94,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
   // Bộ icon theo tài khoản: áp dụng trước lần vẽ đầu để không lóe về bộ mặc định khi tải lại.
   // Đồng bộ cả khi đổi tài khoản, chọn trong tab Tài khoản, hoặc đổi localStorage từ tab trình duyệt khác.
   useLayoutEffect(() => {
+    let active = true;
     const applyCurrent = () => applyIconPack(getIconPack(ctx.user_id));
     const onPackChange = (event: Event) => {
       const change = (event as CustomEvent<IconPackChangeDetail>).detail;
@@ -103,9 +104,15 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
       if (event.key === null || (ctx.user_id && event.key === `tms_icon_pack_${ctx.user_id}`)) applyCurrent();
     };
     applyCurrent();
+    if (ctx.user_id) {
+      void loadIconPackForAccount(ctx.user_id).then((pack) => {
+        if (active) applyIconPack(pack);
+      });
+    }
     window.addEventListener(ICON_PACK_CHANGED_EVENT, onPackChange);
     window.addEventListener('storage', onStorage);
     return () => {
+      active = false;
       window.removeEventListener(ICON_PACK_CHANGED_EVENT, onPackChange);
       window.removeEventListener('storage', onStorage);
     };

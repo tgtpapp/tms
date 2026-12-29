@@ -66,7 +66,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
       if (sessionError) return setError('Không tạo được phiên đăng nhập. Vui lòng thử lại.');
       void onSignedIn();
     } catch {
-      return setError('Không kết nối được máy chủ đăng nhập. Vui lòng thử lại.');
+      setError('Không kết nối được máy chủ đăng nhập. Vui lòng thử lại.');
     } finally {
       setBusy(false);
     }

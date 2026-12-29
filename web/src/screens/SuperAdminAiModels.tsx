@@ -52,7 +52,7 @@ export function SuperAdminAiModels() {
   }
 
   return (
-    <section className="super-admin-section" aria-labelledby="platform-ai-models-title">
+    <section className="card super-admin-section" aria-labelledby="platform-ai-models-title">
       <div className="section-heading">
         <div><h2 id="platform-ai-models-title">Danh mục nhà cung cấp và mô hình AI</h2><p>Chỉ mô hình đang bật và được Super Admin xác nhận thuộc hạn mức miễn phí mới được dùng làm phương án dự phòng tự động.</p></div>
         <button className="btn" type="button" onClick={() => void refresh()} disabled={loading}>Làm mới</button>
@@ -63,19 +63,20 @@ export function SuperAdminAiModels() {
       {error && <div className="notice notice-error" role="alert">{error}</div>}
       {notice && <div className="notice notice-success" role="status">{notice}</div>}
 
-      <form onSubmit={(event) => void submit(event)} className="super-admin-form" style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', padding: 16, border: '1px solid var(--line)', borderRadius: 12 }}>
+      <form onSubmit={(event) => void submit(event)} className="super-admin-form sa-ai-form" style={{ display: 'grid', gap: 12, padding: 'clamp(12px,2vw,16px)', border: '1px solid var(--sa-line)', borderRadius: 12 }}>
         <label>Nhà cung cấp<input required maxLength={40} pattern="[a-z][a-z0-9_\-]{1,39}" value={form.provider} onChange={(e) => setForm((v) => ({ ...v, provider: e.target.value }))} /></label>
         <label>Mã mô hình<input required maxLength={100} pattern="[a-z0-9][a-z0-9._\-]{0,99}" value={form.model_id} onChange={(e) => setForm((v) => ({ ...v, model_id: e.target.value }))} placeholder="gemini-3.5-flash-lite" /></label>
         <label>Năng lực<select value={form.capability} onChange={(e) => setForm((v) => ({ ...v, capability: e.target.value as PlatformAiModel['capability'] }))}><option value="text">Văn bản</option><option value="image">Hình ảnh</option><option value="audio">Âm thanh</option><option value="embedding">Mô hình vector nhúng</option></select></label>
         <label>Thứ tự ưu tiên dự phòng<input type="number" min={0} max={10000} value={form.fallback_priority} onChange={(e) => setForm((v) => ({ ...v, fallback_priority: Number(e.target.value) }))} /></label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={form.enabled} onChange={(e) => setForm((v) => ({ ...v, enabled: e.target.checked }))} />Đang bật</label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={form.free_tier} onChange={(e) => setForm((v) => ({ ...v, free_tier: e.target.checked, free_source_url: e.target.checked ? v.free_source_url : null }))} />Đã xác minh thuộc hạn mức miễn phí</label>
+        <label style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={form.enabled} onChange={(e) => setForm((v) => ({ ...v, enabled: e.target.checked }))} />Đang bật</label>
+        <label style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={form.free_tier} onChange={(e) => setForm((v) => ({ ...v, free_tier: e.target.checked, free_source_url: e.target.checked ? v.free_source_url : null }))} />Đã xác minh thuộc hạn mức miễn phí</label>
         {form.free_tier && <label style={{ gridColumn: '1 / -1' }}>URL nguồn giá chính thức<input required type="url" pattern="https://.*" value={form.free_source_url ?? ''} onChange={(e) => setForm((v) => ({ ...v, free_source_url: e.target.value }))} placeholder="https://..." /></label>}
-        <div style={{ gridColumn: '1 / -1' }}><button className="btn primary" type="submit" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu mô hình'}</button></div>
+        <div style={{ gridColumn: 'auto', justifySelf: 'start' }}><button className="btn primary" type="submit" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu mô hình'}</button></div>
       </form>
 
-      <div style={{ overflowX: 'auto', marginTop: 16 }}>
-        <table className="table">
+      <p className="sa-table-hint" style={{ marginTop: 16 }}>Kéo ngang bảng để xem thêm cột →</p>
+      <div className="sa-table-wrap">
+        <table className="table sa-table-wide">
           <thead><tr><th>Nhà cung cấp / Mô hình</th><th>Năng lực</th><th>Hạn mức miễn phí</th><th>Trạng thái</th><th>Ưu tiên</th><th>Nguồn xác minh</th><th>Cập nhật</th><th>Thao tác</th></tr></thead>
           <tbody>
             {rows.map((row) => <tr key={row.id}>
@@ -91,8 +92,8 @@ export function SuperAdminAiModels() {
             {!loading && rows.length === 0 && <tr><td colSpan={8}>Chưa có mô hình nào được đăng ký.</td></tr>}
           </tbody>
         </table>
-        {loading && <p role="status">Đang tải danh mục mô hình…</p>}
       </div>
+      {loading && <p role="status">Đang tải danh mục mô hình…</p>}
     </section>
   );
 }

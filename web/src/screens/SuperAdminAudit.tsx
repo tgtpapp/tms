@@ -96,7 +96,7 @@ export function SuperAdminAudit() {
         Ghi lại thao tác cấp nền tảng: người thực hiện, thời điểm, hành động, đối tượng và lý do.
         Chi tiết chỉ hiển thị theo danh sách trường an toàn; không hiển thị dữ liệu JSON hoặc khóa API tùy ý.
       </p>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+      <label style={{ display: 'flex', flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 10 }}>
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -106,7 +106,9 @@ export function SuperAdminAudit() {
         {search && <button type="button" className="btn small" onClick={() => setSearch('')}>Xóa</button>}
       </label>
       {busy && <p className="muted small">Đang tải…</p>}
-      <table className="table">
+      <p className="sa-table-hint">Kéo ngang bảng để xem thêm cột →</p>
+      <div className="sa-table-wrap">
+      <table className="table sa-table-wide">
         <thead><tr>
           <th>Thời điểm</th><th>Người thực hiện</th><th>Hành động</th><th>Đối tượng</th><th>Mã đối tượng</th><th>Chi tiết</th>
         </tr></thead>
@@ -122,6 +124,7 @@ export function SuperAdminAudit() {
           </tr>)}
         </tbody>
       </table>
+      </div>
       {!search && more && <button className="btn small" onClick={() => void load(offset)}>Xem thêm</button>}
     </section>
   );

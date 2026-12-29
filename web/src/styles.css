@@ -1724,7 +1724,7 @@ html:not([data-mode='dark']) .side-pin { border-color: color-mix(in srgb, var(--
   box-shadow: 0 4px 10px rgba(15, 23, 42, .18), inset 0 1px 0 rgba(255, 255, 255, .35); transition: transform .25s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s; }
 .side-link:hover .tms-menu-icon { transform: translateY(-1px) scale(1.08) rotate(-4deg); }
 .side-link:active { transform: scale(.98); }
-.side-link:active .fi { transform: scale(.82); }
+.side-link:active .tms-menu-icon { transform: scale(.92); }
 .side-link.on .tms-menu-icon { box-shadow: 0 0 0 2px rgba(255, 255, 255, .95), 0 4px 12px rgba(0, 0, 0, .25); animation: navPop .45s cubic-bezier(.34, 1.56, .64, 1); }
 @keyframes navPop { 0% { transform: scale(.7) rotate(-12deg); } 60% { transform: scale(1.18) rotate(6deg); } 100% { transform: scale(1) rotate(0); } }
 .nav-rip { position: absolute; border-radius: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: var(--ic, #0ea5e9); pointer-events: none; animation: navRip .6s ease-out forwards; }
@@ -3001,37 +3001,26 @@ body.has-music-big .ai-dock { bottom: calc(262px + env(safe-area-inset-bottom));
   .gt-rv { opacity: 1; transform: none; transition: none; }
 }
 
-/* ===== Bộ icon "Kính mờ Pastel hiện đại" (Glassy Gradient) =====
-   Mỗi icon nằm trong ô vuông bo góc 12px, nền gradient pastel theo nhóm (--gl-a → --gl-b), kính mờ và đổ bóng nổi nhẹ.
-   Nét bên trong dùng bộ nét mảnh (mặc định) với màu đậm --gl-ink. Ô tính theo em nên không làm vỡ bố cục. */
-html[data-icon-pack='glassy'] .fi[class*='fi-rr-'],
-[data-ip-prev='modern'] .tms-menu-icon {
-  display: inline-flex; flex: none; align-items: center; justify-content: center; vertical-align: middle;
-  box-sizing: border-box; width: 1.9em; height: 1.9em; border-radius: 12px; opacity: 1;
-  background: linear-gradient(135deg, var(--gl-a, #e9d5ff), var(--gl-b, #ccfbf1));
-  color: var(--gl-ink, #4c1d95);
-  border: 1px solid rgba(255, 255, 255, .8);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  box-shadow: 0 3px 8px rgba(15, 23, 42, .08);
-  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+/* Lucide Modern: hình icon là component Lucide, không bọc nền màu/gradient. */
+html[data-icon-pack='modern'] .side-link .tms-menu-icon {
+  width: 23px;
+  height: 23px;
+  flex: none;
+  color: var(--nav-icon, currentColor);
+  stroke-width: 1.8;
+  transition: transform .16s ease, color .16s ease;
 }
-/* Thanh bên giữ kích thước ô cũ (32px; 28px trên điện thoại) */
-html[data-icon-pack='glassy'] .side-link .tms-menu-icon { width: 32px; height: 32px; font-size: 15px; }
-@media (max-width: 899px) { html[data-icon-pack='glassy'] .side-link .tms-menu-icon { width: 28px; height: 28px; font-size: 14px; } }
-/* Ô trong thẻ chọn bộ (khung xem trước) vừa một hàng 6 ô */
-[data-ip-prev='modern'] .tms-menu-icon { font-size: 14px; }
-/* Hover: nổi nhẹ lên, sáng và đổ bóng hơn */
-html[data-icon-pack='glassy'] *:hover > .tms-menu-icon,
-html[data-icon-pack='glassy'] .side-link:hover .tms-menu-icon[class*='fi-rr-'] {
-  transform: translateY(-2px); filter: brightness(1.06); box-shadow: 0 8px 18px rgba(15, 23, 42, .12);
+html[data-icon-pack='modern'] .side-link:hover .tms-menu-icon { transform: translateY(-1px); }
+html[data-icon-pack='modern'] .side-link.on .tms-menu-icon { color: #fff; }
+html[data-icon-pack='modern'] .side-link:active .tms-menu-icon { transform: scale(.94); }
+[data-ip-prev='modern'] .tms-menu-icon { width: 22px; height: 22px; color: #475569; }
+html[data-mode='dark'] [data-ip-prev='modern'] .tms-menu-icon { color: #e2e8f0; }
+@media (max-width: 899px) {
+  html[data-icon-pack='modern'] .side-link .tms-menu-icon { width: 21px; height: 21px; }
 }
-html[data-icon-pack='glassy'] .side-link:active .fi[class*='fi-rr-'] { transform: scale(.92); }
-/* Mục đang chọn: nổi lên, viền trắng sáng */
-html[data-icon-pack='glassy'] .side-link.on .tms-menu-icon[class*='fi-rr-'] {
-  transform: translateY(-2px); filter: brightness(1.06); animation: none;
-  box-shadow: 0 8px 18px rgba(15, 23, 42, .16), 0 0 0 2px rgba(255, 255, 255, .9);
+@media (prefers-reduced-motion: reduce) {
+  html[data-icon-pack='modern'] .side-link .tms-menu-icon { transition: none; }
 }
-@media (prefers-reduced-motion: reduce) { html[data-icon-pack='glassy'] .fi[class*='fi-rr-'] { transition: none; } }
 
 /* ===== Kính mờ Pastel (Glassy Gradient): áp dụng toàn hệ thống khi chọn bộ này, trên điện thoại, máy tính bảng và máy tính.
    Chế độ tối giữ nguyên. Giấy in văn bản (.lenh, .doc-sheet) vẫn là nền trắng vì đó là tờ giấy in, không phải thành phần giao diện. ===== */

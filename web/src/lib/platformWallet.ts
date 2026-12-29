@@ -56,9 +56,11 @@ export function summarizeWalletLedger(entries: WalletLedgerEntry[]): WalletBalan
         availableVnd -= entry.amount_vnd;
         totalDebitedVnd += entry.amount_vnd;
         break;
+      default:
+        throw new Error('Ledger không hợp lệ: loại bút toán không được hỗ trợ');
     }
-    if (!Number.isSafeInteger(availableVnd) || !Number.isSafeInteger(heldVnd)) {
-      throw new Error('Số dư ví vượt giới hạn số nguyên an toàn');
+    if (![availableVnd, heldVnd, totalCreditedVnd, totalDebitedVnd].every(Number.isSafeInteger)) {
+      throw new Error('Tổng tiền ví vượt giới hạn số nguyên an toàn');
     }
   }
 
@@ -70,6 +72,8 @@ export function makeOtpIdempotencyKey(input: { tenantId: string; userId: string;
   const tenantId = input.tenantId.trim();
   const userId = input.userId.trim();
   const requestId = input.requestId.trim();
-  if (!tenantId || !userId || !requestId) throw new Error('Thiếu định danh yêu cầu OTP');
+  if (!tenantId || !userId || !requestId || tenantId.length > 64 || userId.length > 64 || requestId.length > 64) {
+    throw new Error('Định danh yêu cầu OTP không hợp lệ');
+  }
   return `otp:${tenantId}:${userId}:${requestId}`;
 }

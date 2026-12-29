@@ -2,6 +2,7 @@ import { Avatar, useAvatars } from '../components/StaffAvatar';
 import { loadBrand, rememberSplash } from '../lib/brand';
 import { NotifyBell } from '../components/NotifyBell';
 import { AdminMenu } from '../components/AdminMenu';
+import { MenuIcon } from '../components/MenuIcon';
 import { MobileTabBar } from '../components/MobileTabBar';
 import { AskAiSheetPreview } from '../components/AskAiSheetPreview';
 import { bottomTabs, bumpUsage } from '../lib/adminMenu';
@@ -30,7 +31,7 @@ import { FuelPriceAlert } from '../components/FuelPriceAlert';
 import { FuelReportAlert } from '../components/FuelReportAlert';
 import { hasShare, takeSharedFiles } from '../lib/shareIn';
 import { brandApp, touchIconFromLogo } from '../lib/pwa';
-import { applyIconPack, getIconPack, glassyVars, GROUP_COLORS, ICON_PACK_CHANGED_EVENT, NEUTRAL_ICON, type IconPackChangeDetail } from '../lib/iconPack';
+import { applyIconPack, getIconPack, GROUP_COLORS, ICON_PACK_CHANGED_EVENT, NEUTRAL_ICON, type IconPackChangeDetail } from '../lib/iconPack';
 const EntertainmentScreen = lazy(() => import('./Entertainment').then((m) => ({ default: m.EntertainmentScreen })));   // màn nạp khi mở, không nạp cùng lúc
 import { autoArchiveSafety } from '../lib/safety';
 const RepairsScreen = lazy(() => import('./Repairs').then((m) => ({ default: m.RepairsScreen })));   // màn nạp khi mở, không nạp cùng lúc
@@ -299,7 +300,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
           {/* Điện thoại: quét mã QR trên máy tính để máy tính đăng nhập (như Zalo) */}
           <button type="button" className="side-link side-qr-m" data-ten="Quét QR" style={{ ['--ic' as string]: '#0f766e' }}
                   onClick={() => window.dispatchEvent(new Event('tms-qr-scan'))}>
-            <i className="fi fi-rr-qrcode" aria-hidden="true" /><span>Quét QR</span>
+            <MenuIcon name="qrcode" /><span>Quét QR</span>
           </button>
           {groups.map((g) => (
             <div key={g} className="side-group">
@@ -308,9 +309,9 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
                 <button key={t.key} className={[tab === t.key ? 'side-link on' : 'side-link', t.key === 'fuel' && fuelWait > 0 && 'nav-alert'].filter(Boolean).join(' ')}
                         aria-current={tab === t.key ? 'page' : undefined} data-ten={t.label}
                         title={t.key === 'fuel' && fuelWait > 0 ? `${fuelWait} phiếu đổ dầu chờ duyệt` : t.label}
-                        style={{ ['--ic' as string]: GROUP_COLORS[t.group] ?? NEUTRAL_ICON, ['--nav-icon' as string]: NAV_ICON_COLORS[t.key], ...glassyVars(t.group) }}
+                        style={{ ['--ic' as string]: GROUP_COLORS[t.group] ?? NEUTRAL_ICON, ['--nav-icon' as string]: NAV_ICON_COLORS[t.key],  }}
                         onClick={(e) => { ripple(e); if (t.key === 'support' && tab !== 'support') setLastScreen(tab ?? ''); bumpUsage(ctx.user_id ?? '', t.key); setTab(t.key); window.scrollTo({ top: 0 }); }}>
-                  <i className={`fi fi-rr-${t.icon}`} aria-hidden="true" />
+                  <MenuIcon name={t.icon} />
                   <span>{t.label}</span>
                   {t.key === 'fuel' && fuelWait > 0 && <b className="nav-badge" aria-label={`${fuelWait} phiếu đổ dầu chờ duyệt`}>{fuelWait}</b>}
                 </button>

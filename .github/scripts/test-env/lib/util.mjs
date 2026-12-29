@@ -231,3 +231,31 @@ export function appendGithubOutput(values) {
   fs.appendFileSync(outputPath, `${lines}\n`);
   return true;
 }
+
+/**
+ * Chọn các dòng đáng chú ý trong log của một bước vừa đỏ.
+ * Vì sao không chỉ lấy phần đuôi log: `supabase test db` in rất nhiều NOTICE sau
+ * cùng, nên phần đuôi che mất dòng "not ok" — chính là dòng nói test nào hỏng.
+ * Ưu tiên: dòng kết luận TAP/lỗi → cửa sổ quanh gợi ý `--debug` → đuôi log.
+ */
+export function pickFailureLines(text, { max = 12 } = {}) {
+  const lines = String(text ?? '')
+    .split('\n')
+    .map((line) => line.replace(/\u001b\[[0-9;]*m/g, '').trim())
+    .filter(Boolean);
+  const important = /^(not ok|# Looks like|# Failed test|# |ERROR|FATAL|Dubious|error running container|psql:.*(?:ERROR|error))/;
+  const key = lines.filter((line) => important.test(line));
+  const hint = lines.findIndex((line) => /Try rerunning the command with --debug/i.test(line));
+  const window = hint > 0 ? lines.slice(Math.max(0, hint - 12), hint + 1) : [];
+  const tail = lines.slice(-6);
+  const head = lines.slice(0, 4);
+  // Giữ thứ tự xuất hiện, bỏ trùng, và cắt bớt để annotation không bị nuốt.
+  const seen = new Set();
+  const merged = [];
+  for (const line of [...key, ...window, ...head, ...tail]) {
+    if (seen.has(line)) continue;
+    seen.add(line);
+    merged.push(line);
+  }
+  return merged.slice(0, max);
+}

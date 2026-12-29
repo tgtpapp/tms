@@ -13,8 +13,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  appendGithubOutput, appendStepSummary, ensureDir, formatMs, maskCredentials, readJson, rmrf, run, which as whichBinary,
-  writeJsonAtomic, nowIso
+  appendGithubOutput, appendStepSummary, ensureDir, formatMs, maskCredentials, pickFailureLines, readJson, rmrf, run,
+  which as whichBinary, writeJsonAtomic, nowIso
 } from './lib/util.mjs';
 import { fingerprint, fingerprintSummary } from './lib/fingerprint.mjs';
 import {
@@ -394,15 +394,9 @@ function emitLogAnnotations(logFile, label) {
     console.error(`::error::${label} thất bại nhưng không đọc được log ${logFile}`);
     return;
   }
-  const lines = text
-    .split('\n')
-    .map((line) => line.replace(/\u001b\[[0-9;]*m/g, '').trim())
-    .filter(Boolean);
-  // Lấy cửa sổ ngay TRƯỚC dòng gợi ý --debug: đó là chỗ CLI in nguyên nhân thật.
-  const hint = lines.findIndex((line) => /Try rerunning the command with --debug/i.test(line));
-  const window = hint > 0 ? lines.slice(Math.max(0, hint - 12), hint + 1) : lines.slice(0, 12);
-  const tailLines = lines.slice(-6);
-  for (const line of [...new Set([...window, ...tailLines])].slice(-9)) {
+  // Chỉ lấy đuôi log là không đủ: CLI in hàng loạt NOTICE sau cùng và che mất dòng
+  // "not ok". `pickFailureLines` ưu tiên dòng kết luận TAP/lỗi rồi mới tới đuôi.
+  for (const line of pickFailureLines(text)) {
     console.error(`::error::${label}: ${line.slice(0, 900)}`);
   }
 }

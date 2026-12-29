@@ -46,14 +46,14 @@ Không chọn hoặc khóa cứng nhà cung cấp SMS/ngân hàng ở giai đo�
 - Migration `sa11_platform_wallet_core`: tạo bảng ledger, deposit intents, bảng phiên bản đơn giá và các RPC summary/ledger/deposit intent/pricing.
 - Migration `sa11_wallet_ledger_immutability`: chặn UPDATE/DELETE ledger bằng trigger.
 - Migration `sa11_wallet_explicit_deny_policies`: RLS bật, thu hồi quyền đọc/ghi trực tiếp và thêm policy deny cho anon/authenticated. Super Admin truy cập qua RPC có kiểm tra `app.is_platform_admin()`.
-- pgTAP đã được cài; bộ kiểm thử SA11 chạy 31 assertions: RLS, grants, quyền RPC, từ chối non-admin, ledger bất biến, giữ phí, quyết toán, hoàn phí, idempotency và chặn số dư âm. Tất cả 31 assertions PASS trên SV1.
+- pgTAP đã được cài; bộ kiểm thử SA11 chạy 33 assertions: RLS, grants, quyền RPC, từ chối non-admin, ledger bất biến, giữ phí, quyết toán, hoàn phí, idempotency và chặn số dư âm. Tất cả 33 assertions PASS trên SV1.
 - Edge Function `platform-wallet` đã deploy ACTIVE, `verify_jwt=true`; không sử dụng service-role key.
 - Các migration và pgTAP test đã được lưu trong `supabase/migrations/` và `supabase/tests/sa11_wallet_rls_test.sql` trên main.
 
 ### Chưa triển khai — không được tuyên bố hoạt động
 
 - Chưa có SMS provider, bank feed/webhook, QR ngân hàng thực, hoặc credential tương ứng.
-- Đã có RPC `platform_wallet_sms_hold`, `platform_wallet_sms_settle`, `platform_wallet_sms_release`; chỉ `service_role` phía máy chủ được gọi. Các RPC khóa giao dịch ví, chống giữ trùng theo yêu cầu, giữ phí trước gửi, hoàn phần chưa dùng khi quyết toán và chặn số dư âm. Bộ pgTAP 31 assertions đã xác nhận luồng giữ/quyết toán/hoàn phí và retry idempotent.
+- Đã có RPC `platform_wallet_sms_hold`, `platform_wallet_sms_settle`, `platform_wallet_sms_release`; chỉ `service_role` phía máy chủ được gọi. Các RPC khóa giao dịch ví, chống giữ trùng theo yêu cầu, giữ phí trước gửi, hoàn phần chưa dùng khi quyết toán và chặn số dư âm. Bộ pgTAP 33 assertions đã xác nhận luồng giữ/quyết toán/hoàn phí, retry idempotent và quyết toán chi phí bằng 0.
 - Chưa có Edge Function gateway gửi OTP kết nối các RPC này với nhà cung cấp SMS. Vì vậy chưa trừ tiền SMS thực tế, chưa bảo đảm gửi SMS từ số dư ví.
 - Luồng Supabase Auth `signInWithOtp` hiện tại chưa được chuyển qua ví TMS; OTP xác minh vẫn không bị ví SA11 kiểm soát.
 - Deposit intent chỉ ở trạng thái pending; không có cơ chế tự ghi có.

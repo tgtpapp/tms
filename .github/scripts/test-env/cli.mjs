@@ -602,10 +602,11 @@ async function cmdTest() {
   }
 
   for (const step of steps) {
+    const stepLog = path.join(ctx.logs, `test-${slug(step.name)}.log`);
     const outcome = run(step.command, step.args, {
       cwd: step.cwd,
       env: { ...(step.env ?? {}), ...(needsDb && ports ? { PGPORT: String(ports.db) } : {}) },
-      logFile: path.join(ctx.logs, `test-${slug(step.name)}.log`),
+      logFile: stepLog,
       timeoutMs: 60 * 60 * 1000
     });
     addStep(report, {
@@ -616,6 +617,8 @@ async function cmdTest() {
       detail: outcome.status === 0 ? null : tail(outcome.stdout + outcome.stderr)
     });
     if (outcome.status !== 0) {
+      // Log CI không tải được về máy → in nguyên nhân thành annotation để truy vết.
+      emitLogAnnotations(stepLog, `Kiểm thử "${step.name}"`);
       finishReport(ctx, report);
       recordRun(ctx.state, { phase: `test-${tier}`, status: 'failed', durationMs: outcome.durationMs, detail: step.name });
       saveState(ctx);

@@ -391,7 +391,7 @@ function LiveGrid({ group, cams, sessions, loading, loadError, canEdit, onRefres
             })}
             {Array.from({ length: placeholderCount }, (_, i) => (
               <div key={`slot-empty-${i}`} className="cam-cell cam-empty-slot" aria-hidden="true">
-                <i className="fi fi-rr-camera" />
+                <AppIcon name="camera" />
                 <span>Ô trống</span>
               </div>
             ))}
@@ -532,7 +532,7 @@ function CameraCard({ group, cam, sess, focused, onFocus }: CardProps) {
         <div className="cam-slot" ref={slotRef} />
         {(stClass !== 'online' || !cam.is_active) && (
           <div className="cam-overlay" data-testid="cam-overlay">
-            <i className={`fi fi-rr-${!cam.is_active || userStopped ? 'stop-circle' : (stClass === 'connecting' ? 'clock' : 'wifi-slash')}`} aria-hidden="true" />
+            <AppIcon name={!cam.is_active || userStopped ? 'stop-circle' : (stClass === 'connecting' ? 'clock' : 'wifi-slash')} />
             <b>{label}</b>
             {reason && <p>{reason}</p>}
             {cam.is_active && userStopped && (
@@ -563,7 +563,7 @@ function CameraCard({ group, cam, sess, focused, onFocus }: CardProps) {
         <button type="button" className="btn small" disabled={kind === 'mjpeg' || !cam.is_active || userStopped}
                 aria-pressed={!muted} title={kind === 'mjpeg' ? 'Luồng MJPEG không truyền âm thanh' : (muted ? 'Bật âm thanh camera' : 'Tắt âm thanh camera')}
                 onClick={() => setCameraMuted(cam.id, !muted)}>
-          <i className={`fi fi-rr-${muted ? 'volume-mute' : 'volume'}`} aria-hidden="true" /> Âm thanh
+          <AppIcon name={muted ? 'volume-mute' : 'volume'} /> Âm thanh
         </button>
         <button type="button" className="btn small" disabled={!cam.is_active} onClick={() => void takeSnapshot()}>
           <AppIcon name="camera" /> Chụp màn hình

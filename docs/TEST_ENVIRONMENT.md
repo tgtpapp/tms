@@ -449,6 +449,9 @@ NOT RUN, không được báo PASS giả.
 
 - Mặc định một worker và một repair branch chỉ phụ trách **một module**. Chỉ gộp 2–3 module khi có dependency kỹ thuật chứng minh được; trên 3 module phải có chủ đầu tư phê duyệt trước.
 - Xử lý module tuần tự: module chưa PASS thì không tuyên bố hoàn tất module đó hoặc chuyển sang nghiệm thu module kế tiếp trong cùng chuỗi.
+- **KHÓA PASS — BẮT BUỘC:** phần đã sửa và kiểm thử PASS được xem là phạm vi đã đóng. Các vòng lặp sau không được tự ý sửa lại, viết lại, refactor, tối ưu hóa hoặc thay đổi hành vi của phần đó. Phải giữ nguyên code và kết quả PASS đã có.
+- **Chỉ được mở khóa PASS khi có căn cứ:** (a) tái hiện được lỗi mới trong chính phần đó; (b) có bằng chứng kết quả PASS trước không còn hợp lệ; hoặc (c) một thay đổi khác ảnh hưởng trực tiếp đến phần đó. Không được mở khóa chỉ vì muốn làm đẹp code, đổi kiến trúc hoặc tối ưu không nằm trong yêu cầu.
+- Khi mở khóa, bắt buộc ghi rõ lý do, bằng chứng, commit/thay đổi gây ảnh hưởng, phạm vi mở khóa và bộ test cần chạy lại. Chỉ mở đúng phần bị ảnh hưởng; các phần PASS độc lập còn lại tiếp tục được bảo toàn.
 - Giữ kết quả PASS trước đó nếu code, dữ liệu, cấu hình, dependency và phạm vi liên quan không thay đổi. Nếu một trong các yếu tố này thay đổi thì chạy lại đúng các kiểm tra bị ảnh hưởng; không chạy lại vô ích toàn bộ phần không đổi.
 - Không bỏ test, disable assertion, nới tiêu chí, che lỗi, sửa snapshot để hợp thức hóa lỗi, hoặc báo PASS khi không có bằng chứng.
 - Không tự mở PR mới nếu chưa được chủ đầu tư cho phép. Tuân theo luồng cập nhật main đã được chủ đầu tư phê duyệt; mỗi thay đổi phải có commit và kiểm thử.

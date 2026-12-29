@@ -54,6 +54,15 @@ export function findTyposquatMatches(name: string): string[] {
   for (const popular of POPULAR_PACKAGES) {
     if (popular === name) continue;
     const popularBase = popular.startsWith("@") ? (popular.split("/")[1] ?? popular) : popular;
+    // Scope-squatting: tên gói trùng tuyệt đối với package phổ biến CÓ scope nhưng dưới
+    // scope khác (vd "@evil/supabase-js"). Khoảng cách sửa ở base bằng 0 nên các nhánh
+    // DL ở dưới không bao giờ bắt được. Chỉ áp khi popular có scope — uy tín nằm ở cặp
+    // scope+name; package hợp lệ cùng base với popular không scope (vd "@types/react"
+    // so với "react") không bị báo giả (§36).
+    if (popular.startsWith("@") && base === popularBase) {
+      matches.add(popular);
+      continue;
+    }
     if (damerauLevenshteinAtMostOne(name, popular) || damerauLevenshteinAtMostOne(base, popularBase)) {
       matches.add(popular);
     }

@@ -388,6 +388,11 @@ Deno.test("dep scanner: typosquatting names are high; exact popular names are cl
   assert(findTyposquatMatches("expresss").includes("express"));
   assertEquals(findTyposquatMatches("totally-fake-pkg-12345"), []);
   assert(findTyposquatMatches("@supabase/supabase-jss").includes("@supabase/supabase-js"));
+  // Scope-squatting: cùng tên gói dưới scope khác phải bị flag (§36).
+  assert(findTyposquatMatches("@evil/supabase-js").includes("@supabase/supabase-js"));
+  assert(findTyposquatMatches("@evil/client-s3").includes("@aws-sdk/client-s3"));
+  assertEquals(findTyposquatMatches("@supabase/supabase-js"), [], "đúng scope + tên được miễn");
+  assert(!findTyposquatMatches("@types/react").includes("react"), "@types/* hợp lệ cùng base không báo giả");
 });
 
 Deno.test("dep scanner: malformed manifest is a medium finding instead of silence", () => {

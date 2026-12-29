@@ -843,3 +843,25 @@ Deno.test("dependency scan: ssh:// spec is a non-registry source (regression §2
   }));
   assertEquals(byRule(found, "dep-nonregistry-source").length, 1);
 });
+
+Deno.test("dependency scan: overrides nested beyond depth 8 are still checked (regression §29)", () => {
+  // Bản đệ quy có trần độ sâu của §28 vẫn âm thầm bỏ qua spec sâu hơn trần;
+  // flatten bằng stack lặp không còn trần nên lá ở cấp 12 vẫn bị phát hiện.
+  let nested: Record<string, unknown> = { leafpkg: "git+https://example.invalid/leaf.git" };
+  for (let level = 0; level < 12; level++) nested = { [`lvl${level}`]: nested };
+  const found = scanPackageJson("package.json", JSON.stringify({ overrides: nested }));
+  assertEquals(byRule(found, "dep-nonregistry-source").length, 1);
+});
+
+Deno.test("lockfile scan: registry host with explicit port stays trusted (regression §29)", () => {
+  const withPort = JSON.stringify({
+    packages: { "": { resolved: "https://registry.npmjs.org:443/react/-/react-18.tgz", integrity: "sha512-x" } },
+  });
+  assertEquals(byRule(scanLockfile("package-lock.json", withPort), "dep-lockfile-untrusted-host").length, 0);
+  const evilWithPort = JSON.stringify({
+    packages: { "": { resolved: "https://cdn.evil-example.com:8443/x.tgz", integrity: "sha512-x" } },
+  });
+  const found = scanLockfile("package-lock.json", evilWithPort);
+  assertEquals(byRule(found, "dep-lockfile-untrusted-host").length, 1);
+  assert(byRule(found, "dep-lockfile-untrusted-host")[0].message.includes("cdn.evil-example.com"));
+});

@@ -468,7 +468,7 @@ button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .side-group-title { margin: 16px 10px 6px; font-size: 0.68rem; text-transform: uppercase; letter-spacing: .09em; font-weight: 700; color: rgba(255, 255, 255, .4); }
 .side-link { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 42px; padding: 9px 12px; margin: 2px 0; border: 0; border-radius: 10px;
   background: none; color: rgba(255, 255, 255, .78); font: inherit; font-weight: 500; text-align: left; cursor: pointer; transition: background-color var(--ease), color var(--ease); }
-.side-link .tms-menu-icon { font-size: var(--tms-nav-icon-size, 19px); opacity: .96; color: var(--nav-icon, currentColor); transition: color var(--tms-motion-standard, 180ms ease), transform var(--tms-motion-standard, 180ms ease), filter var(--tms-motion-standard, 180ms ease); }
+.side-link .tms-menu-icon { font-size: var(--tms-nav-icon-size, 19px); opacity: .96; color: currentColor; transition: color var(--tms-motion-standard, 180ms ease), transform var(--tms-motion-standard, 180ms ease), filter var(--tms-motion-standard, 180ms ease); }
 .side-link:hover .tms-menu-icon { transform: translateY(-1px) scale(1.06); filter: drop-shadow(0 2px 5px color-mix(in srgb, var(--nav-icon, currentColor) 35%, transparent)); }
 @media (prefers-reduced-motion: reduce) { .side-link .tms-menu-icon { transition: none !important; } .side-link:hover .tms-menu-icon { transform: none !important; filter: none !important; } }
 .side-link.on .tms-menu-icon { color: #fff; filter: none; }
@@ -1720,7 +1720,7 @@ html:not([data-mode='dark']) .side-foot, html:not([data-mode='dark']) .side-foot
 html:not([data-mode='dark']) .side-pin { border-color: color-mix(in srgb, var(--primary) 35%, #fff); background: #fff; color: var(--primary-d); }
 .side-link.on { box-shadow: 0 6px 14px color-mix(in srgb, var(--primary) 35%, transparent); }
 .side-link { position: relative; overflow: hidden; }
-.side-link .tms-menu-icon { flex: none; width: 32px; height: 32px; justify-content: center; align-items: center; font-size: 15px; border-radius: 10px; background: var(--ic, #0ea5e9); color: var(--nav-icon, #fff); opacity: 1;
+.side-link .tms-menu-icon { flex: none; width: 32px; height: 32px; justify-content: center; align-items: center; font-size: 15px; border-radius: 10px; background: var(--ic, #0ea5e9); color: currentColor; opacity: 1;
   box-shadow: 0 4px 10px rgba(15, 23, 42, .18), inset 0 1px 0 rgba(255, 255, 255, .35); transition: transform .25s cubic-bezier(.34, 1.56, .64, 1), box-shadow .2s; }
 .side-link:hover .tms-menu-icon { transform: translateY(-1px) scale(1.08) rotate(-4deg); }
 .side-link:active { transform: scale(.98); }
@@ -2600,7 +2600,7 @@ body.has-music-big .content { padding-bottom: 270px; }
 .ip-prev .tms-menu-icon { font-size: 22px; color: #334155; line-height: 1; }
 html[data-mode='dark'] .ip-prev .tms-menu-icon { color: #e2e8f0; }
 /* Bộ icon duy nhất: Glassy Pastel; giữ màu điều hướng theo nhóm, không còn selector của pack cũ. */
-html .side-link .tms-menu-icon { background: transparent; color: var(--nav-icon, currentColor); box-shadow: none; }
+html .side-link .tms-menu-icon { background: transparent; color: currentColor; box-shadow: none; }
 html .side-link.on .tms-menu-icon { background: transparent; color: #fff; box-shadow: none; }
 html .nav-rip { background: #475569; }
 
@@ -5817,7 +5817,7 @@ html[data-experience='premium'] .badge { font-weight: 600; }
 
 /* Preserve explicit per-item navigation colors across Classic and Premium styles. */
 html .side-link:not(.on):not(.nav-alert) .tms-menu-icon {
-  color: var(--nav-icon, currentColor) !important;
+  color: currentColor !important;
 }
 
 /* Lucide navigation icon remains crisp and white on the active navigation row. */

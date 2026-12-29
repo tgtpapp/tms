@@ -2601,7 +2601,7 @@ body.has-music-big .content { padding-bottom: 270px; }
 .ip-prev .tms-menu-icon { font-size: 22px; color: #334155; line-height: 1; }
 html[data-mode='dark'] .ip-prev .tms-menu-icon { color: #e2e8f0; }
 /* Bộ icon duy nhất: Glassy Pastel; giữ màu điều hướng theo nhóm, không còn selector của pack cũ. */
-html .side-link .tms-menu-icon { background: transparent; color: currentColor; box-shadow: none; }
+html .side-link .tms-menu-icon { background: transparent; color: var(--ic, currentColor); box-shadow: none; }
 html .side-link.on .tms-menu-icon { background: transparent; color: #fff; box-shadow: none; }
 html .nav-rip { background: #475569; }
 

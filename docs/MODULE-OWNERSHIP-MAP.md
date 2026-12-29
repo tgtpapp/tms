@@ -109,12 +109,12 @@
 
 ### 6.1. Đã triển khai
 
-- Manifest `.github/module-ownership.json` phân loại **M01–M10, SA01–SA10**, Shared Core, Shared Database, Shared Integration/Edge, Shared CI, app-shell, shared-auth và shared-admin-e2e.
+- Manifest `.github/module-ownership.json` phân loại **M01–M10, SA01–SA11**, Shared Core, Shared Database, Shared Integration/Edge, Shared CI, app-shell, shared-auth và shared-admin-e2e.
 - Lần kiểm kê hiện tại: **944/944 tệp Git-tracked có owner; 0 tệp chưa phân loại**. Đây là độ phủ đường dẫn, không phải độ phủ test nghiệp vụ.
-- Classifier `.github/scripts/classify-module-scope.mjs` và test `.github/scripts/classify-module-scope.test.mjs` xác minh glob, unknown fallback, 20 module, toàn bộ tracked files, app boundary, shared-auth, Super Admin E2E riêng và ma trận không chọn nhầm app.
+- Classifier `.github/scripts/classify-module-scope.mjs` và test `.github/scripts/classify-module-scope.test.mjs` xác minh glob, unknown fallback, 21 module, toàn bộ tracked files, app boundary, shared-auth, Super Admin E2E riêng và ma trận không chọn nhầm app.
 - Workflow syntax contract `.github/workflows/ci-workflow-syntax.yml` parse mọi workflow YAML, chạy actionlint, kiểm tra classifier, ownership matrix và Edge deploy inventory.
 - TMS tenant và Super Admin có build job, app gate và Preview độc lập. Super Admin có smoke E2E riêng, không khởi động TMS tenant khi chỉ sửa SA module.
-- Tenant và Super Admin có **hai module matrix riêng**: M01–M10 và SA01–SA10. Test file chỉ chạy theo owner; module thiếu test được ghi **NOT COVERED**, không mượn test module khác.
+- Tenant và Super Admin có **hai module matrix riêng**: M01–M10 và SA01–SA11. Test file chỉ chạy theo owner; module thiếu test được ghi **NOT COVERED**, không mượn test module khác.
 - Shared có bốn gate độc lập: `shared-core-gate`, `shared-database-gate`, `shared-integration-gate`, `shared-ci-gate`; `shared-gates-gate` tổng hợp chúng. `ci-gate` là cổng nghiệm thu tổng hợp cho merge/Production.
 - Preview tenant chỉ phụ thuộc tenant gate và Shared gates; Preview Super Admin chỉ phụ thuộc Super Admin gate và Shared gates. Lỗi app riêng không tự chặn Preview của app còn lại. Shared gate thất bại thì cả hai Preview bị chặn.
 - Main push chạy full regression; PR chạy selective matrix theo owner. Production deploy không tự chạy theo push; chỉ workflow dispatch với `deploy_production=true`, đúng phạm vi và gate PASS mới đủ điều kiện.
@@ -127,8 +127,8 @@
 | Một module Mxx | Chỉ tenant matrix của module đó, build/gate TMS tenant |
 | Một module SAxx | Chỉ Super Admin matrix của module đó, build/gate và smoke E2E Super Admin |
 | Shared-auth | M07, SA03, SA08 và E2E đăng nhập/quyền liên ứng dụng |
-| App-shell tenant | M01–M10 và kiểm thử TMS tenant; không tự chọn SA01–SA10 |
-| App-shell Super Admin | SA01–SA10 và smoke E2E Super Admin; không tự chọn M01–M10 |
+| App-shell tenant | M01–M10 và kiểm thử TMS tenant; không tự chọn SA01–SA11 |
+| App-shell Super Admin | SA01–SA11 và smoke E2E Super Admin; không tự chọn M01–M10 |
 | Shared Core | Shared Core gate và regression cho các consumer |
 | Shared Database | Shared Database gate, migration/pgTAP khi có thay đổi backend |
 | Shared Integration/Edge | Shared Integration gate, Deno check các Edge Function bị ảnh hưởng; `_shared` kiểm tra rộng |
@@ -166,7 +166,7 @@ Các cặp SA01/SA02, SA03/SA08 và SA06/SA10 là dependency đã khai báo, kh�
 | SA01, SA02, SA03, SA04, SA06, SA07, SA08, SA09, SA10 | 0 mỗi module | NOT COVERED |
 | SA05 | 4 (scanner, opencode dispatch, opencodeTaskPrompts, taxonomy) | Có test riêng |
 
-Build/smoke E2E không thay thế kiểm thử nghiệp vụ. Vì vậy **đã chứng minh được cơ chế chọn job và ranh giới app**, nhưng chưa thể tuyên bố đủ độ phủ nghiệp vụ cho tất cả 20 module. Còn thiếu unit test riêng cho M01, M04, M05 và SA01–SA04, SA06–SA10. Riêng **SA05 đã có unit test** (scanner, opencode dispatch, opencodeTaskPrompts) và taxonomy test (Python, 6/6 PASS); các cấp năng lực sửa/kiểm chứng/phát hành của SA05 mới dừng ở mã + thiết kế, cần 1 lần chạy live có kiểm soát để có bằng chứng nghiệm thu tái lập.
+Build/smoke E2E không thay thế kiểm thử nghiệp vụ. Vì vậy **đã chứng minh được cơ chế chọn job và ranh giới app**, nhưng chưa thể tuyên bố đủ độ phủ nghiệp vụ cho tất cả 21 module. Còn thiếu unit test riêng cho M01, M04, M05 và SA01–SA04, SA06–SA10. Riêng **SA05 đã có unit test** (scanner, opencode dispatch, opencodeTaskPrompts) và taxonomy test (Python, 6/6 PASS); các cấp năng lực sửa/kiểm chứng/phát hành của SA05 mới dừng ở mã + thiết kế, cần 1 lần chạy live có kiểm soát để có bằng chứng nghiệm thu tái lập.
 
 ### 6.5. Các khoảng trống còn lại
 

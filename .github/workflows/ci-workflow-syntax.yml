@@ -34,6 +34,10 @@ jobs:
         run: node --check .github/scripts/classify-module-scope.mjs
       - name: Check CI deployment and self-heal contracts
         run: node --test .github/scripts/ci-deploy-contract.test.mjs
+      - name: Check security gate behavior (blocks secrets, fails closed)
+        run: node --test .github/scripts/security-quick-gate.test.mjs
+      - name: Check security deploy-gate chain contract and full scan
+        run: node --test .github/scripts/security-gate-contract.test.mjs
       - name: Run ownership coverage and isolation matrix
         run: node --test .github/scripts/classify-module-scope.test.mjs
       - name: Check SA05 OpenCode dispatch contract and workflow shell syntax

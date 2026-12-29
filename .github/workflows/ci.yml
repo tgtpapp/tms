@@ -80,6 +80,11 @@ jobs:
           fi
           export TMS_SECURITY_BASE_SHA="$BASE"
           node .github/scripts/security-quick-gate.mjs
+      - name: Quét bảo mật toàn kho (secret, RLS, grant, workflow)
+        # Quick gate chỉ quét dòng thêm; bước này quét TOÀN BỘ tệp trong kho để phát hiện
+        # secret/mã độc tích lũy từ trước và lỗi RLS/grant của toàn bộ migration.
+        # Không in giá trị khớp. Chạy ở job `changes` nên mọi job phía sau (kể cả deploy) đều bị chặn khi FAIL.
+        run: node .github/scripts/security-full-scan.mjs
       - name: Xác định phần có thay đổi và phân loại theo manifest
         id: chg
         run: |

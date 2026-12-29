@@ -1,7 +1,7 @@
 // TMS AI Phase 02.6 — real, tenant-scoped task execution through the existing Gemini connection.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import { intersectTenantApprovedModels, loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
 import { AiProviderExecutionError, isGeminiTextModel, type ChatEnv, runAiChat } from '../_shared/ai_chat.ts';
 import { loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
@@ -366,7 +366,7 @@ Deno.serve(async (req) => {
       requiresApproval ? 'Yêu cầu này có ý định thao tác hoặc chứa nghiệp vụ ghi. Chỉ lập phương án và nêu rõ các bước cần người có thẩm quyền duyệt; tuyệt đối không tuyên bố đã thực hiện.' : 'Đây là nhiệm vụ hỗ trợ / phân tích chỉ đọc. Nêu rõ giới hạn dữ liệu nếu thiếu.',
     ].join('\n');
 
-    const approvedFreeGeminiModels = await loadApprovedFreeModels(
+    const platformApprovedFreeGeminiModels = await loadApprovedFreeModels(
       SERVICE_KEY,
       'gemini',
       'text',
@@ -376,6 +376,10 @@ Deno.serve(async (req) => {
           p_capability: capability,
         });
       },
+    );
+    const approvedFreeGeminiModels = intersectTenantApprovedModels(
+      platformApprovedFreeGeminiModels,
+      secret.allowedModels,
     );
     const { data: policyRows, error: policyError } = await service!.rpc('svc_platform_ai_dispatch_policy', {
       p_capability: 'text',

@@ -400,6 +400,9 @@ cat .tms-test-env/envs/local/reports/health.json
   nhất quyết định "node_modules còn dùng được"; đừng viết lại logic này ở YAML.
 - **Smoke test Preview**: `.github/scripts/verify-pages-preview.sh` dùng cho cả hai
   cổng; thêm cổng mới thì thêm một lời gọi, không viết vòng lặp curl riêng.
+- **Quét khóa bí mật**: `node --test .github/scripts/test-env/secret-scan.test.mjs` (cùng bộ quét
+  với bước "Không để lộ khóa bí mật" trong `ci.yml`). Tài liệu cũng bị quét — đừng viết nguyên văn
+  một chuỗi kết nối có mật khẩu.
 - **Chẩn đoán khi đỏ**: `util.pickFailureLines` chọn dòng `not ok`/kết luận TAP trước khi
   in chú thích — đừng quay lại kiểu "in đuôi log", vì `supabase test db` in NOTICE sau cùng.
 - **Unit test giao diện**: `web/package.json` dùng mẫu `tests/unit/*.test.ts`

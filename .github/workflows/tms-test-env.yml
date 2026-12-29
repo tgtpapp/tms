@@ -40,11 +40,21 @@ on:
       tier:
         description: Tầng kiểm thử đã chạy
         value: ${{ jobs.plan.outputs.tier }}
+  # Mọi thay đổi vào chính bộ công cụ môi trường (trên bất kỳ nhánh nào) đều phải
+  # chứng minh bootstrap + health + unit test vẫn đạt. Nhờ trigger này, bộ công cụ
+  # được kiểm tra ngay trên nhánh đang sửa, không cần chờ PR.
+  push:
+    paths:
+      - '.github/scripts/test-env/**'
+      - '.github/actions/**'
+      - '.github/workflows/tms-test-env.yml'
+      - 'web/playwright.config.ts'
   pull_request:
     paths:
       - '.github/scripts/test-env/**'
       - '.github/actions/**'
       - '.github/workflows/tms-test-env.yml'
+      - 'web/playwright.config.ts'
       - 'docs/TEST_ENVIRONMENT.md'
   workflow_dispatch:
     inputs:

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
+import { expectColorValue, mtabButton, mtabLabels } from './helpers';
 import { randomUUID } from 'node:crypto';
 
 /** Chọn ngày trên lịch tháng của màn hình Bán vé (sang tháng sau nếu cần) */
@@ -428,7 +429,8 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   const mobileNav = page.locator('.mtab-bar');
   await expect(mobileNav.locator('button.mtab')).toHaveCount(4);
   // Nhãn tab đọc qua helper: icon ligature cũng là chữ nằm trong nút.
-  expect(await mtabLabels(page)).toEqual(['Vị trí xe', 'Bán vé', 'Điều hành', 'Menu']);
+  const ownerTabLabels = await mtabLabels(page);
+  expect(ownerTabLabels).toEqual(['Vị trí xe', 'Bán vé', 'Điều hành', 'Menu']);
   const menuGroups = page.locator('section.adm-grp');
   await expect(menuGroups).toHaveCount(6); // Thường dùng + 5 nhóm nghiệp vụ
   for (const groupName of ['Thường dùng', 'Điều hành & bán vé', 'Xe, nhiên liệu & chi phí', 'Quản lý & hợp đồng', 'Văn bản & hồ sơ', 'Tài khoản & hệ thống']) {
@@ -436,7 +438,7 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
   }
   const quickGroup = page.locator('section.adm-grp[aria-label="Thường dùng"]');
   const quickLabels = (await quickGroup.locator('button.adm-row .adm-lbl').allTextContents()).map((s) => s.trim());
-  for (const tabLabel of ownerTabLabels.slice(0, 3).map((s) => s.trim())) {
+  for (const tabLabel of ownerTabLabels.slice(0, 3)) {
     expect(quickLabels, `Lối tắt bị lặp với tab dưới đáy: ${tabLabel}`).not.toContain(tabLabel);
   }
   // Menu item vẫn là button có tên truy cập được và điều hướng khi được chọn.

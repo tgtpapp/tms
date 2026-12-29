@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
+import { mtabButton } from './helpers';
 import { randomUUID } from 'node:crypto';
 
 async function loginTenant(page: Page, phone: string, code: string, password: string) {

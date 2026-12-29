@@ -894,6 +894,10 @@ jobs:
           # Chỉ build TMS tenant tại job này; Super Admin có build + E2E độc lập.
           npm run typecheck
           npx vite build --mode ci
+      - name: Kiểm tra kiểu bộ kiểm thử giao diện (rác trước khi chạy 10 phút)
+        if: needs.changes.outputs.e2e == 'true'
+        working-directory: web
+        run: npm run typecheck:e2e
       - name: Chạy kiểm thử giao diện theo spec module
         if: needs.changes.outputs.e2e == 'true'
         working-directory: web

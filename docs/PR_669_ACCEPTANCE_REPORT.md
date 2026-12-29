@@ -15,7 +15,7 @@ Nguyên tắc: **không chấp nhận mô tả, không chấp nhận "CI xanh" l
 2. **Thử phá** — cố tình tạo trạng thái sai (cache giả, lock đang giữ, tệp test hỏng, HTML không có dấu nhận dạng) và xác nhận hệ thống **báo đỏ**, không xanh giả.
 3. **Log CI thật** — run ID + job + kết luận, cho những tầng sandbox không chạy được.
 
-Mười sáu lỗi tìm thấy đều được sửa trong **một đợt** (§5), sau đó chạy lại toàn bộ kiểm thử trên bản đã sửa — và **chạy lại trong một bản clone sạch** (không `node_modules`, không trạng thái) để tái hiện đúng môi trường CI, vì lỗi #8 chỉ lộ ra khi lệnh thật sự được chạy.
+Mười bảy lỗi tìm thấy đều được sửa trong **một đợt** (§5), sau đó chạy lại toàn bộ kiểm thử trên bản đã sửa — và **chạy lại trong một bản clone sạch** (không `node_modules`, không trạng thái) để tái hiện đúng môi trường CI, vì lỗi #8 chỉ lộ ra khi lệnh thật sự được chạy.
 
 ---
 
@@ -109,6 +109,7 @@ Cách nói trung thực: **thời gian job không giảm rõ rệt** vì job đ�
 | 12 | `ci-workflow-syntax.yml` liệt kê tay 5 tệp contract test → tệp test mới **không bao giờ chạy** | Cao | Dùng mẫu `node --test ".github/scripts/*.test.mjs"` | Chạy mẫu: **63 test** (trước đó 5 tệp lẻ); contract test chặn quay lại danh sách cứng |
 | 13 | `health` kiểm tra dependency bằng luật riêng, dễ dãi hơn `verify-deps`: chỉ cần thấy `node_modules/.bin` là báo "đã cài" | Trung bình (xanh giả) | `depsStatus` gọi lại `verifyInstalledTree` (marker + `.package-lock.json` + `npm ls`) | Cây có `.bin` + `.package-lock.json` nhưng thiếu marker: trước **PASS**, nay **FAIL** (test mới trong `health.test.mjs`) |
 | 14 | `installed-tree` báo "thiếu/hỏng gói" khi máy **không có npm** | Thấp | Phân biệt `ENOENT` → "không tìm thấy npm trong PATH" | 1 test mới |
+| 17 | Sau khi sửa #11, **4 spec E2E đỏ ngay lần đầu được chạy thật**: chọn tab bằng `filter({ hasText: /^Menu$/ })` trong khi icon ligature là chữ nên `textContent` của nút là `grid_viewMenu`; và so màu bằng `toBe('rgb(…)')` trong khi Chrome trả `color(srgb …)` | Cao (test bắt buộc hỏng ngầm) | `web/e2e/helpers.ts`: `mtabButton`/`mtabLabels` chọn theo span nhãn, `expectColor`/`expectColorValue` so theo kênh màu; 3 spec được cập nhật; thêm `web/e2e/tsconfig.json` + `npm run typecheck:e2e` chạy trước E2E trong CI (tsconfig gốc chỉ `include` `src` nên biến chưa khai báo chỉ lộ ra sau ~10 phút chạy E2E) | Trước: `element(s) not found` ở `z-camera-phong-ve` và `dang-nhap-phan-quyen`; `want rgb(34,197,94) / got color(srgb …)` ở `giao-dien-premium`. Sau: xem run CI cuối ở §8 |
 | 16 | `assertSafeCommand` chỉ so khớp ở **đầu** lệnh: `supabase --project-ref X db push` hay `supabase --debug link` **lọt**; tham số chứa project ref Production cũng không bị quét | Cao (bảo vệ Production) | So khớp chuỗi con trên toàn bộ token (kể cả khi cờ chen giữa) + chặn tham số chứa ref Production | 3 test mới trong `guard.test.mjs`; `db reset`/`migration up`/`start` vẫn được phép |
 | 15 | `main` **đỏ pgTAP** vì 3 policy deny cấp cho `anon` (§6b) | Cao (chặn tầng db) | Migration mới `20261229080000_sa11_wallet_deny_policies_authenticated_only.sql`: giữ nguyên tên policy, chỉ áp cho `authenticated`; anon không còn policy ⇒ mặc định từ chối (quyền bảng đã bị thu hồi trước đó) | Job `…-a/-b · db` từ **failure → success** ở run `52488168067`; test `sa11_wallet_rls_test.sql` vẫn khẳng định 3 policy tồn tại và vẫn đạt |
 

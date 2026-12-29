@@ -470,3 +470,22 @@ kiểm thử công cụ; phần tiết kiệm nằm ở (a) job không chạy kh
 - Một số nhánh IO chưa có test đơn vị: `npm ls` thật trong `installed-tree.mjs`,
   `isPortFree` mở socket thật. Chúng được kiểm bằng chạy thật trên CI (job môi
   trường) chứ không phải unit test; danh sách này nằm trong báo cáo độ phủ.
+
+### Kiểm tra kiểu bộ kiểm thử giao diện
+
+`tsconfig.json` của `web` chỉ `include` `src`, nên lỗi kiểu trong `web/e2e/**` (ví dụ
+dùng một hàm chưa import) trước đây chỉ xuất hiện khi job E2E chạy xong sau ~10 phút.
+Nay có cấu hình riêng:
+
+```bash
+cd web && npm run typecheck:e2e   # tsc --noEmit -p e2e
+```
+
+CI chạy lệnh này ngay trước bước «Chạy kiểm thử giao diện theo spec module» để lỗi
+loại này đỏ trong vài giây.
+
+Tiện ích dùng chung của spec nằm ở `web/e2e/helpers.ts`: `mtabButton`/`mtabLabels`
+(chọn tab dưới đáy theo **span nhãn** — icon ligature cũng là chữ nằm trong nút) và
+`expectColor`/`expectColorValue` (so màu theo kênh, chấp nhận cả `rgb(…)` và
+`color(srgb …)`).
+

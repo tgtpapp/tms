@@ -1,0 +1,10 @@
+{
+  "//": "Kiểm tra kiểu cho riêng bộ kiểm thử giao diện: tsconfig gốc chỉ include ../src nên lỗi như 'mtabButton is not defined' trước đây chỉ lộ ra khi chạy CI (30 phút).",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  },
+  "include": ["**/*.ts"]
+}

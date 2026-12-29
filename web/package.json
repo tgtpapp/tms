@@ -15,7 +15,8 @@
     "build:ext": "node scripts/build-extension.mjs",
     "build:zip": "node scripts/build-extension-zip.mjs",
     "test:extension:vexere": "node --experimental-default-type=module ../extension/vexere-tab-reader/test/date.test.mjs && node --experimental-default-type=module ../extension/vexere-tab-reader/test/import.test.mjs && node --experimental-default-type=module ../extension/vexere-tab-reader/test/reader.test.mjs && node --experimental-default-type=module ../extension/vexere-tab-reader/test/queue.test.mjs && node --experimental-default-type=module ../extension/vexere-tab-reader/test/background.test.mjs && node --experimental-default-type=module ../extension/vexere-tab-reader/test/hint.test.mjs",
-    "test:unit": "node --test \"tests/unit/*.test.ts\""
+    "test:unit": "node --test \"tests/unit/*.test.ts\"",
+    "typecheck:e2e": "tsc --noEmit -p e2e"
   },
   "dependencies": {
     "@flaticon/flaticon-uicons": "^3.3.1",

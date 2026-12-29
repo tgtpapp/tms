@@ -3,6 +3,7 @@
 //
 // Ghi chú: đây là kiểm thử giao diện — không kiểm tra nghiệp vụ, không kiểm tra dữ liệu.
 import { expect, test, type Page } from '@playwright/test';
+import { expectColor } from './helpers';
 
 const SIZES = [
   { w: 390, h: 844, ten: 'điện thoại' },

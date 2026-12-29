@@ -178,6 +178,7 @@ const validatePng = (data) => {
   }
   if (!sawHeader || !sawData || !sawEnd) throw new Error('PNG is missing IHDR, IDAT or IEND');
   if (!width || !height || width < 64 || height < 64) throw new Error(`PNG must be at least 64x64; received ${width}x${height}`);
+  if (width * height > 16777216) throw new Error(`PNG exceeds the 16-megapixel validation limit: ${width}x${height}`);
   if (![4, 6].includes(colorType) || bitDepth !== 8) throw new Error('PNG must use 8-bit grayscale-alpha or RGBA pixels so real transparency can be verified');
   if (interlace !== 0) throw new Error('interlaced PNG is not supported for alpha-pixel verification; export a non-interlaced PNG');
   const bytesPerPixel = colorType === 6 ? 4 : 2;
@@ -214,15 +215,19 @@ const validatePng = (data) => {
 const validateWebp = (data) => {
   if (data.length < 30 || data.toString('ascii', 0, 4) !== 'RIFF' || data.toString('ascii', 8, 12) !== 'WEBP') throw new Error('invalid or truncated WebP RIFF container');
   if (data.readUInt32LE(4) + 8 !== data.length) throw new Error('WebP RIFF size does not match file length');
-  let offset = 12, width = 0, height = 0, hasAlpha = false, sawImage = false;
+  let offset = 12, width = 0, height = 0, hasAlpha = false, sawImage = false, sawVp8x = false;
   while (offset + 8 <= data.length) {
     const type = data.toString('ascii', offset, offset + 4);
     const length = data.readUInt32LE(offset + 4);
     const payloadStart = offset + 8, end = payloadStart + length;
-    if (end > data.length) throw new Error(`truncated WebP ${type} chunk`);
+    const paddedEnd = end + (length & 1);
+    if (paddedEnd > data.length) throw new Error(`truncated WebP ${type} chunk or missing padding byte`);
+    if ((length & 1) && data[end] !== 0) throw new Error(`invalid non-zero WebP ${type} padding byte`);
     if (type === 'VP8X') {
-      if (length < 10) throw new Error('invalid VP8X chunk');
+      if (offset !== 12 || length !== 10 || sawVp8x) throw new Error('VP8X must be the first chunk and contain exactly 10 bytes');
+      sawVp8x = true;
       const flags = data[payloadStart];
+      if (flags & 0xc1) throw new Error('VP8X contains reserved feature flag bits');
       hasAlpha ||= Boolean(flags & 0x10);
       width = 1 + data.readUIntLE(payloadStart + 4, 3);
       height = 1 + data.readUIntLE(payloadStart + 7, 3);
@@ -240,10 +245,11 @@ const validateWebp = (data) => {
       height ||= data.readUInt16LE(payloadStart + 8) & 0x3fff;
       sawImage = true;
     }
-    offset = end + (length & 1);
+    offset = paddedEnd;
   }
   if (offset !== data.length || !sawImage) throw new Error('WebP chunks are incomplete or malformed');
   if (!width || !height || width < 64 || height < 64) throw new Error(`WebP must be at least 64x64; received ${width}x${height}`);
+  if (width * height > 16777216) throw new Error(`WebP exceeds the 16-megapixel validation limit: ${width}x${height}`);
   if (!hasAlpha) throw new Error('WebP must declare an alpha channel');
   return { width, height };
 };

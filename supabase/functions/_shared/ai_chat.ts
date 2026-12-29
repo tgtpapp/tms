@@ -57,6 +57,7 @@ export interface ChatEnv {
   allowPaidFallback?: boolean;
   freeFirst?: boolean;
   dispatchModelOrder?: readonly string[];
+  dispatchPolicyConfigured?: boolean;
   dispatchMaxAttempts?: number;
   dispatchTimeoutMs?: number;
 }
@@ -434,7 +435,7 @@ export async function runAiChat(
           // Nếu SA04 chưa có policy và tenant chưa có model Free được xác minh, model tenant
           // cấu hình vẫn là model chính (không phải fallback). Khi đã có model Free, model
           // chưa xác minh/ có phí chỉ được thêm nếu SA04 bật rõ ràng và chọn đúng model đó.
-          const modelIds = policyOrder.length
+          const modelIds = env.dispatchPolicyConfigured
             ? (env.freeFirst === false
               ? [...(env.allowPaidFallback ? nonFreePolicyOrder : []), ...freeOrder]
               : [...freeOrder, ...(env.allowPaidFallback ? nonFreePolicyOrder : [])])

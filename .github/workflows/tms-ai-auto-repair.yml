@@ -302,7 +302,7 @@ jobs:
         if: steps.target.outputs.repair == 'true'
         run: npm install --global @opencode/cli
 
-      - name: 
+      - name: Configure OpenCode permissions (agent-level deny parity)
         if: steps.target.outputs.repair == 'true'
         run: |
           set -euo pipefail
@@ -425,6 +425,9 @@ jobs:
               { "action": "edit", "resource": ".github/workflows/ci.yml", "effect": "allow" },
               { "action": "edit", "resource": "CLAUDE.md", "effect": "deny" },
               { "action": "edit", "resource": "AGENTS.md", "effect": "deny" },
+              { "action": "edit", "resource": "*.env*", "effect": "deny" },
+              { "action": "edit", "resource": "*.pem", "effect": "deny" },
+              { "action": "edit", "resource": "*.key", "effect": "deny" },
               { "action": "shell", "resource": "*", "effect": "deny" },
               { "action": "subagent", "resource": "*", "effect": "deny" },
               { "action": "external_directory", "resource": "*", "effect": "deny" },
@@ -504,8 +507,8 @@ jobs:
                 exit 1
                 ;;
               .github/workflows/*)
-                if [[ "$path" != ".github/workflows/ci.yml" ]]; then
-                  echo "::error::Auto-repair attempted a workflow outside the explicitly allowed CI file: $path"
+                if [[ "$path" != ".github/workflows/ci.yml" && "$path" != ".github/workflows/tms-ai-auto-repair.yml" ]]; then
+                  echo "::error::Auto-repair attempted a workflow outside the explicitly allowed CI files (ci.yml, tms-ai-auto-repair.yml): $path"
                   exit 1
                 fi
                 ;;

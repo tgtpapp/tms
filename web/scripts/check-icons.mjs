@@ -233,8 +233,10 @@ const validateWebp = (data) => {
       width = 1 + data.readUIntLE(payloadStart + 4, 3);
       height = 1 + data.readUIntLE(payloadStart + 7, 3);
     } else if (type === 'ALPH') {
-      if (length < 1) throw new Error('WebP ALPH chunk must contain its alpha header');
+      if (length < 2) throw new Error('WebP ALPH chunk must contain an alpha header and image data');
       if (sawAlphaChunk || sawImage || !sawVp8x) throw new Error('WebP ALPH must appear once before a lossy VP8 image in an extended container');
+      const alphaHeader = data[payloadStart];
+      if ((alphaHeader & 0xc0) || (alphaHeader & 0x03) > 1) throw new Error('WebP ALPH header contains reserved bits or an unsupported compression method');
       sawAlphaChunk = true;
     }
     else if (type === 'VP8L') {

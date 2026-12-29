@@ -136,7 +136,7 @@ jobs:
           if [ -n "$e2e_specs" ]; then e2e=true; else e2e=false; fi
           auth_e2e=false
           if [ "$backend" = "true" ] && printf '%s\\n' "$modules" | grep -qE '"SA03"|"SA08"'; then auth_e2e=true; fi
-          # Giữ nguyên phạm vi theo ownership manifest trên mọi event; main không tự ép chạy cả 20 module.
+          # Giữ nguyên phạm vi theo ownership manifest trên mọi event; main không tự ép chạy cả 21 module.
           echo "backend=$backend" >> "$GITHUB_OUTPUT"
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
           echo "tenant=$tenant" >> "$GITHUB_OUTPUT"
@@ -168,7 +168,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Xác minh toàn bộ tracked files và ma trận 20 module
+      - name: Xác minh toàn bộ tracked files và ma trận 21 module
         run: node .github/scripts/classify-module-scope.test.mjs
   tenant-module-tests:
     name: Kiểm thử TMS ${{ matrix.module }}

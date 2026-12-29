@@ -1,6 +1,7 @@
 // Validate Material Symbols Rounded aliases and navigation mappings.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { inflateSync } from 'node:zlib';
 const aliasesCss = readFileSync('src/iconPacks.css', 'utf8');
 const available = new Set([...aliasesCss.matchAll(/\.fi-rr-([a-z0-9-]+)::before/g)].map((m) => m[1]));
 const used = new Map();
@@ -152,6 +153,7 @@ const crc32 = (buffer) => {
 const validatePng = (data, assetPath) => {
   if (data.length < 45 || !data.subarray(0, 8).equals(pngSignature)) throw new Error('invalid PNG signature or truncated file');
   let offset = 8, width = 0, height = 0, colorType = -1, sawHeader = false, sawData = false, sawEnd = false, hasTransparency = false;
+  const compressedImageData = [];
   while (offset + 12 <= data.length) {
     const length = data.readUInt32BE(offset);
     const type = data.toString('ascii', offset + 4, offset + 8);
@@ -164,7 +166,7 @@ const validatePng = (data, assetPath) => {
       if (type !== 'IHDR' || length !== 13) throw new Error('PNG IHDR must be the first valid 13-byte chunk');
       width = payload.readUInt32BE(0); height = payload.readUInt32BE(4); colorType = payload[9]; sawHeader = true;
     } else if (type === 'IHDR') throw new Error('PNG contains duplicate IHDR');
-    if (type === 'IDAT') sawData = true;
+    if (type === 'IDAT') { sawData = true; compressedImageData.push(payload); }
     if (type === 'tRNS') hasTransparency = true;
     if (type === 'IEND') {
       if (length !== 0) throw new Error('PNG IEND chunk must be empty');
@@ -175,6 +177,7 @@ const validatePng = (data, assetPath) => {
     offset = end;
   }
   if (!sawHeader || !sawData || !sawEnd) throw new Error('PNG is missing IHDR, IDAT or IEND');
+  try { inflateSync(Buffer.concat(compressedImageData)); } catch { throw new Error('PNG image data failed zlib integrity validation'); }
   if (!width || !height || width < 64 || height < 64) throw new Error(`PNG must be at least 64x64; received ${width}x${height}`);
   if (![4, 6].includes(colorType) && !hasTransparency) throw new Error('PNG must contain an alpha channel or tRNS transparency');
   return { width, height };
@@ -208,7 +211,6 @@ const validateWebp = (data) => {
       height ||= data.readUInt16LE(payloadStart + 8) & 0x3fff;
       sawImage = true;
     }
-    if (type === 'VP8X') sawImage = true;
     offset = end + (length & 1);
   }
   if (offset !== data.length || !sawImage) throw new Error('WebP chunks are incomplete or malformed');

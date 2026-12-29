@@ -64,19 +64,19 @@ if (missingReferenceTiles.length) {
 }
 
 // Validate optional independent raster artwork overrides. Empty is valid until real assets are approved.
-const rasterManifest = artworkSource.match(/const RASTER_ARTWORK[^=]*= \{([\\s\\S]*?)\\n\};/)?.[1];
+const rasterManifest = artworkSource.match(/const RASTER_ARTWORK[^=]*= \{([\s\S]*?)\n\};/)?.[1];
 if (rasterManifest === undefined) {
   console.error('Local raster artwork manifest is missing.');
   process.exit(1);
 }
-const rasterEntries = [...rasterManifest.matchAll(/'([^']+)'\\s*:\\s*'([^']+)'/g)];
-for (const [, glyph, assetPath] of rasterEntries) {
-  if (!assetPath.startsWith('/assets/ai-icon-packs/') || assetPath.includes('..')) {
-    console.error(`Raster artwork must use a safe local asset path: ${assetPath}`);
+const rasterPaths = [...rasterManifest.matchAll(/['"]?(\/assets\/ai-icon-packs\/[^'"]+)['"]/g)].map((match) => match[1]);
+for (const assetPath of rasterPaths) {
+  if (assetPath.includes('..') || !/\.(png|webp)$/i.test(assetPath)) {
+    console.error(`Raster artwork must use a safe local PNG/WebP path: ${assetPath}`);
     process.exit(1);
   }
   try { readFileSync(`public${assetPath}`); } catch {
-    console.error(`Raster artwork file is missing: public${assetPath} (glyph ${glyph})`);
+    console.error(`Raster artwork file is missing: public${assetPath}`);
     process.exit(1);
   }
 }

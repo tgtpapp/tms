@@ -125,6 +125,8 @@ jobs:
       env_id: ${{ steps.plan.outputs.env_id }}
       tier: ${{ steps.plan.outputs.tier }}
       matrix: ${{ steps.plan.outputs.matrix }}
+      isolation: ${{ steps.plan.outputs.isolation }}
+      recovery: ${{ steps.plan.outputs.recovery }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -132,14 +134,18 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Xác định mã môi trường và tầng kiểm thử
+      - name: Xác định mã môi trường, tầng kiểm thử và phạm vi chứng minh
         id: plan
         env:
           INPUT_ENV_ID: ${{ inputs.env_id }}
           INPUT_TIER: ${{ inputs.tier }}
+          INPUT_ISOLATION: ${{ inputs.isolation_probe }}
+          INPUT_RECOVERY: ${{ inputs.recovery_probe }}
         run: |
           env_id="$INPUT_ENV_ID"
           tier="${INPUT_TIER:-unit}"
+          isolation="$INPUT_ISOLATION"
+          recovery="$INPUT_RECOVERY"
           if [ -z "$env_id" ]; then
             if [ "${{ github.event_name }}" = "pull_request" ]; then
               env_id="pr-${{ github.event.pull_request.number }}"
@@ -147,26 +153,33 @@ jobs:
               env_id="${{ github.ref_name }}"
             fi
           fi
-          if [ "${{ github.event_name }}" = "schedule" ]; then tier="db"; fi
+          # Chạy đầy đủ khi chính bộ công cụ môi trường thay đổi (push/theo lịch):
+          # đây là lúc duy nhất cần chứng minh toàn bộ môi trường chuẩn còn đúng.
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "push" ]; then
+            tier="db"
+            [ -z "$isolation" ] && isolation="true"
+            [ -z "$recovery" ] && recovery="true"
+          fi
           echo "env_id=$env_id" >> "$GITHUB_OUTPUT"
           echo "tier=$tier" >> "$GITHUB_OUTPUT"
-          if [ "${{ inputs.isolation_probe }}" = "true" ]; then
+          if [ "$isolation" = "true" ]; then
             # Hai môi trường khác mã: mỗi bên có dải cổng, workdir và docker project riêng.
+            # Chạy song song để chứng minh không tranh cổng, không ghi đè dữ liệu của nhau.
             matrix="[\"$env_id-a\",\"$env_id-b\"]"
           else
             matrix="[\"$env_id\"]"
           fi
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-          echo "Môi trường: $env_id · tầng: $tier · ma trận: $matrix"
+          echo "isolation=${isolation:-false}" >> "$GITHUB_OUTPUT"
+          echo "recovery=${recovery:-false}" >> "$GITHUB_OUTPUT"
+          echo "Môi trường: $env_id · tầng: $tier · ma trận: $matrix · cách ly=${isolation:-false} · phục hồi=${recovery:-false}"
       - name: Xuất dấu vân tay và khóa cache (đối chiếu giữa các lần chạy)
         run: node .github/scripts/test-env/cli.mjs fingerprint
       - name: In kế hoạch chạy (cổng, bước, tái sử dụng)
-        env:
-          PLAN_TIER: ${{ inputs.tier }}
         run: |
-          tier="${PLAN_TIER:-unit}"
-          if [ "${{ github.event_name }}" = "schedule" ]; then tier="db"; fi
-          node .github/scripts/test-env/cli.mjs plan --tier "$tier" --env-id "${{ steps.plan.outputs.env_id }}"
+          node .github/scripts/test-env/cli.mjs plan \
+            --tier "${{ steps.plan.outputs.tier }}" \
+            --env-id "${{ steps.plan.outputs.env_id }}"
 
   environment:
     name: Môi trường ${{ matrix.env_id }} · ${{ needs.plan.outputs.tier }}
@@ -180,7 +193,7 @@ jobs:
     env:
       TMS_TEST_ENV_ID: ${{ matrix.env_id }}
       TIER: ${{ needs.plan.outputs.tier }}
-      FULL_STACK: ${{ (inputs.full_stack == true || needs.plan.outputs.tier == 'db' || needs.plan.outputs.tier == 'e2e' || needs.plan.outputs.tier == 'all' || github.event_name == 'schedule') && 'true' || 'false' }}
+      FULL_STACK: ${{ (inputs.full_stack == true || needs.plan.outputs.tier == 'db' || needs.plan.outputs.tier == 'e2e' || needs.plan.outputs.tier == 'all') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - name: Setup Node (không cài dependency — để CLI bootstrap quyết định)
@@ -250,8 +263,7 @@ jobs:
   recovery:
     name: Phục hồi khi cache/trạng thái hỏng
     needs: [plan, environment]
-    if: >-
-      always() && (inputs.recovery_probe == true || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: always() && needs.plan.outputs.recovery == 'true'
     runs-on: ubuntu-latest
     env:
       TMS_TEST_ENV_ID: ${{ needs.plan.outputs.env_id }}-recovery

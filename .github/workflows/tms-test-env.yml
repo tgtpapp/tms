@@ -289,12 +289,15 @@ jobs:
         run: |
           set +e
           report=$(ls -t .tms-test-env/envs/*/reports/*.json 2>/dev/null | head -n 1)
+          [ -n "$report" ] && report="$(realpath "$report")"
           if [ -z "$report" ]; then
             echo "::notice::Chưa có báo cáo JSON của môi trường để đọc số liệu"
             exit 0
           fi
           node -e '
-            const report = require(process.argv[1]);
+            const fs = require("node:fs");
+            // require() không nhận đường dẫn tương đối, và báo cáo là JSON thuần.
+            const report = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
             const seconds = (ms) => Math.round((ms || 0) / 100) / 10;
             const total = report.steps.reduce((sum, step) => sum + (step.durationMs || 0), 0);
             console.log(`::notice::${report.envId} · ${report.command} · ${report.steps.length} bước · ${seconds(total)}s tổng cộng`);
@@ -302,7 +305,7 @@ jobs:
               const detail = step.detail ? String(step.detail).split("\n")[0].slice(0, 220) : "";
               console.log(`::notice::${step.status.toUpperCase()} · ${step.name} · ${seconds(step.durationMs)}s${detail ? ` · ${detail}` : ""}`);
             }
-          ' "$report"
+          ' "$report" || echo "::warning::Không đọc được báo cáo JSON để in số liệu"
       - name: Lưu log và báo cáo để truy vết
         if: always()
         uses: actions/upload-artifact@v4

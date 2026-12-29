@@ -524,6 +524,7 @@
         "web/src/components/DeleteButton.tsx",
         "web/src/components/InstallApp.tsx",
         "web/src/components/MenuIcon.tsx",
+        "web/src/components/IconPackArtwork.tsx",
         "web/src/components/MiniCal.tsx",
         "web/src/components/MobileTabBar.tsx",
         "web/src/components/MonthPicker.tsx",

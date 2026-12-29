@@ -54,7 +54,7 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
     'shared regression chỉ chạy khi diff chạm shared scope, E2E, backend hoặc unknown');
   assert.ok(ci.includes('needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-build, admin-build,'),
     'aggregate gate phải đợi đúng các module/app build jobs trước khi tổng hợp');
-  assert.ok(!ci.includes("modules='[\"M01\",\"M02\",\"M03\",\"M04\",\"M05\",\"M06\",\"M07\",\"M08\",\"M09\",\"M10\",\"SA01\",\"SA02\",\"SA03\",\"SA04\",\"SA05\",\"SA06\",\"SA07\",\"SA08\",\"SA09\",\"SA10\"]'"),
+  assert.ok(!ci.includes("modules='[\"M01\",\"M02\",\"M03\",\"M04\",\"M05\",\"M06\",\"M07\",\"M08\",\"M09\",\"M10\",\"SA01\",\"SA02\",\"SA03\",\"SA04\",\"SA05\",\"SA06\",\"SA07\",\"SA08\",\"SA09\",\"SA10\",\"SA11\"]'"),
     'main không được ép mọi thay đổi module thành full matrix');
   const sharedDependencyBuildCondition = "if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true'";
   assert.equal(ci.split('\n').filter((line) => line.trim() === sharedDependencyBuildCondition).length, 1,

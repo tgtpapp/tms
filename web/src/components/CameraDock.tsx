@@ -1,6 +1,7 @@
 // CameraDock sống trong TenantShell, ngoài vùng đổi tab màn hình.
 // Đóng modal để sang màn hình khác chỉ chuyển ô hiển thị sang dock — luồng HLS/WHEP/MJPEG không bị kết nối lại.
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
+import { AppIcon } from './MenuIcon';
 const BranchCamerasModal = lazy(() => import('./BranchCameras').then((m) => ({ default: m.BranchCamerasModal })));
 import type { Permissions } from '../lib/permissions';
 import { attachCameraSlot, detachCameraSlot, pruneUnauthorizedSessions, refreshCameraList, reopenPlaceCameraModal, stopAllCameraStreams } from '../lib/cameraLive';
@@ -101,13 +102,13 @@ export function CameraDock({ perms, sessionKey }: { perms: Permissions; sessionK
   return (
     <div className={`cam-dock${big ? ' big' : ''}`} role="region" aria-label="Luồng camera đang phát" data-testid="cam-dock">
       <div className="cam-dock-bar">
-        <span className="cam-dock-title"><i className="fi fi-rr-video-camera" aria-hidden="true" /> {st.group.name}</span>
+        <span className="cam-dock-title"><AppIcon name="video-camera" /> {st.group.name}</span>
         <span className="cam-dock-cnt small">{onlineCount}/{st.sessions.length} Online</span>
         <div className="cam-dock-btns">
           <button type="button" className="btn small primary" data-testid="cam-dock-open" onClick={() => reopenPlaceCameraModal(canView)}>Mở lại</button>
           <button type="button" className="btn small" aria-label={big ? 'Thu nhỏ khung camera' : 'Phóng khung camera'}
                   onClick={() => setBig((b) => !b)}>
-            <i className={`fi fi-rr-${big ? 'compress' : 'expand'}`} aria-hidden="true" />
+            <AppIcon name={big ? 'compress' : 'expand'} />
           </button>
           <button type="button" className="btn small danger" data-testid="cam-dock-stop" onClick={stopAllCameraStreams}>Dừng tất cả</button>
         </div>

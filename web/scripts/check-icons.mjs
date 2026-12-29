@@ -227,7 +227,7 @@ const validateWebp = (data) => {
       if (offset !== 12 || length !== 10 || sawVp8x) throw new Error('VP8X must be the first chunk and contain exactly 10 bytes');
       sawVp8x = true;
       const flags = data[payloadStart];
-      if (flags & 0xc1) throw new Error('VP8X contains reserved feature flag bits');
+      if (flags & 0xc1 || data[payloadStart + 1] || data[payloadStart + 2] || data[payloadStart + 3]) throw new Error('VP8X contains non-zero reserved flag or padding bytes');
       if (flags & 0x02) animated = true;
       vp8xAlpha = Boolean(flags & 0x10);
       width = 1 + data.readUIntLE(payloadStart + 4, 3);
@@ -240,6 +240,7 @@ const validateWebp = (data) => {
     else if (type === 'VP8L') {
       if (length < 5 || data[payloadStart] !== 0x2f) throw new Error('invalid VP8L image header');
       const bits = data.readUInt32LE(payloadStart + 1);
+      if (bits >>> 29) throw new Error('VP8L image header contains unsupported version bits');
       if (sawImage || sawAlphaChunk) throw new Error('WebP must contain exactly one still-image bitstream and VP8L cannot use a separate ALPH chunk');
       imageType = 'VP8L';
       imageAlpha = Boolean(bits & 0x10000000);
@@ -249,11 +250,12 @@ const validateWebp = (data) => {
       height ||= imageHeight;
       sawImage = true;
     } else if (type === 'VP8 ') {
-      if (length < 10 || data[payloadStart + 3] !== 0x9d || data[payloadStart + 4] !== 0x01 || data[payloadStart + 5] !== 0x2a) throw new Error('invalid VP8 image header');
+      if (length < 10 || (data[payloadStart] & 1) !== 0 || data[payloadStart + 3] !== 0x9d || data[payloadStart + 4] !== 0x01 || data[payloadStart + 5] !== 0x2a) throw new Error('invalid VP8 keyframe header');
       if (sawImage) throw new Error('WebP must contain exactly one still-image bitstream');
       imageType = 'VP8';
       imageWidth = data.readUInt16LE(payloadStart + 6) & 0x3fff;
       imageHeight = data.readUInt16LE(payloadStart + 8) & 0x3fff;
+      if (!imageWidth || !imageHeight) throw new Error('VP8 image dimensions must be non-zero');
       width ||= imageWidth;
       height ||= imageHeight;
       sawImage = true;

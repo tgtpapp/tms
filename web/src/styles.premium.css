@@ -87,6 +87,13 @@ html[data-ui='premium'][data-experience='premium'] .side-link {
   color: rgba(255, 255, 255, .8);
   transition: background-color var(--ease), color var(--ease), transform var(--ease);
 }
+/* Keep per-item business icon colors above Premium sidebar text/hover colors. */
+html[data-ui='premium'][data-experience='premium'] .side-link .fi {
+  color: var(--nav-icon, var(--muted)) !important;
+}
+html[data-ui='premium'][data-experience='premium'] .side-link.on .fi {
+  color: var(--nav-icon, #fff) !important;
+}
 html[data-ui='premium'][data-experience='premium'] .side-link:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 html[data-ui='premium'][data-experience='premium'] .side-link.on {
   background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 92%, #fff 8%), var(--primary));

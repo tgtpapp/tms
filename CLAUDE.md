@@ -226,7 +226,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 6. **Không chạy lại bước PASS một cách máy móc:** Các bước PASS trước điểm lỗi được bảo toàn nếu commit, code, cấu hình, dữ liệu đầu vào, môi trường và dependency mà bước đó sử dụng không thay đổi. Không chạy lại chúng chỉ để tạo một lượt pipeline mới hoặc để làm đẹp lịch sử CI.
 7. **Khi nào kết quả PASS mất hiệu lực:** Chỉ chạy lại một bước đã PASS khi có bằng chứng thay đổi mới tác động đến đầu vào/điều kiện thực thi của bước đó, gồm code/test/config/dependency dùng chung, migration/schema/seed, biến môi trường, artifact, runner/toolchain hoặc môi trường triển khai; hoặc khi có bằng chứng kết quả trước không đáng tin cậy/flaky. Phải nêu rõ thay đổi nào làm mất hiệu lực và chỉ chạy lại bước bị ảnh hưởng cùng downstream cần thiết.
 8. **Phân biệt lỗi gốc với lỗi dây chuyền:** Job downstream bị skipped, blocked hoặc aggregate gate báo FAIL chỉ vì job upstream thất bại không được kết luận là lỗi độc lập của downstream. Sửa và xác nhận upstream trước, sau đó mới chạy downstream. Chỉ mở một nhánh sửa riêng nếu có log/bằng chứng chứng minh downstream có nguyên nhân độc lập.
-9. **Áp dụng không ngoại lệ theo module/app:** Quy tắc tiếp tục từ điểm lỗi áp dụng cho mọi module TMS M01–M10, mọi module Super Admin SA01–SA10, Shared Database/Integration/CI và mọi pipeline. Vẫn phải giữ cô lập module/app, required checks và toàn bộ gate theo phạm vi thực sự bị ảnh hưởng tại main/release/Production theo mục 12. Không dùng quy tắc này để bỏ qua required check hoặc cổng phát hành bắt buộc; chỉ tránh chạy lại các bước PASS còn hợp lệ.
+9. **Áp dụng không ngoại lệ theo module/app:** Quy tắc tiếp tục từ điểm lỗi áp dụng cho mọi module TMS M01–M10, mọi module Super Admin SA01–SA11, Shared Database/Integration/CI và mọi pipeline. Vẫn phải giữ cô lập module/app, required checks và toàn bộ gate theo phạm vi thực sự bị ảnh hưởng tại main/release/Production theo mục 12. Không dùng quy tắc này để bỏ qua required check hoặc cổng phát hành bắt buộc; chỉ tránh chạy lại các bước PASS còn hợp lệ.
 10. **Thứ tự thao tác bắt buộc:** (a) đọc log và xác định bước FAIL đầu tiên; (b) phân loại lỗi thật, lỗi hạ tầng/flaky, test sai ngữ cảnh hay lỗi downstream dây chuyền; (c) sửa nguyên nhân gốc; (d) rerun đúng bước lỗi; (e) nếu PASS, chạy tiếp chuỗi phụ thuộc; (f) lặp lại tại điểm lỗi mới nếu phát sinh. Ghi nhận job được kế thừa PASS, job chạy lại, lý do invalidation (nếu có) và bằng chứng kết quả. Không reset toàn bộ chỉ vì một bước thất bại.
 1. **Chỉ lỗi hạ tầng/flaky, không có diff code/config/dependency:** chỉ rerun job thất bại hoặc bị gián đoạn; không rerun toàn pipeline.
 2. **Có commit sửa code/test/config/dependency:** chạy lại mọi job có path filter khớp file thay đổi và mọi job phụ thuộc file dùng chung bị ảnh hưởng. Không rerun job không liên quan nếu không có dependency kỹ thuật.
@@ -237,7 +237,7 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 6. **Không chạy lại bước PASS một cách máy móc:** Các bước PASS trước điểm lỗi được bảo toàn nếu commit, code, cấu hình, dữ liệu đầu vào, môi trường và dependency mà bước đó sử dụng không thay đổi. Không chạy lại chúng chỉ để tạo một lượt pipeline mới hoặc để làm đẹp lịch sử CI.
 7. **Khi nào kết quả PASS mất hiệu lực:** Chỉ chạy lại một bước đã PASS khi có bằng chứng thay đổi mới tác động đến đầu vào/điều kiện thực thi của bước đó, gồm code/test/config/dependency dùng chung, migration/schema/seed, biến môi trường, artifact, runner/toolchain hoặc môi trường triển khai; hoặc khi có bằng chứng kết quả trước không đáng tin cậy/flaky. Phải nêu rõ thay đổi nào làm mất hiệu lực và chỉ chạy lại bước bị ảnh hưởng cùng downstream cần thiết.
 8. **Phân biệt lỗi gốc với lỗi dây chuyền:** Job downstream bị skipped, blocked hoặc aggregate gate báo FAIL chỉ vì job upstream thất bại không được kết luận là lỗi độc lập của downstream. Sửa và xác nhận upstream trước, sau đó mới chạy downstream. Chỉ mở một nhánh sửa riêng nếu có log/bằng chứng chứng minh downstream có nguyên nhân độc lập.
-9. **Áp dụng không ngoại lệ theo module/app:** Quy tắc tiếp tục từ điểm lỗi áp dụng cho mọi module TMS M01–M10, mọi module Super Admin SA01–SA10, Shared Database/Integration/CI và mọi pipeline. Vẫn phải giữ cô lập module/app, required checks và toàn bộ gate theo phạm vi thực sự bị ảnh hưởng tại main/release/Production theo mục 12. Không dùng quy tắc này để bỏ qua required check hoặc cổng phát hành bắt buộc; chỉ tránh chạy lại các bước PASS còn hợp lệ.
+9. **Áp dụng không ngoại lệ theo module/app:** Quy tắc tiếp tục từ điểm lỗi áp dụng cho mọi module TMS M01–M10, mọi module Super Admin SA01–SA11, Shared Database/Integration/CI và mọi pipeline. Vẫn phải giữ cô lập module/app, required checks và toàn bộ gate theo phạm vi thực sự bị ảnh hưởng tại main/release/Production theo mục 12. Không dùng quy tắc này để bỏ qua required check hoặc cổng phát hành bắt buộc; chỉ tránh chạy lại các bước PASS còn hợp lệ.
 10. **Thứ tự thao tác bắt buộc:** (a) đọc log và xác định bước FAIL đầu tiên; (b) phân loại lỗi thật, lỗi hạ tầng/flaky, test sai ngữ cảnh hay lỗi downstream dây chuyền; (c) sửa nguyên nhân gốc; (d) rerun đúng bước lỗi; (e) nếu PASS, chạy tiếp chuỗi phụ thuộc; (f) lặp lại tại điểm lỗi mới nếu phát sinh. Ghi nhận job được kế thừa PASS, job chạy lại, lý do invalidation (nếu có) và bằng chứng kết quả. Không reset toàn bộ chỉ vì một bước thất bại.
 ### 12.3. Path filter phải đầy đủ
 Mỗi job filter phải bao gồm thư mục riêng của job và mọi dependency dùng chung mà job tiêu thụ, tối thiểu xem xét:
@@ -443,7 +443,7 @@ Các mã trên là định danh chính thức để phân loại code path, issu
 
 **Phạm vi:** Super Admin là ứng dụng độc lập với TMS tenant theo mục 7A. Super Admin có danh mục module riêng, mã định danh riêng và tracking PR riêng. Không dùng M01–M10 của TMS để phân loại chức năng Super Admin.
 
-### 20.1. Danh mục chính thức 10 module Super Admin
+### 20.1. Danh mục chính thức 11 module Super Admin
 
 1. **SA01 – Quản lý Tenant:** tạo tenant/nhà xe, thông tin nền tảng, trạng thái hoạt động, kích hoạt/tạm ngưng, hostname/domain và vòng đời tenant. Chỉ quản lý metadata nền tảng; không đọc hoặc sửa dữ liệu nghiệp vụ bên trong tenant.
 2. **SA02 – Gói dịch vụ và thuê bao:** Trial, Basic, Premium, thời hạn, gia hạn, hạn mức, trạng thái thuê bao và chính sách tính năng theo gói.
@@ -455,8 +455,9 @@ Các mã trên là định danh chính thức để phân loại code path, issu
 8. **SA08 – Bảo mật nền tảng:** RBAC, tenant isolation, chính sách truy cập, secrets/Vault, OTP/MFA, chống đăng nhập sai, kiểm soát quyền và các kiểm tra bảo mật cấp nền tảng.
 9. **SA09 – Tích hợp và di dời hệ thống:** tích hợp dịch vụ ngoài, adapter/provider, kết nối nền tảng và trung tâm di dời server; backup, dry-run, kiểm thử, cutover và rollback theo phê duyệt.
 10. **SA10 – Dashboard và báo cáo nền tảng:** tổng quan số liệu metadata tenant, trạng thái dịch vụ, chỉ số vận hành nền tảng và báo cáo quản trị. Không hiển thị dữ liệu nghiệp vụ hoặc nội dung riêng tư của tenant.
+11. **SA11 – TMS Wallet & SMS Billing:** ví nền tảng, nạp tiền đã xác thực, đơn giá và lịch sử SMS OTP, sổ cái append-only. Chỉ Super Admin quản lý; tenant chỉ khởi tạo OTP, không xem số dư hoặc thông tin nạp.
 
-**Tổng số module Super Admin là 10 (SA01–SA10).** Đây là danh mục module độc lập, ngang cấp về phân loại với 10 module TMS nhưng không phải phần mở rộng của TMS.
+**Tổng số module Super Admin là 11 (SA01–SA11).** Đây là danh mục module độc lập, ngang cấp về phân loại với 10 module TMS nhưng không phải phần mở rộng của TMS.
 
 ### 20.2. Đối chiếu với cấu trúc mã nguồn hiện tại
 
@@ -479,7 +480,7 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 ### 20.3. Tracking PR, CI và nghiệm thu riêng
 
-- Mỗi module SA01–SA10 có thể có tracking PR riêng khi chủ đầu tư đã chỉ định hoặc PR đã tồn tại; không tự mở PR mới nếu chưa được chủ đầu tư cho phép. Không dùng chung tracking PR với M01–M10 của TMS.
+- Mỗi module SA01–SA11 có thể có tracking PR riêng khi chủ đầu tư đã chỉ định hoặc PR đã tồn tại; không tự mở PR mới nếu chưa được chủ đầu tư cho phép. Không dùng chung tracking PR với M01–M10 của TMS.
 - Trước khi sửa Super Admin, xác định module SA sở hữu và PR/branch theo dõi tương ứng; cập nhật đúng PR đó. Không đưa thay đổi TMS vào PR Super Admin hoặc ngược lại.
 - Không tạo PR trùng nếu module đã có tracking PR. Nếu chưa xác định được PR chính, rà soát PR/branch hiện có trước khi tạo mới.
 - Build, E2E, runtime, deploy và nghiệm thu Super Admin phải được ghi nhận riêng theo mục 7A. Kết quả TMS không thay thế bằng chứng Super Admin.
@@ -493,7 +494,7 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 - Super Admin không được đọc, tìm kiếm, xuất, sửa hoặc khôi phục dữ liệu nghiệp vụ, dữ liệu nhân sự, vé, giao dịch, tài liệu, camera, QR, lịch sử AI hoặc nội dung vận hành riêng của tenant.
 - Chủ nhà xe có toàn quyền quản trị dữ liệu và hoạt động trong tenant của mình theo RBAC/RLS; quyền đó không mở rộng sang tenant khác hoặc quyền quản trị nền tảng.
 - Dùng chung database không đồng nghĩa dùng chung quyền, session, dữ liệu hoặc lịch sử AI. Mọi truy cập phải được backend/database xác thực và giới hạn theo đúng phạm vi.
-- SA01–SA10 không được triển khai theo cách tạo quyền truy cập vượt qua ranh giới này.
+- SA01–SA11 không được triển khai theo cách tạo quyền truy cập vượt qua ranh giới này.
 
 
 ### 20.5. Kiến trúc AI Self-Healing có kiểm soát – định hướng bắt buộc
@@ -532,7 +533,7 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 **Tiêu chí nghiệm thu năng lực:** chỉ công nhận một cấp năng lực đã hoàn thành khi có bằng chứng tái lập được từ môi trường kiểm thử cô lập; ghi rõ PASS/FAIL/NOT RUN, commit, artifact, log và phạm vi. Test mô phỏng hoặc sửa trên bản sao source chỉ chứng minh năng lực trong fixture/bản sao, không được coi là đã tự sửa source Production. Chỉ nâng cấp từ phát hiện → chẩn đoán → sửa → kiểm chứng → phát hành khi từng cổng trước đó PASS.
 
 
-**Quy tắc ưu tiên:** TMS có 10 module M01–M10; Super Admin có 10 module SA01–SA10. Hai danh mục độc lập, mỗi module có tracking PR, CI và nghiệm thu đúng ứng dụng/phạm vi sở hữu.
+**Quy tắc ưu tiên:** TMS có 10 module M01–M10; Super Admin có 11 module SA01–SA11. Hai danh mục độc lập, mỗi module có tracking PR, CI và nghiệm thu đúng ứng dụng/phạm vi sở hữu.
 
 ### 20.6. Tiêu chuẩn giao việc và vòng tự sửa cho MỌI AI WORKER (BẮT BUỘC)
 

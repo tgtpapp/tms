@@ -820,3 +820,25 @@ Harness Node nạp module thật `slots.ts` + `scanner.ts`: **5/5 PASS** (lockfi
 
 ### 35.5 Deployment
 Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`; heartbeat `ticked` 02:10:03Z từ Edge v33; PR #655 vẫn draft chưa rebase. Các fix §30–§35 chỉ hiệu lực runtime sau remedy của chủ sở hữu (repair + re-dispatch `deploy_production=true`, Edge > v33) và xác minh hậu deploy.
+
+---
+
+## §36 — Rà soát sâu vòng 9: vá mù typosquatting theo scope; thân workflow worker đạt chuẩn (2026-12-29)
+
+### 36.1 Phạm vi rà vòng này
+Đọc trọn `dependency-scan.ts` (184 dòng), các action quét trên UI (`continueSourceScan`, pause/resume/cancel), và các chốt của thân `tms-self-heal-worker.yml`: claim đầu lượt, validate nhánh/SHA bất biến, baseline deep scan, recheck Emergency Stop trước sửa và trước publish, vòng lặp sửa có chặn rounds/phút, re-scan đối chiếu baseline, và toàn bộ guardrail bước publish (phân loại scope, loại trừ tệp nhạy cảm, kiểm tra staged, nhánh nguồn tiến lên, Draft PR).
+
+### 36.2 Fix — mù scope-squatting trong `findTyposquatMatches`
+Heuristic typosquat chỉ so khoảng cách sửa ≤1 trên cả tên đầy đủ lẫn base. Với package phổ biến *có scope* (vd `@supabase/supabase-js`), một gói cùng tên dưới scope khác (`@evil/supabase-js`) có khoảng cách bằng 0 ở phần base nên không nhánh nào bắt được — đúng kỹ thuật scope-squatting kinh điển để đánh cắp uy tín. Sửa: khi `popular` có scope và base trùng tuyệt đối nhưng tên đầy đủ khác → flag. Chỉ áp cho popular có scope để package hợp lệ cùng base với popular không scope (vd `@types/react` so với `react`) không bị báo giả; đúng scope+name tiếp tục được miễn. Test hồi quy: `@evil/supabase-js` và `@evil/client-s3` bị flag; `@supabase/supabase-js` sạch; `@types/react` không bị flag oan; các ca cũ (`lodash` sạch, `lodahs`/`@supabase/supabase-jss` bị flag) giữ nguyên.
+
+### 36.3 Đã rà và đạt (không sửa)
+- **Phần còn lại của `dependency-scan.ts`**: khoảng cách Damerau–Levenshtein ≤1 đúng cả trường hợp hoán vị kề; `collectSpecs` (§29) và strip `:port` (§29) giữ nguyên hiệu lực đã kiểm chứng; trích host chỉ từ dòng `resolved`/`tarball:`; userinfo trong URL không qua được lưới host tin cậy (bị flag — chiều an toàn); heuristic integrity chỉ áp cho `package-lock.json`.
+- **UI quét**: vòng lặp của `continueSourceScan` chặn 40 bước (khớp `MAX_SCAN_INVOCATIONS` phía server), phân biệt lỗi mạng (thử lại từ checkpoint, quá 3 lần mới báo) với `scan_busy` (ngủ theo `retry_after_ms` đã clamp); các handler pause/resume/cancel đều kiểm tra cả `error` lẫn `data.error` nên không xác nhận giả phía client (đồng bộ với fix server ở §33).
+- **Thân workflow worker**: baseline deep scan chạy *trước* khi agent sửa và fail-closed khi chưa complete; vòng lặp tự ép rounds 1–5, phút 5–35 và scope ∈ {source_ci, ci_only} bằng regex ở chính worker (phòng thủ lớp hai nếu coordinator dispatch sai); re-scan đối chiếu baseline theo danh sách tệp thay đổi trước publish; bước publish chặn patch chạm M07 hoặc scope unknown, loại `.env`/khóa/workflow khỏi patch rồi kiểm tra lại danh sách staged, từ chối patch rỗng, đối chiếu lại nhánh nguồn chưa tiến lên và chưa protected, push chỉ vào nhánh repair và tạo **Draft PR** — không auto-merge, không deploy.
+- **Residual ghi nhận (không sửa đợt này)**: một vài chuỗi shell trong workflow nội suy trực tiếp `${{ inputs.* }}` (tên nhánh repair, dòng scope trong body PR). Khai thác cần quyền `workflow_dispatch` (quyền write) vốn đã tương đương chạy code tùy ý trong repo, và file thuộc quản lý shared-ci; chỉ ghi nhận để chuyển sang `env:` khi team chạm vào file. Claim OIDC chỉ đặt ở biên các step (không đặt giữa các round trong vòng lặp sửa) — chấp nhận được vì vòng lặp bị chặn bởi deadline phút + số round và stop được recheck trước publish.
+
+### 36.4 Kiểm chứng
+Harness Node nạp module thật `dependency-scan.ts`: **7/7 PASS** (2 ca scope-squat bị flag, miễn trừ đúng cách, không báo giả `@types/*`, 3 hồi quy cũ). Test Deno mở rộng chạy ở CI. Cân bằng ngoặc = 0; secret-grep sạch.
+
+### 36.5 Deployment
+Vẫn **BLOCKED**: kiểm tra tươi đầu vòng — remote vẫn chỉ `20261228073458` ≡ repo `20261228150000`; heartbeat `ticked` 02:40:03Z từ Edge v33; PR #655 vẫn draft chưa rebase. Các fix §30–§36 chỉ hiệu lực runtime sau remedy của chủ sở hữu (repair + re-dispatch `deploy_production=true`, Edge > v33) và xác minh hậu deploy.

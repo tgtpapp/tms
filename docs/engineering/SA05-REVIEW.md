@@ -696,3 +696,34 @@ Kiểm chứng: harness Node type-stripping nạp module thật **6/6 PASS** (g�
 - Hàm thuần là hợp đồng: mọi nhánh mặc định của hàm thuần phải fail-closed tường minh, kể cả khi caller hiện tại đã có guard — guard ở tầng caller là lớp thứ hai, không phải lý do để hàm mặc định mở.
 - "Không đọc được" và "đọc được rỗng" là hai trạng thái khác nhau; mọi quyết định phủ định dựa trên dữ liệu vắng mặt đều cần một cờ đọc-được tường minh, bởi danh sách rỗng giả là dạng bằng chứng âm nguy hiểm nhất (cùng tinh thần §23).
 - Heartbeat chỉ ghi chiều thành công là cơ chế tự trấn an: mọi đường lỗi sau mốc tim đập phải tự ghi nhận lỗi của mình, nếu không lớp giám sát khỏe giả đúng lúc cần nó nhất.
+
+---
+
+## §31 — Rà soát sâu vòng 4: đường quét/dispatch đạt chuẩn, ba điểm nối fail-open còn sót (2026-12-29)
+
+### 31.1 Phạm vi rà vòng này
+Đọc trọn các đường còn lại của `index.ts`: `executeScanStep` (lease, quyết định tiếp tục, acceptance gates, nhánh lỗi theo ngân sách), `scanAndDispatch` (clamp giới hạn, chọn nhánh lỗi, `dispatch_claim`, slot claim nguyên tử + rollback, recheck Emergency Stop trước từng dispatch), `stopReason`, các điểm poll `isPaused` trong vòng quét `runRepositoryScan`, và `dispatchOpenCodeTask` / `readOpenCodeTaskStatus` / `dispatchModuleTask` / `refreshModuleTaskStatus`. Định tuyến auth đã xác minh ở §30. Kết luận tổng: các đường này đạt chuẩn fail-closed của dự án; còn sót ba điểm nối fail-open cùng lớp §30.
+
+### 31.2 Ba fix
+1. **`isPaused` nuốt lỗi đọc DB (lệnh Pause bị bỏ qua khi DB lỗi thoáng qua).** Callback truyền vào vòng quét chỉ lấy `data`, bỏ qua `error`: đọc lỗi → coi như không pause, vòng quét chạy tiếp và chốt terminal trái lệnh Pause của admin. Đối xứng với `isStopped` (đã fail-closed qua `stopReason`). Sửa: read lỗi → trả `true` (coi như đang tạm dừng) — run dừng ở checkpoint `paused`, resumable bằng tay; DB chập chờn nhất thời chỉ gây pause sớm chứ không quét lậu.
+2. **Đọc lại fresh row sau quét bỏ qua lỗi.** Trong `executeScanStep`, lần đọc lại trạng thái mới nhất sau khi quét xong không kiểm tra `error`: đọc lỗi thì `freshDetails` thành rỗng, và bản ghi terminal trải `...freshDetails` sẽ xóa cờ `scan_paused`/hủy và bằng chứng cũ dù admin vừa Pause/Hủy trong lúc quét. Sửa: có lỗi đọc → `throw`, rơi vào nhánh lỗi sẵn có (giữ `partial` + resumable trong ngân sách lỗi/`MAX_SCAN_INVOCATIONS`) thay vì chốt terminal oan. Residual đã biết: nhánh `catch` vẫn dùng `freshDetails` rỗng nếu lỗi đọc lặp lại ở đó — khi ấy details bị thay bằng bản vá tối thiểu nhưng `scan_invocations`/`scan_consecutive_errors` vẫn ghi đúng từ bản đọc lúc claim nên trần lượt vẫn chặn; cần lỗi DB đồng thời ở hai lần đọc liên tiếp nên chấp nhận và ghi nhận tại đây.
+3. **`readOpenCodeTaskStatus` trả nhãn đoán `queued` khi không thấy run.** Ngân sách tra cứu 3 trang × 100 run dispatch gần nhất; không thấy run trong ngân sách không chứng minh run đang chờ, nhưng endpoint trả `status: "queued"` (UI coi là active và poll mỗi 15s — poll không hại nhưng nhãn là bịa). `refreshModuleTaskStatus` xử lý đúng chuẩn đối chứng: giữ trạng thái DB + `found: false`, mất bằng chứng GitHub hẳn thì 502. Sửa: server trả `status: "unknown"` kèm `found: false`; UI thêm `unknown` vào `OPENCODE_ACTIVE` (vẫn poll — run vừa dispatch chưa kịp hiện vẫn được phát hiện lượt sau) và nhãn "Chưa xác minh được run". Đường may mắn không vỡ, nhãn trung thực.
+
+### 31.3 Đã rà và đạt (không sửa)
+- `stopReason`: mọi lỗi đọc/thiếu row đều → chuỗi lý do dừng (fail-closed), dùng nhất quán ở mọi điểm chốt.
+- `scanAndDispatch`: clamp server-side cho rounds/phút/nhánh; `repair_scope` lạ → `source_only` (thu hẹp, không nới); không đọc được danh sách nhánh hay CI từng nhánh → 502 fail-closed; `dispatch_claim` nguyên tử; hoạt động worker không đọc được → từ chối dispatch; slot claim nguyên tử trước dispatch với rollback mọi nhánh đã claim khi lỗi/stop chen ngang ở giữa; recheck stop trước từng dispatch và chốt cuối.
+- `executeScanStep`: lease + `scan_busy` trung thực; acceptance gates biến CI/dependency "chưa xác minh được" thành FAIL tường minh; baseline cũ quá 100 run gần nhất hiện là `first_complete_scan` chứ không giả PASS; ngân sách lỗi liên tiếp + trần invocation chống vòng lặp vô hạn.
+- `dispatchModuleTask`: kỷ luật fail-closed đầy đủ (identity token, recheck stop trước/sau dispatch kể cả lỗi đọc, đóng Issue + nhả slot ở mọi nhánh lỗi sau khi tạo Issue, `RECORDED_PARTIAL` trung thực khi đã giao nhưng chưa ghi được liên kết).
+- `refreshModuleTaskStatus`: evidence-based, không suy diễn trạng thái khi thiếu bằng chứng GitHub.
+
+### 31.4 PR #650 đã đóng (thừa)
+`git cherry origin/main origin/opencode/task-648` cho 0 commit chưa vào main (nội dung đã vào qua PR #660) → đóng PR #650 kèm ghi chú; reopen được nếu cần đối chiếu.
+
+### 31.5 Rà PR #655 (SA05 runtime-health của team khác)
+Thiết kế đạt chuẩn fail-closed: evaluator trả `unknown` cho evidence unverified/stale/đồng hồ lệch/không read-only; coverage liệt kê thiếu thành phần thành unknown tường minh; probe public-http chỉ tới hai host cố định, không theo redirect, timeout 5s, hủy body, không rò URL/header vào finding; tests chặt (kể cả kiểm tra khóa finding không chứa dữ liệu thô). Chưa merge được vì: (1) PR đang draft; (2) conflict merge với main tại `index.ts` và `.github/module-ownership.json` (base `52d9d98`, main đã thêm 22 commit gồm §28–§30) — tác giả cần rebase và khi resolve ở `index.ts` phải giữ semantics §30 (ủy quyền `isDayAllowed` fail-closed, cờ `opencodeRunsReadable`, try/catch heartbeat ghi `error:`). Nhận xét nhỏ: `readLatestWorkflowRuntimeEvidence` thiếu `AbortSignal.timeout` như probe public (rủi ro độ trễ cho `stop_status`, không chặn được `verified_clear` vì probe chạy sau khi tính bằng chứng dừng). Đã post nhận xét phối hợp lên PR #655.
+
+### 31.6 Kiểm chứng
+Ba fix nằm ở tầng nối `index.ts`/UI (callback effectful, không có hàm thuần riêng nên không dựng harness module thuần được — cố ý không refactor chỉ vì test). Cổng kiểm chứng là CI trên PR (Deno typecheck + toàn bộ test SA05 + web unit/build). Cân bằng ngoặc hai file = 0; diễn đạt nhãn UI đã rà lại diff bằng mắt sau khi bắt được một lỗi gõ trong lúc sửa; secret-grep trên hai file động = 0 khớp.
+
+### 31.7 Deployment
+Vẫn **BLOCKED** y như §29/§30: kiểm tra tươi đầu vòng này remote vẫn chỉ có `20261228073458` ≡ repo `20261228150000_fix_ledger_balance_rls.sql`, Edge `platform-self-heal` vẫn v33 ACTIVE, heartbeat `ticked` 01:00:04Z (từ code v33 tiền §30). Các fix §30/§31 chỉ có hiệu lực runtime sau remedy của chủ sở hữu (repair + re-dispatch `deploy_production=true`, Edge > v33) rồi xác minh hậu deploy.

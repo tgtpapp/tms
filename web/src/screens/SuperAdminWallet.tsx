@@ -33,7 +33,7 @@ const panelStyle: React.CSSProperties = {
   padding: 20,
 };
 
-const money = (value?: number) => Number.isSafeInteger(value) && Number(value) >= 0
+const money = (value?: number) => Number.isSafeInteger(value)
   ? new Intl.NumberFormat('vi-VN').format(Number(value)) + ' ₫'
   : '—';
 
@@ -214,7 +214,7 @@ export function SuperAdminWallet() {
       {section === 'sms' && (
         <div style={panelStyle}>
           <h3 style={{ marginTop: 0 }}>Đơn giá và kiểm soát SMS</h3>
-          <p>Trạng thái cấu hình: {pricing ? 'Đã đọc được cấu hình từ backend' : 'Chưa có cấu hình cước SMS'}.
+          <p>Trạng thái cấu hình: {pricing?.configured === true ? 'Đã cấu hình cước SMS' : 'Chưa có đơn giá OTP được cấu hình'}.
             {pricing && Number.isSafeInteger(pricing.price_per_otp_vnd) ? ` Đơn giá hiện hành: ${money(Number(pricing.price_per_otp_vnd))}.` : ''}</p>
           <label htmlFor="sa11-sms-price" style={{ display: 'block', marginBottom: 6, fontWeight: 650 }}>Đơn giá nội bộ mỗi OTP (VND)</label>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>

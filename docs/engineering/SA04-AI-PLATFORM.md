@@ -55,7 +55,7 @@
 - UI sau đăng nhập Super Admin thật + responsive/dark trực quan: NOT RUN (token dark/light dùng
   chung --sa-* đã có sẵn trong SuperAdminControlCenter.css).
 
-## Nguyên tắc đã giữ
+- Seed catalog Groq/Mistral/Cloudflare/Gemini mới đều disabled + production_allowed=false;
 - Seed catalog Groq/Mistral/Cloudflare/Gemini mới đều disabled + production_allowed=false;
   không gắn free_verified khi chưa có bằng chứng. Groq llama-3.3-70b/3.1-8b đã đóng cửa miễn phí
   (16/08/2026) nên không đưa vào danh mục; Mistral API là trả phí nên để cost_status='paid'.

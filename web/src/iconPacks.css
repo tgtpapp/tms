@@ -39,3 +39,15 @@ html[data-icon-pack="glassy"] .fi-rr-time-past:before,[data-ip-prev="glassy"] .f
 html[data-icon-pack="glassy"] .fi-rr-tools:before,[data-ip-prev="glassy"] .fi-rr-tools:before,html .fi-rr-tools:before{-webkit-mask:var(--ipm-glassy-tools) center/contain no-repeat;mask:var(--ipm-glassy-tools) center/contain no-repeat}
 html[data-icon-pack="glassy"] .fi-rr-user:before,[data-ip-prev="glassy"] .fi-rr-user:before,html .fi-rr-user:before{-webkit-mask:var(--ipm-glassy-user) center/contain no-repeat;mask:var(--ipm-glassy-user) center/contain no-repeat}
 html[data-icon-pack="glassy"] .fi-rr-users:before,[data-ip-prev="glassy"] .fi-rr-users:before,html .fi-rr-users:before{-webkit-mask:var(--ipm-glassy-users) center/contain no-repeat;mask:var(--ipm-glassy-users) center/contain no-repeat}
+
+/* Glassy Pastel: gradient kính mờ phải phủ lên mask SVG; không dùng currentColor đơn sắc. */
+:root {
+  --gl-a: #e9d5ff;
+  --gl-b: #ccfbf1;
+  --gl-ink: #3b0764;
+}
+html .fi[class*="fi-rr-"]::before,
+html [data-ip-prev="glassy"] .fi[class*="fi-rr-"]::before {
+  background: linear-gradient(135deg, var(--gl-a, #e9d5ff) 0%, var(--gl-b, #ccfbf1) 100%);
+  filter: drop-shadow(0 1px 1px rgba(71, 55, 112, .18));
+}

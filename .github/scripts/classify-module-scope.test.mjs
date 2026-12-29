@@ -58,7 +58,8 @@ const tenantSpecs = execFileSync(process.execPath, [path.resolve(here, 'list-mod
 assert.ok(tenantSpecs.includes('dang-nhap-phan-quyen.spec.ts'), 'tenant auth regression must remain in the tenant runner');
 assert.ok(!tenantSpecs.includes('admin/super-admin-smoke.spec.ts'), 'Super Admin E2E must never enter the tenant runner');
 const tenantPlaywright = fs.readFileSync(path.resolve(here, '../../web/playwright.config.ts'), 'utf8');
-assert.ok(tenantPlaywright.includes("testIgnore: ['**/e2e/admin/**']"), 'tenant Playwright config must exclude Super Admin specs');
+assert.ok(tenantPlaywright.includes("testIgnore: ['**/e2e/admin/**', '**/e2e/vexere-*.spec.ts']"), 'tenant Playwright config must exclude Super Admin and standalone Vexere extension specs');
+assert.ok(!tenantSpecs.includes('vexere-date-dom.spec.ts'), 'Vexere extension E2E must not enter the shared tenant runner');
 
 const sharedAuth = classifyPaths(['web/e2e/dang-nhap-phan-quyen.spec.ts'], manifest);
 assert.deepEqual(sharedAuth.modules, ['M07', 'SA03', 'SA08']);

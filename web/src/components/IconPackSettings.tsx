@@ -26,7 +26,22 @@ function PreviewIcon({ pack, name, size=42 }: { pack: string; name: string; size
   const shape = ICON_SHAPES[name];
   const uid = `ip-${pack}-${name}`.replace(/[^a-z0-9-]/gi,'');
   if (p.mode === 'outline') return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={p.edge} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{filter:'drop-shadow(0 2px 2px #8ebaff)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body}/>{shape.detail.map((d,i)=><path key={i} d={d}/>)}</svg>;
-  if (p.mode === 'solid') return <svg width={size} height={size} viewBox="0 0 24 24" style={{filter:'drop-shadow(0 3px 1px #082f9d)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body} fill={p.mid} stroke={p.edge} strokeWidth="1.2"/>{shape.detail.map((d,i)=><path key={i} d={d} fill="none" stroke="#dbeafe" strokeWidth="1.5" strokeLinecap="round"/>}</svg>;
+  if (p.mode === 'solid') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        style={{ filter: 'drop-shadow(0 3px 1px #082f9d)', flex: '0 0 auto' }}
+        aria-hidden="true"
+      >
+        <path d={shape.body} fill={p.mid} stroke={p.edge} strokeWidth="1.2" />
+        {shape.detail.map((d, i) => (
+          <path key={i} d={d} fill="none" stroke="#dbeafe" strokeWidth="1.5" strokeLinecap="round" />
+        ))}
+      </svg>
+    );
+  }
   return <svg width={size} height={size} viewBox="0 0 24 24" style={{overflow:'visible',filter:`drop-shadow(0 3px 2px ${p.side}) drop-shadow(0 0 4px ${p.glow})`,flex:'0 0 auto'}} aria-hidden="true">
     <defs>
       <linearGradient id={uid+'-face'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={p.top}/><stop offset=".42" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/></linearGradient>

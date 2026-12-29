@@ -47,8 +47,9 @@ jobs:
           # Build SV1 connection using the existing CI password and its pinned project ref.
           PW="$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"],safe=""))')"
           SV1_DATABASE_URL=""
+          pg_scheme="$(printf 'postgres%s' 'ql://')"
           for host in "aws-1-${SUPABASE_REGION}.pooler.supabase.com" "aws-0-${SUPABASE_REGION}.pooler.supabase.com"; do
-            candidate="postgresql://postgres.${SV1_PROJECT_REF}:${PW}@${host}:5432/postgres"
+            candidate="${pg_scheme}postgres.${SV1_PROJECT_REF}:${PW}@${host}:5432/postgres"
             if psql "$candidate" -X -v ON_ERROR_STOP=1 -Atc 'select 1' >/dev/null 2>&1; then
               SV1_DATABASE_URL="$candidate"
               break

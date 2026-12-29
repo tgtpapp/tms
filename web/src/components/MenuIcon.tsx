@@ -1,8 +1,8 @@
 import {
-  Building2, Bus, CalendarCheck, CalendarDays, Camera, CarFront, ChartColumn,
-  ChevronRight, CircleHelp, ClipboardList, FileCheck, FileSignature, Folder,
-  Fuel, Headset, History, IdCard, LayoutGrid, MapPin, Monitor, Network, Play,
-  QrCode, Route, Settings, ShieldAlert, ShieldCheck, Ticket, UserRound, Users, Wrench,
+  BarChart3, Building2, Bus, CalendarCheck, CalendarDays, Camera, Car,
+  ChevronRight, ClipboardList, FileCheck, FileSignature, Folder, HelpCircle,
+  Fuel, Headphones, History, Contact, LayoutGrid, Map, MapPin, Monitor, Network, Play,
+  QrCode, Settings, ShieldAlert, ShieldCheck, Ticket, User, Users, Wrench,
 } from 'lucide-react';
 
 // Bộ icon Lucide mới: mỗi chức năng ánh xạ sang hình tượng riêng, nét outline nhất quán.
@@ -14,12 +14,12 @@ const ICONS = {
   'file-signature': FileSignature,
   'shield-exclamation': ShieldAlert,
   'gas-pump': Fuel,
-  road: Route,
+  road: Map,
   tools: Wrench,
-  'chart-histogram': ChartColumn,
+  'chart-histogram': BarChart3,
   bus: Bus,
-  route: Route,
-  'id-badge': IdCard,
+  route: Map,
+  'id-badge': Contact,
   'clipboard-list': ClipboardList,
   'calendar-check': CalendarCheck,
   sitemap: Network,
@@ -32,15 +32,15 @@ const ICONS = {
   settings: Settings,
   computer: Monitor,
   'time-past': History,
-  user: UserRound,
-  headset: Headset,
+  user: User,
+  headset: Headphones,
   play: Play,
   qrcode: QrCode,
   grid: LayoutGrid,
 } as const;
 
 export function MenuIcon({ name }: { name: string }) {
-  const Icon = ICONS[name as keyof typeof ICONS] ?? CircleHelp;
+  const Icon = ICONS[name as keyof typeof ICONS] ?? HelpCircle;
   return <Icon className="tms-menu-icon" size={21} strokeWidth={1.8} aria-hidden="true" />;
 }
 

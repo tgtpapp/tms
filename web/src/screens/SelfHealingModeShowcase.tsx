@@ -37,7 +37,7 @@ const styles = `
   .shm-active .shm-node-active{animation:shm-pulse 1.3s ease-in-out infinite}
   @keyframes shm-orbit{to{transform:rotate(360deg)}}@keyframes shm-pulse{0%,100%{opacity:.55}50%{opacity:1}}
   @keyframes shm-flow{to{stroke-dashoffset:-42}}@keyframes shm-sweep{to{transform:rotate(360deg)}}
-  @media(max-width:650px){.shm-stage{min-height:205px}.shm-stage svg{min-height:205px}.shm-lab{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:48px}.shm-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.shm-stat{padding:8px}.shm-stat strong{font-size:16px}}
+  @media(max-width:650px){.shm-stage{min-height:205px}.shm-stage svg{min-height:205px}.shm-idle{top:46px;right:12px;font-size:9px;white-space:nowrap}.shm-lab{grid-template-columns:repeat(2,minmax(0,1fr));padding-top:48px}.shm-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.shm-stat{padding:8px}.shm-stat strong{font-size:16px}}
   @media(prefers-reduced-motion:reduce){.shm *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 `;
 

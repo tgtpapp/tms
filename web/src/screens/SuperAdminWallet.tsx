@@ -27,10 +27,10 @@ const sections: { key: WalletSection; label: string }[] = [
 ];
 
 const panelStyle: React.CSSProperties = {
-  background: 'var(--sa-card, var(--surface, #fff))',
-  border: '1px solid var(--sa-border, var(--border, #e5e7eb))',
+  background: 'var(--sa-surface, var(--surface, #fff))',
+  border: '1px solid var(--sa-line, var(--border, #e5e7eb))',
   borderRadius: 16,
-  padding: 20,
+  padding: 'clamp(14px, 2.6vw, 20px)',
 };
 
 const money = (value?: number) => Number.isSafeInteger(value)
@@ -150,7 +150,7 @@ export function SuperAdminWallet() {
             {summary ? 'BACKEND ĐÃ KẾT NỐI' : error ? 'BACKEND CHƯA SẴN SÀNG' : 'ĐANG KIỂM TRA'}
           </span>
           <button type="button" onClick={() => void refresh()} disabled={loading}
-            style={{ border: '1px solid var(--sa-border, #d9dee7)', borderRadius: 10, padding: '9px 14px', cursor: 'pointer' }}>
+            style={{ border: '1px solid var(--sa-line, #d9dee7)', borderRadius: 10, padding: '9px 14px', cursor: 'pointer', background: 'var(--sa-surface)', color: 'inherit' }}>
             {loading ? 'Đang tải…' : 'Làm mới dữ liệu'}
           </button>
         </div>
@@ -163,7 +163,7 @@ export function SuperAdminWallet() {
         {sections.map((item) => (
           <button key={item.key} type="button" onClick={() => setSection(item.key)}
             aria-pressed={section === item.key}
-            style={{ border: '1px solid var(--sa-border, #d9dee7)', borderRadius: 10, padding: '9px 14px', cursor: 'pointer',
+            style={{ border: '1px solid var(--sa-line, #d9dee7)', borderRadius: 10, padding: '9px 14px', cursor: 'pointer',
               background: section === item.key ? 'var(--sa-accent, #183b67)' : 'transparent',
               color: section === item.key ? '#fff' : 'inherit', fontWeight: 650 }}>
             {item.label}
@@ -193,12 +193,12 @@ export function SuperAdminWallet() {
           <h3 style={{ marginTop: 0 }}>Tạo yêu cầu nạp tiền</h3>
           <p>Chuyển khoản vào tài khoản SHB bên dưới bằng QR có sẵn số tiền và mã tham chiếu. Tiền chỉ được cộng vào ví sau khi hệ thống nhận được xác nhận giao dịch đáng tin cậy từ ngân hàng/đối tác đối soát.</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 16 }}>
-            <div style={{ padding: 14, borderRadius: 12, background: 'var(--sa-muted, #f3f5f8)' }}>
+            <div style={{ padding: 14, borderRadius: 12, background: 'var(--sa-surface-soft, #f3f5f8)' }}>
               <div style={{ fontSize: 12, opacity: .65 }}>NGÂN HÀNG NHẬN</div><strong>SHB · 970443</strong>
               <div style={{ marginTop: 8, fontSize: 12, opacity: .65 }}>SỐ TÀI KHOẢN</div><strong>0937745245</strong>
               <div style={{ marginTop: 8, fontSize: 12, opacity: .65 }}>CHỦ TÀI KHOẢN</div><strong>TRUONG VAN HUNG</strong>
             </div>
-            <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--sa-border, #d9dee7)' }}>
+            <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--sa-line, #d9dee7)' }}>
               <strong>Quy trình nạp tự động</strong>
               <ol style={{ marginBottom: 0, paddingLeft: 20 }}>
                 <li>Tạo yêu cầu nạp để cấp mã tham chiếu riêng.</li>
@@ -210,13 +210,13 @@ export function SuperAdminWallet() {
           <label htmlFor="sa11-deposit-amount" style={{ display: 'block', marginBottom: 6, fontWeight: 650 }}>Số tiền (VND)</label>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <input id="sa11-deposit-amount" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value)}
-              style={{ minWidth: 180, padding: 10, borderRadius: 9, border: '1px solid var(--sa-border, #d9dee7)' }} />
+              style={{ minWidth: 150, flex: '1 1 180px', maxWidth: '100%', padding: 10, borderRadius: 9, border: '1px solid var(--sa-line, #d9dee7)', background: 'var(--sa-surface)', color: 'inherit' }} />
             <button type="button" onClick={() => void createDeposit()} disabled={loading}
               style={{ border: 0, borderRadius: 9, padding: '10px 16px', background: 'var(--sa-accent, #183b67)', color: '#fff', fontWeight: 700 }}>
               Tạo yêu cầu nạp
             </button>
           </div>
-          {deposit && <div role="status" style={{ marginTop: 14, padding: 12, borderRadius: 10, background: 'var(--sa-muted, #f3f5f8)' }}>
+          {deposit && <div role="status" style={{ marginTop: 14, padding: 12, borderRadius: 10, background: 'var(--sa-surface-soft, #f3f5f8)' }}>
             <strong>Yêu cầu nạp đang chờ</strong>
             <div>Mã tham chiếu: {deposit.reference ?? deposit.id ?? 'Đã tạo'}</div>
             <div>Số tiền: {money(deposit.amount_vnd ?? Number(amount))}</div>
@@ -228,7 +228,7 @@ export function SuperAdminWallet() {
               const qrUrl = `https://img.vietqr.io/image/970443-0937745245-compact2.png?amount=${depositAmount}&addInfo=${encodeURIComponent(String(reference))}&accountName=${encodeURIComponent('TRUONG VAN HUNG')}`;
               return <div style={{ marginTop: 14, display: 'grid', justifyItems: 'start', gap: 8 }}>
                 <img src={qrUrl} alt="Mã QR chuyển khoản SHB nạp ví TMS" width={260} height={260}
-                  style={{ maxWidth: '100%', height: 'auto', borderRadius: 12, border: '1px solid var(--sa-border, #d9dee7)' }} />
+                  style={{ maxWidth: '100%', height: 'auto', borderRadius: 12, border: '1px solid var(--sa-line, #d9dee7)' }} />
                 <a href={qrUrl} target="_blank" rel="noreferrer">Mở mã QR kích thước lớn</a>
                 <small>Quét bằng ứng dụng ngân hàng. Nội dung chuyển khoản phải giữ nguyên mã tham chiếu.</small>
               </div>;
@@ -246,7 +246,7 @@ export function SuperAdminWallet() {
           <label htmlFor="sa11-sms-price" style={{ display: 'block', marginBottom: 6, fontWeight: 650 }}>Đơn giá nội bộ mỗi OTP (VND)</label>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
             <input id="sa11-sms-price" inputMode="numeric" value={smsPrice} onChange={(event) => setSmsPrice(event.target.value)}
-              placeholder="Ví dụ: 1.000" style={{ minWidth: 180, padding: 10, borderRadius: 9, border: '1px solid var(--sa-border, #d9dee7)' }} />
+              placeholder="Ví dụ: 1.000" style={{ minWidth: 150, flex: '1 1 180px', maxWidth: '100%', padding: 10, borderRadius: 9, border: '1px solid var(--sa-line, #d9dee7)', background: 'var(--sa-surface)', color: 'inherit' }} />
             <button type="button" onClick={() => void saveSmsPricing()} disabled={loading}
               style={{ border: 0, borderRadius: 9, padding: '10px 16px', background: 'var(--sa-accent, #183b67)', color: '#fff', fontWeight: 700 }}>
               Lưu đơn giá
@@ -270,7 +270,7 @@ export function SuperAdminWallet() {
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 560 }}>
                 <thead><tr><th align="left">Thời gian</th><th align="left">Loại</th><th align="left">Tham chiếu</th><th align="right">Số tiền</th></tr></thead>
-                <tbody>{ledger.map((row) => <tr key={row.id} style={{ borderTop: '1px solid var(--sa-border, #e5e7eb)' }}>
+                <tbody>{ledger.map((row) => <tr key={row.id} style={{ borderTop: '1px solid var(--sa-line, #e5e7eb)' }}>
                   <td>{new Date(row.created_at).toLocaleString('vi-VN')}</td>
                   <td>{row.entry_type}</td><td>{row.reference_id}</td><td align="right">{money(row.amount_vnd)}</td>
                 </tr>)}</tbody>

@@ -664,3 +664,35 @@ Rà soát đối kháng lại các fix §28 vừa áp dụng, tập trung vào c
 Kiểm tra lại các fix §28 còn lại không phát hiện lỗi mới: bộ đếm lockfile quá khổ được tính lại từ cây tệp ở mỗi lượt quét (không cộng dồn qua checkpoint resume); `stopReason` khi thiếu settings sẽ pause qua `isStopped` rồi tự lành ở lượt sau khi DB đọc lại được; thứ tự pattern `ssh://` không ảnh hưởng vì kiểm tra bằng `some()`. Ghi chú vận hành: đầu lượt này cây làm việc bị đồng bộ phiên reset về base `582a3d4` trong khi nội dung tệp thuộc `main` mới hơn — đã khôi phục bằng `reset --hard` về đúng head branch phiên trên remote (không mất commit nào; toàn bộ §28 đã nằm trên remote) và áp lại phần sửa §29 chưa commit.
 
 Kiểm chứng: harness Node type-stripping nạp module thật **6/6 PASS** (gồm regression §23 + §28 + hai case §29 + manifest sạch); `git grep` pattern khóa bí mật của CI sạch; Deno suite đầy đủ qua CI của PR §29. Trạng thái deployment không đổi so với §28: lệch lịch sử migration vẫn còn tại thời điểm rà soát (chỉ `20261228073458`), Edge vẫn v33 — §29 lên Production cùng đợt §23 sau remedy §27.3.
+
+---
+
+## §30 — Rà soát sâu vòng 3: ba điểm fail-open ở lịch/sweep/heartbeat (2026-12-29)
+
+### 30.1 Bối cảnh và phạm vi rà
+Đọc trọn `schedule.ts`, `reconcile.ts`, `slots.ts`; đọc `scanner.ts` (`stableId` FNV-1a 32-bit, `compareScanFindings`, `partitionScanFindings`), `scan-checkpoint.ts` phần đầu (`canAdoptCheckpoint`, `filterRemainingFiles`, `shouldPersistProgress`, `mergeCheckpointProgress`, `finalizeScanOutcome`, `decideScanContinuation`, lease), và các điểm nối trong `index.ts`: guard mode (~dòng 1639), heartbeat writer, `activeBranchNames` trong `sweepSelfHealSlots`. Định tuyến auth xác minh vững: mọi action dashboard qua gate Super Admin (`getUser` + `is_platform_admin`, fail-closed), worker bằng OIDC GitHub Actions, cron bằng `x-self-heal-cron` secret (≥32 ký tự, so khớp row). Ba defect dưới đây đều fail-open sai chiều, cùng lớp với các bài học §2/§28/§29.
+
+### 30.2 Defect 1 — Mode lịch lạ rơi xuống nhánh `date_range` (đã sửa)
+- `isDayAllowed` trong `schedule.ts` dùng ternary lồng: mode không phải `manual`/`recurring` đều rơi vào nhánh cuối tính theo `date_range`. Giá trị mode hỏng/gõ sai (vd `hourly`) có thể vẫn tự dispatch khi ngày nằm trong khoảng đã lưu, thay vì bị chặn.
+- Đường cron chính đã bị chặn bởi guard `isScheduleModeKnown` (dòng ~1639) nên không tới được nhánh này, nhưng hàm thuần tự thân vi phạm fail-closed và guard có thể bị gỡ/đổi thứ tự ở refactor sau.
+- Sửa: nhánh cuối đổi thành kiểm tra tường minh `schedule_mode === "date_range"`, mọi mode khác trả `false`. Đồng thời `index.ts` bỏ bản sao trùng lặp `isScheduleDayAllowed` tại chỗ (trùng logic, và chính bản sao này cũng rơi xuống date_range) để ủy quyền cho hàm thuần đã có test.
+
+### 30.3 Defect 2 — Sweep giải phóng oan slot OpenCode khi GitHub không đọc được (đã sửa)
+- Trong `sweepSelfHealSlots`, khi đọc run OpenCode thất bại (`opencodeRunsReadable=false`), code truyền `opencodeRuns: []` vào `decideSlotReleases`. Hàm thuần không phân biệt được "đã đọc và rỗng" với "không đọc được": slot quá grace bị giải phóng với lý do `no_run_materialized` dù chưa từng nhìn thấy danh sách run — trái trực tiếp comment hợp đồng ngay tại chỗ gọi ("Không đọc được GitHub → không đưa quyết định dựa trên run; chỉ TTL sweep còn hiệu lực").
+- Ảnh hưởng thực tế: mất quyền sở hữu slot của task đang chạy thật khi GitHub API chập chờn, mở đường dispatch trùng.
+- Sửa: thêm cờ tùy chọn `opencodeRunsReadable` (mặc định `true` để không đổi hành vi các caller/tests khác). Khi `false`, quyết định `no_run_materialized` bị triệt tiêu; giải phóng theo TTL (`stale_ttl`) vẫn hoạt động. `index.ts` truyền đúng cờ từ trạng thái đọc của mình.
+
+### 30.4 Defect 3 — Heartbeat cron xanh giả khi tick lỗi (đã sửa)
+- Đường `action=cron` ghi heartbeat `ticked` trước mọi công việc, rồi có ba điểm trả `500` sớm (đọc settings lỗi, kiểm tra slot trùng lỗi, tạo run lỗi) không ghi bất kỳ heartbeat lỗi nào. `evaluateCronHealth` (reconcile.ts) chỉ nhìn `last_tick_at`/`last_result`: tick hỏng lặp lại vẫn hiện `ticked` tươi → khỏe, che mất suy thoái thật.
+- Sửa: bọc thân tick trong `try/catch`; ba điểm trên chuyển thành `throw`; catch ghi `platform_self_heal_cron_heartbeat_record` với `error:<message>` (cắt 200 ký tự, nuốt lỗi ghi heartbeat phụ) rồi mới trả 500. Các nhánh `skipped` bình thường (disabled/stopped/unknown mode/outside schedule/thừa slot) không đi qua catch — giữ nguyên ngữ nghĩa "ticked".
+
+### 30.5 Kiểm chứng
+- Test hồi quy: assertion mode lạ bị từ chối trong suite schedule (`platform_self_heal_ai_scanner.test.ts`); test mới "GitHub unreadable keeps no-run opencode slots; TTL still releases" trong `platform_self_heal_slots.test.ts`.
+- Harness Node nạp module thật tại sandbox (schedule/slots/dependency-scan): **9/9 PASS** — gồm 3 assertion schedule, 3 assertion slot (unreadable giữ slot + TTL vẫn nhả; readable vẫn `no_run_materialized`), 3 hồi quy §29 (lá git lồng sâu bị flag, `registry.npmjs.org:443` không dương tính giả, host lạ `:8443` vẫn bị flag).
+- Cân bằng ngoặc `index.ts` = 0 qua diff tay; secret-grep trên 5 file động = 0 khớp.
+- Deployment: vẫn **BLOCKED** như §27.3/§29 — drift `20261228073458` ≡ repo `20261228150000` chưa được chủ sở hữu repair; các fix §30 chỉ có hiệu lực sau khi remedy + re-dispatch `deploy_production=true` (Edge > v33) rồi xác minh heartbeat.
+
+### 30.6 Bài học
+- Hàm thuần là hợp đồng: mọi nhánh mặc định của hàm thuần phải fail-closed tường minh, kể cả khi caller hiện tại đã có guard — guard ở tầng caller là lớp thứ hai, không phải lý do để hàm mặc định mở.
+- "Không đọc được" và "đọc được rỗng" là hai trạng thái khác nhau; mọi quyết định phủ định dựa trên dữ liệu vắng mặt đều cần một cờ đọc-được tường minh, bởi danh sách rỗng giả là dạng bằng chứng âm nguy hiểm nhất (cùng tinh thần §23).
+- Heartbeat chỉ ghi chiều thành công là cơ chế tự trấn an: mọi đường lỗi sau mốc tim đập phải tự ghi nhận lỗi của mình, nếu không lớp giám sát khỏe giả đúng lúc cần nó nhất.

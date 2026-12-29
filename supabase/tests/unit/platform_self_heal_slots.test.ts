@@ -339,6 +339,23 @@ Deno.test("slot TTL và quyết định sweep: stale, no-run, worker-not-active,
   assert(!isStaleSlot(new Date(now - 30 * 60_000).toISOString(), now));
 });
 
+Deno.test("slot sweep: GitHub unreadable keeps no-run opencode slots; TTL still releases (regression §30)", () => {
+  const now = Date.parse("2027-01-15T10:00:00Z");
+  const decisions = decideSlotReleases({
+    slots: [
+      { kind: "opencode", scope: "s-norun-old", issue_number: 9, claimed_at: new Date(now - 30 * 60_000).toISOString() },
+      { kind: "opencode", scope: "s-stale", issue_number: 10, claimed_at: new Date(now - (SLOT_TTL_MINUTES + 5) * 60_000).toISOString() },
+    ],
+    opencodeRuns: [],
+    activeBranchNames: new Set<string>(),
+    opencodeRunsReadable: false,
+    nowMs: now,
+  });
+  const byScope = Object.fromEntries(decisions.map(item => [item.scope, item.reason]));
+  assertEquals(byScope["s-norun-old"], undefined, "không đọc được GitHub thì không được kết luận no_run");
+  assertEquals(byScope["s-stale"], "stale_ttl");
+});
+
 Deno.test("bằng chứng dừng khẩn cấp: verified_clear chỉ khi không còn run + không còn slot", () => {
   const clear = summarizeStopEvidence({
     stopRequested: true,

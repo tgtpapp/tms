@@ -78,6 +78,9 @@ export function decideSlotReleases(input: {
   slots: ActiveSlotView[];
   opencodeRuns: WorkflowRunLite[];
   activeBranchNames: ReadonlySet<string>;
+  // false khi GitHub không đọc được danh sách run: khi đó "không thấy run"
+  // không thể kết luận "run không materialize" — chỉ giải phóng theo TTL (§30).
+  opencodeRunsReadable?: boolean;
   nowMs: number;
 }): SlotReleaseDecision[] {
   const decisions: SlotReleaseDecision[] = [];
@@ -97,7 +100,7 @@ export function decideSlotReleases(input: {
         decisions.push({ kind: "opencode", scope: slot.scope, reason });
         continue;
       }
-      if (!run && gracePassed) {
+      if (!run && gracePassed && input.opencodeRunsReadable !== false) {
         decisions.push({ kind: "opencode", scope: slot.scope, reason: "no_run_materialized" });
         continue;
       }

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ACC, DEF, FONTS, PRESETS, useUi, type Mode, type UiCfg } from '../lib/theme';
 import { canSpeak, saveVoiceCfg, speak, viVoices, voiceCfg, type VoiceCfg } from '../lib/voice';
 import { getExperienceMode, setExperienceMode, type ExperienceMode } from '../lib/experience';
+import { IconPackSettings } from './IconPackSettings';
 
 /** Giọng đọc của Trợ lý giọng nói (app lái xe): chọn giọng, tốc độ, âm lượng, tự đọc tin mới */
 function VoiceSettings() {
@@ -46,7 +47,7 @@ function Seg<T extends string | number>({ label, value, opts, onPick }: { label:
   );
 }
 
-export function UiSettings() {
+export function UiSettings({ userId }: { userId: string | null }) {
   const [c, save] = useUi();
   const [experience, setExperience] = useState<ExperienceMode>(getExperienceMode);
   useEffect(() => {
@@ -91,6 +92,10 @@ export function UiSettings() {
             );
           })}
         </div></div>
+      <div className="ux-sec"><h4>Bộ icon</h4>
+        <IconPackSettings userId={userId} />
+      </div>
+      <div className="ux-sec"><h4>Tùy biến chi tiết</h4>
       <div className="ux-sec"><h4>Màu nhấn</h4>
         <div className="ux-acc">
           {ACC.map((a) => <button key={a.id} type="button" title={a.name} aria-label={`Màu ${a.name}`} className={c.acc === a.id ? 'on' : ''} style={{ ['--sw' as string]: a.c }} onClick={() => set({ acc: a.id })} />)}

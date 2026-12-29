@@ -28,7 +28,7 @@ const rules = [
   ["AWS access key", /\bAKIA[0-9A-Z]{16}\b/],
   ["GitHub token", /\bgh[pousr]_[A-Za-z0-9_]{30,}\b/],
   ["GitHub fine-grained token", /\bgithub_pat_[A-Za-z0-9_]{30,}\b/],
-  ["Slack token", /\bxox[baprs]-[A-Za-z0-9-]{ეღ10,}\b/],
+  ["Slack token", /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/],
   ["Stripe live secret", /\bsk_live_[A-Za-z0-9]{20,}\b/],
   ["Google API key", /\bAIza[0-9A-Za-z_-]{30,}\b/],
   ["Supabase secret", /\bsb_secret_[A-Za-z0-9_-]{20,}\b/],

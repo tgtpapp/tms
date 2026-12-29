@@ -33,10 +33,20 @@ function PreviewIcon({ pack, name, size=42 }: { pack: string; name: string; size
       <linearGradient id={uid+'-side'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/></linearGradient>
       <linearGradient id={uid+'-shine'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".98"/><stop offset=".45" stopColor="#fff" stopOpacity=".3"/><stop offset="1" stopColor="#fff" stopOpacity="0"/></linearGradient>
     </defs>
-    <path d={shape.body} transform="translate(0 2)" fill={p.side} stroke={p.edge} strokeWidth="1.05" strokeLinejoin="round"/>
-    <path d={shape.body} fill={`url(#${uid}-face)`} stroke={p.edge} strokeWidth={p.mode==='chrome'?'1.25':'0.9'} strokeLinejoin="round"/>
-    <path d={shape.body} fill="none" stroke={`url(#${uid}-shine)`} strokeWidth="1.05" strokeLinejoin="round" transform="translate(-.25 -.25)"/>
-    {shape.detail.map((d,i)=><g key={i}><path d={d} fill="none" stroke={p.side} strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" transform="translate(0 .55)"/><path d={d} fill="none" stroke={p.edge} strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/><path d={d} fill="none" stroke="#fff" strokeOpacity=".88" strokeWidth=".55" strokeLinecap="round" transform="translate(-.25 -.25)"/></g>)}
+    {/* Extruded sidewall: offset silhouette plus a dark lower bevel. */}
+    <path d={shape.body} transform="translate(0 2.15)" fill={p.side} stroke={p.edge} strokeWidth="1.25" strokeLinejoin="round"/>
+    <path d={shape.body} transform="translate(0 1.05)" fill={`url(#${uid}-side)`} stroke={p.edge} strokeWidth=".75" strokeLinejoin="round"/>
+    {/* Main sculpted face with material-specific gradient. */}
+    <path d={shape.body} fill={`url(#${uid}-face)`} stroke={p.edge} strokeWidth={p.mode==='chrome'?'1.35':'1'} strokeLinejoin="round"/>
+    {/* Broad specular reflection and fine rim light. */}
+    <path d={shape.body} fill="none" stroke={`url(#${uid}-shine)`} strokeWidth="1.5" strokeLinejoin="round" transform="translate(-.35 -.4)"/>
+    {p.mode === 'chrome' && <path d={shape.body} fill="none" stroke="#fff" strokeOpacity=".95" strokeWidth=".65" strokeLinejoin="round" transform="translate(-.7 -.7)"/>}
+    {p.mode === 'glass' && <><path d={shape.body} fill="url(#${uid}-shine)" opacity=".38" stroke="#fff" strokeOpacity=".9" strokeWidth=".45" transform="translate(.15 .1)"/><path d="M5 7.5 Q9 3.5 14 4.5" fill="none" stroke="#fff" strokeWidth="1.15" strokeLinecap="round" opacity=".85"/></>}
+    {p.mode === 'holo' && <path d={shape.body} fill="none" stroke="#fff" strokeWidth=".7" strokeDasharray="1.2 1.1" opacity=".8"/>}
+    {p.mode === 'iridescent' && <path d={shape.body} fill="none" stroke="#fff" strokeWidth=".9" strokeOpacity=".75" strokeDasharray="4 1.5" transform="translate(-.35 -.3)"/>}
+    {p.mode === 'ceramic' && <path d={shape.body} fill="none" stroke="#fff" strokeWidth=".8" strokeOpacity=".7" transform="translate(-.4 -.35)"/>}
+    {p.mode === 'clay' && <path d={shape.body} fill="none" stroke="#fff6d8" strokeWidth="1.2" strokeOpacity=".8" transform="translate(-.45 -.5)"/>}
+    {shape.detail.map((d,i)=><g key={i}><path d={d} fill="none" stroke={p.side} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" transform="translate(0 .75)"/><path d={d} fill="none" stroke={p.edge} strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round"/><path d={d} fill="none" stroke="#fff" strokeOpacity=".92" strokeWidth=".65" strokeLinecap="round" transform="translate(-.3 -.35)"/></g>)}
   </svg>;
 }
 const ITEMS = [{id:'home',label:'Trang chủ'},{id:'ticket',label:'Vé'},{id:'bus',label:'Xe buýt'},{id:'chart',label:'Báo cáo'},{id:'settings',label:'Cài đặt'}];

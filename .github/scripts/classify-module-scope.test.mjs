@@ -184,7 +184,7 @@ assert.deepEqual(sharedEdgeOnly.apps, ['shared-integration']);
 
 const sharedCoreOnly = classifyPaths(['web/src/config.ts'], manifest);
 has(sharedCoreOnly, 'shared-core');
-assert.equal(sharedCoreOnly.modules.length, 20, 'Shared Core deliberately expands to all dependent modules');
+assert.equal(sharedCoreOnly.modules.length, 21, 'Shared Core deliberately expands to all dependent modules');
 assert.deepEqual(sharedCoreOnly.apps, ['super-admin', 'tms-tenant']);
 
 const trackedFiles = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);

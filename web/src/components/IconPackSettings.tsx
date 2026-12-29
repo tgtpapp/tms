@@ -3,7 +3,7 @@ import { useLayoutEffect, useState } from 'react';
 import { PACK, PreviewIcon } from './IconPackArtwork';
 import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
 
-const ITEMS = [{id:'home',label:'Trang chủ'},{id:'ticket',label:'Vé'},{id:'bus',label:'Xe'},{id:'chart',label:'Báo cáo'},{id:'settings',label:'Cài đặt'},{id:'calendar',label:'Lịch'},{id:'location',label:'Vị trí'},{id:'route',label:'Tuyến'},{id:'shield',label:'An toàn'},{id:'building',label:'Chi nhánh'},{id:'tools',label:'Sửa chữa'},{id:'fuel',label:'Nhiên liệu'},{id:'road',label:'Km xe'},{id:'users',label:'Nhân sự'},{id:'document',label:'Văn bản'},{id:'folder',label:'Lưu trữ'},{id:'camera',label:'Quét tài liệu'},{id:'clock',label:'Nhật ký'},{id:'headset',label:'Hỗ trợ'},{id:'badge',label:'Hồ sơ nhân sự'}];
+const ITEMS = [{id:'home',label:'Trang chủ'},{id:'ticket',label:'Vé'},{id:'bus',label:'Xe'},{id:'chart',label:'Báo cáo'},{id:'settings',label:'Cài đặt'}];
 export function IconPackSettings({ userId }: { userId: string | null }) {
   const [current, setCurrent] = useState<IconPackId>(() => getIconPack(userId));
   const [selected, setSelected] = useState<IconPackId>(() => getIconPack(userId));
@@ -30,18 +30,21 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
   return <section className="card form ip-wrap">
     <header className="ip-heading">
       <div className="ip-heading-row"><h2>10 bộ icon AI</h2><button type="button" className="btn small" onClick={reset}>Khôi phục bộ đang dùng</button></div>
-      <p className="muted small">Bản xem trước vector SVG theo đúng 10 phong cách trong ảnh tham chiếu. Chọn thẻ muốn dùng rồi xác nhận để áp dụng vào menu ứng dụng.</p>
+      <p className="muted small">Bản xem trước vector SVG theo đúng 10 phong cách trong ảnh tham chiếu. Chọn thẻ muốn dùng rồi xác nhận để áp dụng đồng bộ cho toàn bộ icon trong ứng dụng.</p>
       <p className="small"><b>Đang áp dụng:</b> {ICON_PACKS.find((p) => p.id === current)?.name ?? 'Material Symbols Rounded'}</p>
     </header>
     <div className="ip-grid" role="group" aria-label="10 bộ icon AI">
       {ICON_PACKS.map((p) => <button type="button" key={p.id} className="ip-card" data-ip-prev={p.id} aria-pressed={selected === p.id} onClick={() => setSelected(p.id)} style={{ appearance:'none', WebkitAppearance:'none', display:'flex', flexDirection:'column', alignItems:'stretch', background:PACK[p.id].bg, color:p.id==='ai-holographic'||p.id==='ai-iridescent-titanium'?'#fff':'#101b49', borderRadius:22, padding:14, border:selected === p.id ? '3px solid #2563eb' : '1px solid #ffffff', boxShadow:selected === p.id ? '0 0 0 3px #2563eb30, 0 5px 16px #344a8730' : '0 5px 16px #344a8730', minWidth:0, width:'100%', textAlign:'inherit', cursor:'pointer', font:'inherit' }}>
         <div className="ip-card-title" style={{ textAlign:'center', marginBottom:12 }}><b>{selected === p.id ? '✓ ĐANG CHỌN · ' : ''}{p.name}</b><small style={{display:'block',marginTop:4}}>{p.desc}</small></div>
         <div style={{ background:PACK[p.id].bg==='#061d55'||PACK[p.id].bg==='#241b65'?'#07163d':'#ffffffa8', borderRadius:16, padding:'14px 9px', boxShadow:'inset 0 1px 8px #64748b30' }}>
-          <div style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',justifyItems:'center',alignItems:'center',gap:'12px 5px'}}>
-            {ITEMS.map(item=><span key={item.id} title={item.label} aria-label={item.label}><PreviewIcon pack={p.id} name={item.id} size={29}/></span>)}
+          <div style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',justifyItems:'center',alignItems:'center',gap:'12px 5px',minHeight:76}}>
+            {ITEMS.map(item=><span key={item.id} title={item.label} aria-label={item.label}><PreviewIcon pack={p.id} name={item.id} size={42}/></span>)}
           </div>
         </div>
-        <small style={{display:'block',textAlign:'center',marginTop:10}}>Xem trước · Chưa kích hoạt</small>
+        <div style={{marginTop:12,padding:'9px 8px',borderRadius:14,background:PACK[p.id].bg==='#061d55'||PACK[p.id].bg==='#241b65'?'#07163ddd':'#ffffffc9',boxShadow:'0 3px 9px #33415525',display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',justifyItems:'center',alignItems:'center',gap:5}}>
+          {ITEMS.map(item=><span key={item.id} title={item.label} aria-label={item.label}><PreviewIcon pack={p.id} name={item.id} size={23}/></span>)}
+        </div>
+        <small style={{display:'block',textAlign:'center',marginTop:10}}>5 icon chính · 5 icon thu nhỏ · Chưa kích hoạt</small>
       </button>)}
     </div>
     <div className="actions" style={{justifyContent:'center', marginTop:8}}><button type="button" className="btn primary" onClick={confirm} disabled={selected === current}>✓ Xác nhận chọn bộ {String(ICON_PACKS.findIndex((p) => p.id === selected) + 1).padStart(2,'0')}</button><button type="button" className="btn" onClick={() => setSelected(current)}>Hủy chọn</button></div><p className="small muted">Chạm một thẻ để chọn, sau đó nhấn Xác nhận. Lựa chọn được lưu riêng theo tài khoản.</p>

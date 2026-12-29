@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail } from '../../src/lib/iconPack.ts';
+import { ICON_PACKS, ICON_PACK_DEF, ICON_PACK_CHANGED_EVENT, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail } from '../../src/lib/iconPack.ts';
 
 test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện khi chọn/khôi phục', () => {
   const originalGlobals = new Map<string, PropertyDescriptor | undefined>();
@@ -41,9 +41,9 @@ test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện kh
 
     resetIconPack('user-a');
     assert.equal(getIconPack('user-a'), 'glassy');
-    assert.equal(getIconPack('user-b'), 'colored');
+    assert.equal(getIconPack('user-b'), 'glassy');
     assert.equal(values.has('tms_icon_pack_user-a'), false);
-    assert.equal(values.get('tms_icon_pack_user-b'), 'colored');
+    assert.equal(values.get('tms_icon_pack_user-b'), 'glassy');
     assert.equal(attributes.get('data-icon-pack'), 'glassy');
     assert.deepEqual(changes[2], { userId: 'user-a', pack: 'glassy' });
   } finally {

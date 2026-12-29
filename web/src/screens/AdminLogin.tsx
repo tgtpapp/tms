@@ -66,7 +66,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
       if (sessionError) return setError('Không tạo được phiên đăng nhập. Vui lòng thử lại.');
       void onSignedIn();
     } catch {
-      setError('Không kết nối được máy chủ đăng nhập. Vui lòng thử lại.');
+      return setError('Không kết nối được máy chủ đăng nhập. Vui lòng thử lại.');
     } finally {
       setBusy(false);
     }
@@ -164,7 +164,7 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
     <Centered>
       <form className="card form narrow" onSubmit={handlePasswordSubmit}>
         <h2>Đăng nhập Super Admin</h2>
-        <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
           <button type="button" className={`btn ${tab === 'password' ? 'primary' : ''}`} onClick={() => { setTab('password'); setError(''); }} disabled={tab === 'password'}>Email / mật khẩu</button>
           <button type="button" className={`btn ${tab === 'qr' ? 'primary' : ''}`} onClick={() => { setTab('qr'); setError(''); if (!qrCode || qrState !== 'cho') void startQr(); }} disabled={tab === 'qr'}>Mã QR</button>
           <button type="button" className={`btn ${tab === 'otp' ? 'primary' : ''}`} onClick={() => { setTab('otp'); setError(''); }} disabled={tab === 'otp'}>OTP qua SMS</button>

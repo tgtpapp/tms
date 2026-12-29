@@ -79,7 +79,7 @@ export function SuperAdminAccounts() {
         Danh sách tài khoản có quyền Super Admin của nền tảng. Mỗi tài khoản được tạo trực tiếp trong Supabase Auth;
         Super Admin không tự nâng quyền và không tự cấp quyền Chủ nhà xe cho bất kỳ tài khoản nào.
       </p>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+      <label style={{ display: 'flex', flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 10 }}>
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -92,7 +92,9 @@ export function SuperAdminAccounts() {
           </button>
         )}
       </label>
-      <table className="table">
+      <p className="sa-table-hint">Kéo ngang bảng để xem thêm cột →</p>
+      <div className="sa-table-wrap">
+      <table className="table sa-table-compact">
         <thead>
           <tr>
             <th>Email đăng nhập</th>
@@ -133,6 +135,7 @@ export function SuperAdminAccounts() {
           ))}
         </tbody>
       </table>
+      </div>
       {lockTarget && (
         <Modal
           title={'Thu hồi quyền Super Admin: ' + lockTarget.email}

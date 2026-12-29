@@ -44,9 +44,9 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
         <div style={{marginTop:12,padding:'9px 8px',borderRadius:14,background:PACK[p.id].bg==='#061d55'||PACK[p.id].bg==='#241b65'?'#07163ddd':'#ffffffc9',boxShadow:'0 3px 9px #33415525',display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',justifyItems:'center',alignItems:'center',gap:5}}>
           {ITEMS.map(item=><span key={item.id} title={item.label} aria-label={item.label}><PreviewIcon pack={p.id} name={item.id} size={23}/></span>)}
         </div>
-        <small style={{display:'block',textAlign:'center',marginTop:10}}>5 icon chính · 5 icon thu nhỏ · Chưa kích hoạt</small>
+        <small style={{display:'block',textAlign:'center',marginTop:10}}>{current === p.id ? 'ĐANG ÁP DỤNG' : selected === p.id ? 'ĐANG CHỌN · CHỜ XÁC NHẬN' : 'XEM TRƯỚC · CHƯA ÁP DỤNG'} · 5 icon chính · 5 icon thu nhỏ</small>
       </button>)}
     </div>
-    <div className="actions" style={{justifyContent:'center', marginTop:8}}><button type="button" className="btn primary" onClick={confirm} disabled={selected === current}>✓ Xác nhận chọn bộ {String(ICON_PACKS.findIndex((p) => p.id === selected) + 1).padStart(2,'0')}</button><button type="button" className="btn" onClick={() => setSelected(current)}>Hủy chọn</button></div><p className="small muted">Chạm một thẻ để chọn, sau đó nhấn Xác nhận. Lựa chọn được lưu riêng theo tài khoản.</p>
+    <div className="actions" style={{justifyContent:'center', marginTop:8}}><button type="button" className="btn primary" onClick={confirm} disabled={selected === current}>✓ Xác nhận chọn bộ {String(ICON_PACKS.findIndex((p) => p.id === selected) + 1).padStart(2,'0')}</button><button type="button" className="btn" onClick={() => setSelected(current)}>Hủy chọn</button></div><p className="small muted">Chạm một thẻ để chọn, sau đó nhấn Xác nhận. Lựa chọn được lưu riêng theo tài khoản trên thiết bị này.</p>
   </section>;
 }

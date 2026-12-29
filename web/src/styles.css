@@ -3960,7 +3960,7 @@ html[data-experience='premium'] .card {
   border-color: color-mix(in srgb, var(--line) 82%, #cbd5e1);
   box-shadow: var(--shadow);
 }
-html[data-experience='premium'] .side-link { border-radius: 11px; min-height: 44px; }
+html[data-experience='premium'] .side-link { border-radius: 11px; }
 html[data-experience='premium'] .side-link.on { box-shadow: inset 3px 0 0 rgba(255,255,255,.72), 0 4px 12px rgba(0,0,0,.12); }
 html[data-experience='premium'] .btn,
 html[data-experience='premium'] button { transition-duration: 180ms; }

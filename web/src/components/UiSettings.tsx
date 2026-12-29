@@ -96,7 +96,7 @@ export function UiSettings({ userId }: { userId: string | null }) {
         <IconPackSettings userId={userId} />
       </div>
       <div className="ux-sec"><h4>Tùy biến chi tiết</h4>
-      <div className="ux-sec"><h4>Màu nhấn</h4>
+      <h4>Màu nhấn</h4>
         <div className="ux-acc">
           {ACC.map((a) => <button key={a.id} type="button" title={a.name} aria-label={`Màu ${a.name}`} className={c.acc === a.id ? 'on' : ''} style={{ ['--sw' as string]: a.c }} onClick={() => set({ acc: a.id })} />)}
           <label className={c.acc === 'custom' ? 'ux-cust on' : 'ux-cust'} title="Tự chọn màu">
@@ -133,6 +133,7 @@ export function UiSettings({ userId }: { userId: string | null }) {
       </div>
       <VoiceSettings />
       <p className="small muted">Lưu riêng trên máy này, không ảnh hưởng người khác; bản in luôn nền trắng.</p>
+      </div>
     </section>
   );
 }

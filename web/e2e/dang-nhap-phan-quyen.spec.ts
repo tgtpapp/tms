@@ -2311,7 +2311,7 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
   const classicBefore = await settledMeasure();
   const classicMenuBefore = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
   // Menu đồng bộ: Tổng quan + AI Command Center có mặt ở Classic như Premium (cùng tính năng, khác phong cách).
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(page.locator('.side-nav button.side-link[data-ten="Tổng quan"]')).toHaveCount(1);
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   expect(classicBefore['.sidebar'], 'Không tìm thấy sidebar để đo baseline Classic').not.toBeNull();
   expect(classicBefore['.side-brand'], 'Không tìm thấy phần đầu menu để đo baseline Classic').not.toBeNull();
@@ -2322,14 +2322,14 @@ test('Classic desktop: chuyển Classic/Premium/Classic giữ nguyên hình họ
 
   await premiumButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'premium');
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(page.locator('.side-nav button.side-link[data-ten="Tổng quan"]')).toHaveCount(1);
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).not.toBe('');
 
   await classicButton.click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--pe-shadow-2').trim())).toBe('');
-  await expect(page.locator('.side-nav button.side-link').filter({ hasText: /^Tổng quan$/ })).toHaveCount(1);
+  await expect(page.locator('.side-nav button.side-link[data-ten="Tổng quan"]')).toHaveCount(1);
   await expect(page.locator('.side-nav button.side-link[data-ten="AI Command Center"]')).toHaveCount(1);
   const classicMenuAfter = await page.locator('.side-nav button.side-link').evaluateAll((els) => els.map((el) => el.querySelector('span')?.textContent?.trim() ?? ''));
   expect(classicMenuAfter, 'Danh sách menu Classic thay đổi sau khi bật rồi tắt Premium').toEqual(classicMenuBefore);
@@ -2537,9 +2537,9 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   // ---- 1. Sidebar: icon phẳng, không ô nền; active nền sáng nhẹ ----
   const side = await page.evaluate(() => {
     const link = document.querySelector<HTMLElement>('.side-link:not(.on)');
-    const icon = link?.querySelector<HTMLElement>('.fi');
+    const icon = link?.querySelector<HTMLElement>('.tms-menu-icon');
     const on = document.querySelector<HTMLElement>('.side-link.on');
-    const onIcon = on?.querySelector<HTMLElement>('.fi');
+    const onIcon = on?.querySelector<HTMLElement>('.tms-menu-icon');
     const nav = document.querySelector<HTMLElement>('.side-nav');
     // Chỉ đo mục THẬT SỰ hiển thị (mục "Quét QR" bị ẩn trên máy tính bằng display:none).
     const label = [...document.querySelectorAll<HTMLElement>('.side-link > span')]

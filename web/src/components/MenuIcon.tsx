@@ -1,8 +1,8 @@
 import {
-  BarChart3, Building2, Bus, CalendarCheck, CalendarDays, Camera, Car,
-  ChevronRight, ClipboardList, FileCheck, FileSignature, Folder, HelpCircle,
-  Fuel, Headphones, History, Contact, LayoutGrid, Map, MapPin, Monitor, Network, Play,
-  QrCode, Settings, ShieldAlert, ShieldCheck, Ticket, User, Users, Wrench,
+  AlertTriangle, BarChart3, Building2, Bus, CalendarCheck, CalendarDays, Camera, Car,
+  ChevronRight, ClipboardList, Clock, Copy, Download, Eye, FileCheck, Info, FileSignature, Folder, HelpCircle,
+  Fuel, Headphones, History, Contact, LayoutGrid, Lock, LogOut, Map, MapPin, Maximize, Minimize, Monitor, Network, Play, Plus,
+  QrCode, Search, Settings, ShieldAlert, ShieldCheck, Smartphone, StopCircle, Ticket, User, Users, Video, Volume2, VolumeX, WifiOff, Wrench, RefreshCw,
 } from 'lucide-react';
 
 // Bộ icon Lucide mới: mỗi chức năng ánh xạ sang hình tượng riêng, nét outline nhất quán.
@@ -37,6 +37,27 @@ const ICONS = {
   play: Play,
   qrcode: QrCode,
   grid: LayoutGrid,
+  'video-camera': Video,
+  compress: Minimize,
+  expand: Maximize,
+  info: Info,
+  lock: Lock,
+  refresh: RefreshCw,
+  exclamation: AlertTriangle,
+  plus: Plus,
+  copy: Copy,
+  eye: Eye,
+  'stop-circle': StopCircle,
+  clock: Clock,
+  'wifi-slash': WifiOff,
+  'volume-mute': VolumeX,
+  volume: Volume2,
+  mobile: Smartphone,
+  'mobile-notch': Smartphone,
+  computer: Monitor,
+  'sign-out-alt': LogOut,
+  download: Download,
+  search: Search,
 } as const;
 
 export function MenuIcon({ name }: { name: string }) {

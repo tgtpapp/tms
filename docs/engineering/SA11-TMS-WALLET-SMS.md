@@ -38,6 +38,14 @@ Không chọn hoặc khóa cứng nhà cung cấp SMS/ngân hàng ở giai đo�
 - `GET /functions/v1/platform-wallet-summary` — chỉ Super Admin; trả số dư, số dư đang giữ, tổng nạp/chi và cảnh báo.
 - `POST /functions/v1/platform-wallet-deposit-intent` — chỉ Super Admin; tạo QR và mã tham chiếu nạp tiền, trạng thái pending.
 
+### Phần đã triển khai trong mã nguồn
+
+- Super Admin có màn hình SA11 riêng với các khu vực tổng quan, yêu cầu nạp, cước SMS và sổ cái; tenant app không có giao diện ví.
+- Edge Function `platform-wallet` kiểm tra Bearer session và `is_platform_admin` từ `my_account_context`, sau đó chỉ gọi các RPC backend; không sử dụng service-role key.
+- API hiện định nghĩa các RPC contract `platform_wallet_summary`, `platform_wallet_ledger_list`, `platform_wallet_deposit_intent_create` và `platform_wallet_sms_pricing_get`. Các RPC phải được tạo bằng migration trước khi bật endpoint.
+- UI không tự tạo số dư; yêu cầu nạp có idempotency key, giới hạn số tiền, trạng thái pending và thông báo rõ số dư chưa thay đổi.
+- Unit tests kiểm tra số nguyên VND, giữ/settle/hoàn hold, chống chi vượt số dư và khóa idempotency OTP.
+
 ### Các quyết định an toàn bắt buộc
 
 - Lưu tiền theo số nguyên đơn vị nhỏ nhất (VND đồng); không dùng floating point. Đơn giá có phiên bản và được snapshot vào từng giao dịch.
@@ -50,7 +58,7 @@ Không chọn hoặc khóa cứng nhà cung cấp SMS/ngân hàng ở giai đo�
 
 ## Trạng thái tích hợp
 
-- Chưa có wallet/ledger/SMS gateway trong code hiện tại; tài liệu này xác định hợp đồng để triển khai độc lập với nhà cung cấp.
+- Đã có giao diện Super Admin, domain helper/test và Edge Function API nguồn trong repository. Backend RPC/migration chưa được cài trên Supabase; do đó các API chưa hoạt động và UI phải hiển thị trạng thái chưa sẵn sàng.
 - OTP Super Admin hiện dùng Supabase Auth `signInWithOtp` trực tiếp; luồng này chưa có bước pre-check ví TMS. Không tuyên bố SMS OTP của Supabase Auth đã được trừ từ ví TMS cho tới khi chuyển qua gateway kiểm soát hoặc Auth hook phù hợp.
 - Chưa kết nối nhà cung cấp SMS hay nguồn giao dịch ngân hàng; không yêu cầu người dùng cung cấp credential ở giai đoạn thiết kế.
 - QR VietQR chỉ tạo lệnh thanh toán; cần kết nối nguồn xác nhận giao dịch ngân hàng/provider để tự động ghi có an toàn.

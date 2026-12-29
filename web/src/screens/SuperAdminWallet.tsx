@@ -42,6 +42,7 @@ export function SuperAdminWallet() {
   const [summary, setSummary] = useState<WalletSummary | null>(null);
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
   const [pricing, setPricing] = useState<Record<string, unknown> | null>(null);
+  const [smsPrice, setSmsPrice] = useState('');
   const [amount, setAmount] = useState('100000');
   const [deposit, setDeposit] = useState<DepositIntent | null>(null);
   const [loading, setLoading] = useState(false);
@@ -73,7 +74,9 @@ export function SuperAdminWallet() {
       ]);
       setSummary((summaryData && typeof summaryData === 'object' ? summaryData : null) as WalletSummary | null);
       setLedger(Array.isArray(ledgerData) ? ledgerData as LedgerRow[] : []);
-      setPricing(pricingData && typeof pricingData === 'object' ? pricingData as Record<string, unknown> : null);
+      const pricingRecord = pricingData && typeof pricingData === 'object' ? pricingData as Record<string, unknown> : null;
+      setPricing(pricingRecord);
+      if (pricingRecord && Number.isSafeInteger(pricingRecord.price_per_otp_vnd)) setSmsPrice(String(pricingRecord.price_per_otp_vnd));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không tải được dữ liệu ví');
     } finally {
@@ -106,6 +109,26 @@ export function SuperAdminWallet() {
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không tạo được yêu cầu nạp');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveSmsPricing() {
+    const price = Number(smsPrice);
+    if (!Number.isSafeInteger(price) || price < 1 || price > 100000) {
+      setError('Đơn giá OTP phải là số nguyên từ 1 đến 100.000 VND.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    setNotice('');
+    try {
+      await invoke('sms_pricing_update', { price_per_otp_vnd: price, reason: 'Cập nhật đơn giá SMS OTP tại Super Admin' });
+      setNotice('Đã gửi yêu cầu cập nhật đơn giá. Backend sẽ ghi audit và áp dụng phiên bản giá mới.');
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không cập nhật được đơn giá SMS');
     } finally {
       setLoading(false);
     }
@@ -187,6 +210,16 @@ export function SuperAdminWallet() {
         <div style={panelStyle}>
           <h3 style={{ marginTop: 0 }}>Đơn giá và kiểm soát SMS</h3>
           <p>Trạng thái cấu hình: {pricing ? 'Đã đọc được cấu hình từ backend' : 'Chưa có cấu hình cước SMS'}.</p>
+          <label htmlFor="sa11-sms-price" style={{ display: 'block', marginBottom: 6, fontWeight: 650 }}>Đơn giá nội bộ mỗi OTP (VND)</label>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+            <input id="sa11-sms-price" inputMode="numeric" value={smsPrice} onChange={(event) => setSmsPrice(event.target.value)}
+              placeholder="Ví dụ: 1.000" style={{ minWidth: 180, padding: 10, borderRadius: 9, border: '1px solid var(--sa-border, #d9dee7)' }} />
+            <button type="button" onClick={() => void saveSmsPricing()} disabled={loading}
+              style={{ border: 0, borderRadius: 9, padding: '10px 16px', background: 'var(--sa-accent, #183b67)', color: '#fff', fontWeight: 700 }}>
+              Lưu đơn giá
+            </button>
+          </div>
+          <p style={{ fontSize: 12, opacity: .68 }}>Mỗi lần đổi giá phải được backend ghi phiên bản và nhật ký kiểm toán; giá mới chỉ áp dụng cho yêu cầu OTP phát sinh sau thời điểm hiệu lực.</p>
           <ul>
             <li>Chỉ phục vụ OTP xác minh số điện thoại.</li>
             <li>Kiểm tra số dư và giữ phí nguyên tử trước khi gửi.</li>

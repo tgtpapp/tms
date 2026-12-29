@@ -18,7 +18,7 @@ select lives_ok($
     'GPT OSS 20B (Groq)','unknown','https://console.groq.com/docs/models',null,null,null,null,false)
 $, 'admin can register catalog model with slash in model id, disabled and not production');
 select lives_ok($
-  select public.platform_ai_model_registry_upsert('groq','openai/gpt-oss-20b','text',false,true,100,null,
+  select public.platform_ai_model_registry_upsert('groq','openai/gpt-oss-20b','text',true,true,100,null,
     'GPT OSS 20B (Groq)','unknown','https://console.groq.com/docs/models',null,null,null,null,true)
 $, 'catalog-only Groq model may be marked Production but must not enter current Gemini-only runtime');
 select throws_ok($

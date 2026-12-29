@@ -334,7 +334,7 @@ declare
   v_primary text := nullif(trim(coalesce(p_primary_model_id, '')), '');
   v_fallbacks text[] := coalesce(p_fallback_model_ids, '{}'::text[]);
   v_model text;
-  v_paid boolean;
+  v_requires_paid_approval boolean;
   v_idx integer := 0;
   v_provider text;
 begin
@@ -356,7 +356,7 @@ begin
   foreach v_model in array coalesce(array[v_primary], '{}'::text[]) || v_fallbacks
   loop
     if v_model is null or trim(v_model) = '' then continue; end if;
-    select m.provider, (m.cost_status = 'paid') into v_provider, v_paid
+    select m.provider, (m.cost_status not in ('free_verified', 'free_quota')) into v_provider, v_requires_paid_approval
       from public.platform_ai_models m
      where m.model_id = trim(v_model) and m.capability = p_capability
        and m.enabled and m.production_allowed
@@ -365,8 +365,8 @@ begin
     if v_provider is null then
       raise exception 'Model % chưa bật hoặc chưa được phép chạy Production cho năng lực %', trim(v_model), p_capability using errcode = '22023';
     end if;
-    if v_paid and not coalesce(p_allow_paid_fallback, false) then
-      raise exception 'Model có phí % chỉ được đưa vào điều phối khi bật allow_paid_fallback', trim(v_model) using errcode = '22023';
+    if v_requires_paid_approval and not coalesce(p_allow_paid_fallback, false) then
+      raise exception 'Model % chưa được xác minh miễn phí hoặc có thể phát sinh phí; chỉ được điều phối khi bật allow_paid_fallback', trim(v_model) using errcode = '22023';
     end if;
   end loop;
 

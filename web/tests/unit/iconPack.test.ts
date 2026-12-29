@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ICON_PACK_CHANGED_EVENT, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail } from '../../src/lib/iconPack.ts';
+import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail } from '../../src/lib/iconPack.ts';
 
 test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện khi chọn/khôi phục', () => {
   const originalGlobals = new Map<string, PropertyDescriptor | undefined>();
@@ -52,4 +52,12 @@ test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện kh
       else Reflect.deleteProperty(globalThis, key);
     }
   }
+});
+
+
+test('icon pack: AI Neural thay thế Rounded và giữ nguyên các pack còn lại', () => {
+  const ids = ICON_PACKS.map((pack) => pack.id);
+  assert.deepEqual(ids, ['outline', 'solid', 'ai-neural', 'colored', 'glassy']);
+  assert.equal(ids.includes('rounded'), false);
+  assert.match(ICON_PACKS.find((pack) => pack.id === 'ai-neural')?.desc ?? '', /mạch kết nối dạng node/);
 });

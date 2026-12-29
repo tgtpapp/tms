@@ -39,7 +39,7 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
       if (change?.userId === userId) { setCurrent(change.pack); setSelected(change.pack); }
     };
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || (userId && event.key === `tms_icon_pack_${userId}`)) setCurrent(getIconPack(userId)); setSelected(getIconPack(userId));
+      if (event.key === null || (userId && event.key === `tms_icon_pack_${userId}`)) { setCurrent(getIconPack(userId)); setSelected(getIconPack(userId)); }
     };
     window.addEventListener(ICON_PACK_CHANGED_EVENT, onPackChange);
     window.addEventListener('storage', onStorage);
@@ -54,12 +54,12 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
   return <section className="card form ip-wrap">
     <header className="ip-heading">
       <div className="ip-heading-row"><h2>10 bộ icon AI</h2><button type="button" className="btn small" onClick={reset}>Khôi phục bộ đang dùng</button></div>
-      <p className="muted small">Bản xem trước vector SVG theo đúng 10 phong cách trong ảnh tham chiếu. Chưa thay đổi icon đang chạy trong ứng dụng.</p>
+      <p className="muted small">Bản xem trước vector SVG theo đúng 10 phong cách trong ảnh tham chiếu. Chọn thẻ muốn dùng rồi xác nhận để áp dụng vào menu ứng dụng.</p>
       <p className="small"><b>Đang áp dụng:</b> {ICON_PACKS.find((p) => p.id === current)?.name ?? 'Material Symbols Rounded'}</p>
     </header>
     <div className="ip-grid" role="group" aria-label="10 bộ icon AI">
-      {ICON_PACKS.map((p,i) => <button type="button" key={p.id} className="ip-card" data-ip-prev={p.id} aria-pressed={selected === p.id} onClick={() => setSelected(p.id)} style={{ background:PACK[p.id].bg, color:p.id==='ai-holographic'||p.id==='ai-iridescent-titanium'?'#fff':'#101b49', borderRadius:22, padding:14, border:selected === p.id ? '3px solid #2563eb' : '1px solid #ffffff', boxShadow:selected === p.id ? '0 0 0 3px #2563eb30, 0 5px 16px #344a8730' : '0 5px 16px #344a8730', minWidth:0, width:'100%', textAlign:'inherit', cursor:'pointer', font:'inherit' }}>
-        <div className="ip-card-title" style={{ textAlign:'center', marginBottom:12 }}><b>{p.name}</b><small style={{display:'block',marginTop:4}}>{p.desc}</small></div>
+      {ICON_PACKS.map((p,i) => <button type="button" key={p.id} className="ip-card" data-ip-prev={p.id} aria-pressed={selected === p.id} onClick={() => setSelected(p.id)} style={{ appearance:'none', WebkitAppearance:'none', display:'flex', flexDirection:'column', alignItems:'stretch', background:PACK[p.id].bg, color:p.id==='ai-holographic'||p.id==='ai-iridescent-titanium'?'#fff':'#101b49', borderRadius:22, padding:14, border:selected === p.id ? '3px solid #2563eb' : '1px solid #ffffff', boxShadow:selected === p.id ? '0 0 0 3px #2563eb30, 0 5px 16px #344a8730' : '0 5px 16px #344a8730', minWidth:0, width:'100%', textAlign:'inherit', cursor:'pointer', font:'inherit' }}>
+        <div className="ip-card-title" style={{ textAlign:'center', marginBottom:12 }}><b>{selected === p.id ? '✓ ĐANG CHỌN · ' : ''}{p.name}</b><small style={{display:'block',marginTop:4}}>{p.desc}</small></div>
         <div style={{ background:PACK[p.id].bg==='#061d55'||PACK[p.id].bg==='#241b65'?'#07163d':'#ffffffa8', borderRadius:16, padding:'14px 7px', boxShadow:'inset 0 1px 8px #64748b30' }}>
           <div style={{display:'flex',justifyContent:'space-around',alignItems:'center',gap:3,minHeight:54}}>
             {ITEMS.map(item=><span key={item.id} title={item.label}><PreviewIcon pack={p.id} name={item.id} size={36}/></span>)}

@@ -24,5 +24,6 @@ test('wallet ledger rejects overspending and invalid currency precision', () => 
 
 test('OTP idempotency key requires all scoped identifiers', () => {
   assert.equal(makeOtpIdempotencyKey({ tenantId: 't1', userId: 'u1', requestId: 'r1' }), 'otp:t1:u1:r1');
-  assert.throws(() => makeOtpIdempotencyKey({ tenantId: '', userId: 'u1', requestId: 'r1' }), /Thiếu định danh/);
+  assert.throws(() => makeOtpIdempotencyKey({ tenantId: '', userId: 'u1', requestId: 'r1' }), /không hợp lệ/);
+  assert.throws(() => makeOtpIdempotencyKey({ tenantId: 't'.repeat(65), userId: 'u1', requestId: 'r1' }), /không hợp lệ/);
 });

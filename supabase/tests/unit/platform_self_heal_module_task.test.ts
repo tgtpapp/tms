@@ -76,6 +76,8 @@ Deno.test("validation rejects short, overlong and secret-shaped prompts", () => 
     ["github_pat_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890abcd"].join(""),
     ["sk_live_", "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234"].join(""),
     ["eyJhbGciOiJIUzI1NiJ9", "eyJyb2xlIjoic2VydmljZV9yb2xlIn0", "signaturepart123456"].join("."),
+    ["AKIA", "ABCDEFGHIJKLMNOP"].join(""),
+    ["xoxb-", "1234567890-abcdefghij"].join(""),
   ]) {
     assertEquals(
       validateModuleTaskInput({ ...validInput, prompt: `Sửa lỗi đăng nhập sau khi dán ${secret} vào cấu hình` }).ok,

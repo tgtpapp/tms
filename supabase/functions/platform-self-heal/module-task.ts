@@ -80,6 +80,9 @@ const SECRET_SHAPES = [
   /\bsk-[A-Za-z0-9_-]{20,}/,
   /\bsk_live_[A-Za-z0-9]{20,}\b/,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
+  // AWS access key id + Slack token (đồng bộ với đường SA05 trực tiếp ở opencode-task.ts, §33/§34).
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
 ];
 
 export interface ValidModuleTask {

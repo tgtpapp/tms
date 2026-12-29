@@ -18,7 +18,6 @@ const EXTRA_ICON_SHAPES = {
   document: { body: 'M6 2.8h8l4 4V21H6z', detail: ['M14 3v5h4','M9 12h6','M9 16h6'] },
   folder: { body: 'M2.5 6h7l2 2h10v11.5h-19z', detail: ['M2.5 9h19'] },
   camera: { body: 'M3 7h4l1.5-2h7L17 7h4v12H3z', detail: ['M12 9a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'] },
-  clock: { body: 'M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19z', detail: ['M12 6v6l4 2'] },
   play: { body: 'M6 3.5 20 12 6 20.5z', detail: [] },
   badge: { body: 'M12 2.5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', detail: ['M8 15.5 6.5 22l5.5-2.5 5.5 2.5-1.5-6.5'] },
   clipboard: { body: 'M8 4h8l1 2h3v15H4V6h3z', detail: ['M9 3h6v4H9z','M8 11h8','M8 15h8','M8 18h5'] },

@@ -102,7 +102,7 @@ export function UiSettings({ userId }: { userId: string | null }) {
           <label className={c.acc === 'custom' ? 'ux-cust on' : 'ux-cust'} title="Tự chọn màu">
             <input type="color" aria-label="Tự chọn màu" value={c.custom || '#635bff'} onChange={(e) => set({ acc: 'custom', custom: e.target.value })} /><span>Tự chọn</span>
           </label>
-        </div></div>
+        </div>
       <div className="ux-2 ux-sec">
         <div><h4>Font chữ</h4>
           <select aria-label="Font chữ" value={c.font} onChange={(e) => set({ font: e.target.value })}>

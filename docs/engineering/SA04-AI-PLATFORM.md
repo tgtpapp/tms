@@ -41,7 +41,12 @@
 - Preview Super Admin cục bộ HTTP 200 (sau cổng đăng nhập Super Admin).
 
 ## Chưa chạy được trong sandbox (điền ở CI/môi trường có Supabase local)
-- pgTAP 105/106 và áp migration thật: NOT RUN — sandbox không có supabase CLI/Docker/Postgres.
+- Migration đã chạy thật trên PostgreSQL 17 tạm (pgserver + stub auth/app tối thiểu) sau 2 lần sửa:
+  (1) tham số mặc định ở đầu hàm `svc_platform_ai_operation_log` khiến Postgres từ chối tạo hàm;
+  (2) CHECK allowlist trên provider fail khi còn dòng legacy — đổi thành "ngoài danh mục chỉ được
+  tồn tại khi đã tắt". Kết quả: áp migration, backfill, vô hiệu hóa dòng rogue, RPC guard,
+  policy sync priority, provider status, connection record, oplog đều PASS.
+- pgTAP 105/106: NOT RUN — Postgres tạm không có extension pgtap; cần CI có Supabase local.
 - Kiểm tra kết nối provider thật bằng khóa thật: NOT RUN — chưa có khóa nền tảng nào được cấu hình;
   endpoint kiểm tra dùng GET /models (không sinh token) khi có khóa.
 - UI sau đăng nhập Super Admin thật + responsive/dark trực quan: NOT RUN (token dark/light dùng

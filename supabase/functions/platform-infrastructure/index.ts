@@ -1,6 +1,8 @@
 // Edge Function: Quản lý hạ tầng nền tảng.
 // Schema app không được expose cho PostgREST: mọi thao tác đi qua public RPC
-// có kiểm tra Super Admin bên trong database. Không dùng service_role ở đây.
+// có kiểm tra Super Admin bên trong database. Ngoại lệ SA04 (ai_provider_check):
+// đọc khóa nền tảng từ Vault qua RPC service_role chuyên dụng svc_platform_provider_secret,
+// không bao giờ trả giá trị khóa về client.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -204,14 +206,18 @@ async function handle(req: Request): Promise<Response> {
           });
         };
 
-        const { data: infraRows } = await userClient.rpc('platform_infrastructure_list');
-        const infraRow = (Array.isArray(infraRows) ? infraRows : []).find(
-          (r: { category_code?: string; provider_name?: string }) =>
-            r.category_code === 'ai_providers' && r.provider_name === provider,
-        ) as { provider_id?: string } | undefined;
-        if (!infraRow?.provider_id) {
+        // Dùng RPC trạng thái SA04 (không lọc is_active) để phân biệt "chưa đăng ký" với "đang tắt".
+        const { data: statusRows } = await userClient.rpc('platform_ai_provider_status_list');
+        const providerStatus = (Array.isArray(statusRows) ? statusRows : []).find(
+          (r: { provider?: string }) => r.provider === provider,
+        ) as { infra_provider_id?: string | null; infra_is_active?: boolean | null } | undefined;
+        if (!providerStatus?.infra_provider_id) {
           return record(false, 'not_configured', 'Nhà cung cấp chưa được đăng ký trong hạ tầng nền tảng.');
         }
+        if (providerStatus.infra_is_active === false) {
+          return record(false, 'provider_disabled', 'Nhà cung cấp đang tắt trong SA04; bật lại để kiểm tra kết nối.');
+        }
+        const infraRow = { provider_id: providerStatus.infra_provider_id };
         if (!SERVICE_KEY) {
           return record(false, 'server_not_configured', 'Máy chủ chưa cấu hình quyền đọc khóa nền tảng.');
         }

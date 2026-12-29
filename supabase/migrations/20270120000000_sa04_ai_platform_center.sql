@@ -72,8 +72,11 @@ alter table public.platform_ai_models
   drop constraint if exists platform_ai_models_connection_check;
 
 alter table public.platform_ai_models
+  -- Dòng legacy ngoài danh mục (nếu có) chỉ được tồn tại ở trạng thái đã tắt;
+  -- RPC quản trị chặn mọi provider ngoài danh mục SA04 ngay từ đầu.
   add constraint platform_ai_models_provider_allowlist_check
-    check (provider in ('gemini', 'groq', 'cloudflare', 'mistral')),
+    check (provider in ('gemini', 'groq', 'cloudflare', 'mistral')
+           or (not enabled and not production_allowed)),
   add constraint platform_ai_models_model_id_check
     check (model_id ~ '^[a-z0-9@][a-z0-9._/@:-]{0,119}$'),
   add constraint platform_ai_models_cost_sync_check
@@ -446,6 +449,7 @@ begin
     (select max(m.last_checked_at) from public.platform_ai_models m where m.provider = v.provider),
     case
       when p.id is null then 'unconfigured'
+      when p.is_active = false then 'disabled'
       when exists(select 1 from app.provider_credentials c where c.provider_id = p.id and c.tenant_id is null) = false then 'unconfigured'
       when exists(select 1 from public.platform_ai_models m where m.provider = v.provider and m.connection_status = 'connected') then 'connected'
       when exists(select 1 from public.platform_ai_models m where m.provider = v.provider and m.connection_status = 'failed') then 'failed'
@@ -521,10 +525,10 @@ grant all on public.platform_ai_operation_logs to service_role;
 
 create or replace function public.svc_platform_ai_operation_log(
   p_tenant_id uuid default null,
-  p_provider text,
-  p_model_id text,
-  p_capability text,
-  p_status text,
+  p_provider text default null,
+  p_model_id text default null,
+  p_capability text default null,
+  p_status text default null,
   p_latency_ms integer default null,
   p_fallback_count integer default 0,
   p_fallback_reason text default null,

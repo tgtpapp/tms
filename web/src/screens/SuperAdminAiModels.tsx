@@ -506,7 +506,7 @@ export function SuperAdminAiModels() {
         </label>
         <label>Tên hiển thị<input value={form.displayName} maxLength={120} onChange={(e) => setForm((v) => ({ ...v, displayName: e.target.value }))} /></label>
         <label>Năng lực
-          <select value={form.capability} onChange={(e) => setForm((v) => ({ ...v, capability: e.target.value as Capability }))}>
+          <select value={form.capability} disabled={!!editingModelId} onChange={(e) => setForm((v) => ({ ...v, capability: e.target.value as Capability }))}>
             {CAPABILITIES.map((c) => <option key={c} value={c}>{platformCapabilityLabel(c)}</option>)}
           </select>
         </label>

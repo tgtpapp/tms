@@ -5844,3 +5844,49 @@ html[data-icon-pack='glassy'] .side-link.on .fi {
   body.has-ai-fab.has-music .adm { padding-bottom: calc(260px + env(safe-area-inset-bottom)) !important; }
   body.has-ai-fab.has-music-big .adm { padding-bottom: calc(400px + env(safe-area-inset-bottom)) !important; }
 }
+
+
+/* ===== Glyph mới TMS: biểu tượng màu hiện đại, thay hẳn glyph Uicons cũ =====
+   Giữ nguyên thẻ kính mờ Pastel; thay phần hình bên trong bằng ký hiệu hệ thống màu.
+   Font emoji được hệ điều hành cung cấp, không tải font ngoài và không phụ thuộc mạng. */
+html[data-icon-pack='glassy'] .fi[class*='fi-rr-']::before,
+[data-ip-prev='glassy'] .fi[class*='fi-rr-']::before {
+  -webkit-mask: none !important;
+  mask: none !important;
+  background: none !important;
+  display: block;
+  width: auto;
+  height: auto;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 1.18em;
+  line-height: 1;
+  font-weight: 400;
+  filter: drop-shadow(0 1px 1px rgba(15, 23, 42, .12));
+}
+html[data-icon-pack='glassy'] .fi-rr-chart-histogram::before,[data-ip-prev='glassy'] .fi-rr-chart-histogram::before { content: "📊" !important; }
+html[data-icon-pack='glassy'] .fi-rr-steering-wheel::before,[data-ip-prev='glassy'] .fi-rr-steering-wheel::before { content: "🛞" !important; }
+html[data-icon-pack='glassy'] .fi-rr-ticket::before,[data-ip-prev='glassy'] .fi-rr-ticket::before { content: "🎟️" !important; }
+html[data-icon-pack='glassy'] .fi-rr-file-signature::before,[data-ip-prev='glassy'] .fi-rr-file-signature::before { content: "✍️" !important; }
+html[data-icon-pack='glassy'] .fi-rr-location-arrow::before,[data-ip-prev='glassy'] .fi-rr-location-arrow::before { content: "🧭" !important; }
+html[data-icon-pack='glassy'] .fi-rr-calendar-day::before,[data-ip-prev='glassy'] .fi-rr-calendar-day::before { content: "📅" !important; }
+html[data-icon-pack='glassy'] .fi-rr-shield-exclamation::before,[data-ip-prev='glassy'] .fi-rr-shield-exclamation::before { content: "⚠️" !important; }
+html[data-icon-pack='glassy'] .fi-rr-route::before,[data-ip-prev='glassy'] .fi-rr-route::before { content: "🗺️" !important; }
+html[data-icon-pack='glassy'] .fi-rr-building::before,[data-ip-prev='glassy'] .fi-rr-building::before { content: "🏢" !important; }
+html[data-icon-pack='glassy'] .fi-rr-tools::before,[data-ip-prev='glassy'] .fi-rr-tools::before { content: "🛠️" !important; }
+html[data-icon-pack='glassy'] .fi-rr-gas-pump::before,[data-ip-prev='glassy'] .fi-rr-gas-pump::before { content: "⛽" !important; }
+html[data-icon-pack='glassy'] .fi-rr-road::before,[data-ip-prev='glassy'] .fi-rr-road::before { content: "🛣️" !important; }
+html[data-icon-pack='glassy'] .fi-rr-bus::before,[data-ip-prev='glassy'] .fi-rr-bus::before { content: "🚌" !important; }
+html[data-icon-pack='glassy'] .fi-rr-id-badge::before,[data-ip-prev='glassy'] .fi-rr-id-badge::before { content: "🪪" !important; }
+html[data-icon-pack='glassy'] .fi-rr-clipboard-list::before,[data-ip-prev='glassy'] .fi-rr-clipboard-list::before { content: "📋" !important; }
+html[data-icon-pack='glassy'] .fi-rr-calendar-check::before,[data-ip-prev='glassy'] .fi-rr-calendar-check::before { content: "🗓️" !important; }
+html[data-icon-pack='glassy'] .fi-rr-sitemap::before,[data-ip-prev='glassy'] .fi-rr-sitemap::before { content: "🕸️" !important; }
+html[data-icon-pack='glassy'] .fi-rr-document-signed::before,[data-ip-prev='glassy'] .fi-rr-document-signed::before { content: "📑" !important; }
+html[data-icon-pack='glassy'] .fi-rr-folder::before,[data-ip-prev='glassy'] .fi-rr-folder::before { content: "📁" !important; }
+html[data-icon-pack='glassy'] .fi-rr-camera::before,[data-ip-prev='glassy'] .fi-rr-camera::before { content: "📷" !important; }
+html[data-icon-pack='glassy'] .fi-rr-users::before,[data-ip-prev='glassy'] .fi-rr-users::before { content: "👥" !important; }
+html[data-icon-pack='glassy'] .fi-rr-shield-check::before,[data-ip-prev='glassy'] .fi-rr-shield-check::before { content: "🛡️" !important; }
+html[data-icon-pack='glassy'] .fi-rr-settings::before,[data-ip-prev='glassy'] .fi-rr-settings::before { content: "⚙️" !important; }
+html[data-icon-pack='glassy'] .fi-rr-time-past::before,[data-ip-prev='glassy'] .fi-rr-time-past::before { content: "🕘" !important; }
+html[data-icon-pack='glassy'] .fi-rr-play::before,[data-ip-prev='glassy'] .fi-rr-play::before { content: "▶️" !important; }
+html[data-icon-pack='glassy'] .fi-rr-user::before,[data-ip-prev='glassy'] .fi-rr-user::before { content: "👤" !important; }
+html[data-icon-pack='glassy'] .fi-rr-headset::before,[data-ip-prev='glassy'] .fi-rr-headset::before { content: "🎧" !important; }

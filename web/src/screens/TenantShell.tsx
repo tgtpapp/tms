@@ -2,7 +2,7 @@ import { Avatar, useAvatars } from '../components/StaffAvatar';
 import { loadBrand, rememberSplash } from '../lib/brand';
 import { NotifyBell } from '../components/NotifyBell';
 import { AdminMenu } from '../components/AdminMenu';
-import { MenuIcon } from '../components/MenuIcon';
+import { AppIcon, MenuIcon } from '../components/MenuIcon';
 import { MobileTabBar } from '../components/MobileTabBar';
 import { AskAiSheetPreview } from '../components/AskAiSheetPreview';
 import { bottomTabs, bumpUsage } from '../lib/adminMenu';

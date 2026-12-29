@@ -109,6 +109,40 @@ async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
   };
 }
 
+/** SA04: ghi nhật ký vận hành AI (chỉ provider/model/mã lỗi đã làm sạch). Best-effort:
+ *  lỗi ghi log không bao giờ biến lượt AI thành công thành thất bại trước người dùng. */
+async function recordAiOperation(entry: {
+  tenantId: string | null;
+  provider: string;
+  modelId: string;
+  status: 'success' | 'failed';
+  latencyMs: number | null;
+  fallbackCount: number;
+  fallbackReason: string | null;
+  errorCode: string | null;
+}): Promise<void> {
+  if (!SERVICE_KEY || !SUPABASE_URL) return;
+  if (!['gemini', 'groq', 'cloudflare', 'mistral'].includes(entry.provider)) return;
+  try {
+    const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    await svc.rpc('svc_platform_ai_operation_log', {
+      p_tenant_id: entry.tenantId,
+      p_provider: entry.provider,
+      p_model_id: entry.modelId.slice(0, 120),
+      p_capability: 'text',
+      p_status: entry.status,
+      p_latency_ms: entry.latencyMs,
+      p_fallback_count: entry.fallbackCount,
+      p_fallback_reason: entry.fallbackReason,
+      p_error_code: entry.errorCode,
+    });
+  } catch {
+    /* telemetry SA04 là best-effort; lỗi chính của AI đã được xử lý ở tầng trên */
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') {
@@ -315,6 +349,7 @@ Deno.serve(async (req) => {
       input.facts = await loadMessengerFacts(svc, tenantId);
     }
     let result: Awaited<ReturnType<typeof runAiChat>>;
+    const aiStartedAt = Date.now();
     try {
       result = await runAiChat(
         input,
@@ -340,6 +375,16 @@ Deno.serve(async (req) => {
         } catch {
           /* append-only telemetry is best-effort; preserve the original provider error */
         }
+        await recordAiOperation({
+          tenantId: tenantId ?? null,
+          provider: error.telemetry.provider,
+          modelId: error.telemetry.attemptedModels[0] ?? error.telemetry.configuredModel,
+          status: 'failed',
+          latencyMs: Date.now() - aiStartedAt,
+          fallbackCount: error.telemetry.fallbackAttempts,
+          fallbackReason: error.telemetry.fallbackReason,
+          errorCode: error.telemetry.fallbackReason,
+        });
       }
       throw error;
     }
@@ -368,6 +413,16 @@ Deno.serve(async (req) => {
     } catch {
       // Fail closed only for the AI operation itself; append-only telemetry is best-effort.
     }
+    await recordAiOperation({
+      tenantId: tenantId ?? null,
+      provider: result.provider,
+      modelId: result.model,
+      status: 'success',
+      latencyMs: Date.now() - aiStartedAt,
+      fallbackCount: result.fallbackAttempts,
+      fallbackReason: result.fallbackReason,
+      errorCode: null,
+    });
     return json(200, result);
   } catch (e) {
     const status = e instanceof ReaderError ? e.status : 500;

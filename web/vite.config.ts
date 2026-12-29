@@ -134,6 +134,9 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const isAdmin = mode === 'admin';
   return {
+    // Dev/preview server (không ảnh hưởng bản build): cho phép mở qua mọi host khi chạy preview cục bộ.
+    server: { allowedHosts: true },
+    preview: { allowedHosts: true },
     define: { __APP_BUILD__: JSON.stringify(BUILD_ID) },
     plugins: [react(), manifest(env.VITE_INSTALL_NAME || env.VITE_APP_NAME || 'TMS'), security(env.VITE_SUPABASE_URL ?? '', env.VITE_GEOCODE_URL ?? '', env.VITE_MAP_TILES ?? '', env.VITE_CAMERA_GATEWAY_ORIGINS ?? ''), cacheVersion(BUILD_ID), ...(isAdmin ? [adminRootIndex()] : [])],
     build: {

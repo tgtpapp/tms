@@ -5,6 +5,7 @@
 // - Không phụ thuộc Deno.env trực tiếp để kiểm thử được bằng fetch giả.
 // - Chỉ đọc / trả lời tư vấn, không thay đổi dữ liệu TMS, không bao giờ lộ khóa API trong thông báo lỗi.
 import { geminiModels, markDeadModel, nextKey, parseProviders, type Provider, ReaderError } from './doc_reader.ts';
+import { classifyProviderError } from './ai_dispatcher.ts';
 
 export type AiModelChoice = 'gemini';
 export type ChatMode = 'chat' | 'messenger';
@@ -275,13 +276,9 @@ export function buildMessengerSystemPrompt(input: ChatInput): string {
 }
 
 function safeFallbackReason(reason: string): string {
-  if (/\(429\)/.test(reason)) return 'quota_or_rate_limit (429)';
-  const upstream = reason.match(/\((50[0-4])\)/)?.[1];
-  if (upstream) return `temporary_provider_failure (${upstream})`;
-  if (/\(404\)/.test(reason)) return 'model_unavailable (404)';
-  if (/quá thời gian chờ/i.test(reason)) return 'provider_timeout';
-  if (/fetch|network|kết nối/i.test(reason)) return 'provider_unreachable';
-  return 'provider_error';
+  // SA04: phân loại lỗi dùng chung với bộ điều phối (ai_dispatcher.ts) để toàn hệ thống
+  // hiểu thống nhất nhóm được fallback; chuỗi trả về chỉ là mã đã làm sạch cho telemetry.
+  return classifyProviderError({ message: reason }).reason;
 }
 
 function statusReason(status: number, body: string): string {
@@ -347,30 +344,10 @@ async function callProvider(
         },
       );
     } else {
-      const messages = [
-        { role: 'system', content: system },
-        ...history.map((turn) => ({
-          role: turn.role,
-          content: turn.text,
-        })),
-        { role: 'user', content: message },
-      ];
-      res = await fetchFn(`${base}/chat/completions`, {
-        method: 'POST',
-        signal: ctrl.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${key}`,
-          'HTTP-Referer': 'https://thinhphat.pages.dev',
-          'X-Title': 'TMS AI',
-        },
-        body: JSON.stringify({
-          model,
-          messages,
-          temperature: 0.4,
-          max_tokens: 1600,
-        }),
-      });
+      // SA04: Hỏi AI chỉ gọi Gemini qua điều phối nền tảng. Nhánh OpenAI-compatible dùng chung
+      // (đường gọi qua endpoint trung gian) đã bị loại bỏ; provider ngoài danh mục SA04
+      // phải dừng an toàn thay vì tự chuyển tuyến.
+      throw new ReaderError(503, 'Nhà cung cấp AI này không nằm trong danh mục SA04 cho Hỏi AI (chỉ Gemini).');
     }
     const body = await res.text();
     if (!res.ok) {
@@ -378,12 +355,10 @@ async function callProvider(
       throw new Error(statusReason(res.status, body));
     }
     const j = JSON.parse(body);
-    const text: string = p.type === 'gemini'
-      ? (j?.candidates?.[0]?.content?.parts ?? [])
-        .filter((x: { thought?: boolean }) => !x.thought)
-        .map((x: { text?: string }) => x.text ?? '')
-        .join('')
-      : String(j?.choices?.[0]?.message?.content ?? '');
+    const text: string = (j?.candidates?.[0]?.content?.parts ?? [])
+      .filter((x: { thought?: boolean }) => !x.thought)
+      .map((x: { text?: string }) => x.text ?? '')
+      .join('');
     const reply = text.trim();
     if (!reply) throw new Error('AI trả về nội dung trống');
     return reply;
@@ -501,24 +476,12 @@ export async function runAiChat(
           fallbackReason = safeFallbackReason(reason);
           // Tenant fallback is deliberately limited to quota/rate-limit, transient upstream failures,
           // timeouts and retired/missing models. Invalid credentials or malformed requests fail closed.
-          const upstreamStatusMatch = reason.match(
-            /\((\d{3})\)|\bHTTP (\d{3})\b/,
-          );
-          const upstreamStatus = upstreamStatusMatch ? Number(upstreamStatusMatch[1] ?? upstreamStatusMatch[2]) : null;
-          // Only quota/model-retirement/transient upstream failures are safe to retry on
-          // another allowlisted model. Billing, permission, and other 4xx errors must fail
-          // without a second provider request (which could mask the real account problem).
-          const retryableTenantStatuses = new Set([
-            404,
-            408,
-            429,
-            500,
-            502,
-            503,
-            504,
-          ]);
-          const nonRetryableTenantStatus = upstreamStatus !== null &&
-            !retryableTenantStatuses.has(upstreamStatus);
+          // SA04: nhóm lỗi được phép fallback do bộ điều phối dùng chung quyết định
+          // (ai_dispatcher.classifyProviderError): quota/model hết/lỗi tạm thời/timeout.
+          // Billing, permission và 4xx còn lại phải FAIL ngay, không gọi lượt thứ hai.
+          const classified = classifyProviderError({ message: reason });
+          const upstreamStatus = classified.status;
+          const nonRetryableTenantStatus = upstreamStatus !== null && !classified.retryable;
           if (
             p0.type === 'gemini' && env.tenantKeyOnly &&
             upstreamStatus !== null && nonRetryableTenantStatus

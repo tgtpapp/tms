@@ -2,18 +2,80 @@
 // Mọi hàm đều kiểm tra is_platform_admin phía database trước khi thực hiện.
 import { supabase, rpc, adminUsers, errMsg } from './supabase';
 
+export type AiCostStatus = 'free_verified' | 'free_quota' | 'paid' | 'trial_quota' | 'unknown';
+export type AiConnectionStatus = 'unconfigured' | 'configured' | 'connected' | 'failed' | 'disabled';
+
 export interface PlatformAiModel {
   id: string;
   provider: string;
   model_id: string;
+  display_name: string | null;
   capability: 'text' | 'image' | 'audio' | 'embedding';
+  cost_status: AiCostStatus;
   free_tier: boolean;
   enabled: boolean;
+  production_allowed: boolean;
   fallback_priority: number;
   free_source_url: string | null;
+  pricing_source_url: string | null;
+  input_price_per_million: number | string | null;
+  output_price_per_million: number | string | null;
+  context_window: number | null;
+  max_output_tokens: number | null;
+  connection_status: AiConnectionStatus;
+  last_checked_at: string | null;
+  last_check_latency_ms: number | null;
+  last_check_error_code: string | null;
   free_verified_at: string | null;
   free_verified_by: string | null;
   updated_at: string;
+}
+
+export interface PlatformAiProviderStatus {
+  provider: string;
+  infra_provider_id: string | null;
+  infra_is_active: boolean | null;
+  has_platform_key: boolean;
+  platform_key_updated_at: string | null;
+  registered_models: number;
+  enabled_models: number;
+  production_models: number;
+  connected_models: number;
+  last_checked_at: string | null;
+  connection_status: AiConnectionStatus;
+}
+
+export interface PlatformAiDispatchPolicy {
+  capability: 'text' | 'image' | 'audio' | 'embedding';
+  primary_model_id: string | null;
+  fallback_model_ids: string[];
+  allow_paid_fallback: boolean;
+  free_first: boolean;
+  max_attempts: number;
+  timeout_ms: number;
+  updated_at: string;
+}
+
+export interface PlatformAiOperationLog {
+  id: number;
+  created_at: string;
+  tenant_id: string | null;
+  provider: string;
+  model_id: string;
+  capability: string;
+  status: 'success' | 'failed';
+  latency_ms: number | null;
+  fallback_count: number;
+  fallback_reason: string | null;
+  error_code: string | null;
+}
+
+export interface PlatformAiCheckResult {
+  provider: string;
+  status: 'connected' | 'failed';
+  error_code: string | null;
+  latency_ms: number;
+  message: string;
 }
 
 export interface TenantRow {
@@ -70,16 +132,81 @@ export async function listPlatformAiModels(): Promise<PlatformAiModel[]> {
   return rpc<PlatformAiModel[]>('platform_ai_model_registry_list');
 }
 
-export async function savePlatformAiModel(model: Omit<PlatformAiModel, 'id' | 'free_verified_at' | 'free_verified_by' | 'updated_at'>): Promise<string> {
+export interface SavePlatformAiModelInput {
+  provider: string;
+  model_id: string;
+  display_name?: string | null;
+  capability: PlatformAiModel['capability'];
+  cost_status: AiCostStatus;
+  enabled: boolean;
+  production_allowed: boolean;
+  fallback_priority: number;
+  free_source_url?: string | null;
+  pricing_source_url?: string | null;
+  input_price_per_million?: number | null;
+  output_price_per_million?: number | null;
+  context_window?: number | null;
+  max_output_tokens?: number | null;
+}
+
+export async function savePlatformAiModel(model: SavePlatformAiModelInput): Promise<string> {
   return rpc<string>('platform_ai_model_registry_upsert', {
     p_provider: model.provider,
     p_model_id: model.model_id,
     p_capability: model.capability,
-    p_free_tier: model.free_tier,
+    p_free_tier: model.cost_status === 'free_verified',
     p_enabled: model.enabled,
     p_fallback_priority: model.fallback_priority,
-    p_free_source_url: model.free_source_url,
+    p_free_source_url: model.cost_status === 'free_verified' ? (model.free_source_url ?? model.pricing_source_url ?? null) : null,
+    p_display_name: model.display_name ?? null,
+    p_cost_status: model.cost_status,
+    p_pricing_source_url: model.pricing_source_url ?? null,
+    p_input_price_per_million: model.input_price_per_million ?? null,
+    p_output_price_per_million: model.output_price_per_million ?? null,
+    p_context_window: model.context_window ?? null,
+    p_max_output_tokens: model.max_output_tokens ?? null,
+    p_production_allowed: model.production_allowed,
   });
+}
+
+/** Trạng thái 4 nhà cung cấp AI đã phê duyệt + khóa nền tảng (không trả giá trị khóa). */
+export async function listPlatformAiProviderStatus(): Promise<PlatformAiProviderStatus[]> {
+  return rpc<PlatformAiProviderStatus[]>('platform_ai_provider_status_list');
+}
+
+/** Chính sách điều phối theo năng lực (model chính + dự phòng + giới hạn chi phí). */
+export async function listPlatformAiDispatchPolicies(): Promise<PlatformAiDispatchPolicy[]> {
+  return rpc<PlatformAiDispatchPolicy[]>('platform_ai_dispatch_policy_get');
+}
+
+export async function savePlatformAiDispatchPolicy(policy: {
+  capability: PlatformAiDispatchPolicy['capability'];
+  primaryModelId: string | null;
+  fallbackModelIds: string[];
+  allowPaidFallback: boolean;
+  freeFirst: boolean;
+  maxAttempts: number;
+  timeoutMs: number;
+}): Promise<void> {
+  await rpc<void>('platform_ai_dispatch_policy_set', {
+    p_capability: policy.capability,
+    p_primary_model_id: policy.primaryModelId,
+    p_fallback_model_ids: policy.fallbackModelIds,
+    p_allow_paid_fallback: policy.allowPaidFallback,
+    p_free_first: policy.freeFirst,
+    p_max_attempts: policy.maxAttempts,
+    p_timeout_ms: policy.timeoutMs,
+  });
+}
+
+/** Nhật ký vận hành AI cấp nền tảng (chỉ mã đã làm sạch). */
+export async function listPlatformAiOperationLogs(limit = 50): Promise<PlatformAiOperationLog[]> {
+  return rpc<PlatformAiOperationLog[]>('platform_ai_operation_logs_list', { p_limit: limit });
+}
+
+/** Kiểm tra kết nối provider bằng endpoint liệt kê model (không sinh token) qua Edge Function. */
+export async function checkPlatformAiProvider(provider: string): Promise<PlatformAiCheckResult> {
+  return invokeInfra<PlatformAiCheckResult>({ action: 'ai_provider_check', provider });
 }
 
 /** Danh sách tất cả nhà xe (chỉ Super Admin). */

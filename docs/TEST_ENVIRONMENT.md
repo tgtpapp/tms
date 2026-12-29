@@ -353,6 +353,7 @@ máy có cấu hình Production cho việc khác).
 
 | Tình huống | Dấu hiệu | Cách xử lý |
 | --- | --- | --- |
+| pgTAP đỏ ở `99_bao_mat` ("chính sách RLS mở cho anon / public") | `want: {}` · `have: <tên policy>` | migration mới tạo policy cho `anon`/`public`; sửa policy (chỉ `authenticated`) hoặc nới quy tắc — **không** sửa môi trường để che |
 | Cache dependency hỏng | `Cache node_modules trúng khóa nhưng nội dung không hợp lệ` / `node_modules không dùng được: marker lệch khóa|npm ls --depth=0 lỗi` | xoá cây hỏng → `npm ci` lại → ghi marker mới |
 | Trạng thái môi trường hỏng | `state.json` không đọc được | coi như trạng thái rỗng → cài/dựng lại (không báo xanh giả) |
 | Stack treo | `health` FAIL `supabase-api`/`supabase-db` | `start --force` khởi động lại sạch (có thử lại 3 lần) |
@@ -399,6 +400,8 @@ cat .tms-test-env/envs/local/reports/health.json
   nhất quyết định "node_modules còn dùng được"; đừng viết lại logic này ở YAML.
 - **Smoke test Preview**: `.github/scripts/verify-pages-preview.sh` dùng cho cả hai
   cổng; thêm cổng mới thì thêm một lời gọi, không viết vòng lặp curl riêng.
+- **Chẩn đoán khi đỏ**: `util.pickFailureLines` chọn dòng `not ok`/kết luận TAP trước khi
+  in chú thích — đừng quay lại kiểu "in đuôi log", vì `supabase test db` in NOTICE sau cùng.
 - **Unit test giao diện**: `web/package.json` dùng mẫu `tests/unit/*.test.ts`
   (không liệt kê từng tệp) để tệp mới tự được chạy; kiểm thử hợp đồng chặn việc
   quay lại danh sách cứng.
@@ -418,7 +421,7 @@ runner GitHub chậm hơn ở bước `npm ci`). Ngày đo: 2026-12-29.
 | `bootstrap` (dependency) | **5.9s** (`npm ci` 144 gói) | **0.45s** (bỏ qua cài, `reuse · fingerprint-match`) | cùng commit, cùng lockfile |
 | `cli.mjs verify-deps` | — | **0.45s** | marker + `.package-lock.json` + `npm ls --depth=0` |
 | `test --tier unit` | **8.0s** (408 test) | 8.0s | kết quả test không bao giờ tái sử dụng |
-| Kiểm thử bộ công cụ | **6.4s** (121 test) | 6.4s | chạy mỗi lần `.github/**` đổi |
+| Kiểm thử bộ công cụ | **6.9s** (124 test) | 6.9s | chạy mỗi lần `.github/**` đổi |
 | `health` | 0.1s (14 check) | — | fail-closed khi `--expect-stack` mà chưa `start` |
 | Smoke test Preview | 0.3s (6 test, HTTP server cục bộ) | — | không phụ thuộc mạng |
 | Kiểm tra YAML toàn bộ | **21 tệp hợp lệ** (20 workflow + 1 action) | — | trước khi sửa: 2 workflow không nạp được |
@@ -433,7 +436,7 @@ Số liệu CI (GitHub Actions, cùng phạm vi thay đổi `.github/**` + `supa
 
 | Chỉ số | Trước (main, `ci.yml` cũ) | Sau (nhánh môi trường) |
 | --- | --- | --- |
-| Job `Shared dependency regression` | 121–142s | 143s (kèm thêm 121 test công cụ) |
+| Job `Shared dependency regression` | 121–142s | 143s (kèm thêm 124 test công cụ) |
 | Toàn bộ run CI | 193–215s | 211–220s |
 | Số job trong `ci.yml` | 24 | **23** (gộp job trùng) |
 | `npm ci` trong job kiểm thử | 8 chỗ | còn 5 chỗ, đều thuộc job deploy/preview (cài sạch có chủ đích) |

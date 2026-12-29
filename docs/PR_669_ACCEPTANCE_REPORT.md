@@ -3,7 +3,7 @@
 - **Ngày nghiệm thu:** 2026-12-29
 - **Phạm vi:** tiêu chí 1–9 trong [`docs/TEST_ENVIRONMENT.md`](TEST_ENVIRONMENT.md), cộng phần an toàn/bảo mật và hiệu năng.
 - **Nhánh nghiệm thu:** `arena/568451da-tms`, dựa trên `origin/main@f22b4331` (main hiện tại khi nghiệm thu, đã chứa #674).
-- **Kết luận ngắn:** **PASS 9/9 tiêu chí** với bằng chứng chạy thật; **9 lỗi được phát hiện và sửa trong đợt này** (3 lỗi nghiêm trọng: rò rỉ mật khẩu trong `status --json`, unit test bị bỏ sót do danh sách cứng, và `cli.mjs plan` nổ vì gọi hàm đã xoá). Các tầng cần Docker/Supabase CLI/Deno (DB, migration, edge, E2E) **không chạy được trong sandbox nghiệm thu** — bằng chứng cho các tầng đó lấy từ log GitHub Actions, ghi rõ ở §6.
+- **Kết luận ngắn:** **PASS 9/9 tiêu chí** với bằng chứng chạy thật; **10 lỗi được phát hiện và sửa trong đợt này** (3 lỗi nghiêm trọng: rò rỉ mật khẩu trong `status --json`, unit test bị bỏ sót do danh sách cứng, và `cli.mjs plan` nổ vì gọi hàm đã xoá). Các tầng cần Docker/Supabase CLI/Deno (DB, migration, edge, E2E) **không chạy được trong sandbox nghiệm thu** — bằng chứng cho các tầng đó lấy từ log GitHub Actions, ghi rõ ở §6.
 
 ---
 
@@ -15,7 +15,7 @@ Nguyên tắc: **không chấp nhận mô tả, không chấp nhận "CI xanh" l
 2. **Thử phá** — cố tình tạo trạng thái sai (cache giả, lock đang giữ, tệp test hỏng, HTML không có dấu nhận dạng) và xác nhận hệ thống **báo đỏ**, không xanh giả.
 3. **Log CI thật** — run ID + job + kết luận, cho những tầng sandbox không chạy được.
 
-Chín lỗi tìm thấy đều được sửa trong **một đợt** (§5), sau đó chạy lại toàn bộ kiểm thử trên bản đã sửa — và **chạy lại trong một bản clone sạch** (không `node_modules`, không trạng thái) để tái hiện đúng môi trường CI, vì lỗi #8 chỉ lộ ra khi lệnh thật sự được chạy.
+Mười lỗi tìm thấy đều được sửa trong **một đợt** (§5), sau đó chạy lại toàn bộ kiểm thử trên bản đã sửa — và **chạy lại trong một bản clone sạch** (không `node_modules`, không trạng thái) để tái hiện đúng môi trường CI, vì lỗi #8 chỉ lộ ra khi lệnh thật sự được chạy.
 
 ---
 
@@ -71,7 +71,7 @@ Máy đo: sandbox Ubuntu, **Node 22.22.3**, đĩa cục bộ, cache npm đã ấ
 | `bootstrap` | **5855 ms** (`npm ci` 144 gói) | **447 ms** | `reuse · fingerprint-match` |
 | `verify-deps` | — | **~470 ms** | marker + `.package-lock.json` + `npm ls --depth=0` |
 | `test --tier unit` | **8036 ms** (408 test) | 8036 ms | kết quả test không bao giờ tái sử dụng |
-| Bộ công cụ `test-env` | **6.4 s** (121 test) | 6.4 s | chạy khi `.github/**` đổi |
+| Bộ công cụ `test-env` | **6.9 s** (124 test) | 6.9 s | chạy khi `.github/**` đổi |
 | Smoke test Preview | 0.3 s (6 test) | — | HTTP server cục bộ, không phụ thuộc mạng |
 | Kiểm tra YAML | **21 tệp hợp lệ** (20 workflow + 1 action) | — | trước khi sửa: 2 workflow không nạp được |
 
@@ -81,7 +81,7 @@ Máy đo: sandbox Ubuntu, **Node 22.22.3**, đĩa cục bộ, cache npm đã ấ
 
 | Chỉ số | Trước (`main`, `ci.yml` cũ) | Sau |
 | --- | --- | --- |
-| Job kiểm thử dùng chung | 121–142 s | 143 s (nay chạy thêm 121 test công cụ) |
+| Job kiểm thử dùng chung | 121–142 s | 143 s (nay chạy thêm 124 test công cụ) |
 | Toàn bộ run CI | 193–215 s | 211–220 s |
 | Số job `ci.yml` | 24 | **23** (gộp job trùng) |
 | `npm ci` trong job kiểm thử | 8 chỗ | 5 chỗ, đều thuộc job deploy/preview (cài sạch có chủ đích) |
@@ -104,6 +104,7 @@ Cách nói trung thực: **thời gian job không giảm rõ rệt** vì job đ�
 | 7 | Tên báo cáo `test --tier unit.json` chứa **dấu cách** (dễ vỡ đường dẫn artifact) | Thấp | `writeReport(..., slug(command)+'.json')` (`cli.mjs:114`) | Tệp thật: `test-tier-unit.json`, `health.json`; test kiểm không có dấu cách |
 | 8 | **`cli.mjs plan` nổ** (`depsValid is not defined`) — lệnh mà CI chạy ở mọi lần chạy đều hỏng, bộ test đơn vị không chạm tới | Cao | `plan` dùng lại `verifyInstalledTree` như `bootstrap`/`verify-deps` | Trước: `::error::depsValid is not defined`, job "Lập kế hoạch môi trường" đỏ. Sau: `plan`, `plan --tier db --env-id pr-1`, `plan --json` đều exit 0; test mới `commands-smoke.test.mjs` chạy **mọi** lệnh chỉ đọc |
 | 9 | `verify-deps` không để lại báo cáo nên khi cache đỏ không có artifact nêu lý do | Thấp | `cmdVerifyDeps` ghi `reports/verify-deps.json` (kèm lý do) | Tệp `verify-deps.json` có `ok` + `detail`; test đọc lại |
+| 10 | Khi một bước đỏ, chú thích CI chỉ in **đuôi log** — toàn dòng `NOTICE`, che mất dòng `not ok` (không truy được nguyên nhân) | Trung bình (khả năng truy vết) | `util.pickFailureLines`: ưu tiên `not ok`/kết luận TAP/lỗi, rồi cửa sổ quanh gợi ý `--debug`, rồi đuôi log | Chính nhờ sửa này mà tìm ra nguyên nhân thật của job pgTAP (§6b); 3 test trong `failure-lines.test.mjs` |
 
 Ngoài ra: tài liệu `docs/TEST_ENVIRONMENT.md` được cập nhật theo đúng hành vi sau khi sửa (§1 sơ đồ có `verify-deps`, §4 phân biệt test công cụ với cache PASS của module, §5 mục Preview, §6 một bộ xác minh duy nhất, §7 tên lock kèm `owner.json`, §9 phạm vi `TARGET_ENV_VARS`, §11 cách bảo trì, §12 số liệu đo, §13 giới hạn).
 
@@ -124,6 +125,25 @@ Sandbox không có Docker, Supabase CLI, `psql`, Deno. Vì vậy các tầng sau
 
 ---
 
+## 6b. Phát hiện NGOÀI phạm vi: `main` đang đỏ ở tầng pgTAP
+
+Tầng `db` của môi trường chạy `supabase test db` và **đỏ một cách xác định**. Đây không
+phải lỗi của môi trường — môi trường làm đúng việc của nó là bắt lỗi:
+
+| Bằng chứng | Nội dung |
+| --- | --- |
+| Câu khẳng định hỏng | `supabase/tests/database/99_bao_mat.test.sql`, test 5: *"Không có chính sách RLS mở cho anon / public"* → `want: {}`, `have: {platform_wallet_deposit_intents…, platform_wallet_ledger…, platform_wallet_sms_pricing…}` |
+| Nguồn gây lỗi | `supabase/migrations/20261229074826_sa11_wallet_explicit_deny_policies.sql` tạo 3 policy `for all to anon, authenticated using (false) with check (false)`. Bản thân chúng là **deny-all** (an toàn về hành vi), nhưng vi phạm quy tắc "không policy nào cấp cho `anon`/`public`" mà bộ test bảo mật của repo đang áp. |
+| Commit gây lỗi | `af995e08` (2026-12-29T07:50Z, "fix(sa11): add explicit deny policies for wallet tables"), vào `main` qua `f22b4331` (PR #681, merge 08:09Z) |
+| Vì sao không ai thấy | `ci.yml` trên PR #681 chạy ở head `e49d071a`; commit `af995e08` được đẩy lên **sau** lần chạy đó rồi merge luôn. Lần chạy CI của PR: "Gate Shared Database" = **skipped**. Bộ phân loại là đúng — thử lại cục bộ: `supabase/migrations/…sql` → `scopes=['shared-database']`; vấn đề là quy trình merge không chạy lại CI trên head mới. |
+| Môi trường bắt được | Run `52484567123` (job `arena-568451da-tms-a/b · db`) và run `52483748417` (môi trường **mới tinh**, `probe-fresh-db`) — cả hai đều đỏ cùng một câu khẳng định, nên **không** phải chuyện cache/trạng thái cũ. |
+| Nhánh nghiệm thu có gây ra không | Không: `git diff origin/main HEAD -- supabase/` rỗng (nhánh chỉ đổi `.github/**`, `web/package.json`, `docs/**`), và fixture bootstrap của môi trường không tạo policy nào. |
+
+**Không sửa** vì đây là quyết định bảo mật/dữ liệu của `sa11` (đổi policy thành `to authenticated`,
+hoặc nới quy tắc `99_bao_mat` để bỏ qua policy `using (false)`), nằm ngoài phạm vi nghiệm thu
+môi trường — sửa ở đây sẽ là tự ý đổi logic nghiệp vụ. Đề xuất: người phụ trách `sa11` chọn
+một trong hai hướng, sau đó tầng `db` sẽ xanh mà không cần đổi gì trong môi trường.
+
 ## 7. Giới hạn còn lại (đã ghi trong tài liệu, không giấu)
 
 1. **Guard Production** không phát hiện ref nằm giữa chuỗi dài (ví dụ `abc<ref>xyz`) — chỉ nhận dạng theo ranh giới từ. Rủi ro thấp vì các biến môi trường mục tiêu luôn là một giá trị đơn.
@@ -136,13 +156,16 @@ Sandbox không có Docker, Supabase CLI, `psql`, Deno. Vì vậy các tầng sau
 
 ## 8. Xác nhận CI trên commit cuối
 
-Trạng thái được điền sau khi đẩy commit cuối của nhánh nghiệm thu (xem mục "CI xác nhận" trong bình luận PR #669 kèm số run). Bản ghi tại đây:
+Nhánh `arena/568451da-tms` (không có PR riêng; #669 thuộc nhánh `feat/reusable-test-environment`).
 
-- `ci.yml` — số job, PASS/SKIPPED/FAIL, thời lượng: _(điền từ run cuối)_
-- `ci-workflow-syntax.yml` — kiểm cú pháp + 121 test công cụ: _(điền)_
-- `tms-test-env.yml` — dựng môi trường, health, reset, DB: _(điền)_
+| Workflow | Run | Kết luận |
+| --- | --- | --- |
+| TMS Test Environment (`push`, mọi thay đổi `.github/**`) | `52484567123` | `Kiểm thử bộ công cụ` **success** (124 test), `Lập kế hoạch` **success**, `Phục hồi khi cache/trạng thái hỏng` **success**, `Môi trường …-a/-b · db` **failure** — đỏ ở đúng câu pgTAP của `main` (§6b), các bước trước đó (`bootstrap` tái sử dụng, `start`, `health` 14 check) đều success |
+| TMS Test Environment (`workflow_dispatch`, môi trường trắng `probe-fresh-db`) | `52483748417` | Cùng kết luận: chứng minh lỗi pgTAP không phụ thuộc cache/trạng thái |
+| CI Workflow Syntax & Ownership Contract | — | **Không chạy** trên nhánh này (workflow chỉ chạy `push` trên `main`, `pull_request`, `release`; nhánh không có PR). Thay thế cục bộ: toàn bộ 21 tệp YAML (20 workflow + 1 action) nạp được bằng js-yaml, `node --check` toàn bộ mã `.github/scripts/test-env`, và bộ hợp đồng 16 test (bao gồm kiểm tra cú pháp workflow) đều đạt. |
+| `ci.yml` | — | **Không chạy** trên nhánh này (chỉ `pull_request`/`workflow_dispatch`). Chạy cục bộ tương đương: `tsc --noEmit` OK, `vite build` OK (12.6 s), 408 unit test web, 16 test hợp đồng, 124 test công cụ, 21 tệp YAML. |
 
----
+Ghi chú trung thực: **không có lần chạy CI nào xanh toàn bộ trên nhánh này**, và nguyên nhân duy nhất là lỗi có sẵn của `main` ở §6b — không phải thay đổi của nhánh.
 
 ## 9. Kết luận và việc cần người quyết định
 

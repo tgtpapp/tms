@@ -19,7 +19,7 @@ const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: '
 const specs = tracked.filter((file) => /^web\/e2e\/.*\.spec\.(?:ts|js|mjs)$/.test(file)
   && !/^web\/e2e\/admin\//.test(file)
   // Vexere extension has its own dedicated test/build workflow; never pull it into TMS shared E2E.
-  && !/^web\/e2e\/vexere-.*\.spec\.(?:ts|js|mjs)$/.test(file)
+  && !/^(?:web\/)?e2e\/vexere-.*\.spec\.(?:ts|js|mjs)$/.test(file)
   && patterns.some((pattern) => pattern.test(file))).sort();
 const relativeSpecs = specs.map((file) => file.startsWith('web/') ? file.slice(4) : file);
 process.stdout.write(relativeSpecs.join('\n') + (relativeSpecs.length ? '\n' : ''));

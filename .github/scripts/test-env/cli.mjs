@@ -156,6 +156,7 @@ async function cmdFingerprint() {
       'fingerprint-database': fp.keys.database,
       'fingerprint-edge': fp.keys.edge,
       'fingerprint-tooling': fp.keys.tooling,
+      'fingerprint-policy': fp.keys.policy,
       'cache-key-node-modules': fp.cacheKeys.nodeModules,
       'cache-key-playwright': fp.cacheKeys.playwright
     });

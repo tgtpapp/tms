@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.4
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -180,6 +181,93 @@ async function handle(req: Request): Promise<Response> {
         });
         if (error) return json(403, { error: error.message });
         return json(200, { ok: true });
+      }
+      // SA04: kiểm tra kết nối provider AI bằng endpoint liệt kê model (không sinh token,
+      // chi phí thấp nhất). Khóa nền tảng chỉ đọc ở phía máy chủ qua RPC service_role;
+      // kết quả chỉ gồm trạng thái/mã lỗi đã làm sạch, không bao giờ trả khóa hay thân phản hồi.
+      case 'ai_provider_check': {
+        ensurePlatformAdmin(ctx);
+        const provider = typeof body.provider === 'string' ? body.provider : '';
+        if (!['gemini', 'groq', 'cloudflare', 'mistral'].includes(provider)) {
+          return json(400, { error: 'Nhà cung cấp không nằm trong danh mục SA04' });
+        }
+        const started = Date.now();
+        const record = async (connected: boolean, errorCode: string | null, message: string): Promise<Response> => {
+          const latency = Date.now() - started;
+          const { error } = await userClient.rpc('platform_ai_connection_record', {
+            p_provider: provider, p_connected: connected, p_latency_ms: latency, p_error_code: errorCode,
+          });
+          if (error) return json(400, { error: error.message });
+          return json(200, {
+            provider, status: connected ? 'connected' : 'failed',
+            error_code: errorCode, latency_ms: latency, message,
+          });
+        };
+
+        const { data: infraRows } = await userClient.rpc('platform_infrastructure_list');
+        const infraRow = (Array.isArray(infraRows) ? infraRows : []).find(
+          (r: { category_code?: string; provider_name?: string }) =>
+            r.category_code === 'ai_providers' && r.provider_name === provider,
+        ) as { provider_id?: string } | undefined;
+        if (!infraRow?.provider_id) {
+          return record(false, 'not_configured', 'Nhà cung cấp chưa được đăng ký trong hạ tầng nền tảng.');
+        }
+        if (!SERVICE_KEY) {
+          return record(false, 'server_not_configured', 'Máy chủ chưa cấu hình quyền đọc khóa nền tảng.');
+        }
+        const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data: secretRows, error: secretError } = await svc.rpc('svc_platform_provider_secret', {
+          p_provider_id: infraRow.provider_id, p_tenant_id: null,
+        });
+        if (secretError) {
+          return record(false, 'secret_read_failed', 'Không đọc được trạng thái khóa nền tảng.');
+        }
+        const secrets = new Map<string, string>();
+        for (const row of (Array.isArray(secretRows) ? secretRows : []) as Array<{ secret_key?: string; encrypted_value?: string }>) {
+          if (row.secret_key && row.encrypted_value) secrets.set(row.secret_key, row.encrypted_value);
+        }
+
+        let probeUrl = '';
+        let probeHeaders: Record<string, string> = {};
+        if (provider === 'gemini') {
+          const key = secrets.get('api_key') ?? '';
+          if (!key) return record(false, 'not_configured', 'Chưa cấu hình API Key nền tảng cho Google Gemini.');
+          probeUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
+          probeHeaders = { 'x-goog-api-key': key };
+        } else if (provider === 'groq') {
+          const key = secrets.get('api_key') ?? '';
+          if (!key) return record(false, 'not_configured', 'Chưa cấu hình API Key nền tảng cho Groq.');
+          probeUrl = 'https://api.groq.com/openai/v1/models';
+          probeHeaders = { Authorization: `Bearer ${key}` };
+        } else if (provider === 'mistral') {
+          const key = secrets.get('api_key') ?? '';
+          if (!key) return record(false, 'not_configured', 'Chưa cấu hình API Key nền tảng cho Mistral AI.');
+          probeUrl = 'https://api.mistral.ai/v1/models';
+          probeHeaders = { Authorization: `Bearer ${key}` };
+        } else {
+          const token = secrets.get('api_token') ?? '';
+          const accountId = secrets.get('account_id') ?? '';
+          if (!token || !accountId) {
+            return record(false, 'not_configured', 'Chưa cấu hình đủ API Token/Account ID nền tảng cho Cloudflare Workers AI.');
+          }
+          probeUrl = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/models/search?per_page=1`;
+          probeHeaders = { Authorization: `Bearer ${token}` };
+        }
+
+        try {
+          const res = await fetch(probeUrl, {
+            method: 'GET', headers: probeHeaders, redirect: 'manual', signal: AbortSignal.timeout(8000),
+          });
+          if (res.ok) return record(true, null, `Kết nối thành công (HTTP ${res.status}).`);
+          if (res.status === 401 || res.status === 403) return record(false, 'auth_failed', `Khóa bị từ chối (HTTP ${res.status}).`);
+          if (res.status === 402) return record(false, 'billing_required', 'Tài khoản chưa có hạn mức/API usage (HTTP 402).');
+          if (res.status === 404) return record(false, 'endpoint_not_found', 'Endpoint kiểm tra không tồn tại (HTTP 404).');
+          if (res.status === 429) return record(false, 'quota_or_rate_limit', 'Khóa hợp lệ nhưng đã hết hạn mức (HTTP 429).');
+          if (res.status >= 500) return record(false, 'temporary_provider_failure', `Nhà cung cấp lỗi tạm thời (HTTP ${res.status}).`);
+          return record(false, 'provider_error', `Nhà cung cấp trả HTTP ${res.status}.`);
+        } catch {
+          return record(false, 'provider_unreachable', 'Không kết nối được nhà cung cấp.');
+        }
       }
       default:
         return json(400, { error: 'Hành động không hợp lệ' });

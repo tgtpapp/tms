@@ -27,25 +27,30 @@ async function moMenu(page: Page) {
 
 /** Chọn cách điều hướng theo breakpoint của ứng dụng, không suy luận từ isVisible() của locator. */
 async function mo(page: Page, name: string) {
-  // Dựa trên navigation thực sự đang hiển thị, không hard-code breakpoint 720px:
-  // tablet 820px có thể dùng menu đáy dù viewport đã lớn hơn ngưỡng mobile cũ.
-  // Sidebar là container thực sự được ẩn/hiện theo breakpoint; .side-nav chỉ là vùng con
-  // và có thể bị ẩn tạm bởi layout/animation, khiến desktop bị nhận nhầm thành mobile.
+  // Chờ layout hoàn tất trước khi phân loại navigation. Sau login / đổi experience,
+  // sidebar và bottom-nav có thể cùng hidden trong một nhịp render; đọc isVisible()
+  // ngay lập tức sẽ nhận nhầm desktop thành mobile và làm E2E fail giả.
   const sidebar = page.locator('.sidebar');
-  const hasVisibleSidebar = await sidebar.isVisible().catch(() => false);
-  if (!hasVisibleSidebar) {
-    await moMenu(page);
-    const groups = page.locator('section.adm-grp');
-    // So khớp chính xác nhãn menu; tránh "Xe" vô tình khớp "Vị trí xe".
-    const exactLabel = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    const target = groups.locator(`button.adm-row:has(> .adm-lbl:text-is("${exactLabel}"))`).first();
-    await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();
-    await target.click();
+  const mobileNav = page.locator('.mtab-bar');
+  await expect.poll(
+    async () => (await sidebar.isVisible().catch(() => false)) || (await mobileNav.isVisible().catch(() => false)),
+    { message: 'Không có navigation khả dụng sau khi đăng nhập / chuyển giao diện', timeout: 15_000 },
+  ).toBe(true);
+
+  if (await sidebar.isVisible().catch(() => false)) {
+    const sideLink = page.locator('.side-nav button.side-link', { hasText: name }).first();
+    await expect(sideLink, 'Không tìm thấy mục ' + name + ' trong sidebar ở viewport ' + await page.evaluate(() => window.innerWidth) + 'px').toBeVisible();
+    await sideLink.click();
     return;
   }
-  const sideLink = page.locator('.side-nav button.side-link', { hasText: name }).first();
-  await expect(sideLink, 'Không tìm thấy mục ' + name + ' trong sidebar ở viewport ' + await page.evaluate(() => window.innerWidth) + 'px').toBeVisible();
-  await sideLink.click();
+
+  await moMenu(page);
+  const groups = page.locator('section.adm-grp');
+  // So khớp chính xác nhãn menu; tránh "Xe" vô tình khớp "Vị trí xe".
+  const exactLabel = name.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const target = groups.locator(`button.adm-row:has(> .adm-lbl:text-is("${exactLabel}"))`).first();
+  await expect(target, 'Không tìm thấy mục ' + name + ' trong menu mobile').toBeVisible();
+  await target.click();
 }
 async function login(page: Page, phone: string, password: string, tenantCode = 'thinh-phat') {
   await expect(page.getByRole('heading', { name: 'Đăng nhập', exact: true })).toBeVisible();

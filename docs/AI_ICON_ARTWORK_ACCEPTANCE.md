@@ -36,10 +36,10 @@
 10. AI Soft Clay 3D: khối đất sét mềm, bo tròn, bóng đổ mềm.
 
 ## Giới hạn cần ghi nhận
-Renderer hiện vẫn sử dụng semantic silhouette chung theo glyph. Khác biệt vật liệu là lớp render; muốn đạt fidelity tuyệt đối với từng hình mẫu trong ảnh gốc, artwork từng glyph cần được đối chiếu và tinh chỉnh theo đúng hình học của ảnh tham chiếu, không thể kết luận chỉ từ test mã nguồn.
+50 tile artwork cốt lõi hiện lấy trực tiếp từ ảnh board nhà đầu tư đã tải lên và được hiển thị qua sprite crop ở runtime. Các icon nghiệp vụ phụ chưa có artwork riêng trong bộ ảnh tham chiếu nên vẫn dùng semantic silhouette với material renderer. Cần visual QA xác nhận tọa độ crop, viền nền tile và độ rõ ở kích thước nhỏ trước khi ký nghiệm thu.
 
 
-Cập nhật vòng sửa này đã làm mới hình học 5 glyph cốt lõi và ưu tiên chúng trong gallery. Đây chưa phải chứng nhận artwork đạt 100%: renderer trong ứng dụng vẫn là SVG material simulation; ảnh raster gốc chưa được cắt thành 50 asset độc lập và chưa được gắn vào `AppIcon` runtime. Việc này phải hoàn thành trước khi đóng nghiệm thu artwork.
+Cập nhật vòng sửa này gắn 50 tile (10 pack × 5 glyph cốt lõi) từ ảnh board gốc vào `PreviewIcon`, được `AppIcon` sử dụng chung cho các semantic key tương ứng. Các glyph khác vẫn dùng SVG material simulation. Đây chưa phải chứng nhận artwork đạt 100%: cần visual QA trên desktop/tablet/mobile, xác nhận crop không lẫn nền/card bên cạnh và glyph nhận diện tốt ở 20–24 px.
 
 ## Đồng bộ nhánh
 Nhánh nghiệm thu được đồng bộ trên commit main mới nhất trước khi chạy lại CI. Việc đồng bộ nhánh không thay thế kiểm tra trực quan artwork gốc và không tự động áp dụng bộ icon cho tài khoản.

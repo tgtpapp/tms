@@ -21,6 +21,8 @@ test('môi trường nạp đủ nguồn quy tắc chuẩn của TMS', () => {
   assert.ok(policy.repairLoop.steps.some((step) => step.startsWith('RETEST_A_TO_Z:')));
   assert.ok(policy.repairLoop.rules.some((rule) => rule.includes('một module')));
   assert.ok(policy.repairLoop.rules.some((rule) => rule.includes('PASS')));
+  assert.ok(policy.repairLoop.rules.some((rule) => rule.includes('KHÓA PASS') && rule.includes('không tự ý sửa')));
+  assert.ok(policy.repairLoop.rules.some((rule) => rule.includes('mở khóa PASS') && rule.includes('bằng chứng')));
   assert.ok(policy.repairLoop.exit.some((state) => state.startsWith('BLOCKED:')));
 });
 

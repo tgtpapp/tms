@@ -1,12 +1,14 @@
 // Preview vector SVG riêng cho 10 bộ icon AI theo ảnh tham chiếu. Không phụ thuộc font icon.
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { PACK, PreviewIcon } from './IconPackArtwork';
-import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
+import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, loadIconPackForAccount, saveIconPackForAccount, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
 
 const ITEMS = [{id:'home',label:'Trang chủ'},{id:'ticket',label:'Vé'},{id:'bus',label:'Xe'},{id:'chart',label:'Báo cáo'},{id:'settings',label:'Cài đặt'}];
 export function IconPackSettings({ userId }: { userId: string | null }) {
   const [current, setCurrent] = useState<IconPackId>(() => getIconPack(userId));
   const [selected, setSelected] = useState<IconPackId>(() => getIconPack(userId));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   useLayoutEffect(() => {
     setCurrent(getIconPack(userId));
     setSelected(getIconPack(userId));
@@ -24,12 +26,34 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
       window.removeEventListener('storage', onStorage);
     };
   }, [userId]);
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void loadIconPackForAccount(userId).then((pack) => {
+      if (active) { setCurrent(pack); setSelected(pack); }
+    });
+    return () => { active = false; };
+  }, [userId]);
   if (!userId) return <section className="card form"><p className="muted">Tài khoản chưa xác định nên chưa lưu được bộ icon.</p></section>;
-  const reset = () => { resetIconPack(userId); setCurrent(ICON_PACK_DEF); setSelected(ICON_PACK_DEF); };
-  const confirm = () => { setIconPack(userId, selected); setCurrent(selected); };
+  const reset = async () => {
+    setSaving(true); setError('');
+    try {
+      await saveIconPackForAccount(userId, ICON_PACK_DEF);
+      setCurrent(ICON_PACK_DEF); setSelected(ICON_PACK_DEF);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Không thể lưu lựa chọn icon.'); }
+    finally { setSaving(false); }
+  };
+  const confirm = async () => {
+    setSaving(true); setError('');
+    try {
+      await saveIconPackForAccount(userId, selected);
+      setCurrent(selected);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Không thể đồng bộ lựa chọn icon.'); }
+    finally { setSaving(false); }
+  };
   return <section className="card form ip-wrap">
     <header className="ip-heading">
-      <div className="ip-heading-row"><h2>10 bộ icon AI</h2><button type="button" className="btn small" onClick={reset}>Khôi phục bộ đang dùng</button></div>
+      <div className="ip-heading-row"><h2>10 bộ icon AI</h2><button type="button" className="btn small" onClick={() => void reset()} disabled={saving}>Khôi phục bộ đang dùng</button></div>
       <p className="muted small">Bản xem trước vector SVG theo đúng 10 phong cách trong ảnh tham chiếu. Chọn thẻ muốn dùng rồi xác nhận để áp dụng đồng bộ cho toàn bộ icon trong ứng dụng.</p>
       <p className="small"><b>Đang áp dụng:</b> {ICON_PACKS.find((p) => p.id === current)?.name ?? 'Material Symbols Rounded'}</p>
     </header>
@@ -47,6 +71,6 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
         <small style={{display:'block',textAlign:'center',marginTop:10}}>{current === p.id ? 'ĐANG ÁP DỤNG' : selected === p.id ? 'ĐANG CHỌN · CHỜ XÁC NHẬN' : 'XEM TRƯỚC · CHƯA ÁP DỤNG'} · 5 icon chính · 5 icon thu nhỏ</small>
       </button>)}
     </div>
-    <div className="actions" style={{justifyContent:'center', marginTop:8}}><button type="button" className="btn primary" onClick={confirm} disabled={selected === current}>✓ Xác nhận chọn bộ {String(ICON_PACKS.findIndex((p) => p.id === selected) + 1).padStart(2,'0')}</button><button type="button" className="btn" onClick={() => setSelected(current)}>Hủy chọn</button></div><p className="small muted">Chạm một thẻ để chọn, sau đó nhấn Xác nhận. Lựa chọn được lưu riêng theo tài khoản trên thiết bị này.</p>
+    <div className="actions" style={{justifyContent:'center', marginTop:8}}><button type="button" className="btn primary" onClick={() => void confirm()} disabled={saving || selected === current}>✓ Xác nhận chọn bộ {String(ICON_PACKS.findIndex((p) => p.id === selected) + 1).padStart(2,'0')}</button><button type="button" className="btn" onClick={() => setSelected(current)} disabled={saving}>Hủy chọn</button></div><p className="small muted">Chạm một thẻ để chọn, sau đó nhấn Xác nhận. Lựa chọn được lưu trong tài khoản và đồng bộ khi đăng nhập trên thiết bị khác.</p>{error && <p className="error-text" role="alert">{error}</p>}{saving && <p className="small muted" role="status">Đang đồng bộ lựa chọn với tài khoản…</p>}
   </section>;
 }

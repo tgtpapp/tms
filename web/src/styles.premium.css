@@ -89,10 +89,10 @@ html[data-ui='premium'][data-experience='premium'] .side-link {
 }
 /* Keep per-item business icon colors above Premium sidebar text/hover colors. */
 html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon {
-  color: var(--nav-icon, var(--muted)) !important;
+  color: currentColor !important;
 }
 html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon {
-  color: var(--nav-icon, #fff) !important;
+  color: #fff !important;
 }
 html[data-ui='premium'][data-experience='premium'] .side-link:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 html[data-ui='premium'][data-experience='premium'] .side-link.on {

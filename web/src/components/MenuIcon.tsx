@@ -3,6 +3,7 @@ import { ICON_PACK_CHANGED_EVENT, type IconPackId } from '../lib/iconPack';
 import { PreviewIcon } from './IconPackArtwork';
 
 const ICONS: Record<string, string> = {
+  home: 'home',
   'calendar-day': 'calendar_month', 'location-arrow': 'location_on', 'steering-wheel': 'directions_car',
   ticket: 'confirmation_number', 'file-signature': 'description', 'shield-exclamation': 'gpp_maybe',
   'gas-pump': 'local_gas_station', road: 'map', tools: 'build', 'chart-histogram': 'bar_chart',
@@ -19,6 +20,7 @@ const ICONS: Record<string, string> = {
 };
 const readAppliedPack = () => (typeof document !== 'undefined' ? (document.documentElement.getAttribute('data-icon-pack') as IconPackId | null) : null) ?? 'material-rounded';
 const AI_SHAPE: Record<string, string> = {
+  home: 'home',
   'calendar-day': 'calendar', 'location-arrow': 'location', 'steering-wheel': 'steering',
   ticket: 'ticket', 'file-signature': 'signature', 'shield-exclamation': 'shieldWarning',
   'gas-pump': 'fuel', road: 'road', tools: 'tools', 'chart-histogram': 'chart',

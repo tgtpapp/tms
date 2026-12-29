@@ -18,7 +18,7 @@ async function loginTenant(page: Page, phone: string, code: string, password: st
 
 async function openBranches(page: Page) {
   if (await page.evaluate(() => window.innerWidth < 720)) {
-    await page.locator('.mtab-bar button.mtab').filter({ hasText: /^Menu$/ }).click();
+    await page.locator('.mtab-bar').getByRole('button', { name: 'Menu', exact: true }).click();
     const row = page.locator('button.adm-row').filter({ hasText: 'Chi nhánh & phòng vé' }).first();
     await expect(row).toBeVisible();
     await row.click();

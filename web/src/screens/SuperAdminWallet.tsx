@@ -1,5 +1,11 @@
+import QRCode from 'qrcode';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { vietQrPayload } from '../lib/vietqr';
+
+const SHB_BIN = '970443';
+const SHB_ACCOUNT = '0937745245';
+const SHB_HOLDER = 'TRUONG VAN HUNG';
 
 type WalletSection = 'overview' | 'deposits' | 'sms' | 'ledger';
 type WalletSummary = {
@@ -225,13 +231,7 @@ export function SuperAdminWallet() {
               const reference = deposit.reference ?? deposit.id;
               const depositAmount = deposit.amount_vnd ?? Number(amount);
               if (!reference || !Number.isSafeInteger(depositAmount)) return null;
-              const qrUrl = `https://img.vietqr.io/image/970443-0937745245-compact2.png?amount=${depositAmount}&addInfo=${encodeURIComponent(String(reference))}&accountName=${encodeURIComponent('TRUONG VAN HUNG')}`;
-              return <div style={{ marginTop: 14, display: 'grid', justifyItems: 'start', gap: 8 }}>
-                <img src={qrUrl} alt="Mã QR chuyển khoản SHB nạp ví TMS" width={260} height={260}
-                  style={{ maxWidth: '100%', height: 'auto', borderRadius: 12, border: '1px solid var(--sa-line, #d9dee7)' }} />
-                <a href={qrUrl} target="_blank" rel="noreferrer">Mở mã QR kích thước lớn</a>
-                <small>Quét bằng ứng dụng ngân hàng. Nội dung chuyển khoản phải giữ nguyên mã tham chiếu.</small>
-              </div>;
+              return <DepositQr amount={depositAmount} reference={String(reference)} />;
             })()}
           </div>}
           <p style={{ marginBottom: 0, marginTop: 14, fontWeight: 650 }}>Không xác nhận nạp tiền bằng ảnh biên lai hoặc thao tác quét QR. Hiện QR đã gắn tài khoản SHB và mã tham chiếu, nhưng chức năng tự động cộng số dư chỉ hoạt động sau khi kết nối webhook/API biến động số dư có xác thực.</p>
@@ -282,4 +282,101 @@ export function SuperAdminWallet() {
       )}
     </section>
   );
+}
+
+/** Quick Link VietQR chuẩn: BIN-Tài khoản-Template.png?amount=&addInfo=&accountName= */
+function vietQrUrl(amount: number, reference: string): string {
+  return `https://img.vietqr.io/image/${SHB_BIN}-${SHB_ACCOUNT}-compact2.png?amount=${amount}&addInfo=${encodeURIComponent(reference)}&accountName=${encodeURIComponent(SHB_HOLDER)}`;
+}
+
+/** Sinh mã QR EMVCo/VietQR ngay trên trình duyệt làm dự phòng khi dịch vụ ảnh ngoài không tải được. */
+function localVietQrDataUrl(amount: number, reference: string): Promise<string> {
+  return QRCode.toDataURL(vietQrPayload(SHB_BIN, SHB_ACCOUNT, amount, reference), {
+    margin: 2, width: 880, errorCorrectionLevel: 'M',
+  });
+}
+
+function DepositQr({ amount, reference }: { amount: number; reference: string }) {
+  const remoteUrl = vietQrUrl(amount, reference);
+  // Một nguồn ảnh dùng chung cho thẻ <img>, link "Mở mã QR kích thước lớn" và modal phóng to.
+  const [qrSrc, setQrSrc] = useState(remoteUrl);
+  const [fallbackSrc, setFallbackSrc] = useState('');
+  const [qrError, setQrError] = useState('');
+  const [enlarged, setEnlarged] = useState(false);
+
+  // Chuẩn bị sẵn QR cục bộ để onError đổi ảnh ngay lập tức, kể cả khi mất mạng.
+  useEffect(() => {
+    setQrSrc(remoteUrl);
+    setFallbackSrc('');
+    setQrError('');
+    setEnlarged(false);
+    let cancelled = false;
+    void localVietQrDataUrl(amount, reference)
+      .then((dataUrl) => { if (!cancelled) setFallbackSrc(dataUrl); })
+      .catch(() => { /* onError sẽ thử sinh lại khi cần */ });
+    return () => { cancelled = true; };
+  }, [amount, reference, remoteUrl]);
+
+  const handleQrError = useCallback(() => {
+    if (qrSrc.startsWith('data:image/')) {
+      setQrError('Không tạo được mã QR. Vui lòng chuyển khoản theo thông tin tài khoản SHB bên trên.');
+      return;
+    }
+    if (fallbackSrc) { setQrSrc(fallbackSrc); return; }
+    void localVietQrDataUrl(amount, reference)
+      .then((dataUrl) => { setFallbackSrc(dataUrl); setQrSrc(dataUrl); })
+      .catch(() => setQrError('Không tạo được mã QR. Vui lòng chuyển khoản theo thông tin tài khoản SHB bên trên.'));
+  }, [amount, fallbackSrc, qrSrc, reference]);
+
+  useEffect(() => {
+    if (!enlarged) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setEnlarged(false); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [enlarged]);
+
+  const imgProps = {
+    alt: 'Mã QR chuyển khoản SHB nạp ví TMS',
+    referrerPolicy: 'no-referrer' as const,
+    onError: handleQrError,
+  };
+
+  return <div style={{ marginTop: 14, display: 'grid', justifyItems: 'start', gap: 8 }}>
+    <img src={qrSrc} {...imgProps} width={260} height={260}
+      style={{ maxWidth: '100%', height: 'auto', borderRadius: 12, border: '1px solid var(--sa-line, #d9dee7)' }} />
+    {qrError && <small role="alert" style={{ color: '#a22' }}>{qrError}</small>}
+    <a href={qrSrc} target="_blank" rel="noopener noreferrer"
+      onClick={(event) => {
+        // Click thường mở modal ngay trong trang (data URL không thể mở bằng điều hướng trực tiếp);
+        // giữ href hợp lệ cho trường hợp mở tab mới bằng phím/.menu chuột.
+        if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+          event.preventDefault();
+          setEnlarged(true);
+        }
+      }}>
+      Mở mã QR kích thước lớn
+    </a>
+    <small>Quét bằng ứng dụng ngân hàng. Nội dung chuyển khoản phải giữ nguyên mã tham chiếu.</small>
+    {enlarged && (
+      <div role="dialog" aria-modal="true" aria-label="Mã QR chuyển khoản SHB kích thước lớn"
+        onClick={() => setEnlarged(false)}
+        style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(10, 20, 35, .72)', display: 'grid', placeItems: 'center', padding: 16 }}>
+        <div onClick={(event) => event.stopPropagation()}
+          style={{ ...panelStyle, width: '100%', maxWidth: 560, display: 'grid', justifyItems: 'center', gap: 12 }}>
+          <strong style={{ justifySelf: 'stretch' }}>Mã QR nạp ví TMS · SHB</strong>
+          <img src={qrSrc} {...imgProps}
+            style={{ width: 'min(84vw, 460px)', height: 'auto', borderRadius: 12, border: '1px solid var(--sa-line, #d9dee7)' }} />
+          <div style={{ justifySelf: 'stretch', fontSize: 13, display: 'grid', gap: 4 }}>
+            <div>Ngân hàng: <strong>SHB ({SHB_BIN})</strong> · Tài khoản: <strong>{SHB_ACCOUNT}</strong></div>
+            <div>Chủ tài khoản: <strong>{SHB_HOLDER}</strong></div>
+            <div>Số tiền: <strong>{money(amount)}</strong> · Nội dung: <strong>{reference}</strong></div>
+          </div>
+          <button type="button" onClick={() => setEnlarged(false)}
+            style={{ border: '1px solid var(--sa-line, #d9dee7)', borderRadius: 9, padding: '8px 16px', cursor: 'pointer', background: 'var(--sa-surface)', color: 'inherit', fontWeight: 700 }}>
+            Đóng
+          </button>
+        </div>
+      </div>
+    )}
+  </div>;
 }

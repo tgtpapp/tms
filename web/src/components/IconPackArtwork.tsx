@@ -90,9 +90,6 @@ const REFERENCE_TILE_CENTERS: Record<string, Array<[number, number]>> = {
 // Empty until each artwork is individually generated, checked and approved.
 const RASTER_ARTWORK: Record<string, Record<string, string>> = {};
 
-// Local, bundled raster overrides. Keep empty until each file is committed and visually checked.
-// Paths must resolve inside /assets/ai-icon-packs; never use remote URLs.
-const RASTER_ARTWORK: Record<string, Record<string, string>> = {};
 
 export const ICON_ARTWORK_GALLERY = [...CORE_ICON_GLYPHS, ...Object.keys(ICON_SHAPES).filter((name) => !CORE_ICON_GLYPHS.includes(name)).sort()];
 export const PACK: Record<string, { top: string; mid: string; side: string; edge: string; bg: string; glow: string; mode: string }> = {
@@ -146,18 +143,6 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
       }}
     />;
   }
-  const rasterArtwork = RASTER_ARTWORK[pack]?.[name];
-  if (rasterArtwork) return <img
-    src={rasterArtwork}
-    width={size}
-    height={size}
-    alt=""
-    aria-hidden="true"
-    draggable={false}
-    decoding="async"
-    loading="lazy"
-    style={{ display:'block', width:size, height:size, flex:'0 0 auto', objectFit:'contain' }}
-  />;
   const faceOpacity = p.mode === 'liquid' ? .68 : 1;
   if (p.mode === 'outline') return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={p.edge} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{filter:'drop-shadow(0 2px 2px #8ebaff)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body}/>{shape.detail.map((d,i)=><path key={i} d={d}/>)}</svg>;
   if (p.mode === 'solid') {

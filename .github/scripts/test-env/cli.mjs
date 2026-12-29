@@ -106,6 +106,11 @@ function saveState(ctx, mutate) {
 
 function finishReport(ctx, report, filename = 'report.json') {
   const file = writeReport(report, ctx.reports, filename);
+  // Lưu thêm bản theo từng lệnh: `report.json` luôn là bản mới nhất, còn
+  // `reports/<lệnh>.json` giữ dấu vết cả vòng đời (bootstrap → start → test → …).
+  if (filename === 'report.json' && report.command) {
+    writeReport(report, ctx.reports, `${report.command}.json`);
+  }
   const summary = renderSummary(report);
   console.log(`\n${summary}`);
   appendStepSummary(summary);

@@ -288,24 +288,34 @@ jobs:
         if: always()
         run: |
           set +e
-          report=$(ls -t .tms-test-env/envs/*/reports/*.json 2>/dev/null | head -n 1)
-          [ -n "$report" ] && report="$(realpath "$report")"
-          if [ -z "$report" ]; then
-            echo "::notice::Chưa có báo cáo JSON của môi trường để đọc số liệu"
-            exit 0
-          fi
           node -e '
             const fs = require("node:fs");
-            // require() không nhận đường dẫn tương đối, và báo cáo là JSON thuần.
-            const report = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const path = require("node:path");
             const seconds = (ms) => Math.round((ms || 0) / 100) / 10;
-            const total = report.steps.reduce((sum, step) => sum + (step.durationMs || 0), 0);
-            console.log(`::notice::${report.envId} · ${report.command} · ${report.steps.length} bước · ${seconds(total)}s tổng cộng`);
-            for (const step of report.steps) {
-              const detail = step.detail ? String(step.detail).split("\n")[0].slice(0, 220) : "";
-              console.log(`::notice::${step.status.toUpperCase()} · ${step.name} · ${seconds(step.durationMs)}s${detail ? ` · ${detail}` : ""}`);
+            const reports = [];
+            for (const dir of fs.globSync(".tms-test-env/envs/*/reports")) {
+              for (const name of fs.readdirSync(dir).filter((file) => file.endsWith(".json") && file !== "report.json")) {
+                try {
+                  reports.push(JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")));
+                } catch {
+                  console.log(`::warning::Báo cáo không đọc được: ${path.join(dir, name)}`);
+                }
+              }
             }
-          ' "$report" || echo "::warning::Không đọc được báo cáo JSON để in số liệu"
+            if (reports.length === 0) {
+              console.log("::notice::Chưa có báo cáo JSON của môi trường để đọc số liệu");
+              process.exit(0);
+            }
+            console.log(`::notice::Tổng ${reports.length} báo cáo của môi trường kiểm thử`);
+            for (const report of reports) {
+              const total = report.steps.reduce((sum, step) => sum + (step.durationMs || 0), 0);
+              console.log(`::notice::${report.envId} · ${report.command} · ${report.steps.length} bước · ${seconds(total)}s`);
+              for (const step of report.steps) {
+                const detail = step.detail ? String(step.detail).split("\n")[0].slice(0, 200) : "";
+                console.log(`::notice::${step.status.toUpperCase()} · ${step.name} · ${seconds(step.durationMs)}s${detail ? ` · ${detail}` : ""}`);
+              }
+            }
+          '
       - name: Lưu log và báo cáo để truy vết
         if: always()
         uses: actions/upload-artifact@v4

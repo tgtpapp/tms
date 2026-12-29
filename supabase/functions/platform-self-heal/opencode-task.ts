@@ -24,6 +24,9 @@ const SECRET_SHAPES = [
   /\bsk_live_[A-Za-z0-9]{20,}\b/,
   // JWT (vd service_role key của Supabase) gồm phần đầu eyJ... và hai đoạn nữa.
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
+  // AWS access key id + Slack token (dán nhầm vào prompt sẽ lộ lên Issue).
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
 ];
 
 // Chỉ SA05 được giao trực tiếp; prompt phải có độ dài hợp lệ và không chứa HTML comment
@@ -89,7 +92,8 @@ export function selectOpenCodeRunForIssue<T extends WorkflowRunLite>(runs: T[], 
   const expected = `${OPENCODE_RUN_TITLE_PREFIX}${issueNumber}`;
   return runs
     .filter((run) => run.display_title === expected)
-    .sort((a, b) => Date.parse(b.created_at ?? "") - Date.parse(a.created_at ?? ""))[0];
+    // Ngày thiếu/không hợp lệ tính là 0 (xếp cuối) thay vì NaN phá vỡ thứ tự sắp xếp (§33).
+    .sort((a, b) => (Date.parse(b.created_at ?? "") || 0) - (Date.parse(a.created_at ?? "") || 0))[0];
 }
 
 export type OpenCodeTaskStatus = "queued" | "running" | "completed" | "failed" | "blocked";

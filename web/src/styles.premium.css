@@ -2461,7 +2461,6 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-icon,
   html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-icon {
     color: #e2e8f0;
     transform: none;
@@ -2676,7 +2675,6 @@ html[data-ui='premium'][data-experience='premium'] .side-link.on {
   font-weight: 600;
   box-shadow: none;
 }
-html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon,
 html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon { color: var(--primary); }
 html[data-ui='premium'][data-experience='premium'] .side-pin {
   border-color: var(--line);
@@ -2805,7 +2803,6 @@ html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-ic
   color: var(--nav-icon, #fff);
   transform: translateY(-1px) scale(1.06);
 }
-html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon,
 html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon { color: #fff; }
 @media (prefers-reduced-motion: reduce) {
   .side-link .tms-menu-icon { transition: none !important; }
@@ -2821,7 +2818,6 @@ html[data-ui='premium'][data-experience='premium'] {
 
 /* Glassy active navigation icon must keep the selected theme accent in Premium too.
    This rule is intentionally after Premium's legacy white active-icon rule. */
-html[data-ui='premium'][data-experience='premium'][data-icon-pack='modern'] .side-link.on .tms-menu-icon,
-html[data-ui='premium'][data-experience='premium'][data-icon-pack='glassy'] .side-link.on .tms-menu-icon {
+html[data-ui='premium'][data-experience='premium'][data-icon-pack='modern'] .side-link.on .tms-menu-icon {
   color: var(--primary) !important;
 }

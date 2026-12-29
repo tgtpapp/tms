@@ -72,13 +72,27 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000e001","r
 select lives_ok($$
   select public.platform_ai_dispatch_policy_set('text','gemini-sa04-rt',array[]::text[],false,true,3,30000)
 $$, 'admin saves dispatch policy with eligible primary');
-select lives_ok($$
+select lives_ok($
   select public.platform_ai_model_registry_upsert('mistral','mistral-small-latest','text',false,true,10,null,
     'Mistral Small','paid','https://docs.mistral.ai/inference/pricing',0.15,0.6,null,null,true)
-$$, 'admin registers paid model with pricing source and production permission');
-select throws_ok($$
+$, 'admin registers paid model with pricing source and production permission');
+select lives_ok($
+  select public.platform_ai_model_registry_upsert('groq','openai/gpt-oss-120b','text',false,true,20,null,
+    'GPT OSS 120B (Groq)','unknown','https://console.groq.com/docs/models',null,null,null,null,true)
+$, 'admin can register unknown-cost model but runtime must not use it by default');
+select lives_ok($
+  select public.platform_ai_model_registry_upsert('cloudflare','@cf/meta/llama-3.1-8b-instruct','text',false,true,30,null,
+    'Llama 3.1 8B Instruct','trial_quota','https://developers.cloudflare.com/workers-ai/platform/pricing',null,null,null,null,true)
+$, 'admin can register trial-quota model but runtime must not use it by default');
+select throws_ok($
   select public.platform_ai_dispatch_policy_set('text','gemini-sa04-rt',array['mistral-small-latest'],false,true,3,30000)
-$$, '22023', null, 'paid fallback blocked when allow_paid_fallback=false');
+$, '22023', null, 'paid fallback blocked when allow_paid_fallback=false');
+select throws_ok($
+  select public.platform_ai_dispatch_policy_set('text','gemini-sa04-rt',array['openai/gpt-oss-120b'],false,true,3,30000)
+$, '22023', null, 'unknown-cost model blocked when paid fallback is disabled');
+select throws_ok($
+  select public.platform_ai_dispatch_policy_set('text','gemini-sa04-rt',array['@cf/meta/llama-3.1-8b-instruct'],false,true,3,30000)
+$, '22023', null, 'trial-quota model blocked when paid fallback is disabled');
 select lives_ok($$
   select public.platform_ai_dispatch_policy_set('text','gemini-sa04-rt',array['mistral-small-latest'],true,true,3,30000)
 $$, 'paid fallback allowed only after explicit allow_paid_fallback=true');

@@ -5821,3 +5821,59 @@ html[data-experience='premium'] .badge { font-weight: 600; }
 html .side-link:not(.on):not(.nav-alert) .fi {
   color: var(--nav-icon, currentColor) !important;
 }
+
+
+/* AI Neural icon pack — distinctive neural-core treatment for every TMS Uicon glyph.
+   The vector glyph remains crisp; the gradient core, orbital trace and node highlights
+   create a separate visual identity instead of merely recoloring the Rounded pack. */
+html[data-icon-pack='ai-neural'] .fi[class*='fi-rr-'],
+[data-ip-prev='ai-neural'] .fi[class*='fi-rr-'] {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid rgba(129, 140, 248, .38);
+  border-radius: .42em;
+  padding: .12em;
+  color: #dbeafe;
+  background:
+    radial-gradient(circle at 78% 18%, rgba(103, 232, 249, .42) 0 1px, transparent 2px),
+    radial-gradient(circle at 18% 82%, rgba(196, 181, 253, .55) 0 1px, transparent 2px),
+    linear-gradient(145deg, rgba(30, 41, 96, .96), rgba(49, 30, 92, .94) 58%, rgba(8, 47, 73, .96));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), 0 2px 8px rgba(59,130,246,.16);
+}
+html[data-icon-pack='ai-neural'] .fi[class*='fi-rr-']::before,
+[data-ip-prev='ai-neural'] .fi[class*='fi-rr-']::before {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(145deg, #a5f3fc 0%, #93c5fd 42%, #c4b5fd 100%);
+  filter: drop-shadow(0 0 3px rgba(103,232,249,.42));
+}
+html[data-icon-pack='ai-neural'] .fi[class*='fi-rr-']::after,
+[data-ip-prev='ai-neural'] .fi[class*='fi-rr-']::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  z-index: 0;
+  border: 1px solid rgba(165, 180, 252, .22);
+  border-radius: .3em;
+  background:
+    radial-gradient(circle at 10% 18%, #67e8f9 0 1px, transparent 1.8px),
+    radial-gradient(circle at 90% 82%, #c4b5fd 0 1px, transparent 1.8px);
+  pointer-events: none;
+}
+[data-ip-prev='ai-neural'] i { font-size: 22px; }
+html[data-icon-pack='ai-neural'] .side-link .fi {
+  width: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  color: #dbeafe !important;
+  background-color: transparent;
+}
+html[data-icon-pack='ai-neural'] .side-link.on .fi {
+  border-color: rgba(103, 232, 249, .68);
+  box-shadow: 0 0 0 2px rgba(103, 232, 249, .12), 0 0 14px rgba(129, 140, 248, .28);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-icon-pack='ai-neural'] .fi[class*='fi-rr-'] { transition: none; }
+}

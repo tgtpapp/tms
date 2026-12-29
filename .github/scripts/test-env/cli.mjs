@@ -157,6 +157,15 @@ async function cmdFingerprint() {
   return 0;
 }
 
+async function cmdEnvId() {
+  // Workflow cần đúng mã đã chuẩn hóa (bỏ dấu '/', viết thường) để dùng cho
+  // matrix, đường dẫn cache và artifact — không tự chế lại quy tắc ở YAML.
+  const envId = resolveEnvId(typeof flags.envId === 'string' ? flags.envId : undefined);
+  console.log(envId);
+  appendGithubOutput({ 'test-env-env-id': envId });
+  return 0;
+}
+
 async function cmdPlan() {
   const ctx = context();
   const fp = fingerprint(REPO_ROOT);
@@ -733,6 +742,7 @@ function isTierValid(tier) {
 }
 
 const COMMANDS = {
+  'env-id': cmdEnvId,
   doctor: cmdDoctor,
   fingerprint: cmdFingerprint,
   plan: cmdPlan,

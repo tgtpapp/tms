@@ -153,6 +153,10 @@ jobs:
               env_id="${{ github.ref_name }}"
             fi
           fi
+          # Chuẩn hóa bằng chính CLI (bỏ '/', viết thường) để matrix, cache key,
+          # artifact và thư mục trạng thái luôn trỏ về cùng một môi trường.
+          env_id="$(node .github/scripts/test-env/cli.mjs env-id --env-id "$env_id")"
+          echo "Mã môi trường đã chuẩn hóa: $env_id"
           # Chạy đầy đủ khi chính bộ công cụ môi trường thay đổi (push/theo lịch):
           # đây là lúc duy nhất cần chứng minh toàn bộ môi trường chuẩn còn đúng.
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "push" ]; then
@@ -227,8 +231,21 @@ jobs:
         if: env.TIER == 'e2e' || env.TIER == 'all'
         run: node .github/scripts/test-env/cli.mjs bootstrap --browsers
       - name: Khởi động Supabase local cách ly (cổng/workdir riêng)
+        id: start
         if: env.FULL_STACK == 'true'
         run: node .github/scripts/test-env/cli.mjs start
+      - name: In lỗi khởi động Supabase ra chú thích (annotation)
+        if: failure() && steps.start.outcome == 'failure'
+        run: |
+          set +e
+          for f in .tms-test-env/envs/*/logs/start.log; do
+            [ -f "$f" ] || continue
+            grep -aiE "error|failed|denied|denied|invalid|unsupported|cannot|refused" "$f" | tail -n 12 | cut -c1-500 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            echo "--- 20 dòng cuối $f ---"
+            tail -n 20 "$f" | cut -c1-500
+          done
       - name: Health check toàn bộ thành phần
         run: |
           if [ "$FULL_STACK" = "true" ]; then
@@ -255,8 +272,9 @@ jobs:
         with:
           name: test-env-${{ matrix.env_id }}
           path: |
-            .tms-test-env/envs/${{ matrix.env_id }}/reports/*.json
-            .tms-test-env/envs/${{ matrix.env_id }}/logs/*.log
+            .tms-test-env/envs/*/reports/*.json
+            .tms-test-env/envs/*/logs/*.log
+            .tms-test-env/envs/*/status.env
           if-no-files-found: warn
           retention-days: 7
 

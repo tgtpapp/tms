@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 export const ICON_PACKS = [
   { id: 'outline', name: 'Nét mảnh hiện đại', desc: 'Nét thanh mảnh đều nhau, đơn sắc trung tính, dễ nhìn lâu. Mặc định.' },
   { id: 'solid', name: 'Đổ đầy rõ nét', desc: 'Biểu tượng đặc ruột, tương phản cao, dễ nhận diện nhanh.' },
-  { id: 'rounded', name: 'Bo tròn thân thiện', desc: 'Nét bo góc mềm mại, hiện đại.' },
+  { id: 'ai-neural', name: 'AI Neural · Mạng nơ-ron', desc: 'Phong cách AI tương lai: lõi gradient xanh–tím, viền phát sáng và mạch kết nối dạng node; khác biệt rõ với bộ nét mảnh và đổ đầy.' },
   { id: 'colored', name: 'Đa sắc phân nhóm', desc: 'Mỗi nhóm mục menu một màu riêng, dễ nhớ theo màu.' },
   { id: 'glassy', name: 'Kính mờ Pastel hiện đại (Glassy Gradient)', desc: 'Icon đặt trong khung vuông bo góc nền gradient pastel, hiệu ứng kính mờ (glassmorphism) và đổ bóng nổi khối nhẹ.' },
 ] as const;

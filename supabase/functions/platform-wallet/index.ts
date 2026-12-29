@@ -71,6 +71,18 @@ Deno.serve(async (req: Request) => {
         if (error) return json(503, { error: 'Chưa có cấu hình cước SMS SA11', code: error.code });
         return json(200, data);
       }
+      case 'sms_pricing_update': {
+        const price = Number(body?.price_per_otp_vnd);
+        if (!Number.isSafeInteger(price) || price < 1 || price > 100000) {
+          return json(400, { error: 'Đơn giá OTP phải là số nguyên từ 1 đến 100.000 VND' });
+        }
+        const { data, error } = await client.rpc('platform_wallet_sms_pricing_set', {
+          p_price_per_otp_vnd: price,
+          p_reason: typeof body?.reason === 'string' ? body.reason.trim().slice(0, 240) : 'Cập nhật đơn giá OTP',
+        });
+        if (error) return json(400, { error: 'Không cập nhật được đơn giá SMS', code: error.code });
+        return json(200, data ?? { ok: true });
+      }
       default:
         return json(400, { error: 'Thao tác ví không hợp lệ' });
     }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ICON_PACK_CHANGED_EVENT, type IconPackId } from '../lib/iconPack';
-import { PreviewIcon } from './IconPackSettings';
+import { PreviewIcon } from './IconPackArtwork';
 
 const ICONS: Record<string, string> = {
   'calendar-day': 'calendar_month', 'location-arrow': 'location_on', 'steering-wheel': 'directions_car',
@@ -22,11 +22,11 @@ const AI_SHAPE: Record<string, string> = {
   'calendar-day': 'calendar', 'location-arrow': 'location', 'steering-wheel': 'bus',
   ticket: 'ticket', 'file-signature': 'document', 'shield-exclamation': 'shield',
   'gas-pump': 'fuel', road: 'road', tools: 'tools', 'chart-histogram': 'chart',
-  bus: 'bus', route: 'route', 'id-badge': 'users', 'clipboard-list': 'document',
-  'calendar-check': 'calendar', sitemap: 'building', building: 'building',
+  bus: 'bus', route: 'route', 'id-badge': 'badge', 'clipboard-list': 'clipboard',
+  'calendar-check': 'timesheet', sitemap: 'network', building: 'building',
   'document-signed': 'document', folder: 'folder', camera: 'camera', users: 'users',
-  'shield-check': 'shield', settings: 'settings', 'time-past': 'clock',
-  user: 'users', headset: 'headset', play: 'play',
+  'shield-check': 'shield', settings: 'settings', 'time-past': 'history',
+  user: 'user', headset: 'headset', play: 'play', qrcode: 'qr', computer: 'computer',
 };
 export function MenuIcon({ name }: { name: string }) {
   const [pack, setPack] = useState(readAppliedPack);

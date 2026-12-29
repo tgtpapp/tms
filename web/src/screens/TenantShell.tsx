@@ -278,9 +278,7 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
             <button type="button" className={pinned ? 'side-pin on' : 'side-pin'} aria-pressed={pinned}
                     aria-label={pinned ? 'Bỏ ghim menu (tự ẩn)' : 'Ghim menu'} title={pinned ? 'Bỏ ghim: menu tự thu gọn' : 'Ghim menu luôn mở'}
                     onClick={() => setPinned(!pinned)}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M9 4h6l-1 6 4 4H6l4-4z" /><path d="M12 14v7" />
-              </svg>
+              <AppIcon name="pin" size={16} />
             </button>
           </div>
         </div>

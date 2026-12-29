@@ -365,6 +365,9 @@ begin
     if v_provider is null then
       raise exception 'Model % chưa bật hoặc chưa được phép chạy Production cho năng lực %', trim(v_model), p_capability using errcode = '22023';
     end if;
+    if v_provider <> 'gemini' then
+      raise exception 'Provider % chưa có adapter runtime M09 được nghiệm thu; chưa thể đưa vào điều phối', v_provider using errcode = '22023';
+    end if;
     if v_requires_paid_approval and not coalesce(p_allow_paid_fallback, false) then
       raise exception 'Model % chưa được xác minh miễn phí hoặc có thể phát sinh phí; chỉ được điều phối khi bật allow_paid_fallback', trim(v_model) using errcode = '22023';
     end if;

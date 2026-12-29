@@ -25,6 +25,10 @@ CANONICAL_MARKERS = [
     "gh[pousr]_",
     "sb_secret_",
     "AIza",
+    # SA05 §41: `sk-` API-key shapes were missing from the worker,
+    # main-self-heal, and ci-auto-repair blocks (ai-auto-repair and the
+    # rotation helper already redacted them).
+    "sk-[A-Za-z0-9_-]",
 ]
 
 

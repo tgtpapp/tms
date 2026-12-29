@@ -90,7 +90,9 @@ export function selectScanFiles(
   const sourceCandidates = files
     .filter(file => SOURCE_EXTENSIONS.test(file.path))
     .filter(file => !file.path.startsWith("node_modules/") && !file.path.includes("/node_modules/"))
-    .filter(file => !/(?:^|[/])(?:package-lock|pnpm-lock|yarn)[.]json$/.test(file.path) && !file.path.endsWith(".lock"));
+    // Lockfile không phải source để quét theo dòng: gồm dạng YAML của pnpm (pnpm-lock.yaml
+    // lớn sẽ thành oversized blocker vĩnh viễn nếu lọt vào danh sách ứng viên, §35).
+    .filter(file => !/(?:^|[/])(?:package-lock|pnpm-lock|yarn)[.](?:json|yaml|yml)$/.test(file.path) && !file.path.endsWith(".lock"));
   const oversizedSourceFiles = sourceCandidates.filter(file =>
     !isExcludedM07Path(file.path, rules) && (file.size ?? 0) > 500_000
   ).length;

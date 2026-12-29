@@ -356,6 +356,20 @@ Deno.test("slot sweep: GitHub unreadable keeps no-run opencode slots; TTL still 
   assertEquals(byScope["s-stale"], "stale_ttl");
 });
 
+Deno.test("slot sweep: run with invalid created_at does not win over dated run (NaN guard parity)", () => {
+  const now = Date.parse("2027-01-15T10:00:00Z");
+  const decisions = decideSlotReleases({
+    slots: [{ kind: "opencode", scope: "s-42", issue_number: 42, claimed_at: new Date(now - 5 * 60_000).toISOString() }],
+    opencodeRuns: [
+      { id: 1, display_title: "TMS AI Code Agent · 42", status: "completed", conclusion: "success", created_at: "không-phải-ngày" },
+      { id: 2, display_title: "TMS AI Code Agent · 42", status: "completed", conclusion: "failure", created_at: "2027-01-15T09:55:00Z" },
+    ],
+    activeBranchNames: new Set<string>(),
+    nowMs: now,
+  });
+  assertEquals(decisions, [{ kind: "opencode", scope: "s-42", reason: "run_failure" }]);
+});
+
 Deno.test("bằng chứng dừng khẩn cấp: verified_clear chỉ khi không còn run + không còn slot", () => {
   const clear = summarizeStopEvidence({
     stopRequested: true,

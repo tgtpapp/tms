@@ -66,7 +66,8 @@ function openCodeRunForIssue(runs: WorkflowRunLite[], issueNumber: number | null
   const expected = `${OPENCODE_RUN_TITLE_PREFIX}${issueNumber}`;
   return runs
     .filter(run => run.display_title === expected)
-    .sort((a, b) => Date.parse(b.created_at ?? "") - Date.parse(a.created_at ?? ""))[0];
+    // Ngày thiếu/không hợp lệ tính là 0 (xếp cuối) thay vì NaN phá vỡ thứ tự (§33/§35).
+    .sort((a, b) => (Date.parse(b.created_at ?? "") || 0) - (Date.parse(a.created_at ?? "") || 0))[0];
 }
 
 // Quyết định giải phóng slot cho một lượt dọn (sweep). Thuần tính toán để kiểm thử:

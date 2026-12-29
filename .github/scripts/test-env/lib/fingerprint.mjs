@@ -4,6 +4,7 @@
 // Khóa càng hẹp (ít đầu vào) thì càng dễ tái sử dụng sai — nên mỗi thành phần chỉ băm
 // đúng những tệp thực sự ảnh hưởng tới nó.
 import fs from 'node:fs';
+import { loadProjectPolicy } from './policy.mjs';
 import path from 'node:path';
 import { hashFileSet, nodeVersion, platformKey, shortHash, walkFiles, readJson } from './util.mjs';
 
@@ -92,8 +93,12 @@ export function fingerprint(root, { os = platformKey() } = {}) {
   const build = buildInputs(root);
   const edge = edgeInputs(root);
   const tooling = toolingInputs(root);
+  const policy = loadProjectPolicy(root);
 
-  const parts = { deps, browsers, database, build, edge, tooling };
+  const parts = {
+    deps, browsers, database, build, edge, tooling,
+    policy: { files: Object.keys(policy.sources), digest: policy.fingerprint, meta: { sources: Object.keys(policy.sources).length, valid: policy.ok } }
+  };
   const keys = {
     deps: shortHash(`${FINGERPRINT_VERSION}|deps|${deps.digest}|${deps.meta.node}|${deps.meta.platform}`),
     nodeModules: shortHash(`${FINGERPRINT_VERSION}|node_modules|${deps.digest}|${deps.meta.node}|${deps.meta.platform}`),
@@ -101,7 +106,8 @@ export function fingerprint(root, { os = platformKey() } = {}) {
     database: shortHash(`${FINGERPRINT_VERSION}|database|${database.digest}`),
     build: shortHash(`${FINGERPRINT_VERSION}|build|${build.digest}|${deps.meta.node}`),
     edge: shortHash(`${FINGERPRINT_VERSION}|edge|${edge.digest}`),
-    tooling: shortHash(`${FINGERPRINT_VERSION}|tooling|${tooling.digest}`)
+    tooling: shortHash(`${FINGERPRINT_VERSION}|tooling|${tooling.digest}`),
+    policy: shortHash(`${FINGERPRINT_VERSION}|policy|${policy.fingerprint}`)
   };
 
   const cacheKeys = {

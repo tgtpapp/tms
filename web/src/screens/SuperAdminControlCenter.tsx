@@ -14,9 +14,10 @@ import { SuperAdminAiModels } from './SuperAdminAiModels';
 import { SuperAdminAccounts } from './SuperAdminAccounts';
 import { SuperAdminAudit } from './SuperAdminAudit';
 import { SuperAdminSelfHealing } from './SuperAdminSelfHealing';
+import { SuperAdminWallet } from './SuperAdminWallet';
 import './SuperAdminControlCenter.css';
 
-type Tab = 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration' | 'accounts' | 'audit' | 'self_healing';
+type Tab = 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration' | 'accounts' | 'audit' | 'self_healing' | 'wallet';
 
 const NAV_GROUPS: { label: string; items: { key: Tab; label: string; hint: string; icon: string }[] }[] = [
   {
@@ -57,7 +58,7 @@ const SCREEN: Record<Tab, ComponentType> = {
   migration: SuperAdminMigration,
   accounts: SuperAdminAccounts,
   audit: SuperAdminAudit,
-  self_healing: SuperAdminSelfHealing,
+  self_healing: SuperAdminSelfHealing,\n  wallet: SuperAdminWallet,
 };
 
 export function SuperAdminControlCenter() {

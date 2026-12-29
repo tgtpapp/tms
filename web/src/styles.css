@@ -5844,3 +5844,51 @@ html[data-icon-pack='glassy'] .side-link.on .fi {
   body.has-ai-fab.has-music .adm { padding-bottom: calc(260px + env(safe-area-inset-bottom)) !important; }
   body.has-ai-fab.has-music-big .adm { padding-bottom: calc(400px + env(safe-area-inset-bottom)) !important; }
 }
+
+
+/* ===== AI Glass Icons v2: holographic pastel vector finish ===== */
+/* Nâng glyph vector hiện tại thành hiệu ứng holographic nhiều lớp; giữ nguyên mask SVG và kích thước layout. */
+html[data-icon-pack='glassy'] .fi[class*='fi-rr-'],
+[data-ip-prev='glassy'] .fi[class*='fi-rr-'] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(255,255,255,.92), rgba(236,230,255,.82) 48%, rgba(213,250,241,.88)) !important;
+  border: 1px solid rgba(255,255,255,.94);
+  box-shadow: 0 5px 14px rgba(105,83,170,.14), inset 0 1px 0 rgba(255,255,255,.98), inset 0 -1px 0 rgba(151,132,210,.12);
+}
+html[data-icon-pack='glassy'] .fi[class*='fi-rr-']::before,
+[data-ip-prev='glassy'] .fi[class*='fi-rr-']::before {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(145deg, #7c3aed 0%, #6366f1 34%, #0891b2 68%, #0f9f83 100%) !important;
+  filter: drop-shadow(0 1px 1px rgba(67,56,202,.18));
+}
+html[data-icon-pack='glassy'] .fi[class*='fi-rr-']::after,
+[data-ip-prev='glassy'] .fi[class*='fi-rr-']::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 1px 1px auto;
+  height: 42%;
+  border-radius: 10px 10px 55% 55%;
+  background: linear-gradient(180deg, rgba(255,255,255,.76), rgba(255,255,255,0));
+  pointer-events: none;
+}
+html[data-icon-pack='glassy'] .side-link.on .fi[class*='fi-rr-'] {
+  background: linear-gradient(135deg, #fff 0%, #f3edff 52%, #e4fbf4 100%) !important;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.96), 0 7px 18px rgba(99,102,241,.2), inset 0 1px 0 #fff;
+}
+html[data-mode='dark'][data-icon-pack='glassy'] .fi[class*='fi-rr-'],
+html[data-mode='dark'] [data-ip-prev='glassy'] .fi[class*='fi-rr-'] {
+  background: linear-gradient(135deg, rgba(71,58,112,.94), rgba(37,76,82,.92)) !important;
+  border-color: rgba(220,210,255,.3);
+  box-shadow: 0 5px 14px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.2);
+}
+html[data-mode='dark'][data-icon-pack='glassy'] .fi[class*='fi-rr-']::before,
+html[data-mode='dark'] [data-ip-prev='glassy'] .fi[class*='fi-rr-']::before {
+  background: linear-gradient(145deg, #d8b4fe, #a5b4fc 48%, #99f6e4) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-icon-pack='glassy'] .fi[class*='fi-rr-'] { transition: none !important; }
+}

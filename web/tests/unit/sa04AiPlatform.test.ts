@@ -63,14 +63,15 @@ test('classifyProviderError: chỉ quota/timeout/model hết/lỗi tạm thời 
   assert.equal(classifyProviderError({ message: 'khóa API không hợp lệ hoặc bị từ chối (403)' }).retryable, false);
 });
 
-test('orderDispatchCandidates: miễn phí lên trước, có phí bị chặn khi chính sách cấm', () => {
+test('orderDispatchCandidates: chỉ model đã xác minh miễn phí được chạy khi cấm phát sinh phí', () => {
   const ordered = orderDispatchCandidates([
     cand({ modelId: 'unknown-1', costStatus: 'unknown', priority: 1 }),
+    cand({ modelId: 'trial-1', costStatus: 'trial_quota', priority: 2 }),
     cand({ modelId: 'free-1', costStatus: 'free_verified', priority: 50 }),
     cand({ modelId: 'paid-1', provider: 'mistral', costStatus: 'paid', priority: 1 }),
     cand({ modelId: 'quota-1', provider: 'cloudflare', costStatus: 'free_quota', priority: 5 }),
   ], 'text');
-  assert.deepEqual(ordered.map((c) => c.modelId), ['free-1', 'quota-1', 'unknown-1']);
+  assert.deepEqual(ordered.map((c) => c.modelId), ['free-1', 'quota-1']);
 
   const withPaid = orderDispatchCandidates([
     cand({ modelId: 'paid-1', provider: 'mistral', costStatus: 'paid', priority: 1 }),

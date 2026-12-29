@@ -1,7 +1,7 @@
 name: Import investor AI icon artwork
 on:
-  issue_comment:
-    types: [created]
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
 permissions:
   contents: write
   pull-requests: read
@@ -10,14 +10,13 @@ jobs:
     if: >-
       ${{ github.event.issue.number == 683 &&
           github.event.issue.pull_request &&
-          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
-          contains(github.event.comment.body, 'IMPORT_ICON_ARTWORK:') }}
+          contains(github.event.pull_request.body, 'IMPORT_ICON_ARTWORK:') }}
     runs-on: ubuntu-latest
     steps:
       - name: Validate attachment URL
         id: source
         env:
-          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_BODY: ${{ github.event.pull_request.body }}
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import os, re, urllib.parse

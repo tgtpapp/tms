@@ -6,8 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { globToRegExp } from './classify-module-scope.mjs';
 
 const moduleId = process.argv[2];
-if (!/^(M(0[1-9]|10)|SA(0[1-9]|10))$/.test(moduleId ?? '')) {
-  console.error('Usage: node module-test-fingerprint.mjs M01|...|M10|SA01|...|SA10');
+if (!/^(M(0[1-9]|10)|SA(0[1-9]|1[01]))$/.test(moduleId ?? '')) {
+  console.error('Usage: node module-test-fingerprint.mjs M01|...|M10|SA01|...|SA11');
   process.exit(2);
 }
 const root = process.cwd();

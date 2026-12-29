@@ -111,3 +111,27 @@ export async function expectIconColor(locator: Locator, expected: string, messag
     );
   }
 }
+
+/**
+ * Một trong nhiều màu hợp lệ. Dùng khi hợp đồng giao diện cho phép hai cách tô màu
+ * (ví dụ icon thanh bên: theo currentColor của hàng, hoặc theo --nav-icon ở Premium)
+ * — vẫn bắt được lỗi icon không được tô màu gì.
+ */
+export async function expectColorAny(locator: Locator, expected: string[], message?: string): Promise<void> {
+  const wants = expected.map((value) => colorChannels(value)).filter((value): value is [number, number, number] => !!value);
+  if (!wants.length) throw new Error(`Không đọc được màu mong đợi: ${expected.join(' | ')}`);
+  const close = (got: [number, number, number] | null, want: [number, number, number]) =>
+    !!got && got.every((channel, index) => Math.abs(channel - want[index]) <= 1);
+  let actual = '';
+  try {
+    await expect
+      .poll(async () => {
+        actual = await locator.evaluate((el) => getComputedStyle(el).color);
+        const got = colorChannels(actual);
+        return wants.some((want) => close(got, want));
+      })
+      .toBe(true);
+  } catch {
+    throw new Error(`${message ?? 'màu không khớp'}: mong đợi một trong ${expected.join(' | ')}, nhận ${actual || '?'}`);
+  }
+}

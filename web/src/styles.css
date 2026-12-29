@@ -5892,3 +5892,5 @@ html[data-mode='dark'] [data-ip-prev='glassy'] .fi[class*='fi-rr-']::before {
 @media (prefers-reduced-motion: reduce) {
   html[data-icon-pack='glassy'] .fi[class*='fi-rr-'] { transition: none !important; }
 }
+
+/* Cloudflare Pages preview refresh: icon AI glass finish */

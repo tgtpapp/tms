@@ -107,8 +107,8 @@ begin
   -- Soft-cancel according to Vexere. Keep trip_id, vehicle history, departure
   -- history, tickets, seat labels, shipments, payments and ledger unchanged.
   if cardinality(coalesce(p_cancel_ids, '{}'::uuid[])) > 0
-     and not app.has_permission('trip.delete') then
-    raise exception 'Không có quyền cập nhật trạng thái hủy chuyến theo Vexere' using errcode = '42501';
+     and not app.has_permission('trip.edit') then
+    raise exception 'Không có quyền điều chỉnh lịch chuyến theo Vexere' using errcode = '42501';
   end if;
 
   foreach v_trip_id in array coalesce(p_cancel_ids, '{}'::uuid[]) loop
@@ -446,8 +446,8 @@ begin
   end if;
 
   -- Hủy mềm theo Vexere nhưng giữ nguyên vé, ghế, thanh toán, phiếu gửi và lịch sử.
-  if cardinality(v_cancel) > 0 and not app.has_permission('trip.delete') then
-    raise exception 'Không có quyền cập nhật trạng thái hủy chuyến theo Vexere' using errcode = '42501';
+  if cardinality(v_cancel) > 0 and not app.has_permission('trip.edit') then
+    raise exception 'Không có quyền điều chỉnh lịch chuyến theo Vexere' using errcode = '42501';
   end if;
   foreach v_trip_id in array v_cancel loop
     if not exists (

@@ -327,6 +327,8 @@ Deno.test("slot TTL và quyết định sweep: stale, no-run, worker-not-active,
     slots,
     opencodeRuns,
     activeBranchNames: new Set(["ai/active-branch", "ai/stale-active-branch"]),
+    opencodeRunsReadable: true,
+    branchRunsReadable: true,
     nowMs: now,
   });
   const byScope = Object.fromEntries(decisions.map(item => [item.scope, item.reason]));
@@ -355,6 +357,7 @@ Deno.test("slot sweep: GitHub unreadable must preserve every stale slot (fail-cl
     opencodeRuns: [],
     activeBranchNames: new Set<string>(),
     opencodeRunsReadable: false,
+    branchRunsReadable: false,
     nowMs: now,
   });
   const byScope = Object.fromEntries(decisions.map(item => [item.scope, item.reason]));

@@ -1242,7 +1242,7 @@ on conflict do nothing;
 update public.trips
    set depart_at = (app.local_today() + 3 + time '23:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
        arrive_at = (app.local_today() + 4 + time '02:00')::timestamp at time zone 'Asia/Ho_Chi_Minh'
- where id = (select v from t.ids where k = 'T16');
+ where id = (select v from t.ids where k = 'T21');
 insert into public.bookings (id, tenant_id, code, channel)
 values ('77777777-7777-7777-7777-777777777777', (select v from t.ids where k = 'A'), 'VEXERE-LAYOUT-TEST', 'vexere');
 insert into public.seat_inventory (
@@ -1252,7 +1252,7 @@ insert into public.seat_inventory (
 values (
   (select v from t.ids where k = 'A'),
   '77777777-7777-7777-7777-777777777777',
-  (select v from t.ids where k = 'T16'),
+  (select v from t.ids where k = 'T21'),
   'A1',
   (select id from public.stops where code = 'HN' limit 1),
   (select id from public.stops where code = 'VT' limit 1),
@@ -1264,28 +1264,28 @@ select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
-    'trip_id', (select v from t.ids where k = 'T16'),
-    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T16')),
-    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T16')),
-    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T16')),
-    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'trip_id', (select v from t.ids where k = 'T21'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T21')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T21')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T21')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T21')),
     'vehicle_id', (select v from t.ids where k = 'X4'),
     'driver1', null
   )), '{}'::uuid[]
 ), 'Vexere áp dụng xe X4 dù ghế A1 không có trên sơ đồ G16');
 reset role;
-select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
   (select v from t.ids where k = 'X4'), 'Xe Vexere được áp dụng đúng');
-select is((select vehicle_type_id from public.trips where id = (select v from t.ids where k = 'T16')),
+select is((select vehicle_type_id from public.trips where id = (select v from t.ids where k = 'T21')),
   (select vehicle_type_id from public.vehicles where id = (select v from t.ids where k = 'X4')),
   'Loại xe được cập nhật theo xe nguồn');
 select is((select count(*)::int from public.seat_inventory
-  where trip_id = (select v from t.ids where k = 'T16') and seat_label = 'A1' and status = 'dat'),
+  where trip_id = (select v from t.ids where k = 'T21') and seat_label = 'A1' and status = 'dat'),
   1, 'Vé ghế A1 và trạng thái đặt vẫn được giữ nguyên');
 select ok(exists (
   select 1 from public.vexere_assignment_conflicts
   where tenant_id = (select v from t.ids where k = 'A')
-    and source_trip_id = (select v from t.ids where k = 'T16')
+    and source_trip_id = (select v from t.ids where k = 'T21')
     and conflict_type = 'seat_layout' and resolved_at is null
     and details -> 'missing_seat_labels' ? 'A1'
 ), 'Ghi cảnh báo sai khác sơ đồ ghế, không chặn đồng bộ');

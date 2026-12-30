@@ -26,8 +26,8 @@ interface Row {
   route: { id: string | null; dir: Dir; newName?: string; newCode?: string } | null;
   trip: Trip | null; v: Veh | null; e: Staff | null; addV: string | null; addE: string | null;
   curV: string; curE: string; same: boolean; ok: boolean; st: string; tone: 'ok' | 'warn' | 'bad' | 'muted';
-  /** del: giờ không có tài xế → xóa (hủy) chuyến; reopen: chuyến đã xóa trước đó, nay có tài xế → khôi phục rồi cập nhật */
-  del?: boolean; reopen?: Trip | null;
+  /** del: Vexere ghi rõ Hủy; unassigned: Vexere xác nhận thiếu xe/lái nhưng chuyến vẫn hoạt động */
+  del?: boolean; unassigned?: boolean; reopen?: Trip | null;
 }
 
 const TZ = 'Asia/Ho_Chi_Minh';
@@ -187,15 +187,24 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         if (trip) { r.ok = true; r.del = true; r.st = 'Vexere xác nhận Hủy: cập nhật trạng thái chuyến, giữ nguyên vé / hàng / lịch sử'; r.tone = 'warn'; }
         else { r.ok = true; r.same = true; r.st = goneMatch.value ? 'Chuyến đã Hủy đúng theo Vexere' : 'Vexere xác nhận Hủy; TMS chưa có chuyến tương ứng'; r.tone = 'muted'; }
       }
-      else if (!it.lai) {
-        // Chỉ snapshot Vexere có nhãn xác nhận rõ "Chưa xếp lái" mới được xem là lệnh hủy.
-        // Ô trống trong Excel/CSV không đồng nghĩa với yêu cầu hủy chuyến.
-        const explicitUnassigned = isExplicitVexereUnassignedDriver(src, it);
-        if (!explicitUnassigned) { r.st = 'Thiếu lái xe nhưng nguồn không xác nhận "Chưa xếp lái": không hủy chuyến'; r.tone = 'bad'; }
-        else if (!trip) { r.st = 'Vexere xác nhận chưa xếp lái: không tạo chuyến'; r.tone = 'muted'; }
-        else { r.ok = true; r.del = true; r.st = 'Vexere xác nhận hủy: cập nhật trạng thái chuyến, giữ nguyên vé / hàng / lịch sử'; r.tone = 'warn'; }
-      }
       else if ((it.bks && !vOk) || (it.lai && !eOk)) r.st = `Có ${[it.bks && !vOk && 'xe', it.lai && !eOk && 'lái xe'].filter(Boolean).join(', ')} không khớp danh sách, nhập tay`;
+      else if (!it.bks || !it.lai) {
+        // "Chưa xếp xe/lái" là trạng thái phân công, không phải trạng thái Hủy chuyến.
+        // Chỉ chấp nhận ô trống có nhãn xác nhận rõ từ Vexere; Excel/CSV trống vẫn BLOCKED.
+        const noVehicleConfirmed = src === 'lịch Vexere' && !it.bks && it.xacNhanChuaXe === true;
+        const noDriverConfirmed = src === 'lịch Vexere' && !it.lai && isExplicitVexereUnassignedDriver(src, it);
+        const confirmed = (!it.bks ? noVehicleConfirmed : true) && (!it.lai ? noDriverConfirmed : true);
+        if (!confirmed) { r.st = 'Thiếu xe/lái nhưng nguồn chưa xác nhận trạng thái Chưa xếp tương ứng'; r.tone = 'bad'; }
+        else if (!trip && !goneMatch.value && !opt.n) { r.st = 'Vexere chưa xếp đủ xe/lái; chưa có chuyến TMS và chưa bật tạo chuyến'; r.tone = 'muted'; }
+        else {
+          r.unassigned = true;
+          r.reopen = !trip ? goneMatch.value : null;
+          r.same = !!trip && trip.vehicle_id === (v?.id ?? null) && (d1?.staff_id ?? null) === (e?.id ?? null);
+          r.ok = !!trip || !!goneMatch.value || opt.n;
+          r.st = 'Vexere xác nhận Chưa xếp xe/lái: cập nhật phân công, giữ trạng thái chuyến và toàn bộ vé / lịch sử';
+          r.tone = 'warn';
+        }
+      }
       else if (!vOk || !eOk) r.st = !vOk && !eOk ? 'Thiếu cả lái xe và xe' : !eOk ? 'Thiếu lái xe: không có lái xe thì xe không chạy được' : 'Thiếu xe: lái xe chưa biết chạy xe nào';
       else {
         r.same = !!(trip && v && e && trip.vehicle_id === v.id && d1?.staff_id === e.id);
@@ -471,7 +480,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     const matched = rows.filter((r) => isSafeAutoApplyRow(r));
     setAutoApplyEnabled(false);
     if (!matched.length) return;
-    const key = [day, ...matched.map((r) => String(r.trip!.id) + ':' + String(r.v!.id) + ':' + String(r.e!.id)).sort()].join('|');
+    const key = [day, ...matched.map((r) => String(r.trip!.id) + ':' + String(r.v?.id ?? '-') + ':' + String(r.e?.id ?? '-')).sort()].join('|');
     if (autoApplyKeyRef.current === key) return;
     autoApplyKeyRef.current = key;
     void apply(matched).then((keepKey) => {
@@ -482,10 +491,11 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     });
   }, [autoApplyEnabled, P, base, src, tripLoading, loadError, busy, rows, day]);
   const nSame = rows.filter((r) => r.same).length;
-  const nDiff = rows.filter((r) => r.ok && r.trip && !r.same && r.st.startsWith('Khác')).length;
+  const nDiff = rows.filter((r) => r.ok && r.trip && !r.same && !r.del).length;
   const nNew = rows.filter((r) => r.ok && !r.trip && !r.reopen).length;
   const nBad = rows.filter((r) => !r.ok && r.tone === 'bad').length;
   const nDel = rows.filter((r) => r.del).length;
+  const nUnassigned = rows.filter((r) => r.ok && r.unassigned).length;
   const cell = (r: Row, k: 'v' | 'e') => {
     const o = k === 'v' ? r.v?.plate : r.e?.full_name, raw = k === 'v' ? r.rb : r.rl, add = k === 'v' ? r.addV : r.addE, cur = k === 'v' ? r.curV : r.curE;
     return (
@@ -502,7 +512,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       <div className="form">
         <div>
           <b>Dán lịch từ Vexere</b>
-          <p className="small muted">Chỉ áp dụng lịch đúng ngày <b>{fmtDate(day)}</b>. Tiện ích tự chọn ngày Vexere, lấy lịch và chuyển vào đây. Các chuyến khớp duy nhất, đủ xe/lái xe sẽ tự cập nhật; dòng mới hoặc có xung đột sẽ chờ xử lý. Cũng hỗ trợ dán bảng từ Excel.</p>
+          <p className="small muted">Chỉ áp dụng lịch đúng ngày <b>{fmtDate(day)}</b>. Tiện ích tự chọn ngày Vexere, lấy lịch và chuyển vào đây. Chuyến khớp duy nhất sẽ theo lịch Vexere; trạng thái Chưa xếp xe/lái chỉ cập nhật phân công, còn Hủy chỉ đổi trạng thái khi nguồn ghi rõ. Cũng hỗ trợ dán bảng từ Excel.</p>
           <textarea rows={8} className="paste-box" value={txt} onChange={(e) => { tabReadSequenceRef.current++; setTabBusy(false); setAutoApplyEnabled(false); setTxt(e.target.value); }} aria-label="Nội dung dán từ Vexere"
                     placeholder="Dán nội dung trang Vexere vào đây: dán xong tự đọc và so sánh với lịch ngày đang xem. Dán lại bao nhiêu lần cũng được." />
           <div className="actions"><button type="button" className="btn small" disabled={tabBusy} onClick={() => void readFromTab()}>{tabBusy ? 'Đang đọc tab kia…' : '⇩ Lấy từ tab Vexere đang mở'}</button></div>
@@ -531,7 +541,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             <div>
               <b>{src}</b> · <b>{rows.length}</b> chuyến · {days.length === 1 ? `ngày ${fmtDate(days[0])}` : `${days.length} ngày (${fmtDate(days[0])} → ${fmtDate(days[days.length - 1])})`}
               <span className="muted small"> · chữ đỏ là chỗ không khớp danh sách, sẽ không được điền; chữ cam là tên / xe mới sẽ được thêm</span>
-              <div className="small">Khớp lịch hiện có <b>{nSame}</b> · Khác lịch hiện có <b className="state-sap_het">{nDiff}</b> · Chuyến mới <b>{nNew}</b> · Hủy mềm (không có tài xế) <b className="state-sap_het">{nDel}</b> · Không áp dụng được <b className="state-het_han">{nBad}</b></div>
+              <div className="small">Khớp lịch hiện có <b>{nSame}</b> · Khác lịch hiện có <b className="state-sap_het">{nDiff}</b> · Chuyến mới <b>{nNew}</b> · Chưa xếp xe/lái <b className="state-sap_het">{nUnassigned}</b> · Hủy theo Vexere <b className="state-sap_het">{nDel}</b> · Không áp dụng được <b className="state-het_han">{nBad}</b></div>
             </div>
             <div className="table-wrap import-tbl">
               <table className="plist">

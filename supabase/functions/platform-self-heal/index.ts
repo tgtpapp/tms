@@ -463,6 +463,7 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
       .select("kind,scope,run_id,issue_number,claimed_at").is("released_at", null).limit(200);
     if (error) return { released: 0, error: "slot_read_failed" };
     const slots = (activeSlots ?? []) as Array<{ kind: string; scope: string; run_id: string | null; issue_number: number | null; claimed_at: string }>;
+    if (slots.length === 0) return { released: 0 };
 
     // Run OpenCode gần đây (một lượt đọc dùng cho mọi slot).
     let opencodeRuns: WorkflowRunLite[] = [];

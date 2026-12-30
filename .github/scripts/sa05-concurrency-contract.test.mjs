@@ -182,3 +182,16 @@ test("Deep Scan tự tiếp tục: lease chống quét trùng, vòng lặp resum
   assert.match(selfHealing, /action:'scan_cancel'/, "UI phải gọi được Cancel thật");
   assert.match(selfHealing, /force_fresh:opts\?\.forceFresh===true/, "Rescan phải ép quét tươi không adopt checkpoint cũ");
 });
+
+
+test("module task status refresh phải CAS để Emergency Stop không bị poll ghi đè", () => {
+  const start = edgeFunction.indexOf("async function refreshModuleTaskStatus(");
+  const end = edgeFunction.indexOf("async function handleRequest", start);
+  const refresh = edgeFunction.slice(start, end);
+  assert.match(refresh, /\\.in\\("status", \\["queued", "dispatching", "running", "success"\\]\\)/,
+    "mọi status refresh phải chỉ ghi khi run còn ở trạng thái được phép");
+  assert.match(refresh, /terminal_state_preserved: true/,
+    "khi CAS thua race phải đọc và trả terminal state hiện tại");
+  assert.equal((refresh.match(/persistModuleTaskStatus\\(/g) ?? []).length, 6,
+    "mọi nhánh cập nhật module task phải đi qua helper CAS");
+});

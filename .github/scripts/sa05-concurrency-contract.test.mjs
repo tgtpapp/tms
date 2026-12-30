@@ -214,3 +214,22 @@ test("Deep Scan tự tiếp tục: lease chống quét trùng, vòng lặp resum
   assert.match(selfHealing, /action:'scan_cancel'/, "UI phải gọi được Cancel thật");
   assert.match(selfHealing, /force_fresh:opts\?\.forceFresh===true/, "Rescan phải ép quét tươi không adopt checkpoint cũ");
 });
+
+
+test("status action không được suy diễn lỗi DB/checkpoint hoặc trang GitHub bị cắt thành kết quả thiếu", () => {
+  const start = edgeFunction.indexOf('if (action === "status") {');
+  const end = edgeFunction.indexOf('if (action === "scan")', start);
+  const status = edgeFunction.slice(start, end);
+  assert.match(status, /if \(existingError\) return json\(502/,
+    "lỗi đọc run row phải khác 404 không tìm thấy");
+  assert.match(status, /checkpointReadError/,
+    "lỗi đọc checkpoint phải được nhận diện");
+  assert.match(status, /if \(checkpointReadError\) return json\(502/,
+    "không được đánh dấu scan failure khi chưa đọc được checkpoint");
+  assert.match(status, /total_count\?: number/,
+    "status worker phải đọc tổng số workflow run");
+  assert.match(status, /page === 3 && pageRuns\.length === OPENCODE_STATUS_PAGE_SIZE/,
+    "trang worker cuối bị cắt phải fail-closed");
+  assert.ok(!status.includes("if (matching.length || pageRuns.length"),
+    "không được dừng phân trang sau khi chỉ thấy một phần run khớp");
+});

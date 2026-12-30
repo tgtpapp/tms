@@ -4,42 +4,47 @@ Tài liệu này chỉ quy định cơ chế tự sửa lỗi của AI Self-Heal
 
 ## 1. Quy trình bắt buộc
 
-1. **Xác minh lỗi trước khi sửa**
+1. **Đọc quy tắc trước khi làm**
+   - Đọc đầy đủ theo thứ tự: `CLAUDE.md` → `AGENTS.md` → `docs/MODULE-REGISTRY.md` và hướng dẫn module → `docs/TEST_ENVIRONMENT.md` → test/acceptance criteria liên quan.
+   - Ghi nhận tài liệu đã đọc, app/module scope và tier kiểm thử dự kiến trước khi đọc/sửa source hoặc giao việc cho worker. Thiếu tài liệu hoặc có xung đột thì BLOCKED đúng phạm vi, không đoán.
+
+2. **Xác minh lỗi trước khi sửa**
    - Kiểm tra bằng chứng phát hiện, xác định lỗi còn tồn tại và có thể tái hiện hoặc xác minh độc lập.
    - Phân biệt lỗi thực tế với cảnh báo giả, lỗi môi trường tạm thời và lỗi đã được xử lý.
    - Không sửa khi chưa có đủ bằng chứng về lỗi.
 
-2. **Phân tích nguyên nhân**
+3. **Phân tích nguyên nhân**
    - Tìm nguyên nhân gốc, không chỉ che triệu chứng.
    - Xác định phạm vi file, thành phần và phụ thuộc trực tiếp bị ảnh hưởng.
    - Ghi lại giả thuyết, bằng chứng và hướng sửa dự kiến trước khi thay đổi.
 
-3. **Tạo nhánh sửa riêng**
+4. **Tạo nhánh sửa riêng**
    - Mỗi nhiệm vụ sửa có nhánh làm việc riêng, tách biệt với `main` và các nhiệm vụ khác.
    - Không sửa trực tiếp trên `main`.
    - Lưu dấu mốc trạng thái trước khi sửa để có thể đối chiếu và khôi phục nhánh sửa khi cần.
 
-4. **Sửa lỗi**
+5. **Sửa lỗi**
    - Chỉ thay đổi phần trực tiếp liên quan đến nguyên nhân đã xác minh.
    - Không tự ý refactor hoặc mở rộng sang lỗi/phân hệ không liên quan.
    - Ghi nhận thay đổi gắn với mã nhiệm vụ/lỗi để chống xử lý trùng.
 
-5. **Kiểm thử sau sửa**
-   - Chạy kiểm tra phù hợp với phần thay đổi, tối thiểu phải xác minh lỗi gốc đã hết.
-   - Chạy các kiểm thử hồi quy trực tiếp bị ảnh hưởng.
+6. **Kiểm thử sau sửa**
+   - Chạy test trong môi trường TEST cô lập bằng CLI `.github/scripts/test-env/cli.mjs` với tier phù hợp (`unit`, `edge`, `db`, `e2e` hoặc `all`); không dùng Production làm test environment.
+   - Chạy các kiểm thử hồi quy trực tiếp bị ảnh hưởng và required CI gate cho đúng commit.
+   - Quick check/typecheck/build chỉ là kiểm tra sớm, không thay thế TEST/CI và không đủ điều kiện kết thúc thành công.
    - Không được bỏ test, nới assertion, tắt gate hoặc giả lập kết quả để biến kiểm thử thất bại thành thành công.
 
-6. **Tiếp tục sửa khi kiểm thử thất bại**
+7. **Tiếp tục sửa khi kiểm thử thất bại**
    - Đọc đầy đủ log và kết quả kiểm thử mới nhất.
    - Xác định lỗi còn lại hoặc lỗi mới do thay đổi vừa rồi gây ra.
    - Cập nhật phân tích nguyên nhân, sửa trên chính nhánh nhiệm vụ và chạy lại kiểm thử liên quan.
    - Không kết thúc nhiệm vụ chỉ vì lần sửa đầu tiên thất bại; tiếp tục trong giới hạn vòng sửa, thời gian và tài nguyên đã được cấu hình.
    - Không lặp lại cùng một cách sửa hoặc cùng giả thuyết đã chứng minh là không hiệu quả.
 
-7. **Kết thúc nhiệm vụ**
-   - Chỉ đánh dấu sửa thành công khi lỗi gốc đã được xác minh hết và các kiểm thử bắt buộc đều đạt.
-   - Lưu kết quả, log, số vòng sửa, thời gian, tài nguyên và trạng thái kiểm thử.
-   - Nếu đạt yêu cầu, giữ thay đổi trong nhánh sửa riêng để chờ quy trình xem xét tiếp theo; không tự merge hoặc triển khai Production.
+8. **Kết thúc nhiệm vụ**
+   - Chỉ đánh dấu sửa thành công khi lỗi gốc đã được xác minh hết, TEST tier phù hợp và CI của đúng SHA đều PASS.
+   - Lưu tài liệu đã đọc, SHA, môi trường/ID, tier/lệnh, kết quả job, log/artifact, số vòng sửa, thời gian, tài nguyên và trạng thái kiểm thử.
+   - Nếu TEST/CI chưa chạy hoặc chưa hoàn tất, trạng thái là NOT RUN/BLOCKED; không báo PASS. Nếu đạt yêu cầu, giữ thay đổi trong nhánh sửa riêng/Draft PR theo workflow được cấp; không tự merge hoặc triển khai Production.
 
 ## 2. Theo dõi và giới hạn
 

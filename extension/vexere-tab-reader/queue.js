@@ -118,11 +118,20 @@ async function parse(res) {
 }
 
 /** Cầu nối đọc / ghi dữ liệu cho lib/tabImport.js: đi qua REST với token của người đăng nhập (RLS áp dụng) */
+export function postgrestFilter(key, value) {
+  if (Array.isArray(value)) {
+    const values = value.map((item) => encodeURIComponent(String(item))).join(',');
+    return `${key}=in.(${values})`;
+  }
+  return `${key}=eq.${encodeURIComponent(String(value))}`;
+}
+
+/** Cầu nối đọc / ghi dữ liệu cho lib/tabImport.js: mảng phải dùng PostgREST in.(...), không phải eq. */
 function makeDb(s) {
   const hdr = () => ({ ...KEY_HDR, Authorization: `Bearer ${s.access_token}` });
   return {
     async select(table, cols, eq = {}) {
-      const q = [`select=${encodeURIComponent(cols)}`, ...Object.entries(eq).map(([k, v]) => `${k}=eq.${encodeURIComponent(String(v))}`)];
+      const q = [`select=${encodeURIComponent(cols)}`, ...Object.entries(eq).map(([k, v]) => postgrestFilter(k, v))];
       return parse(await fetch(`${CONFIG.url}/rest/v1/${table}?${q.join('&')}`, { headers: hdr() }));
     },
     async rpc(fn, args) {

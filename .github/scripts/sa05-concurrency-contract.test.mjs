@@ -10,7 +10,7 @@ const slotsModule = readFileSync(`${root}supabase/functions/platform-self-heal/s
 const dispatchCore = readFileSync(`${root}supabase/functions/platform-self-heal/dispatch-core.ts`, "utf8");
 const scanCheckpoint = readFileSync(`${root}supabase/functions/platform-self-heal/scan-checkpoint.ts`, "utf8");
 const migration = readFileSync(`${root}supabase/migrations/20270115000000_sa05_slot_reservations_and_scan_checkpoints.sql`, "utf8");
-const slotSweepRemovalMigration = readFileSync(`${root}supabase/migrations/20270117000000_sa05_disable_blind_slot_ttl_sweep.sql`, "utf8");
+const slotSweepRemovalMigration = readFileSync(`${root}supabase/migrations/20270120000000_sa05_disable_blind_slot_ttl_sweep.sql`, "utf8");
 
 const ALL_SA05_WORKFLOWS = [
   "tms-self-heal-worker.yml",

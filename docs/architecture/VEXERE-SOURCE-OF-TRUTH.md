@@ -10,6 +10,7 @@
 - TMS phải nhận thay đổi ngày, tuyến/chiều, giờ, xe, lái xe, phụ xe (nếu nguồn cung cấp), chuyến mới, hủy và mở lại theo snapshot Vexere hợp lệ.
 - Quy tắc điều hành nội bộ TMS không được tự ý giữ lịch cũ hoặc ghi đè lịch nguồn.
 - Khi lịch chuyến thay đổi, giữ nguyên vé, ghế, hành khách, thanh toán, công nợ, phiếu gửi, ledger, webhook/payment references và lịch sử. Không xóa vé/giao dịch, không đổi ghế hoặc hoàn tiền tự động.
+- "Chưa xếp xe" / "Chưa xếp lái" là trạng thái phân công, không phải Hủy: gỡ đúng trường xe/lái thiếu, giữ chuyến hoạt động. Chỉ trạng thái **Hủy** tường minh mới hủy chuyến; dòng vắng snapshot hoặc ô trống không xác nhận không được suy diễn.
 - Hủy/mở lại là cập nhật trạng thái chuyến, không xóa bản ghi.
 - Không ghép theo giờ gần nhất. Nếu không có ID chuyến ổn định và bộ khóa không xác định duy nhất, BLOCKED dòng mơ hồ, không đoán.
 - Xung đột sơ đồ ghế khi đổi xe có vé phải giữ nguyên vé/ghế; nếu không thể thỏa cả hai, BLOCKED rõ lý do thay vì âm thầm bỏ qua hoặc làm hỏng vé.

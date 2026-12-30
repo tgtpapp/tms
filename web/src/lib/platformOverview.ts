@@ -776,7 +776,7 @@ export function activityDailyCounts(entries: ActivityEntry[], fromMs: number, no
 export function buildOverview(
   sources: OverviewSources,
   limits: { dbLimitMb: number; fileLimitMb: number },
-  nowMs: number = Date.now(),
+  nowMs: number = Number.isFinite(Date.parse(sources.now)) ? Date.parse(sources.now) : Date.now(),
 ): OverviewData {
   const nowIso = sources.now;
   const statsMap = new Map<string, unknown>();

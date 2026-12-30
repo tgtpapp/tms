@@ -6,6 +6,7 @@ import { useMemo, useState, type ComponentType } from 'react';
 import { config } from '../config';
 import { isDark, PRESETS, useUi } from '../lib/theme';
 import { supabase } from '../lib/supabase';
+import { AppIcon } from '../components/MenuIcon';
 import { SuperAdminOverview } from './SuperAdminOverview';
 import { SuperAdminTenants } from './SuperAdminTenants';
 import { SuperAdminInfrastructure } from './SuperAdminInfrastructure';
@@ -23,35 +24,35 @@ const NAV_GROUPS: { label: string; items: { key: Tab; label: string; hint: strin
   {
     label: 'Tổng quan',
     items: [
-      { key: 'overview', label: 'Tổng quan nền tảng', hint: 'Sức khỏe hệ thống và chỉ số vận hành', icon: '◫' },
+      { key: 'overview', label: 'Tổng quan nền tảng', hint: 'Sức khỏe hệ thống và chỉ số vận hành', icon: 'chart-histogram' },
     ],
   },
   {
     label: 'Quản trị doanh nghiệp',
     items: [
-      { key: 'tenants', label: 'Quản lý doanh nghiệp', hint: 'Tạo, kích hoạt và quản lý nhà xe', icon: '▦' },
-      { key: 'accounts', label: 'Tài khoản Super Admin', hint: 'Quản lý tài khoản và quyền nền tảng', icon: '♙' },
-      { key: 'audit', label: 'Nhật ký kiểm toán', hint: 'Theo dõi thao tác và lịch sử thay đổi', icon: '≋' },
+      { key: 'tenants', label: 'Quản lý doanh nghiệp', hint: 'Tạo, kích hoạt và quản lý nhà xe', icon: 'building' },
+      { key: 'accounts', label: 'Tài khoản Super Admin', hint: 'Quản lý tài khoản và quyền nền tảng', icon: 'users' },
+      { key: 'audit', label: 'Nhật ký kiểm toán', hint: 'Theo dõi thao tác và lịch sử thay đổi', icon: 'clipboard-list' },
     ],
   },
   {
     label: 'Hạ tầng & dịch vụ',
     items: [
-      { key: 'infrastructure', label: 'Quản lý hạ tầng', hint: 'Giao diện, máy chủ, cơ sở dữ liệu và lưu trữ', icon: '⌘' },
-      { key: 'migration', label: 'Trung tâm di dời server', hint: 'Lập kế hoạch, kiểm tra và theo dõi di dời', icon: '⇄' },
+      { key: 'infrastructure', label: 'Quản lý hạ tầng', hint: 'Giao diện, máy chủ, cơ sở dữ liệu và lưu trữ', icon: 'computer' },
+      { key: 'migration', label: 'Trung tâm di dời server', hint: 'Lập kế hoạch, kiểm tra và theo dõi di dời', icon: 'route' },
     ],
   },
   {
     label: 'Tài chính nền tảng',
     items: [
-      { key: 'wallet', label: 'TMS Wallet & SMS', hint: 'Số dư nền tảng, nạp tiền và chi phí OTP SMS', icon: '₫' },
+      { key: 'wallet', label: 'TMS Wallet & SMS', hint: 'Số dư nền tảng, nạp tiền và chi phí OTP SMS', icon: 'wallet' },
     ],
   },
   {
     label: 'AI & tự động hóa',
     items: [
-      { key: 'ai_models', label: 'Nhà cung cấp & mô hình AI', hint: 'Danh mục mô hình và thứ tự dự phòng', icon: '✳' },
-      { key: 'self_healing', label: 'AI Self-Healing', hint: 'Giám sát, sửa lỗi có kiểm soát và lịch chạy', icon: '⟳' },
+      { key: 'ai_models', label: 'Nhà cung cấp & mô hình AI', hint: 'Danh mục mô hình và thứ tự dự phòng', icon: 'network' },
+      { key: 'self_healing', label: 'AI Self-Healing', hint: 'Giám sát, sửa lỗi có kiểm soát và lịch chạy', icon: 'refresh' },
     ],
   },
 ];
@@ -150,7 +151,7 @@ export function SuperAdminControlCenter() {
             <span className="sa-sidebar-status"><i /> HỆ THỐNG</span>
           </div>
           <label className="sa-nav-search">
-            <span aria-hidden="true">⌕</span>
+            <AppIcon name="search" size={18} />
             <input
               type="search"
               aria-label="Tìm chức năng"
@@ -174,7 +175,7 @@ export function SuperAdminControlCenter() {
                     title={item.hint}
                     onClick={() => setTab(item.key)}
                   >
-                    <span className="sa-nav-icon" aria-hidden="true">{item.icon}</span>
+                    <span className="sa-nav-icon" aria-hidden="true"><AppIcon name={item.icon} size={20} /></span>
                     <span className="sa-nav-label">{item.label}</span>
                     {tab === item.key && <span className="sa-nav-indicator" />}
                   </button>

@@ -17,13 +17,20 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
         task.write_text("Fix the root cause", encoding="utf-8")
         return task
 
-    def test_exactly_ten_unique_free_opencode_chat_models(self):
+    def test_excludes_models_confirmed_quota_exhausted_or_unavailable(self):
         models = MODULE.FREE_MODEL_PRIORITY
-        self.assertEqual(len(models), 10)
-        self.assertEqual(len(set(models)), 10)
-        self.assertEqual(models[0], "opencode/deepseek-v4.1-flash-free")
-        self.assertNotIn("opencode/subq-savant-1.4-free", models)
-        self.assertNotIn("opencode/jev-1.13-free", models)
+        self.assertEqual(len(models), 3)
+        self.assertEqual(len(set(models)), 3)
+        excluded = {
+            "opencode/deepseek-v4.1-flash-free",
+            "opencode/mimo-v2.6-flash-free",
+            "opencode/hy4-flash-free",
+            "opencode/big-pickle",
+            "opencode/tidepool-alpha-free",
+            "opencode/muse-ember-1.1-free",
+            "opencode/nemotron-3.5-super-vl-free",
+        }
+        self.assertTrue(excluded.isdisjoint(models))
         self.assertTrue(all(model.startswith("opencode/") for model in models))
         self.assertFalse(any(
             token in model.lower()

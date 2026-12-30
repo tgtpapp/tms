@@ -639,6 +639,7 @@ cross join (values
 ) as v(role, staff_id)
 where t.id = (select v from t.ids where k = 'T20');
 
+reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(

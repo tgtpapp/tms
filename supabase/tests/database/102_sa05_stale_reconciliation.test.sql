@@ -90,6 +90,9 @@ select is(
   (select count(*) from public.platform_self_heal_runs_reconcile_stale()),
   2::bigint, 'Khi worker không còn active, 2 pending stale được đối soát');
 select is(
+  (select count(*) from public.platform_self_heal_runs_reconcile_stale()),
+  0::bigint, 'Sau khi đã đối soát hết pending stale, lần chạy kế tiếp idempotent');
+select is(
   (select count(*) from public.platform_self_heal_runs where status = 'failure' and details ? 'reconcile_reason'),
   5::bigint, 'Đúng 5 run được đối soát sau khi hết bằng chứng worker live');
 

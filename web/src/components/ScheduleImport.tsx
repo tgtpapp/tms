@@ -50,8 +50,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   const loadError = baseError ?? tripError;
   const [trips, setTrips] = useState<Trip[]>([]);
   const [crew, setCrew] = useState<Crew[]>([]);
-  const [gone, setGone] = useState<Trip[]>([]);          // chuyến đã hủy cùng ngày (để khôi phục khi có tài xế lại)
-  const [busyTrips, setBusyTrips] = useState<Set<string>>(new Set());   // chuyến đã có vé / hàng: không xóa
+  const [gone, setGone] = useState<Trip[]>([]);          // chuyến đã hủy cùng ngày (để khôi phục theo Vexere)
   const [pick, setPick] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [tabBusy, setTabBusy] = useState(false);
@@ -101,17 +100,11 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const list = all.filter((x) => x.status === 'mo');
       if (all.length) {
         const ids = all.map((x) => x.id);
-        const [c, si, sh] = await Promise.all([
-          supabase.from('trip_crew').select('trip_id, role, staff_id, active').in('trip_id', ids).eq('active', true),
-          supabase.from('seat_inventory').select('trip_id').in('trip_id', ids).in('status', ['giu', 'dat', 'da_tt', 'cho_xep']),
-          supabase.from('shipments').select('trip_id').in('trip_id', ids),
-        ]);
+        const c = await supabase.from('trip_crew').select('trip_id, role, staff_id, active').in('trip_id', ids).eq('active', true);
         if (!active) return;
-        const failed = [c, si, sh].find((x) => x.error);
-        if (failed?.error) { setTripError(`Không tải đủ tổ lái/vé/hàng để kiểm tra an toàn: ${failed.error.message}`); setTripLoading(false); return; }
+        if (c.error) { setTripError(`Không tải được tổ lái: ${c.error.message}`); setTripLoading(false); return; }
         setCrew((c.data ?? []) as Crew[]);
-        setBusyTrips(new Set([...(si.data ?? []), ...(sh.data ?? [])].map((x) => (x as { trip_id: string }).trip_id)));
-      } else { setCrew([]); setBusyTrips(new Set()); }
+      } else { setCrew([]); }
       if (!active) return;
       setTrips(list);
       setGone(all.filter((x) => x.status === 'huy'));
@@ -218,7 +211,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     // Chỉ dòng Vexere có chỉ thị trạng thái rõ ràng mới được phép hủy/mở lại.
     // Điều này tránh snapshot thiếu trang/thiếu tuyến làm mất lịch và không đụng dữ liệu vé/hàng.
     return out;
-  }, [P, base, trips, crew, opt, day, gone, busyTrips, src]);
+  }, [P, base, trips, crew, opt, day, gone, src]);
 
   // mặc định chọn các dòng cần áp dụng (bỏ dòng đã khớp)
   useEffect(() => { setPick(new Set(rows.map((r, i) => (r.ok && !r.same ? i : -1)).filter((i) => i >= 0))); }, [rows]);

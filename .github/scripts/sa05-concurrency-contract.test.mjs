@@ -216,10 +216,14 @@ test("OpenCode issue-agent phải finalize module task bằng OIDC và CAS kể 
     "finalizer phải CAS và không ghi đè terminal state");
   assert.ok(edgeFunction.includes("findOpenDraftModuleTaskPullRequest"),
     "chỉ đánh dấu success khi xác minh được Draft PR mở");
+  assert.ok(edgeFunction.includes("not_module_task: true"),
+    "generic OpenCode tasks không có module task row phải được bỏ qua an toàn");
   const callback = issueAgentWorkflow.slice(issueAgentWorkflow.indexOf("Report module task terminal status to SA05"));
   assert.match(callback, /if: always\(\)/, "callback phải chạy kể cả job failure/cancelled");
   assert.match(callback, /WORKER_RESULT: \$\{\{ job\.status \}\}/,
     "callback phải gửi kết quả terminal thật của job");
   assert.match(callback, /module_task_finalize/,
     "callback phải gọi đúng action module_task_finalize");
+  assert.match(callback, /not_module_task == true/,
+    "callback phải cho phép generic OpenCode issue-agent task không có module task row");
 });

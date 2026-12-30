@@ -164,3 +164,67 @@ Không suy ra `HEALTHY` chỉ vì RPC quản trị gọi thành công. Không d�
 ## 9. Những điều tài liệu này không xác nhận
 
 Tài liệu này **không xác nhận** đã provision domain/Pages cho từng nhà xe, đã bật DNS/TLS tự động, đã có replication dữ liệu SV1→SV2, đã kiểm thử failover, hoặc đã restore backup thành công. Các kết luận đó chỉ được cập nhật khi có bằng chứng từ code, cấu hình và lần kiểm thử/deploy thực tế.
+
+
+## 10. Định hướng tham khảo: 7 năng lực AI cho TMS
+
+> **Phạm vi:** Đây là lớp định hướng công nghệ để học hỏi và đánh giá ý tưởng. Việc ghi vào bản đồ trực hệ không đồng nghĩa đã có module, đã tích hợp provider, đã cấp quyền hoặc được phê duyệt triển khai. Không mở rộng phạm vi sản phẩm chỉ vì các năng lực dưới đây được liệt kê.
+
+### 10.1 AI Agent – Trợ lý điều hành
+
+- Hiểu yêu cầu bằng ngôn ngữ tự nhiên và hỗ trợ người dùng tra cứu nghiệp vụ.
+- Có thể gọi công cụ/API được cho phép để thực hiện tác vụ; phải kiểm tra quyền ở backend.
+- Với thao tác nhạy cảm (thanh toán, công nợ, điều chỉnh vé, phân công hoặc thay đổi dữ liệu), yêu cầu xác nhận phù hợp và lưu audit.
+- Phải trình bày nguồn dữ liệu, kết quả và những phần chưa chắc chắn; không tự bịa dữ liệu.
+
+### 10.2 AI dự báo và phân tích
+
+- Học hỏi ứng dụng dự báo doanh thu, nhu cầu hành khách, lượng vé, tải chuyến và xu hướng vận hành.
+- Hiển thị khoảng thời gian, dữ liệu đầu vào, độ tin cậy và sai số khi có thể đo lường.
+- Không trình bày dự báo như số liệu thực tế hoặc cam kết chắc chắn.
+
+### 10.3 AI giám sát vận hành
+
+- Nghiên cứu phát hiện bất thường từ GPS, trạng thái chuyến, thiết bị và dữ liệu camera khi có nguồn hợp lệ.
+- Ưu tiên cảnh báo có giải thích, mức độ và bằng chứng; có cơ chế người vận hành xác minh.
+- Không khẳng định có giám sát thời gian thực nếu chưa có thiết bị, luồng dữ liệu và telemetry tương ứng.
+
+### 10.4 AI đọc hiểu chứng từ
+
+- Tham khảo OCR/Document AI để trích xuất thông tin từ ảnh, PDF, Excel và biểu mẫu.
+- Kết quả trích xuất phải có bước kiểm tra/đối chiếu, chỉ rõ trường không chắc chắn và giữ liên kết tới tài liệu nguồn.
+- Không tự động ghi sổ hoặc phát hành chứng từ khi chưa qua quy trình kiểm soát nghiệp vụ hiện hành.
+
+### 10.5 AI hỗ trợ tối ưu điều hành
+
+- Nghiên cứu đề xuất phương án phân bổ xe, tài xế, lịch và chuyến dựa trên ràng buộc nghiệp vụ.
+- Phải giải thích tiêu chí, ràng buộc và tác động của đề xuất; người có thẩm quyền quyết định.
+- Không tự động điều phối khi chưa có dữ liệu đủ tin cậy và phê duyệt rõ ràng.
+
+### 10.6 AI hỗ trợ phát triển phần mềm
+
+- Tham khảo coding agent có khả năng đọc repository, lần theo luồng xử lý, đề xuất/sửa lỗi và chạy kiểm thử.
+- Mọi thay đổi phải theo quy trình Git, review, CI và tiêu chí nghiệm thu của repository.
+- Agent không được tự ý đưa secret vào prompt/log, bỏ qua kiểm thử hoặc triển khai Production ngoài quyền được cấp.
+
+### 10.7 AI phân tích dữ liệu doanh nghiệp
+
+- Hỗ trợ hỏi đáp dữ liệu doanh nghiệp bằng ngôn ngữ tự nhiên, tạo phân tích và giải thích chỉ số.
+- Truy vấn phải tuân thủ tenant isolation, RLS/RBAC và quyền của người dùng hiện tại.
+- Câu trả lời cần nêu kỳ dữ liệu, nguồn và thời điểm cập nhật; không để AI vượt quyền truy cập dữ liệu.
+
+### 10.8 Cách thể hiện trên bản đồ trực hệ
+
+- Có thể gom 7 năng lực vào một nhóm tham khảo **AI Capabilities**, liên kết tới các nguồn dữ liệu/dịch vụ AI thực tế chỉ khi đã xác minh.
+- Phân biệt rõ EXISTING (đã có bằng chứng code và vận hành), PILOT (đang thử nghiệm có phạm vi), PLANNED (định hướng được phê duyệt), REFERENCE (ý tưởng tham khảo) và UNKNOWN (chưa đủ thông tin).
+- Không hiển thị provider/model, kết nối, trạng thái hoạt động hoặc luồng dữ liệu AI như đã triển khai nếu chưa có bằng chứng.
+- Không tạo module mới, thay đổi kiến trúc hoặc kích hoạt tích hợp chỉ bằng việc bổ sung mục tham khảo này.
+
+### 10.9 Nguyên tắc lựa chọn công nghệ AI
+
+1. Ưu tiên giá trị nghiệp vụ và khả năng giảm thao tác thực tế.
+2. AI phải hiểu ngữ cảnh và dữ liệu TMS, không chỉ là chatbot chung.
+3. Có kiểm chứng kết quả, khả năng truy vết nguồn và cơ chế xử lý khi AI sai.
+4. Bảo vệ dữ liệu tenant, thông tin cá nhân, chứng từ và bí mật hệ thống.
+5. Đánh giá chi phí, độ trễ, độ tin cậy, khả năng thay provider và mức độ phụ thuộc nhà cung cấp.
+6. Chỉ triển khai khi có yêu cầu/phê duyệt riêng và tiêu chí nghiệm thu rõ ràng.

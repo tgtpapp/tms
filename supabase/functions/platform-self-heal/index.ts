@@ -496,9 +496,12 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
       .filter((branch): branch is string => Boolean(branch)));
     const workerTitlesReadable = activeWorkerRuns !== null
       && activeWorkerRuns.every(workerRun => workerBranchFromTitle(workerRun.display_title ?? "") !== null);
-    const activeOpenCodeTitlesReadable = opencodeRuns.every(run => run.status === "completed"
-      || (String(run.display_title ?? "").startsWith(OPENCODE_RUN_TITLE_PREFIX)
-        && /^[1-9][0-9]*$/.test(String(run.display_title ?? "").slice(OPENCODE_RUN_TITLE_PREFIX.length))));
+    const activeOpenCodeTitlesReadable = opencodeRuns.every(run => {
+      const title = String(run.display_title ?? "");
+      const prefix = "TMS AI Code Agent · ";
+      return run.status === "completed"
+        || (title.startsWith(prefix) && /^[1-9][0-9]*$/.test(title.slice(prefix.length)));
+    });
     const githubReadable = opencodeRunsReadable && workerTitlesReadable && activeOpenCodeTitlesReadable;
     // Never fall back to a blind SQL TTL sweep: queued workflows can wait behind
     // GitHub concurrency groups longer than job timeout. Preserve slots if evidence

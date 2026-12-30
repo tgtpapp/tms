@@ -391,7 +391,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     const newTrips: { id: string; route_id: string; direction: Dir; service_date: string; depart_time: string; note: string | null }[] = [];
     const errs: string[] = [], cancelIds: string[] = [], reopenIds: string[] = [];
     const madeE: string[] = [], madeV: string[] = [], madeR: string[] = [];
-    let assignmentUnconfirmed = false, writeCommitted = false;
+    let assignmentUnconfirmed = false, writeCommitted = false, successN = 0, failedN = 0;
     const routeIds = new Map<string, string>(), vehIds = new Map<string, string>(), empIds = new Map<string, string>();
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
     const pickType = (cho: number) => {
@@ -473,66 +473,81 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         if (!Array.isArray(res) || res.length !== plan.length) {
           throw new Error('RPC trả về ' + (Array.isArray(res) ? res.length : 'không hợp lệ') + ' kết quả cho ' + plan.length + ' phân công; chưa xác nhận được việc ghi lịch');
         }
+        const successfulPlan: typeof plan = [];
         for (const p of plan) {
           const x = res.find((item) => item.trip_id === p.trip_id);
           if (!x || x.ok !== true) {
             errs.push(p.label + ': ' + (x?.error ?? 'RPC không xác nhận lưu phân công'));
             continue;
           }
+          successfulPlan.push(p);
           if (x.warnings?.length) warnN++;
         }
+        successN = successfulPlan.length;
+        failedN = plan.length - successN;
+        // Vexere commits successful rows independently. Re-read those rows even if
+        // another source row failed; never label the whole batch as rolled back.
+        const hasVexereCommit = src === 'lịch Vexere'
+          && (successfulPlan.length > 0 || cancelIds.length > 0 || reopenIds.length > 0 || newTrips.length > 0);
+        if (hasVexereCommit || !errs.length) writeCommitted = true;
+        const verifyPlan = src === 'lịch Vexere' ? successfulPlan : (errs.length ? [] : plan);
+        if (verifyPlan.length) {
+          const ids = verifyPlan.map((p) => p.trip_id);
+          const [savedTrips, savedCrew] = await Promise.all([
+            supabase.from('trips').select('id, vehicle_id, status').in('id', ids),
+            supabase.from('trip_crew').select('trip_id, staff_id, role, active').in('trip_id', ids).eq('active', true),
+          ]);
+          if (savedTrips.error || savedCrew.error) {
+            throw new Error('RPC đã trả kết quả nhưng không đọc xác nhận được lịch sau khi ghi: ' + ((savedTrips.error ?? savedCrew.error)?.message ?? 'lỗi đọc dữ liệu'));
+          }
+          const tripById = new Map((savedTrips.data ?? []).map((t) => [t.id, t]));
+          const crewByTrip = new Map<string, NonNullable<typeof savedCrew.data>>();
+          for (const c of savedCrew.data ?? []) {
+            const rows = crewByTrip.get(c.trip_id) ?? [];
+            rows.push(c);
+            crewByTrip.set(c.trip_id, rows);
+          }
+          for (const p of verifyPlan) {
+            const actual = tripById.get(p.trip_id);
+            const actualCrew = crewByTrip.get(p.trip_id) ?? [];
+            const driverMatches = p.driver1
+              ? actualCrew.length === 1 && actualCrew[0]?.role === 'lai_xe_1' && actualCrew[0]?.staff_id === p.driver1
+              : actualCrew.length === 0;
+            if (!actual || actual.status !== 'mo' || actual.vehicle_id !== p.vehicle_id || !driverMatches) {
+              throw new Error('TMS chưa xác nhận đúng xe/lái xe và đã gỡ toàn bộ phân công cũ: ' + p.label + '; hãy tải lại lịch trước khi thử lại');
+            }
+          }
+        }
+        if (cancelIds.length) {
+          const cancelled = await supabase.from('trips').select('id, status').in('id', cancelIds);
+          if (cancelled.error) throw new Error('Không đọc xác nhận được trạng thái hủy chuyến: ' + cancelled.error.message);
+          const cancelledIds = new Set((cancelled.data ?? []).filter((t) => t.status === 'huy').map((t) => t.id));
+          if (cancelIds.some((id) => !cancelledIds.has(id))) throw new Error('TMS chưa xác nhận đầy đủ các chuyến cần hủy');
+        }
+        del = cancelIds.length;
+        for (const x of newRoutes) madeR.push(x.name);
+        for (const x of newVehicles) madeV.push(x.plate);
+        for (const x of newStaff) madeE.push(x.full_name);
         if (!errs.length) {
-          // RPC đã trả đủ xác nhận thành công; lỗi đọc phía dưới không có nghĩa transaction đã rollback.
-          writeCommitted = true;
-          // Không chỉ tin phản hồi RPC: đọc lại chuyến và tổ lái để xác nhận dữ liệu thực sự đã lưu.
-          const ids = plan.map((p) => p.trip_id);
-          if (ids.length) {
-            const [savedTrips, savedCrew] = await Promise.all([
-              supabase.from('trips').select('id, vehicle_id, status').in('id', ids),
-              supabase.from('trip_crew').select('trip_id, staff_id, role, active').in('trip_id', ids).eq('active', true),
-            ]);
-            if (savedTrips.error || savedCrew.error) {
-              throw new Error('RPC đã trả kết quả nhưng không đọc xác nhận được lịch sau khi ghi: ' + ((savedTrips.error ?? savedCrew.error)?.message ?? 'lỗi đọc dữ liệu'));
-            }
-            const tripById = new Map((savedTrips.data ?? []).map((t) => [t.id, t]));
-            const crewByTrip = new Map<string, NonNullable<typeof savedCrew.data>>();
-            for (const c of savedCrew.data ?? []) {
-              const rows = crewByTrip.get(c.trip_id) ?? [];
-              rows.push(c);
-              crewByTrip.set(c.trip_id, rows);
-            }
-            for (const p of plan) {
-              const actual = tripById.get(p.trip_id);
-              const actualCrew = crewByTrip.get(p.trip_id) ?? [];
-              const driverMatches = p.driver1
-                ? actualCrew.length === 1 && actualCrew[0]?.role === 'lai_xe_1' && actualCrew[0]?.staff_id === p.driver1
-                : actualCrew.length === 0;
-              if (!actual || actual.status !== 'mo' || actual.vehicle_id !== p.vehicle_id || !driverMatches) {
-                throw new Error('TMS chưa xác nhận đúng xe/lái xe và đã gỡ toàn bộ phân công cũ: ' + p.label + '; hãy tải lại lịch trước khi thử lại');
-              }
-            }
-          }
-          if (cancelIds.length) {
-            const cancelled = await supabase.from('trips').select('id, status').in('id', cancelIds);
-            if (cancelled.error) throw new Error('Không đọc xác nhận được trạng thái hủy chuyến: ' + cancelled.error.message);
-            const cancelledIds = new Set((cancelled.data ?? []).filter((t) => t.status === 'huy').map((t) => t.id));
-            if (cancelIds.some((id) => !cancelledIds.has(id))) throw new Error('TMS chưa xác nhận đầy đủ các chuyến cần hủy');
-          }
-          del = cancelIds.length;
-          for (const x of newRoutes) madeR.push(x.name);
-          for (const x of newVehicles) madeV.push(x.plate);
-          for (const x of newStaff) madeE.push(x.full_name);
-          // Xóa snapshot cũ trong modal để người dùng không nhầm dữ liệu trước khi ghi với dữ liệu hiện tại.
+          // Chỉ xóa snapshot khi toàn bộ dòng đã đạt; nếu partial, giữ lại để thử lại dòng lỗi.
           setP(null);
           setSrc('');
           setMsg({ ok: 'Đã ghi và đọc xác nhận lại dữ liệu từ TMS. Có thể dán lịch mới để đối chiếu tiếp.', warn: [] });
+        } else if (writeCommitted) {
+          setMsg({ ok: `Đã cập nhật một phần: ${successN}/${plan.length} phân công thành công.`, warn: errs });
         }
       } catch (e) { assignmentUnconfirmed = true; errs.push(errMsg(e)); }
     }
 
     setBusy(null);
     const done = errs.length
-      ? `CHƯA XÁC NHẬN HOÀN TẤT (${writeCommitted ? 'RPC đã ghi thành công nhưng bước đọc xác nhận bị lỗi; dữ liệu có thể đã được ghi. Tải lại lịch và kiểm tra trước khi thử lại' : assignmentUnconfirmed ? 'RPC báo lỗi hoặc chưa xác nhận kết quả; tải lại lịch trước khi thử lại' : 'dữ liệu chưa được ghi'}).`
+      ? writeCommitted && !assignmentUnconfirmed
+        ? `ĐÃ CẬP NHẬT MỘT PHẦN: ${successN}/${plan.length} phân công thành công, ${failedN} dòng cần xử lý${del ? `, đã hủy ${del} chuyến theo nguồn` : ''}.`
+        : writeCommitted
+          ? 'RPC đã ghi một phần nhưng bước đọc xác nhận bị lỗi; dữ liệu có thể đã được ghi. Tải lại lịch và đối chiếu trước khi thử lại.'
+          : assignmentUnconfirmed
+            ? 'CHƯA XÁC NHẬN HOÀN TẤT: RPC báo lỗi hoặc chưa xác nhận kết quả; tải lại lịch trước khi thử lại.'
+            : `CHƯA CẬP NHẬT: ${failedN}/${plan.length} phân công lỗi; dữ liệu nguồn chưa được áp dụng.`
       : `Đã nhập lịch nguyên tử: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
         + (madeE.length ? `, thêm ${madeE.length} lái xe` : '') + (madeV.length ? `, thêm ${madeV.length} xe` : '')
         + (madeR.length ? `, thêm ${madeR.length} tuyến` : '')

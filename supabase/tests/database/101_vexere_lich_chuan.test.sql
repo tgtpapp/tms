@@ -1176,6 +1176,25 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
   (select v from t.ids where k = 'X1'), 'Không tự sửa chuyến nền để nhường xe');
 select is(current_setting('app.vexere_auto_apply', true), 'off',
   'Cờ bỏ qua xung đột chỉ tồn tại trong RPC Vexere và được reset sau giao dịch');
+select ok(
+  position('app.vexere_authoritative_sync' in pg_catalog.pg_get_functiondef(
+    'public.import_schedule(jsonb,text,uuid[])'::regprocedure
+  )) > 0
+  and position('set active = false' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule(jsonb,text,uuid[])'::regprocedure
+  ))) > 0,
+  'Luồng Vexere thay phân công bằng cách lưu lịch sử crew cũ, không xóa rồi tạo lại'
+);
+select ok(
+  position('perform public.reopen_trip' in lower(pg_catalog.pg_get_functiondef(
+    'public.sync_vexere_day(date,uuid[],jsonb,jsonb,uuid[])'::regprocedure
+  ))) = 0
+  and position('set active = false' in lower(pg_catalog.pg_get_functiondef(
+    'public.sync_vexere_day(date,uuid[],jsonb,jsonb,uuid[])'::regprocedure
+  ))) > 0,
+  'Mở lại chuyến theo Vexere không gọi RPC cũ có thao tác DELETE trip_crew'
+);
+
 reset role;
 
 select * from finish();

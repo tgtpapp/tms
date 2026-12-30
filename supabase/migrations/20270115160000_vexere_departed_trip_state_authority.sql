@@ -605,3 +605,55 @@ begin
   return new;
 end;
 $seat_guard$;
+
+
+-- Reopening a cancelled trip must never physically delete crew assignments.
+-- Deactivate them so the assignment history and audit trail remain queryable.
+create or replace function public.reopen_trip(p_trip_id uuid)
+returns void
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_tid uuid := app.current_tenant_id();
+  v_trip public.trips;
+  v_was_locked boolean;
+begin
+  if v_tid is null or not app.has_permission('trip.edit') then
+    raise exception 'Không có quyền điều hành' using errcode = '42501';
+  end if;
+
+  select * into v_trip
+  from public.trips
+  where tenant_id = v_tid and id = p_trip_id and status = 'huy'
+  for update;
+  if not found then
+    raise exception 'Không tìm thấy chuyến đã hủy' using errcode = 'P0002';
+  end if;
+
+  v_was_locked := v_trip.departed_at is not null and v_trip.edit_unlocked_at is null;
+  if v_was_locked then
+    update public.trips
+    set edit_unlocked_at = now(), edit_unlocked_by = auth.uid()
+    where tenant_id = v_tid and id = p_trip_id;
+  end if;
+
+  update public.trips
+  set status = 'mo', cancel_reason = null, vehicle_id = null
+  where tenant_id = v_tid and id = p_trip_id and status = 'huy';
+
+  update public.trip_crew
+  set active = false
+  where tenant_id = v_tid and trip_id = p_trip_id and active;
+
+  if v_was_locked then
+    update public.trips
+    set edit_unlocked_at = null, edit_unlocked_by = null
+    where tenant_id = v_tid and id = p_trip_id;
+  end if;
+end;
+$$;
+
+revoke execute on function public.reopen_trip(uuid) from public, anon;
+grant execute on function public.reopen_trip(uuid) to authenticated;
+
+notify pgrst, 'reload schema';

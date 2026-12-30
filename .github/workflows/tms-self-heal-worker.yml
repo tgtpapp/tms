@@ -930,7 +930,7 @@ jobs:
               cat "$RUNNER_TEMP/latest-failure.log"
             } > "$RUNNER_TEMP/full-task.md"
             cp "$RUNNER_TEMP/opencode-permissions.json" opencode.json
-            if ! timeout 660s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
+            if ! timeout 900s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
               echo "OpenCode không tạo được patch mới trong vòng $round." | tee -a "$RUNNER_TEMP/repair-history.log"
               break
             fi
@@ -1179,7 +1179,7 @@ jobs:
               cat "$RUNNER_TEMP/latest-failure.log"
             } > "$RUNNER_TEMP/full-task.md"
             cp "$RUNNER_TEMP/opencode-permissions.json" opencode.json
-            if ! timeout 660s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
+            if ! timeout 900s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
               echo "::error::OpenCode không tạo được patch mới từ log CI."
               exit 1
             fi

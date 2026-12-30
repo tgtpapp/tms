@@ -94,10 +94,7 @@ html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon {
 html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon {
   color: var(--primary) !important;
 }
-/* Non-active nav icons honor the per-business color (--ic); higher specificity (:not(.on)) so it wins the cascade over any --muted regression. */
-html[data-ui='premium'][data-experience='premium'] .side-link:not(.on) .tms-menu-icon {
-  color: var(--ic, currentColor) !important;
-}
+/* Non-active navigation icons stay neutral; only the active item uses --primary. */
 html[data-ui='premium'][data-experience='premium'] .side-link:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 html[data-ui='premium'][data-experience='premium'] .side-link.on {
   background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 92%, #fff 8%), var(--primary));

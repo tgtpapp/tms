@@ -137,7 +137,6 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     if (route) seenRoutes.add(`${route.id}|${route.dir}`);
   }
   const matched = new Set<string>();     // chuyến đã khớp với một dòng nguồn chính xác
-  const explicitUnassigned = new Set<string>(); // chuyến nguồn xác nhận thiếu xe hoặc lái
   const explicitCancelled = new Set<string>(); // chuyến nguồn ghi rõ trạng thái Hủy
   const hits: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
   const reopens: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
@@ -171,7 +170,6 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const vexereExplicitUnassigned = khongCoXe || khongCoLai;
     if (mo) {
       matched.add(mo.id);
-      if (vexereExplicitUnassigned) explicitUnassigned.add(mo.id);
       hits.push({ trip: mo, veh: v?.id ?? null, drv: e?.id ?? null, label });
       continue;
     }
@@ -308,13 +306,10 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const readBackTrips = await db.select<Trip>('trips', 'id, route_id, direction, depart_at, arrive_at, vehicle_id, status, cancel_reason, departed_at', { service_date: ngay });
     // Một truy vấn IN đọc lại tổ lái, giới hạn trong các chuyến của ngày này.
     const readBackCrew = await db.select<Crew>('trip_crew', 'trip_id, staff_id', { role: 'lai_xe_1', active: true });
-    const sourceKeys = new Set<string>();
     const parityErrors: string[] = [];
     for (const it of items) {
       const route = findRoute(it.tuyen);
       if (!route) continue;
-      const key = `${route.id}|${route.dir}|${it.gio}`;
-      sourceKeys.add(key);
       const matches = readBackTrips.filter((t) => t.route_id === route.id
         && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
       if (matches.length !== 1) {

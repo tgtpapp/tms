@@ -2,8 +2,8 @@
 // Bài toán gốc: run `queued`/`dispatching` bị kẹt (dispatch chết giữa chừng) hoặc
 // `running` với worker đã mất (mất kết nối/crash) tồn tại vô thời hạn vì không có
 // cơ chế đối soát. Quy tắc chuyển trạng thái (chưa bao giờ đánh dấu success):
-// - queued/dispatching quá hạn chưa dispatch → `failure` (dispatch là đồng bộ:
-//   nếu quá N phút mà vẫn pending, request đó chắc chắn đã chết);
+// - queued/dispatching quá hạn → `failure` chỉ khi không còn workflow GitHub active
+//   tương ứng; GitHub concurrency có thể giữ run ở queued/waiting lâu hơn 30 phút;
 // - running mà heartbeat của worker (`worker_last_checked_at` — được worker_claim
 //   làm mới mỗi vòng) quá hạn → `failure` (worker timeout tối đa 45 phút, 90 phút
 //   không tim đập = chắc chắn đã chết);

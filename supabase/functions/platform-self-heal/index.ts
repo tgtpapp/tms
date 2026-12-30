@@ -478,7 +478,7 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
       // If page 3 is still full, older runs may exist beyond our bounded read.
       // "not found" is not evidence of "not materialized" in a truncated result.
       if (page === 3 && pageRuns.length === OPENCODE_STATUS_PAGE_SIZE
-        && (typeof payload.total_count !== "number" || payload.total_count > opencodeRuns.length + pageRuns.length)) {
+        && (typeof payload.total_count !== "number" || payload.total_count !== opencodeRuns.length + pageRuns.length)) {
         opencodeRunsReadable = false;
         opencodeRuns = [];
         break;

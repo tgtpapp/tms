@@ -587,6 +587,7 @@ declare
   x record;
   v_trip_id uuid;
   v_unlock_ids uuid[] := '{}'::uuid[];
+  v_was_locked boolean;
 begin
   if v_tid is null or not app.can_issue_order() then
     raise exception 'Không có quyền đồng bộ lịch' using errcode = '42501';
@@ -712,7 +713,32 @@ begin
   end if;
   -- Mở lại chuyến trong cùng transaction; lỗi ở bất kỳ chuyến nào sẽ rollback toàn bộ.
   foreach v_trip_id in array v_reopen loop
-    perform public.reopen_trip(v_trip_id);
+    select (t.departed_at is not null and t.edit_unlocked_at is null)
+      into v_was_locked
+    from public.trips t
+    where t.id = v_trip_id and t.tenant_id = v_tid
+      and t.service_date = p_service_date and t.status = 'huy'
+    for update;
+    if not found then
+      raise exception 'Không tìm thấy chuyến đã hủy để mở lại: %', v_trip_id using errcode = 'P0002';
+    end if;
+    if v_was_locked then
+      update public.trips
+      set edit_unlocked_at = now(), edit_unlocked_by = auth.uid()
+      where tenant_id = v_tid and id = v_trip_id;
+    end if;
+    -- Preserve crew history: retire old active assignments rather than DELETE rows.
+    update public.trips
+    set status = 'mo', cancel_reason = null, vehicle_id = null
+    where tenant_id = v_tid and id = v_trip_id and status = 'huy';
+    update public.trip_crew
+    set active = false
+    where tenant_id = v_tid and trip_id = v_trip_id and active;
+    if v_was_locked then
+      update public.trips
+      set edit_unlocked_at = null, edit_unlocked_by = null
+      where tenant_id = v_tid and id = v_trip_id;
+    end if;
   end loop;
 
   -- Tạo chuyến mới và gom phân công xe/lái vào cùng lô import_schedule.

@@ -35,6 +35,20 @@ begin$new$;
         using errcode = '22023';
     end if;
 
+    if cardinality(coalesce(p_scope, '{}'::uuid[])) = 0
+       or cardinality(coalesce(p_scope, '{}'::uuid[]))
+          <> (select count(distinct r.id) from unnest(coalesce(p_scope, '{}'::uuid[])) r(id))
+       or exists (
+         select 1 from unnest(coalesce(p_scope, '{}'::uuid[])) r(id)
+         where not exists (
+           select 1 from public.routes route
+           where route.id = r.id and route.tenant_id = v_tid
+         )
+       ) then
+      raise exception 'Snapshot Vexere thiếu phạm vi tuyến hợp lệ hoặc chứa tuyến ngoài tenant'
+        using errcode = 'P0002';
+    end if;
+
     with source_days as (
       select t.service_date
       from public.trips t
@@ -78,6 +92,7 @@ begin$new$;
              and t.service_date = v_source_day
              and t.route_id = (e ->> 'route_id')::uuid
              and t.direction = e ->> 'direction'
+             and t.route_id = any(coalesce(p_scope, '{}'::uuid[]))
          )
     ) then
       raise exception 'Dòng Vexere không khớp chính xác tenant/ngày/tuyến/chiều của chuyến TMS'
@@ -91,6 +106,7 @@ begin$new$;
         select 1 from public.trips t
         where t.id = r.id and t.tenant_id = v_tid
           and t.service_date = v_source_day and t.status = 'huy'
+          and t.route_id = any(coalesce(p_scope, '{}'::uuid[]))
       )
     ) then
       raise exception 'Chuyến mở lại Vexere không thuộc đúng tenant/ngày hoặc không ở trạng thái hủy'
@@ -104,6 +120,7 @@ begin$new$;
         select 1 from public.trips t
         where t.id = c.id and t.tenant_id = v_tid
           and t.service_date = v_source_day and t.status = 'mo'
+          and t.route_id = any(coalesce(p_scope, '{}'::uuid[]))
       )
     ) then
       raise exception 'Chuyến hủy Vexere không thuộc đúng tenant/ngày hoặc không ở trạng thái mở'
@@ -117,6 +134,7 @@ begin$new$;
          or not exists (
            select 1 from public.routes r
            where r.id = (e ->> 'route_id')::uuid and r.tenant_id = v_tid
+             and r.id = any(coalesce(p_scope, '{}'::uuid[]))
          )
     ) then
       raise exception 'Chuyến mới Vexere sai ngày hoặc tuyến không thuộc nhà xe hiện tại'

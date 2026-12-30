@@ -49,7 +49,7 @@ interface Veh { id: string; plate: string }
 interface Staff { id: string; full_name: string; position: string }
 interface Crew { trip_id: string; staff_id: string }
 interface Opt { id: string; dir: Dir; k: string }
-interface PlanRow { trip_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; label: string; kind: 'hit' | 'mo_lai' | 'them'; overwrite: boolean; unchanged?: boolean; timeChanged?: boolean }
+interface PlanRow { trip_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; cancel_after_assignment?: boolean; label: string; kind: 'hit' | 'mo_lai' | 'them'; overwrite: boolean; unchanged?: boolean; timeChanged?: boolean }
 
 const TZ = 'Asia/Ho_Chi_Minh';
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
@@ -326,6 +326,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     }
     plan.push({ trip_id: r.trip.id, vehicle_id: r.veh, driver1: r.drv,
       ...(depart_at && arrive_at ? { depart_at, arrive_at } : {}),
+      cancel_after_assignment: true,
       label: r.label, kind: 'hit', overwrite: false, unchanged: !timeChanged, timeChanged });
   }
   const rows = plan;
@@ -344,7 +345,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       p_service_date: ngay,
       p_reopen_ids: reopenIds,
       p_adds: addPayload,
-      p_rows: rows.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, vehicle_id, driver1, ...(depart_at && arrive_at ? { depart_at, arrive_at } : {}) })),
+      p_rows: rows.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at, cancel_after_assignment }) => ({ trip_id, vehicle_id, driver1, ...(depart_at && arrive_at ? { depart_at, arrive_at } : {}), ...(cancel_after_assignment ? { cancel_after_assignment: true } : {}) })),
       p_cancel_ids: cancelIds,
     });
     if (!result?.atomic || result.service_date !== ngay) {

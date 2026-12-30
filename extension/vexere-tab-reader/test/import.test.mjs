@@ -296,6 +296,7 @@ const rowOf = (db, id) => {
   const db = makeDb({ trips: [T('t_cancel_after_summary', 'r1', 'di', '06:00', 'v1')] });
   const r = await importNewTrips(cancelledAfterSummary, db, '2026-12-05');
   assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t_cancel_after_summary']);
+  assert.equal(rowOf(db, 't_cancel_after_summary')?.cancel_after_assignment, true, 'dòng Hủy được cập nhật lịch trước khi soft-cancel');
   assert.equal(db.state.trips[0].status, 'huy');
   assert.equal(r.huy.length, 1);
   console.log('ok - F0: nhận trạng thái Hủy xuất hiện sau thống kê vé');

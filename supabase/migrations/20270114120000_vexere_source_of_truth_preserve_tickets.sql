@@ -23,6 +23,8 @@ declare
   v_unlock_ids uuid[] := '{}'::uuid[];
   v_was_locked boolean;
   v_previous_vexere_context text := current_setting('app.vexere_authoritative_sync', true);
+  v_previous_snapshot_fingerprint text := current_setting('app.vexere_snapshot_fingerprint', true);
+  v_snapshot_fingerprint text;
 begin
   if v_tid is null or not app.can_issue_order() then
     raise exception 'Không có quyền đồng bộ lịch' using errcode = '42501';
@@ -82,7 +84,8 @@ begin
       where tenant_id = v_tid and id = v_trip_id;
     end if;
     update public.trips
-    set status = 'mo', cancel_reason = null, vehicle_id = null
+    set status = 'mo', cancel_reason = null, vehicle_id = null,
+        assign_note = left(format('Đồng bộ nguồn Vexere · snapshot:%s', left(coalesce(current_setting('app.vexere_snapshot_fingerprint', true), 'unknown'), 12)), 500)
     where tenant_id = v_tid and id = v_trip_id and status = 'huy';
     update public.trip_crew
     set active = false
@@ -118,6 +121,14 @@ begin
     case when lower(coalesce(p_src, 'vexere')) like '%vexere%' then 'on' else 'off' end,
     true
   );
+  if current_setting('app.vexere_authoritative_sync', true) = 'on' then
+    v_snapshot_fingerprint := md5(
+      coalesce(p_rows, '[]'::jsonb)::text || '|' ||
+      coalesce(p_reopen_ids, '{}'::uuid[])::text || '|' ||
+      coalesce(p_cancel_ids, '{}'::uuid[])::text
+    );
+    perform set_config('app.vexere_snapshot_fingerprint', v_snapshot_fingerprint, true);
+  end if;
   v_result := public.import_schedule(
     coalesce(p_rows, '[]'::jsonb),
     coalesce(p_src, 'Vexere'),
@@ -181,7 +192,7 @@ begin
 
     update public.trips
     set status = 'huy',
-        cancel_reason = coalesce(nullif(trim(p_cancel_reason), ''), 'Cập nhật trạng thái theo Vexere')
+        cancel_reason = left(coalesce(nullif(trim(p_cancel_reason), ''), 'Cập nhật trạng thái theo Vexere') || ' · snapshot:' || left(coalesce(current_setting('app.vexere_snapshot_fingerprint', true), 'unknown'), 12), 500)
     where id = v_trip_id and tenant_id = v_tid and status = 'mo';
 
     update public.trip_crew
@@ -196,6 +207,7 @@ begin
     and departed_at is not null;
 
   perform set_config('app.vexere_authoritative_sync', coalesce(v_previous_vexere_context, 'off'), true);
+  perform set_config('app.vexere_snapshot_fingerprint', coalesce(v_previous_snapshot_fingerprint, ''), true);
   return v_result;
 end;
 $;
@@ -458,7 +470,7 @@ begin
         end if;
         update public.trips
         set vehicle_id = x.vehicle_id,
-            assign_note = nullif(trim(format('Đồng bộ nguồn %s', coalesce(nullif(trim(p_src), ''), 'Vexere'))), ''),
+            assign_note = left(format('Đồng bộ nguồn %s · snapshot:%s', coalesce(nullif(trim(p_src), ''), 'Vexere'), left(coalesce(current_setting('app.vexere_snapshot_fingerprint', true), 'unknown'), 12)), 500),
             updated_at = now()
         where tenant_id = v_tid and id = x.trip_id;
 
@@ -690,6 +702,8 @@ declare
   v_unlock_ids uuid[] := '{}'::uuid[];
   v_was_locked boolean;
   v_previous_vexere_context text := current_setting('app.vexere_authoritative_sync', true);
+  v_previous_snapshot_fingerprint text := current_setting('app.vexere_snapshot_fingerprint', true);
+  v_snapshot_fingerprint text;
 begin
   if v_tid is null or not app.can_issue_order() then
     raise exception 'Không có quyền đồng bộ lịch' using errcode = '42501';
@@ -907,6 +921,11 @@ begin
   -- Bắt buộc kiểm tra kết quả rồi raise exception để rollback cả những dòng đã ghi trước đó.
   if jsonb_array_length(v_all_rows) > 0 then
     perform set_config('app.vexere_authoritative_sync', 'on', true);
+    v_snapshot_fingerprint := md5(
+      p_service_date::text || '|' || v_adds::text || '|' || v_rows::text ||
+      '|' || v_reopen::text || '|' || v_cancel::text
+    );
+    perform set_config('app.vexere_snapshot_fingerprint', v_snapshot_fingerprint, true);
     v_assignment_result := public.import_schedule(v_all_rows, 'Tab Vexere', '{}'::uuid[]);
     if v_assignment_result is null or jsonb_typeof(v_assignment_result) is distinct from 'array' then
       raise exception 'RPC nhập phân công trả về dữ liệu không hợp lệ; rollback toàn bộ ngày' using errcode = '23514';
@@ -956,7 +975,7 @@ begin
     end if;
     update public.trips
     set status = 'huy',
-        cancel_reason = 'Vexere xác nhận hủy chuyến (đồng bộ trạng thái nguồn)'
+        cancel_reason = left(format('Vexere xác nhận hủy chuyến · snapshot:%s', left(coalesce(current_setting('app.vexere_snapshot_fingerprint', true), 'unknown'), 12)), 500)
     where id = v_trip_id and tenant_id = v_tid and status = 'mo';
     update public.trip_crew
     set active = false
@@ -969,6 +988,7 @@ begin
     and departed_at is not null;
 
   perform set_config('app.vexere_authoritative_sync', coalesce(v_previous_vexere_context, 'off'), true);
+  perform set_config('app.vexere_snapshot_fingerprint', coalesce(v_previous_snapshot_fingerprint, ''), true);
 
   return jsonb_build_object(
     'service_date', p_service_date,

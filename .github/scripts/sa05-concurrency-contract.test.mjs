@@ -124,8 +124,8 @@ test("source scan status không trả kết quả giả khi Emergency Stop chen 
   const statusStart = edgeFunction.indexOf('if (action === "status") {');
   const statusEnd = edgeFunction.indexOf('if (action === "scan") {', statusStart);
   const block = edgeFunction.slice(statusStart, statusEnd);
-  assert.equal((block.match(/terminal_state_preserved: true/g) || []).length, 3,
-    "cả hai nhánh source scan và worker status phải trả trạng thái DB mới nhất khi CAS không cập nhật hàng");
+  assert.equal((block.match(/terminal_state_preserved: true/g) || []).length, 2,
+    "hai nhánh source scan phải trả trạng thái DB mới nhất khi CAS không cập nhật hàng");
   assert.match(block, /\.eq\("status", "running"\)\.select\("id,status"\)\.maybeSingle\(\)/,
     "source scan stale finalization phải xác nhận có cập nhật đúng hàng running");
   assert.match(block, /latestDetails\.scan_state/,

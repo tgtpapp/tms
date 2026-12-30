@@ -271,10 +271,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (vx) { setAutoApplyEnabled(false); setP(null); setVe(vx); setSrc(''); setMsg({ ok: `Đọc được vé Vexere ${vx.chuyen.length} chuyến, ngày ${fmtDate(vx.ngay)}.`, warn: [] }); return; }
     setVe(null);
     const v = parseVexere(raw);
-    if (v.items.length) {
+    if (v.items.length || v.nHuy) {
       setTripLoading(true); setTripError(null);
       setP(v); setSrc('lịch Vexere');
-      setMsg({ ok: `Đọc được ${v.items.length} chuyến, ${v.routes} tuyến${v.ngay ? `, ngày ${fmtDate(v.ngay)}` : ''}${v.nHuy ? `, bỏ ${v.nHuy} chuyến hủy` : ''}.`,
+      setMsg({ ok: `Đọc được ${v.items.length} dòng chuyến, ${v.routes} tuyến${v.ngay ? `, ngày ${fmtDate(v.ngay)}` : ''}${v.nHuy ? `, Vexere báo ${v.nHuy} chuyến Hủy (${v.items.filter((x) => x.xacNhanHuy).length} dòng Hủy đã nhận diện)` : ''}.`,
         warn: [...(v.ngay && v.ngay !== day ? [`Lịch dán là ngày ${fmtDate(v.ngay)} nhưng đang xem ngày ${fmtDate(day)}: không áp dụng. Chọn đúng ngày ở Điều hành hoặc dán lịch đúng ngày.`] : []), ...v.warn] });
       return;
     }

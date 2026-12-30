@@ -85,6 +85,19 @@ test('Vexere cancellation after a non-empty ticket summary is retained as a canc
   assert.deepEqual(parsed.warn, []);
 });
 
+test('hidden Vexere cancellation rows are reported as an incomplete snapshot', () => {
+  const parsed = parseVexere([
+    '25/12/2026',
+    'Biên Hòa - Vũng Tàu',
+    'Chọn loại xe',
+    '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)',
+    'Ẩn các chuyến đã hủy',
+  ].join('\\n'));
+  assert.equal(parsed.nHuy, 1);
+  assert.equal(parsed.items.length, 0);
+  assert.ok(parsed.warn.some((warning) => /chỉ đọc được 0 dòng Hủy/i.test(warning)));
+});
+
 test('Vexere departure status is not mistaken for the driver name', () => {
   const parsed = parseVexere([
     'Đặt vé', 'Vé online', 'QL XB', 'QL Bán vé', 'Báo cáo', 'Kh.Hàng', 'Nhân sự',

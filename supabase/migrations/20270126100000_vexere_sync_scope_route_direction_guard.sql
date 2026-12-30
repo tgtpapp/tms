@@ -8,13 +8,6 @@ revoke all on function public.sync_vexere_day(date, uuid[], jsonb, jsonb, uuid[]
 grant execute on function public.sync_vexere_day(date, uuid[], jsonb, jsonb, uuid[])
   to service_role;
 
--- The atomic-auto wrapper is an internal server entry point. Current web/extension clients use
--- sync_vexere_day_scoped, which carries route+direction scope and validates it before mutation.
-revoke all on function public.import_schedule_atomic_auto(jsonb, text, uuid[], uuid[], uuid[], text, jsonb, jsonb, jsonb, jsonb)
-  from public, anon, authenticated;
-grant execute on function public.import_schedule_atomic_auto(jsonb, text, uuid[], uuid[], uuid[], text, jsonb, jsonb, jsonb, jsonb)
-  to service_role;
-
 create or replace function public.sync_vexere_day_scoped(
   p_service_date date,
   p_reopen_ids uuid[],

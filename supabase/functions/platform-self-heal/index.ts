@@ -1652,14 +1652,16 @@ async function handleRequest(req: Request) {
     }
     // Bằng chứng Edge Function đã được đánh thức (cron health = staleness của mốc này;
     // nếu pg_net không wake được function thì last_tick_at sẽ stale → unhealthy).
-    await service.rpc("platform_self_heal_cron_heartbeat_record", { p_result: "ticked" });
+    const { error: heartbeatStartError } = await service.rpc("platform_self_heal_cron_heartbeat_record", { p_result: "ticked" });
+    if (heartbeatStartError) return json(500, { error: "Không ghi được heartbeat mở đầu của cron tick." });
 
     // Mọi lỗi sau mốc heartbeat phải được ghi lại thành `error:...` — nếu không,
     // evaluateCronHealth sẽ báo xanh giả trong khi tick thực chất đang hỏng (§30).
     try {
     // Đối soát run tồn đọng chạy ở MỌI tick (idempotent): run pending quá hạn hoặc
     // running mất tim đập worker → `failure` kèm bằng chứng; không bao giờ tự đặt success.
-    const { data: reconciled } = await service.rpc("platform_self_heal_runs_reconcile_stale");
+    const { data: reconciled, error: reconcileError } = await service.rpc("platform_self_heal_runs_reconcile_stale");
+    if (reconcileError) throw new Error(`Không đối soát được run tồn đọng: ${reconcileError.message}`);
 
     // Dọn slot chạy ở MỌI tick (trước các nhánh return theo lịch) để slot không bị kẹt
     // khi worker thất bại/hủy/kết thúc, và để Stop khẩn cấp được phản ánh tức thời.
@@ -1679,8 +1681,9 @@ async function handleRequest(req: Request) {
     // Tự tiếp tục lượt quét dở khi trình duyệt đã đóng: mỗi tick đúng MỘT bước của MỘT
     // run chưa tạm dừng/hủy — gồm cả run còn kẹt ở "running" do tiến trình bị gateway kill
     // giữa bước (lease đã hết hạn). Tiếp tục bị chặn bởi lease + giới hạn số lượt.
-    const { data: partialRuns } = await service.from("platform_self_heal_runs")
+    const { data: partialRuns, error: partialRunsError } = await service.from("platform_self_heal_runs")
       .select("id,details").eq("status", "running").in("details->>scan_state", ["partial", "running"]).limit(5);
+    if (partialRunsError) throw new Error("Không đọc được danh sách lượt quét cần tiếp tục.");
     const resumableRun = (partialRuns ?? []).find((row) => {
       const rowDetails = ((row.details ?? {}) as Record<string, unknown>);
       if (rowDetails.scan_paused === true) return false;

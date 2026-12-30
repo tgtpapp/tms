@@ -661,7 +661,9 @@ select is((
         'route_id', (select v from t.ids where k = 'R'),
         'direction', 'di',
         'vehicle_id', (select v from t.ids where k = 'X3'),
-        'driver1', (select v from t.ids where k = 'D2')
+        'driver1', (select v from t.ids where k = 'D2'),
+        'depart_at', (app.local_today() + 3 + time '21:15')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+        'arrive_at', (app.local_today() + 3 + time '23:15')::timestamp at time zone 'Asia/Ho_Chi_Minh'
       ),
       jsonb_build_object(
         'trip_id', (select v from t.ids where k = 'T21'),
@@ -683,6 +685,18 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
   (select v from t.ids where k = 'X3'), 'T20 hợp lệ vẫn nhận xe Vexere');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D2'), 'T20 hợp lệ vẫn giữ lái đúng snapshot');
+select is((select lower(during) from public.trip_crew where trip_id = (select v from t.ids where k = 'T20')
+  and role = 'lai_xe_2' and staff_id = (select v from t.ids where k = 'D3') and not active),
+  (app.local_today() + 3 + time '21:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+  'Đổi giờ Vexere không sửa mốc bắt đầu của dòng lịch sử lái phụ đã inactive');
+select is((select upper(during) from public.trip_crew where trip_id = (select v from t.ids where k = 'T20')
+  and role = 'lai_xe_2' and staff_id = (select v from t.ids where k = 'D3') and not active),
+  (app.local_today() + 3 + time '23:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+  'Đổi giờ Vexere không sửa mốc kết thúc của dòng lịch sử lái phụ đã inactive');
+select is((select lower(during) from public.trip_crew where trip_id = (select v from t.ids where k = 'T20')
+  and role = 'phu_xe' and staff_id = (select v from t.ids where k = 'P1') and not active),
+  (app.local_today() + 3 + time '21:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+  'Đổi giờ Vexere không sửa khung lịch sử phụ xe đã inactive');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
   (select v from t.ids where k = 'X1'), 'T21 lỗi giữ nguyên xe cũ');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),

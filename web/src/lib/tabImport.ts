@@ -355,15 +355,12 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       if (!it.bks && trip.vehicle_id !== null) parityErrors.push(`${it.gio} ${it.tuyen}: nguồn không xếp xe nhưng TMS còn xe cũ`);
       if (it.bks && vehicle && trip.vehicle_id !== vehicle.id) parityErrors.push(`${it.gio} ${it.tuyen}: sai xe sau khi ghi`);
       const activeCrew = readBackCrew.filter((x) => x.trip_id === trip.id);
-      if (!it.lai && activeCrew.length) parityErrors.push(`${it.gio} ${it.tuyen}: nguồn không xếp lái nhưng TMS còn lái cũ`);
-      if (it.lai && driver && !activeCrew.some((x) => (!x.role || x.role === 'lai_xe_1') && x.staff_id === driver.id)) {
-        parityErrors.push(`${it.gio} ${it.tuyen}: sai tài xế sau khi ghi`);
-      }
-      if (activeCrew.some((x) => x.role === 'lai_xe_2')) {
-        parityErrors.push(`${it.gio} ${it.tuyen}: TMS còn lái phụ cũ, không khớp snapshot Vexere`);
-      }
-      if (activeCrew.some((x) => x.role === 'phu_xe')) {
-        parityErrors.push(`${it.gio} ${it.tuyen}: TMS còn phụ xe cũ, không khớp snapshot Vexere`);
+      const expectedCrew = driver ? activeCrew.length === 1
+        && activeCrew[0]!.staff_id === driver.id
+        && (!activeCrew[0]!.role || activeCrew[0]!.role === 'lai_xe_1')
+        : activeCrew.length === 0;
+      if (!expectedCrew) {
+        parityErrors.push(`${it.gio} ${it.tuyen}: tổ lái TMS không khớp chính xác phân công Vexere (kể cả lái phụ/phụ xe cũ)`);
       }
     }
     // "Chuyến thừa" chỉ là lỗi khi đồng bộ đầy đủ cả ngày (hôm nay / quá khứ):

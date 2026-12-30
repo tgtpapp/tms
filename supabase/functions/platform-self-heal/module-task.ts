@@ -173,8 +173,9 @@ export function buildModuleTaskIssue(
     `- Task ID: ${task.taskId}`,
     `- Người giao việc (Super Admin): ${requesterId}`,
     `- Thời điểm giao: ${createdAtIso}`,
-    "",
-    "## Giới hạn phạm vi bắt buộc",
+    // Dòng trống trước heading nằm trong cùng phần tử: tránh mẫu hai literal
+    // kề nhau thiếu dấu phẩy (lỗi cú pháp đã làm đỏ CI #692 ở merge commit).
+    "\n## Giới hạn phạm vi bắt buộc",
     "",
     `- ${scopeInstruction}`,
     `- ${DEPTH_INSTRUCTIONS[task.depth]}`,

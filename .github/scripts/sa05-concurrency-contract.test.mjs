@@ -160,6 +160,27 @@ test("stop_status phải trả cron_health (bằng chứng cron chạy/chết)",
   assert.match(block, /cron_health/, "response phải có cron_health");
 });
 
+test("scan Cancel không báo checkpoint đã lưu khi RPC checkpoint lỗi", () => {
+  const helperStart = edgeFunction.indexOf("async function persistCancelledCheckpoint(");
+  const helperEnd = edgeFunction.indexOf("async function runRepositoryScan", helperStart);
+  const helper = edgeFunction.slice(helperStart, helperEnd);
+  assert.match(helper, /Promise<\{ ok: true \} \| \{ ok: false; reason: string \}>/,
+    "helper phải trả bằng chứng thành công/thất bại");
+  assert.match(helper, /if \(readError\) return \{ ok: false/,
+    "lỗi đọc checkpoint phải được truyền lên caller");
+  assert.match(helper, /catch \{\s*return \{ ok: false, reason: "checkpoint_write_failed" \}/,
+    "lỗi ghi checkpoint không được nuốt");
+  const cancelStart = edgeFunction.indexOf('if (action === "scan_cancel") {');
+  const cancelEnd = edgeFunction.indexOf('const { data: run, error: runError }', cancelStart);
+  const cancel = edgeFunction.slice(cancelStart, cancelEnd);
+  assert.match(cancel, /checkpoint_persisted: false/,
+    "API phải nói rõ khi run đã cancelled nhưng checkpoint chưa lưu");
+  assert.match(cancel, /checkpoint_persisted: true/,
+    "chỉ báo checkpoint đã lưu sau khi RPC thành công");
+  assert.ok(cancel.indexOf("if (!cancelled)") < cancel.indexOf("persistCancelledCheckpoint"),
+    "chỉ ghi checkpoint sau khi Cancel thắng CAS");
+});
+
 test("Deep Scan tự tiếp tục: lease chống quét trùng, vòng lặp resumable, cron resume, Pause/Resume/Cancel/Rescan thật", () => {
   const selfHealing = readFileSync(`${root}web/src/screens/SuperAdminSelfHealing.tsx`, "utf8");
   const resumeMigration = readFileSync(`${root}supabase/migrations/20270118000000_sa05_scan_checkpoint_resume_failed.sql`, "utf8");

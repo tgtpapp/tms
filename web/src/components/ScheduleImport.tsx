@@ -153,6 +153,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     // Chỉ coi là xung đột khi cùng khóa chuyến nhưng xe/lái khác nhau.
     // Dòng trùng hoàn toàn do copy/DOM lặp chỉ giữ một bản, không khóa cả lịch.
     const duplicateRows = classifyDuplicateRows(sourceKeys, P.items.map((it) => `${plateKey(it.bks)}|${norm(it.lai)}`));
+    const usedTripIds = new Set<string>();
     const out: Row[] = P.items.map((it, index): Row => {
       const ngay = it.ngay || day;
       const route = resolveRoute(it.tuyen);
@@ -160,15 +161,44 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const addV = !v && allVehCands(it.bks).length === 0 && it.bks && opt.v ? it.bks.toUpperCase() : null;
       const addE = !e && allEmpCands(it.lai).length === 0 && it.lai && opt.e ? titleCase(it.lai) : null;
       const tripMatch = uniqueMatch(trips, (t) => !!route?.id && !!it.gio && t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio);
-      const trip = tripMatch.value;
       const goneMatch = uniqueMatch(gone, (t) => !!route?.id && !!it.gio && t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio);
-      const tripAmbiguous = tripMatch.count + goneMatch.count > 1;
+      let trip = tripMatch.value;
+      let goneTrip = goneMatch.value;
+      let timeIdentityAmbiguous = false;
+      const driverIdFor = (candidate: Trip) => {
+        const matches = crew.filter((x) => x.trip_id === candidate.id && x.role === 'lai_xe_1'
+          && (candidate.status === 'mo' ? x.active : !x.active));
+        return matches.length === 1 ? matches[0]!.staff_id : null;
+      };
+      const identityCandidates = [...trips, ...gone].filter((candidate) =>
+        !!route?.id && candidate.route_id === route.id && candidate.direction === route.dir && candidate.service_date === ngay);
+      if (!trip && !goneTrip && src === 'lịch Vexere' && !it.xacNhanHuy && route?.id && (v || e)) {
+        const sameAssignment = identityCandidates.filter((candidate) => !!v && !!e
+          && candidate.vehicle_id === v.id && driverIdFor(candidate) === e.id);
+        const assignmentMatches = sameAssignment.length ? sameAssignment : identityCandidates.filter((candidate) =>
+          (!!v && candidate.vehicle_id === v.id) || (!!e && driverIdFor(candidate) === e.id));
+        if (assignmentMatches.some((candidate) => usedTripIds.has(candidate.id)) || assignmentMatches.length > 1) timeIdentityAmbiguous = true;
+        else if (assignmentMatches.length === 1) {
+          if (assignmentMatches[0]!.status === 'mo') trip = assignmentMatches[0]!;
+          else goneTrip = assignmentMatches[0]!;
+        }
+      } else if ((trip || goneTrip) && src === 'lịch Vexere' && !it.xacNhanHuy && v && e) {
+        const exact = trip ?? goneTrip!;
+        if (identityCandidates.some((candidate) => candidate.id !== exact.id && !usedTripIds.has(candidate.id)
+          && candidate.vehicle_id === v.id && driverIdFor(candidate) === e.id)) timeIdentityAmbiguous = true;
+      }
+      if (trip && usedTripIds.has(trip.id)) timeIdentityAmbiguous = true;
+      if (goneTrip && usedTripIds.has(goneTrip.id)) timeIdentityAmbiguous = true;
+      if (trip) usedTripIds.add(trip.id);
+      if (goneTrip) usedTripIds.add(goneTrip.id);
+      const tripAmbiguous = tripMatch.count + goneMatch.count > 1 || timeIdentityAmbiguous;
       const vehicleAmbiguous = !!it.bks && allVehCands(it.bks).length > 1;
       const vehicleInactive = !!it.bks && allVehCands(it.bks).length === 1 && !allVehCands(it.bks)[0]!.is_active;
       const driverMatches = it.lai ? driverCands(it.lai) : [];
       const driverAmbiguous = driverMatches.length > 1;
-      const d1 = trip ? crew.find((c) => c.trip_id === trip.id && c.role === 'lai_xe_1') : undefined;
-      const curV = trip?.vehicle_id ? base.vehicles.find((x) => x.id === trip.vehicle_id)?.plate ?? '' : '';
+      const d1 = trip ? crew.find((x) => x.trip_id === trip!.id && x.role === 'lai_xe_1' && x.active)
+        : goneTrip ? crew.find((x) => x.trip_id === goneTrip!.id && x.role === 'lai_xe_1' && !x.active) : undefined;
+      const curV = (trip ?? goneTrip)?.vehicle_id ? base.vehicles.find((x) => x.id === (trip ?? goneTrip)!.vehicle_id)?.plate ?? '' : '';
       const curE = d1 ? base.staff.find((x) => x.id === d1.staff_id)?.full_name ?? '' : '';
       const r: Row = { ngay, tuyen: it.tuyen, gio: it.gio, rb: it.bks, rl: it.lai, cho: it.cho, route, trip, v, e, addV, addE, curV, curE, same: false, ok: false, st: '', tone: 'bad' };
       const vOk = !!(v || addV), eOk = !!(e || addE);
@@ -199,8 +229,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         else if (!trip && !goneMatch.value && !opt.n && src !== 'lịch Vexere') { r.st = 'Nguồn chưa có chuyến TMS và chưa bật tạo chuyến'; r.tone = 'muted'; }
         else {
           r.unassigned = true;
-          r.reopen = !trip ? goneMatch.value : null;
-          r.same = !!trip && trip.vehicle_id === (v?.id ?? null) && (d1?.staff_id ?? null) === (e?.id ?? null);
+          r.reopen = !trip ? goneTrip : null;
+          r.same = !!trip && trip.vehicle_id === (v?.id ?? null) && (d1?.staff_id ?? null) === (e?.id ?? null) && hhmm(trip.depart_at) === it.gio;
           r.ok = !!trip || !!goneMatch.value || opt.n || src === 'lịch Vexere';
           r.st = 'Vexere xác nhận Chưa xếp xe/lái: cập nhật phân công, giữ trạng thái chuyến và toàn bộ vé / lịch sử';
           r.tone = 'warn';
@@ -208,11 +238,11 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       }
       else if (!vOk || !eOk) r.st = !vOk && !eOk ? 'Thiếu cả lái xe và xe' : !eOk ? 'Thiếu lái xe: không có lái xe thì xe không chạy được' : 'Thiếu xe: lái xe chưa biết chạy xe nào';
       else {
-        r.same = !!(trip && v && e && trip.vehicle_id === v.id && d1?.staff_id === e.id);
+        r.same = !!(trip && v && e && trip.vehicle_id === v.id && d1?.staff_id === e.id && hhmm(trip.depart_at) === it.gio);
         // Vexere là nguồn chuẩn lịch: đồng bộ xe/lái cả khi chuyến có vé/hàng hoặc lịch sử xuất bến.
         // Backend chỉ đổi lịch/phân công; không sửa vé, ghế, thanh toán, phiếu gửi hay lịch sử.
         if (trip) { r.ok = true; r.st = r.same ? 'Khớp lịch Vexere' : 'Cập nhật theo Vexere, giữ nguyên vé / hàng / lịch sử'; r.tone = r.same ? 'ok' : 'warn'; }
-        else if (route.id && (r.reopen = goneMatch.value)) {
+        else if (route.id && (r.reopen = goneTrip)) {
           r.ok = true; r.st = 'Vexere mở lại chuyến: khôi phục trạng thái và cập nhật, giữ nguyên vé / hàng / lịch sử'; r.tone = 'warn';
         }
         else if (opt.n || src === 'lịch Vexere') { r.ok = true; r.st = route.id ? 'Tạo chuyến mới theo Vexere' : 'Tạo chuyến (tuyến mới)'; r.tone = 'warn'; }
@@ -221,10 +251,18 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       }
       return r;
     });
-    // Không suy diễn chuyến bị hủy chỉ vì không xuất hiện trong snapshot.
-    // Chỉ dòng Vexere có chỉ thị trạng thái rõ ràng mới được phép hủy/mở lại.
-    // Điều này tránh snapshot thiếu trang/thiếu tuyến làm mất lịch và không đụng dữ liệu vé/hàng.
-    return out;
+    // Nếu Vexere có chuyến mới nhưng TMS còn chuyến cùng tuyến chưa ghép được,
+    // có thể đó là chuyến đổi giờ. Không tạo trùng; BLOCKED đến khi định danh duy nhất.
+    const sourceNew = out.filter((r) => r.ngay === day && !!r.route?.id && !r.trip && !r.reopen && !r.del && r.ok && !r.same);
+    const ambiguousRoutes = new Set<string>();
+    for (const r of sourceNew) {
+      if ([...trips, ...gone].some((t) => t.service_date === r.ngay && t.route_id === r.route!.id
+        && t.direction === r.route!.dir && !usedTripIds.has(t.id))) ambiguousRoutes.add(`${r.route!.id}|${r.route!.dir}`);
+    }
+    return out.map((r) => r.route?.id && ambiguousRoutes.has(`${r.route.id}|${r.route.dir}`)
+      ? { ...r, ok: false, blocked: true, tone: 'bad' as const,
+          st: 'BLOCKED: TMS còn chuyến cùng tuyến chưa ghép được nhưng Vexere có chuyến mới/đổi giờ; cần mã chuyến ổn định hoặc xe/lái khớp duy nhất.' }
+      : r);
   }, [P, base, trips, crew, opt, day, gone, src]);
 
   // mặc định chọn các dòng cần áp dụng (bỏ dòng đã khớp)

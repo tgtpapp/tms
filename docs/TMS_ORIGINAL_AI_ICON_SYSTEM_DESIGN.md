@@ -93,3 +93,13 @@ G. Report PASS/BLOCKED with exact coverage and evidence. Do not activate the new
 - Verify no visible icon outside the shared renderer remains, including Super Admin header controls and module-specific components.
 
 Current status: **IN PROGRESS — NOT ACCEPTED, NOT MERGED, NOT DEPLOYED.**
+
+
+### Additional icon coverage pass
+- Live AI assistant controls now render through the shared semantic icon component instead of emoji/text pictograms (microphone, mute, camera, screen, play, refresh, keyboard, collapse, close and volume).
+- Added standalone keyboard and checkmark vector shapes; notification acknowledgement uses the shared check icon.
+- Added the wallet mapping for the Classic/Material pack as well as the AI artwork path, preventing an unknown-glyph fallback.
+- Reviewed the tenant shell, mobile menu, camera, AI sheet, document viewer, devices, branch cameras and dispatch board for emoji icon remnants. The live assistant and notification acknowledgement were the visible exceptions found and have been converted.
+- Super Admin sidebar entries now use named semantic icons; verified there are no remaining short Unicode pictograms in its navigation item definitions.
+
+Current implementation remains **IN PROGRESS**. The repository-wide inventory, all module-specific action icon call sites, standalone PNG master generation/alpha verification, and executable test/visual QA are still outstanding. No PASS claim is made.

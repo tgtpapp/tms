@@ -81,7 +81,10 @@ globalThis.fetch = async (url, opt = {}) => {
 };
 
 const q = await import(new URL('queue.js', 'file://' + EXT));
+assert.equal(q.postgrestFilter('trip_id', ['id-1', 'id-2']), 'trip_id=in.(id-1,id-2)');
+assert.equal(q.postgrestFilter('service_date', '2026-12-30'), 'service_date=eq.2026-12-30');
 let pass = 0; const ok = (name) => { pass++; console.log('ok -', name); };
+ok('PostgREST: mảng ID dùng in.(...) và scalar dùng eq.');
 
 // 1. Đăng nhập bằng SĐT: email ghép đúng cách web dùng
 let s = await q.signIn('Thinh-Phat', ' 090 123 4567 ', 'dung');

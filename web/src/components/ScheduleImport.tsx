@@ -172,17 +172,18 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       };
       const identityCandidates = [...trips, ...gone].filter((candidate) =>
         !!route?.id && candidate.route_id === route.id && candidate.direction === route.dir && candidate.service_date === ngay);
-      if (!trip && !goneTrip && src === 'lịch Vexere' && !it.xacNhanHuy && route?.id && (v || e)) {
-        const sameAssignment = identityCandidates.filter((candidate) => !!v && !!e
+      if (!trip && !goneTrip && src === 'lịch Vexere' && route?.id && (v || e)) {
+        const eligibleCandidates = it.xacNhanHuy ? identityCandidates.filter((candidate) => candidate.status === 'mo') : identityCandidates;
+        const sameAssignment = eligibleCandidates.filter((candidate) => !!v && !!e
           && candidate.vehicle_id === v.id && driverIdFor(candidate) === e.id);
-        const assignmentMatches = sameAssignment.length ? sameAssignment : identityCandidates.filter((candidate) =>
+        const assignmentMatches = sameAssignment.length ? sameAssignment : eligibleCandidates.filter((candidate) =>
           (!!v && candidate.vehicle_id === v.id) || (!!e && driverIdFor(candidate) === e.id));
         if (assignmentMatches.some((candidate) => usedTripIds.has(candidate.id)) || assignmentMatches.length > 1) timeIdentityAmbiguous = true;
         else if (assignmentMatches.length === 1) {
           if (assignmentMatches[0]!.status === 'mo') trip = assignmentMatches[0]!;
           else goneTrip = assignmentMatches[0]!;
         }
-      } else if ((trip || goneTrip) && src === 'lịch Vexere' && !it.xacNhanHuy && v && e) {
+      } else if ((trip || goneTrip) && src === 'lịch Vexere' && v && e) {
         const exact = trip ?? goneTrip!;
         if (identityCandidates.some((candidate) => candidate.id !== exact.id
           && candidate.vehicle_id === v.id && driverIdFor(candidate) === e.id)) timeIdentityAmbiguous = true;

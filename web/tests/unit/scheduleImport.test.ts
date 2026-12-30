@@ -124,6 +124,7 @@ test('auto-apply accepts complete matched rows including ticketed and departed t
   assert.equal(isSafeAutoApplyRow({ ...safe, ok: false }), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, same: true }), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, del: true }), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, v: null, e: null, del: true }), true, 'lệnh Hủy rõ ràng từ Vexere vẫn được tự động áp dụng');
   assert.equal(isSafeAutoApplyRow({ ...safe, v: null }), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, e: null }), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, trip: null }), false);

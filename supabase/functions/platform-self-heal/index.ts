@@ -1654,10 +1654,15 @@ async function handleRequest(req: Request) {
     if (!oidcToken || !await isTrustedSelfHealWorker(oidcToken)) {
       return json(401, { error: "GitHub Actions OIDC identity không hợp lệ; từ chối finalize worker." });
     }
+    const { data: current, error: currentError } = await service.from("platform_self_heal_runs")
+      .select("details").eq("id", runId).maybeSingle();
+    if (currentError || !current) return json(404, { error: "Không tìm thấy yêu cầu bảo trì." });
+    const currentDetails = (current.details ?? {}) as Record<string, unknown>;
     const { data: finalized, error: finalizeError } = await service.from("platform_self_heal_runs")
       .update({
         status: workerResult,
         details: {
+          ...currentDetails,
           worker_finalized_at: new Date().toISOString(),
           worker_final_result: workerResult,
           worker_github_run_id: workerRunId,

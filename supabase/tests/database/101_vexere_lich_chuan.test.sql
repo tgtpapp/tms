@@ -891,9 +891,9 @@ select ok(
 );
 
 -- ---------------------------------------------------------------- 13) Vexere hủy/mở lại chuyến ĐÃ XUẤT BẾN có vé: giữ nguyên vé và departure history.
-create table t.departure_before (trip_id uuid primary key, departed_at timestamptz not null);
+create table t.departure_before (trip_id uuid primary key, departed_at timestamptz not null, depart_at timestamptz not null);
 insert into t.departure_before
-select id, departed_at from public.trips where id = (select v from t.ids where k = 'T6');
+select id, departed_at, depart_at from public.trips where id = (select v from t.ids where k = 'T6');
 
 insert into public.seat_inventory (
   tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id,
@@ -928,7 +928,7 @@ reset role;
 select is((select status from public.trips where id = (select v from t.ids where k = 'T6')),
   'huy', 'Trạng thái chuyến theo Vexere được cập nhật thành hủy');
 select is((select depart_at from public.trips where id = (select v from t.ids where k = 'T6')),
-  (select depart_at + interval '15 minutes' from t.departure_before b join public.trips t on t.id = b.trip_id where b.trip_id = (select v from t.ids where k = 'T6')),
+  (select depart_at + interval '15 minutes' from t.departure_before where trip_id = (select v from t.ids where k = 'T6')),
   'Giờ lịch được cập nhật theo Vexere trước khi hủy chuyến');
 select is((select count(*)::int from public.seat_inventory
            where trip_id = (select v from t.ids where k = 'T6') and status = 'giu' and seat_label = 'A1'),

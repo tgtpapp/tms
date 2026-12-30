@@ -1174,6 +1174,35 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
   (select v from t.ids where k = 'X1'), 'Chuyến Vexere nhận đúng xe X1 theo nguồn');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')),
   (select v from t.ids where k = 'X1'), 'Không tự sửa chuyến nền để nhường xe');
+select lives_ok(format(
+  'select public.import_schedule_atomic(%L::jsonb, %L, %L::uuid[], %L::uuid[], %L::uuid[], %L)',
+  '[]'::jsonb, 'Vexere', '{}'::uuid[], '{}'::uuid[],
+  array[(select v from t.ids where k = 'T8')]::uuid[], 'Hủy theo Vexere'
+), 'Vexere hủy chuyến đã có phân công mà không xóa lịch sử tổ lái');
+select lives_ok(format(
+  'select public.import_schedule_atomic(%L::jsonb, %L, %L::uuid[], %L::uuid[], %L::uuid[], %L)',
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T8'),
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', (select v from t.ids where k = 'D1')
+  )),
+  'Vexere', '{}'::uuid[],
+  array[(select v from t.ids where k = 'T8')]::uuid[],
+  '{}'::uuid[], null
+), 'Vexere mở lại đúng chuyến cũ và phân công lại trong cùng transaction');
+select is((select count(*)::int from public.trip_crew
+  where trip_id = (select v from t.ids where k = 'T8') and role = 'lai_xe_1'),
+  2, 'Mở lại không DELETE dòng tổ lái cũ; lịch sử phân công được giữ');
+select is((select count(*)::int from public.trip_crew
+  where trip_id = (select v from t.ids where k = 'T8') and role = 'lai_xe_1' and active),
+  1, 'Sau mở lại chỉ có một phân công lái xe đang hoạt động');
+select ok(
+  position('perform public.reopen_trip' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure
+  ))) = 0,
+  'Manual Vexere atomic RPC không gọi hàm mở lại cũ có thao tác DELETE lịch sử tổ lái'
+);
+
 select is(current_setting('app.vexere_auto_apply', true), 'off',
   'Cờ bỏ qua xung đột chỉ tồn tại trong RPC Vexere và được reset sau giao dịch');
 select ok(

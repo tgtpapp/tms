@@ -1017,6 +1017,8 @@ Rà lại các workflow PR-CI repair, main self-heal, multi-branch worker, OpenC
 - **PR #719 — slot TTL cần bằng chứng GitHub:** workflow có thể ở trạng thái queued do concurrency group lâu hơn timeout job. Vì vậy TTL 75 phút không đủ chứng minh worker đã chết. Slot chỉ được nhả khi GitHub đã đọc đầy đủ và không còn worker tương ứng; GitHub unreadable/truncated hoặc thiếu Issue identity thì giữ slot. Gỡ RPC SQL TTL-only `platform_self_heal_slot_sweep` vì RPC không có bằng chứng GitHub.
 - **PR #720 — module task Issue identity trước dispatch:** luồng giao task theo module trước đây ghi `issue_number` vào run/slot sau khi GitHub nhận dispatch. Nay ghi và xác minh identity trước dispatch; nếu DB không lưu được thì đóng Issue, nhả slot và không khởi chạy workflow. Terminal write dùng CAS để không ghi đè `cancelled`.
 - **PR #721 — status evidence fail-closed:** lỗi đọc run/checkpoint không còn bị hiểu thành 404 hoặc không có tiến độ; worker status phải kiểm tra `total_count` và không kết luận thiếu run khi pagination bị cắt.
+- **PR #722 — stale reconcile cần bằng chứng worker:** cron đọc active workflow của worker branch, main self-heal và OpenCode issue-agent trước khi đánh dấu pending quá 30 phút là failure; run ID/Issue đang active được truyền vào SQL RPC để loại khỏi reconcile. GitHub evidence unreadable/truncated thì không reconcile.
+- **PR #723 — module task terminal callback:** OpenCode issue-agent gửi `job.status` qua OIDC-bound callback trong `if: always()`; server xác minh đúng workflow/run/Issue và Draft PR, sau đó CAS cập nhật terminal state kể cả khi UI đã đóng.
 
 ### 43.3 Điểm cần lưu ý khi nghiệm thu
 - PR #719 xếp trên #710 để giữ pagination fail-closed. Các PR #714–#718 độc lập theo base đã ghi trên từng PR; chưa merge.

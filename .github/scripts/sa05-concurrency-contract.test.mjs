@@ -228,6 +228,8 @@ test("OpenCode issue-agent phải finalize module task bằng OIDC và CAS kể 
     "callback phải gửi kết quả terminal thật của job");
   assert.match(callback, /module_task_finalize/,
     "callback phải gọi đúng action module_task_finalize");
+  assert.match(callback, /--retry 3 --retry-all-errors/,
+    "callback phải retry lỗi mạng tạm thời vì action finalize idempotent");
   assert.match(callback, /not_module_task == true/,
     "callback phải cho phép generic OpenCode issue-agent task không có module task row");
 });

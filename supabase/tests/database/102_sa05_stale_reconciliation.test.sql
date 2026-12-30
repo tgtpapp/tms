@@ -17,14 +17,20 @@ insert into public.platform_self_heal_runs (id, mode, status, requested_at, deta
   ('00000000-0000-4000-8000-00000000d004', 'manual', 'running',   now() - interval '4 hours', jsonb_build_object('worker_last_checked_at', now() - interval '3 hours')),
   ('00000000-0000-4000-8000-00000000d005', 'manual', 'running',   now() - interval '20 minutes', jsonb_build_object('worker_last_checked_at', now() - interval '5 minutes')),
   ('00000000-0000-4000-8000-00000000d006', 'manual', 'running',   now() - interval '20 minutes', '{}'),
-  ('00000000-0000-4000-8000-00000000d007', 'manual', 'success',   now() - interval '2 days', '{}');
+  ('00000000-0000-4000-8000-00000000d007', 'manual', 'success',   now() - interval '2 days', '{}'),
+  ('00000000-0000-4000-8000-00000000d008', 'manual', 'dispatching', now() - interval '1 day', '{}'),
+  ('00000000-0000-4000-8000-00000000d009', 'manual', 'queued',      now() - interval '1 day', jsonb_build_object('issue_number', 9009));
 
 set local role service_role;
 
 -- ------------------------------------------------------- Reconciliation lượt 1
 select is(
-  (select count(*) from public.platform_self_heal_runs_reconcile_stale()),
-  3::bigint, 'Lượt đầu đối soát đúng 3 run tồn đọng (2 queued cũ + 1 running mất tim đập)');
+  (select count(*) from public.platform_self_heal_runs_reconcile_stale(
+    30, 90,
+    array['00000000-0000-4000-8000-00000000d008']::uuid[],
+    array[9009]::bigint[]
+  )),
+  3::bigint, 'Lượt đầu đối soát 3 run; giữ dispatching/queued có worker GitHub live');
 
 select is(
   (select status from public.platform_self_heal_runs where id = '00000000-0000-4000-8000-00000000d001'),
@@ -55,6 +61,12 @@ select is(
 select is(
   (select status from public.platform_self_heal_runs where id = '00000000-0000-4000-8000-00000000d007'),
   'success', 'Run đã chốt (success) không bao giờ bị sửa — bảo toàn lịch sử');
+select is(
+  (select status from public.platform_self_heal_runs where id = '00000000-0000-4000-8000-00000000d008'),
+  'dispatching', 'Dispatching quá 1 ngày nhưng có worker run_id live vẫn phải giữ');
+select is(
+  (select status from public.platform_self_heal_runs where id = '00000000-0000-4000-8000-00000000d009'),
+  'queued', 'Queued quá 1 ngày nhưng Issue workflow live vẫn phải giữ');
 
 -- Bằng chứng đối soát được ghi vào details, bản ghi KHÔNG bị xóa
 select is(
@@ -68,11 +80,18 @@ select is(
 
 -- --------------------------------------- Reconciliation lượt 2 (idempotent)
 select is(
+  (select count(*) from public.platform_self_heal_runs_reconcile_stale(
+    30, 90,
+    array['00000000-0000-4000-8000-00000000d008']::uuid[],
+    array[9009]::bigint[]
+  )),
+  0::bigint, 'Lượt hai với bằng chứng GitHub live không đổi gì thêm (idempotent)');
+select is(
   (select count(*) from public.platform_self_heal_runs_reconcile_stale()),
-  0::bigint, 'Lượt hai không đổi gì thêm (idempotent)');
+  2::bigint, 'Khi worker không còn active, 2 pending stale được đối soát');
 select is(
   (select count(*) from public.platform_self_heal_runs where status = 'failure' and details ? 'reconcile_reason'),
-  3::bigint, 'Đúng 3 run được đối soát tổng cộng');
+  5::bigint, 'Đúng 5 run được đối soát sau khi hết bằng chứng worker live');
 
 -- -------------------------------------------- Ngưỡng vô lý bị từ chối
 select throws_ok(

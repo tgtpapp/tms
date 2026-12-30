@@ -306,7 +306,8 @@
       "scope": "SA01",
       "app": "super-admin",
       "paths": [
-        "web/src/screens/SuperAdminTenants.tsx"
+        "web/src/screens/SuperAdminTenants.tsx",
+        "supabase/functions/platform-tenant-provisioning/**"
       ]
     },
     {

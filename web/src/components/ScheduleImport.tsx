@@ -435,6 +435,12 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         }
 
         let empId = r.e?.id ?? empIds.get(norm(r.rl)) ?? null;
+        if (src === 'lịch Vexere' && r.rb?.trim() && !vehId) {
+          throw new Error(`Không ánh xạ duy nhất xe nguồn "${r.rb}" vào danh mục xe của nhà xe`);
+        }
+        if (src === 'lịch Vexere' && r.rl?.trim() && !empId) {
+          throw new Error(`Không ánh xạ duy nhất lái xe nguồn "${r.rl}" vào hồ sơ nhân sự`);
+        }
         if (!empId && r.addE) {
           empId = crypto.randomUUID();
           empIds.set(norm(r.rl), empId);

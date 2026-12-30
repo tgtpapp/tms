@@ -1699,7 +1699,7 @@ async function handleRequest(req: Request) {
       .order("requested_at", { ascending: false }).limit(1);
     if (taskReadError) return json(502, { error: "Không đọc được module task cần finalize." });
     const taskRun = (taskRows ?? [])[0] as { id: string; status: string; details?: Record<string, unknown> } | undefined;
-    if (!taskRun) return json(404, { error: "Không tìm thấy module task theo Issue identity." });
+    if (!taskRun) return json(200, { finalized: false, not_module_task: true, issue_number: issueNumber });
     const details = (taskRun.details ?? {}) as Record<string, unknown>;
 
     const prResponse = await ghFetch(

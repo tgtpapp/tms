@@ -283,9 +283,9 @@ export function isSafeAutoApplyDate(sourceDate: string, targetDate: string): boo
 export function isSafeAutoApplyRow(
   row: { trip: { id: string; departed_at: string | null } | null; route: { id: string | null } | null;
     ok: boolean; same: boolean; del?: boolean; v: unknown; e: unknown },
-  busyTripIds: ReadonlySet<string>,
 ): boolean {
-  return !!(row.trip && row.route?.id && row.ok && !row.same && !row.del && row.v && row.e
-    && !row.trip.departed_at && !busyTripIds.has(row.trip.id));
+  // Vexere controls schedule fields even for ticketed/departed trips; the database
+  // preserves ticket/shipment records and validates seat-layout compatibility.
+  return !!(row.trip && row.route?.id && row.ok && !row.same && !row.del && row.v && row.e);
 }
 

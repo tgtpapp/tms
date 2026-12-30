@@ -1026,7 +1026,9 @@ Rà lại các workflow PR-CI repair, main self-heal, multi-branch worker, OpenC
 - Lỗi quota của OpenCode Free Rotation vẫn là trạng thái blocked có thể quan sát; 11 model entry dùng chung một token/provider namespace, không phải 11 quota độc lập. Chưa tự động requeue khi quota cạn vì cần chính sách retry/cooldown riêng, tránh lặp vô hạn trên credential đang bị giới hạn.
 
 ### 43.4 Trạng thái kiểm chứng tại thời điểm ghi
-- PR #711, #714, #715: các check đã quan sát đều hoàn tất, không có failure.
-- PR #717 và #718: các check đã quan sát đều hoàn tất, không có failure.
-- PR #716 và #719: CI còn check đang chạy; chưa ghi nhận PASS cuối cùng.
-- Chưa có nghiệm thu Production vì không deploy trong phạm vi công việc này.
+- PR #711, #712, #713, #714, #715, #716, #717, #718, #720, #721 và #723: mọi check áp dụng đã hoàn tất, không có failure.
+- PR #710: các gate kiểm thử/build đã PASS; còn Preview Cloudflare Pages.
+- PR #719: syntax gate PASS; SA05 unit và build Super Admin PASS; shared regression, E2E và Cloudflare Pages còn chạy.
+- PR #722: syntax gate PASS; SA05 unit/build Super Admin PASS; shared regression và Preview còn chạy.
+- Không có PR nào được merge hoặc deploy Production trong đợt rà này.
+- Chưa nghiệm thu Production; chỉ kết luận hoàn tất sau khi các CI còn pending PASS và các PR được merge theo dependency/migration order đã ghi.

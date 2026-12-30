@@ -86,14 +86,17 @@ export function decideSlotReleases(input: {
 }): SlotReleaseDecision[] {
   const decisions: SlotReleaseDecision[] = [];
   for (const slot of input.slots) {
+    const claimedAtValid = Number.isFinite(Date.parse(slot.claimed_at));
     const stale = isStaleSlot(slot.claimed_at, input.nowMs);
     const gracePassed = ageMinutes(slot.claimed_at, input.nowMs) > SLOT_NO_RUN_GRACE_MINUTES;
-    if (stale) {
-      decisions.push({ kind: slot.kind, scope: slot.scope, reason: "stale_ttl" });
-      continue;
-    }
+    const run = slot.kind === "opencode" ? openCodeRunForIssue(input.opencodeRuns, slot.issue_number) : undefined;
+
+    // Live GitHub evidence outranks TTL. A workflow can remain queued behind a
+    // concurrency group longer than its job timeout; TTL alone never proves death.
+    if (slot.kind === "branch" && input.activeBranchNames.has(slot.scope)) continue;
     if (slot.kind === "opencode") {
-      const run = openCodeRunForIssue(input.opencodeRuns, slot.issue_number);
+      if (input.opencodeRunsReadable === false) continue;
+      if (run && run.status !== "completed") continue;
       if (run?.status === "completed") {
         const reason = run.conclusion === "success" ? "run_success"
           : run.conclusion === "cancelled" ? "run_cancelled"
@@ -101,13 +104,22 @@ export function decideSlotReleases(input: {
         decisions.push({ kind: "opencode", scope: slot.scope, reason });
         continue;
       }
-      if (!run && gracePassed && input.opencodeRunsReadable !== false) {
+    }
+
+    // Only after GitHub is readable and no matching worker is active may TTL
+    // release a slot. This also handles malformed claimed_at conservatively.
+    if (stale) {
+      decisions.push({ kind: slot.kind, scope: slot.scope, reason: "stale_ttl" });
+      continue;
+    }
+    if (slot.kind === "opencode") {
+      if (!run && gracePassed) {
         decisions.push({ kind: "opencode", scope: slot.scope, reason: "no_run_materialized" });
         continue;
       }
       continue;
     }
-    if (!input.activeBranchNames.has(slot.scope) && gracePassed) {
+    if (gracePassed) {
       decisions.push({ kind: "branch", scope: slot.scope, reason: "worker_not_active" });
       continue;
     }

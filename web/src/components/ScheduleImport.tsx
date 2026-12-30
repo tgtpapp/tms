@@ -493,7 +493,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
               ? [...new Set(rows.filter((r) => r.ngay === day && r.route?.id).map((r) => r.route!.id!))]
               : [...new Set(plan.map(({ route_id }) => route_id).filter(Boolean))],
             p_reopen_ids: reopenIds, p_cancel_ids: cancelIds,
-            p_cancel_reason: `Hủy theo trạng thái nguồn ${src}`,
+            p_cancel_reason: src === 'lịch Vexere' ? 'Hủy theo trạng thái nguồn Vexere' : `Không có tài xế trên ${src}`,
             p_new_routes: newRoutes, p_new_vehicles: newVehicles, p_new_staff: newStaff, p_new_trips: newTrips });
         if (!Array.isArray(res) || res.length !== plan.length) {
           throw new Error('RPC trả về ' + (Array.isArray(res) ? res.length : 'không hợp lệ') + ' kết quả cho ' + plan.length + ' phân công; chưa xác nhận được việc ghi lịch');

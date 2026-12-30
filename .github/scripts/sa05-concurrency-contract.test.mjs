@@ -46,7 +46,7 @@ test("GitHub workflow pagination không được tạo bằng chứng thiếu ru
     "lỗi đóng Issue phải chặn release slot");
   assert.match(slotsModule, /if \(input\.opencodeRunsReadable !== true\) continue/,
     "OpenCode slot phải giữ khi GitHub unreadable");
-  assert.match(slotsModule, /input\.activeBranchNames\.has\(slot\.scope\)\) continue/,
+  assert.ok(slotsModule.includes("input.activeBranchNames.has(slot.scope)"),
     "branch slot phải giữ khi GitHub vẫn thấy worker active");
   assert.match(slotsModule, /input\.activeBranchNames\.has\(slot\.scope\)\) continue/,
     "branch slot phải giữ khi GitHub vẫn thấy worker active");

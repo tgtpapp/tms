@@ -345,6 +345,22 @@ const rowOf = (db, id) => {
   console.log('ok - H: ngày khác hôm nay không tự hủy chuyến vắng khỏi snapshot');
 }
 
+// H1. Chuyến TMS vắng khỏi snapshot không tự hủy, kể cả khi legacy flag yêu cầu huyChuyenCon=true.
+{
+  const db = makeDb({ trips: [
+    T('t06', 'r1', 'di', '06:00', 'v1'),
+    T('t07', 'r1', 'di', '07:00', 'v2'),
+    T('t08', 'r1', 'di', '08:00', 'v3'),
+    T('t_extra', 'r1', 'di', '09:00', 'v9'),
+  ] });
+  const r = await importNewTrips(TEXT, db, '2026-12-05', { huyChuyenCon: true });
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);
+  assert.equal(db.state.trips.find((t) => t.id === 't_extra')?.status, 'mo');
+  assert.equal(r.huy.length, 0);
+  assert.equal(r.khong_huy, true);
+  console.log('ok - H1: chuyến vắng snapshot không tự Hủy dù legacy flag bật');
+}
+
 // H2. Chuyến thiếu cả xe và lái vẫn hoạt động; chỉ gỡ phân công, không đổi trạng thái.
 {
   const unassigned = [

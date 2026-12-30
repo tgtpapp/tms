@@ -404,7 +404,15 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     for (const r of sel) {
       const label = `${fmtDate(r.ngay)} ${r.gio} ${r.tuyen}`;
       setBusy(`Đang chuẩn bị ${label}…`);
-      if (r.del && r.trip) { cancelIds.push(r.trip.id); continue; }
+      if (r.del && r.trip) {
+        if (!r.route?.id) {
+          preflightN++;
+          errs.push(`${label}: không xác định được tuyến nguồn để hủy đúng phạm vi`);
+          continue;
+        }
+        cancelIds.push(r.trip.id);
+        continue;
+      }
       try {
         let routeId = r.route?.id ?? null;
         if (!routeId && r.route?.newName && r.route.newCode) {

@@ -84,7 +84,16 @@ select lives_ok($$ insert into public.shipments
     5000,
     '2026-12-05T08:10:00+07:00',
     '2026-12-05T08:30:00+07:00'
-  ) $$, 'Tạo phiếu gửi gắn với chuyến để kiểm tra bảo toàn');
+  ) $, 'Tạo phiếu gửi gắn với chuyến để kiểm tra bảo toàn');
+select lives_ok($ insert into public.ledger_transactions
+  (tenant_id, kind, shipment_id, note, created_by)
+  values (
+    (select v from t.ids where k = 'A'),
+    'gui_hang_cuoc',
+    (select id from public.shipments where code = 'VEXERE-SHIP-T6'),
+    'VEXERE-T6-LEDGER-REFERENCE',
+    '00000000-0000-0000-0000-0000000000b1'
+  ) $, 'Tạo tham chiếu sổ cái gắn với phiếu gửi');
 reset role;
 -- chuyến đã xuất bến (như máy chủ tự ghi khi tới giờ)
 update public.trips set departed_at = depart_at + interval '5 minutes' where id = (select v from t.ids where k = 'T6');
@@ -1112,6 +1121,9 @@ select is((select cod_collected_at from public.shipments where code = 'VEXERE-SH
   '2026-12-05T08:10:00+07:00'::timestamptz, 'Đổi giờ/Hủy chuyến không sửa mốc thu hộ');
 select is((select cod_paid_out_at from public.shipments where code = 'VEXERE-SHIP-T6'),
   '2026-12-05T08:30:00+07:00'::timestamptz, 'Đổi giờ/Hủy chuyến không sửa mốc chi trả thu hộ');
+select is((select shipment_id from public.ledger_transactions where note = 'VEXERE-T6-LEDGER-REFERENCE'),
+  (select id from public.shipments where code = 'VEXERE-SHIP-T6'),
+  'Đổi giờ/Hủy chuyến không xóa hoặc đổi liên kết sổ cái của phiếu gửi');
 
 select * from finish();
 rollback;

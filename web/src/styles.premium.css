@@ -2792,15 +2792,14 @@ html[data-ui='premium'][data-experience='premium'][data-preset='nhansu'] .side-p
 }
 
 
-/* Shared navigation tokens: giữ màu nhận diện nghiệp vụ trong cả hai experience. */
-html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon,
-html[data-ui='premium'][data-experience='premium'] .side-link .tms-menu-icon {
-  color: var(--ic, var(--nav-icon, #cbd5e1));
+/* Shared navigation tokens: giữ màu nhận diện nghiệp vụ trong cả hai experience.
+   Dùng :where để giữ specificity thấp hơn override bộ icon đặc biệt và không đè mục đang chọn. */
+html[data-ui='premium'][data-experience='premium'] .side-link:where(:not(.on):not(.nav-alert)) .tms-menu-icon {
+  color: var(--ic, var(--nav-icon, #cbd5e1)) !important;
   transition: color var(--tms-motion-standard, 180ms ease), transform var(--tms-motion-standard, 180ms ease), filter var(--tms-motion-standard, 180ms ease);
 }
-html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-icon,
-html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-icon {
-  color: var(--ic, var(--nav-icon, #fff));
+html[data-ui='premium'][data-experience='premium'] .side-link:where(:not(.on):not(.nav-alert)):hover .tms-menu-icon {
+  color: var(--ic, var(--nav-icon, #fff)) !important;
   transform: translateY(-1px) scale(1.06);
 }
 html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon { color: #fff; }

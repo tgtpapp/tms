@@ -296,7 +296,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       assignment_results: { trip_id: string; ok: boolean; warnings?: string[]; error?: string }[];
       atomic: boolean;
       partial_success?: boolean;
-    }>('sync_vexere_day', {
+    }>('sync_vexere_day_scoped', {
       p_service_date: ngay,
       p_reopen_ids: reopenIds,
       p_adds: addPayload,
@@ -305,6 +305,10 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
         ...(depart_at && arrive_at ? { depart_at, arrive_at } : {}),
       })),
       p_cancel_ids: cancelIds,
+      p_scope: [...seenRoutes].map((key) => {
+        const [route_id, direction] = key.split('|');
+        return { route_id, direction };
+      }),
     });
     if (!result?.atomic || result.service_date !== ngay) {
       throw new Error('RPC không xác nhận đúng ngày hoặc không xác nhận tính nguyên tử.');

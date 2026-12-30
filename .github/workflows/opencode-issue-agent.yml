@@ -352,5 +352,5 @@ jobs:
             --data "$(jq -nc --arg issue_number "$ISSUE_NUMBER" --arg worker_run_id "$WORKER_RUN_ID" --arg result "$WORKER_RESULT" \
               '{action:"module_task_finalize",issue_number:$issue_number,worker_run_id:$worker_run_id,result:$result}')")"
           unset oidc
-          jq -e '.finalized == true or .terminal_state_preserved == true' <<< "$response" >/dev/null
+          jq -e '.finalized == true or .terminal_state_preserved == true or .not_module_task == true' <<< "$response" >/dev/null
 

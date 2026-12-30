@@ -508,6 +508,7 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
       opencodeRuns,
       activeBranchNames,
       opencodeRunsReadable,
+      branchRunsReadable: activeWorkerRuns !== null,
       nowMs: Date.now(),
     });
     let released = 0;

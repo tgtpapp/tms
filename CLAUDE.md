@@ -606,7 +606,7 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 **Ví dụ áp dụng:** giao M04 thì chỉ xử lý M04 và chạy test/kiểm tra M04 có liên quan. Không chạy M01–M03, M05–M10, Super Admin hoặc Shared CI chỉ vì chúng nằm trong cùng repository. Nếu thay đổi M04 thực sự chạm một dependency dùng chung, chỉ kiểm tra dependency và các consumer trực tiếp bị ảnh hưởng; phải giải thích căn cứ trước khi mở rộng.
 
-## 20.7. ĐỌC QUY TẮC TRƯỚC KHI LÀM VÀ KIỂM THỬ TRONG TEST (BẮT BUỘC)
+## 20.8. ĐỌC QUY TẮC TRƯỚC KHI LÀM VÀ KIỂM THỬ TRONG TEST (BẮT BUỘC)
 
 1. **Thứ tự đọc không thể bỏ qua:** trước khi agent/worker/ChatGPT đọc task-specific source hoặc log, lập kế hoạch, gọi lệnh, sửa code, chạy test hay giao việc cho agent khác, phải đọc đầy đủ theo thứ tự: (a) `CLAUDE.md` từ đầu đến cuối; (b) `AGENTS.md`; (c) `docs/MODULE-REGISTRY.md` và tài liệu module được liên kết; (d) `docs/TEST_ENVIRONMENT.md`; (e) tài liệu test/acceptance trực tiếp của module. M06 phải đọc thêm `docs/rules/TMS-DOC-BASELINE-01.md`. Không được chỉ đọc tiêu đề, trích đoạn hoặc dựa vào nội dung nhớ từ phiên trước.
 2. **Xác nhận trước khi sửa:** ghi nhận trong task log/repair report các tài liệu đã đọc, app/module scope, path ownership và tầng test dự kiến trước source edit đầu tiên. Nếu thiếu tài liệu, không đọc được toàn văn hoặc có xung đột quy tắc, dừng đúng phần bị chặn và báo chính xác; không suy đoán.

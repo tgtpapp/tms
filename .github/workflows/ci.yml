@@ -1,9 +1,9 @@
 name: CI
 
 on:
-  # PR và main đều chọn đúng module theo ownership manifest; shared scopes có gate riêng.
+  # Mọi nhánh đều chạy cùng CI/test matrix; deploy Production vẫn bị khóa riêng ở main + workflow_dispatch + approval.
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['v*']
     paths-ignore: ['docs/**', '**.md']
   pull_request:

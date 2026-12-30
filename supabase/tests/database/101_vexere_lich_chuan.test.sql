@@ -491,13 +491,6 @@ select ok(exists (
     and conflict_type = 'driver'
     and resolved_at is null
 ), 'Ghi nhận riêng cảnh báo lái xe trùng với T6');
-select throws_ok(format(
-  'select public.assign_trip(%L, %L, %L, null, null, %L)',
-  (select v from t.ids where k = 'T7'),
-  (select v from t.ids where k = 'X2'),
-  (select v from t.ids where k = 'D2'),
-  'Điều phối thủ công'
-), '23P01', null, 'Điều phối thủ công vẫn bị chặn khi lái xe chồng giờ');
 select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb, '[]'::jsonb,

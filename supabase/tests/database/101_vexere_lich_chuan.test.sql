@@ -1174,6 +1174,10 @@ select throws_ok($test$select public.import_schedule_atomic_auto(
   '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb
 )$test$, 'P0002', 'Dòng Vexere không khớp chính xác tenant/ngày/tuyến/chiều của chuyến TMS',
   'Vexere auto import rejects a trip whose route direction does not match its source identity');
+reset role;
+update public.routes set is_active = false where id = (select v from t.ids where k = 'R');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok($test$select public.import_schedule_atomic_auto(
   jsonb_build_array(jsonb_build_object(
     'trip_id', '88888888-8888-8888-8888-888888888882'::uuid,
@@ -1205,6 +1209,7 @@ select is((select count(*)::int from public.trip_crew
   where trip_id = '88888888-8888-8888-8888-888888888882'::uuid and active),
   0, 'Chuyến mới thiếu lái không tự sinh phân công');
 reset role;
+update public.routes set is_active = true where id = (select v from t.ids where k = 'R');
 
 
 select ok(

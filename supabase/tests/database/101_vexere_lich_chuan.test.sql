@@ -651,9 +651,12 @@ select ok(
 select ok(
   position('public.reopen_trip(v_trip_id)' in
     pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)) > 0
+  and position('set status = ''huy''' in lower(
+    pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)
+  )) > 0
   and position('public.cancel_trip(' in
-    pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)) > 0,
-  'Khôi phục và hủy chuyến nằm trong cùng RPC nguyên tử'
+    pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)) = 0,
+  'Khôi phục và hủy mềm trong cùng RPC, không gọi hàm hủy vốn từ chối chuyến có vé'
 );
 
 -- ---------------------------------------------------------------- 12) M03 manual import creates master data + trips in the same transaction.
@@ -832,14 +835,23 @@ select ok(
 select ok(
   position('seat_inventory' in lower(pg_catalog.pg_get_functiondef(
     'app.guard_vexere_auto_assignment()'::regprocedure
-  ))) > 0
+  ))) = 0
   and position('shipments' in lower(pg_catalog.pg_get_functiondef(
     'app.guard_vexere_auto_assignment()'::regprocedure
-  ))) > 0
+  ))) = 0
   and position('departed_at' in lower(pg_catalog.pg_get_functiondef(
     'app.guard_vexere_auto_assignment()'::regprocedure
+  ))) = 0,
+  'Auto-apply không chặn lịch vì vé/hàng/xuất bến; bảo toàn bản ghi do RPC và trigger sơ đồ ghế đảm nhiệm'
+);
+select ok(
+  position('cho_xep' in lower(pg_catalog.pg_get_functiondef(
+    'app.check_trip_type_change()'::regprocedure
+  ))) > 0
+  and position('vehicle_type_seats' in lower(pg_catalog.pg_get_functiondef(
+    'app.check_trip_type_change()'::regprocedure
   ))) > 0,
-  'Trigger guard kiểm tra vé, phiếu gửi và lịch sử xuất bến dưới SECURITY DEFINER'
+  'Đổi xe vẫn bị chặn nếu sơ đồ xe mới không có ghế của vé hiện hữu'
 );
 select ok(
   position('set_config' in lower(pg_catalog.pg_get_functiondef(
@@ -855,6 +867,71 @@ select ok(
   and position('for update' in lower(pg_catalog.pg_get_functiondef('public.assign_trip(uuid,uuid,uuid,uuid,uuid,text)'::regprocedure))) > 0,
   'Ghi phiếu gửi và phân công cùng khóa hàng chuyến trước khi xử lý'
 );
+
+-- ---------------------------------------------------------------- 13) Vexere hủy/mở lại chuyến ĐÃ XUẤT BẾN có vé: giữ nguyên vé và departure history.
+create table t.departure_before (trip_id uuid primary key, departed_at timestamptz not null);
+insert into t.departure_before
+select id, departed_at from public.trips where id = (select v from t.ids where k = 'T6');
+
+insert into public.seat_inventory (
+  tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id,
+  from_idx, to_idx, price, status, hold_until, created_by
+)
+values (
+  (select v from t.ids where k = 'A'), (select v from t.ids where k = 'BOOK'),
+  (select v from t.ids where k = 'T6'), 'A1',
+  (select id from public.stops where code = 'HN'),
+  (select id from public.stops where code = 'VT'),
+  0, 1, 100000, 'giu', now() + interval '5 minutes',
+  '00000000-0000-0000-0000-0000000000b1'
+);
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  (select service_date from public.trips where id = (select v from t.ids where k = 'T6')),
+  '{}'::uuid[], '[]'::jsonb, '[]'::jsonb,
+  array[(select v from t.ids where k = 'T6')]::uuid[]
+), 'Vexere hủy chuyến đã xuất bến có vé mà không xóa vé');
+reset role;
+select is((select status from public.trips where id = (select v from t.ids where k = 'T6')),
+  'huy', 'Trạng thái chuyến theo Vexere được cập nhật thành hủy');
+select is((select count(*)::int from public.seat_inventory
+           where trip_id = (select v from t.ids where k = 'T6') and status = 'giu' and seat_label = 'A1'),
+  1, 'Vé giữ chỗ và nhãn ghế còn nguyên sau khi Vexere hủy');
+select is((select departed_at from public.trips where id = (select v from t.ids where k = 'T6')),
+  (select departed_at from t.departure_before where trip_id = (select v from t.ids where k = 'T6')),
+  'Thời điểm xuất bến lịch sử không bị thay đổi');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  (select service_date from public.trips where id = (select v from t.ids where k = 'T6')),
+  array[(select v from t.ids where k = 'T6')]::uuid[],
+  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T6'),
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', (select v from t.ids where k = 'D1')
+  )),
+  '{}'::uuid[]
+), 'Vexere mở lại chuyến đã xuất bến có vé và đồng bộ phân công');
+reset role;
+select is((select status from public.trips where id = (select v from t.ids where k = 'T6')),
+  'mo', 'Chuyến được mở lại theo trạng thái Vexere');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T6')),
+  (select v from t.ids where k = 'X1'), 'Xe được cập nhật theo Vexere sau khi mở lại');
+select is((select staff_id from public.trip_crew
+           where trip_id = (select v from t.ids where k = 'T6') and role = 'lai_xe_1' and active),
+  (select v from t.ids where k = 'D1'), 'Lái xe được cập nhật theo Vexere sau khi mở lại');
+select is((select count(*)::int from public.seat_inventory
+           where trip_id = (select v from t.ids where k = 'T6') and status = 'giu' and seat_label = 'A1'),
+  1, 'Vé/ghế giữ nguyên sau khi mở lại');
+select is((select departed_at from public.trips where id = (select v from t.ids where k = 'T6')),
+  (select departed_at from t.departure_before where trip_id = (select v from t.ids where k = 'T6')),
+  'Lịch sử xuất bến được giữ nguyên sau khi mở lại');
 
 select * from finish();
 rollback;

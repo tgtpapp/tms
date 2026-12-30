@@ -131,52 +131,30 @@ begin
         update public.trip_crew
            set during = tstzrange(v_old.depart_at, v_old.arrive_at, '[)')
          where tenant_id = v_tid and trip_id = x.trip_id and active;
-        -- Restore every pre-import active role. The current schema uses a
-        -- partial unique index for active crew, so do not use the old three-column
-        -- ON CONFLICT target (it no longer matches a full unique constraint).
-        update public.trip_crew
-           set active = false
-         where tenant_id = v_tid and trip_id = x.trip_id and active;
+        -- The nested exception block rolls back all assign_trip() writes.
+        -- Only the primary role was deactivated before entering the per-row block;
+        -- restore the prior active snapshot without cycling every role through
+        -- inactive (which would create false history entries).
+        insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
+        select v_tid, x.trip_id, 'lai_xe_1', v_old.d1,
+               tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), true
+        where v_old.d1 is not null
+        on conflict (tenant_id, trip_id, role) do update
+          set staff_id = excluded.staff_id, during = excluded.during, active = true;
 
-        if v_old.d1 is not null then
-          update public.trip_crew
-             set staff_id = v_old.d1, during = tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), active = true
-           where ctid = (
-             select ctid from public.trip_crew
-              where tenant_id = v_tid and trip_id = x.trip_id and role = 'lai_xe_1'
-              limit 1
-           );
-          if not found then
-            insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-            values (v_tid, x.trip_id, 'lai_xe_1', v_old.d1, tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), true);
-          end if;
-        end if;
-        if v_old.d2 is not null then
-          update public.trip_crew
-             set staff_id = v_old.d2, during = tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), active = true
-           where ctid = (
-             select ctid from public.trip_crew
-              where tenant_id = v_tid and trip_id = x.trip_id and role = 'lai_xe_2'
-              limit 1
-           );
-          if not found then
-            insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-            values (v_tid, x.trip_id, 'lai_xe_2', v_old.d2, tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), true);
-          end if;
-        end if;
-        if v_old.px is not null then
-          update public.trip_crew
-             set staff_id = v_old.px, during = tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), active = true
-           where ctid = (
-             select ctid from public.trip_crew
-              where tenant_id = v_tid and trip_id = x.trip_id and role = 'phu_xe'
-              limit 1
-           );
-          if not found then
-            insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-            values (v_tid, x.trip_id, 'phu_xe', v_old.px, tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), true);
-          end if;
-        end if;
+        insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
+        select v_tid, x.trip_id, 'lai_xe_2', v_old.d2,
+               tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), true
+        where v_old.d2 is not null
+        on conflict (tenant_id, trip_id, role) do update
+          set staff_id = excluded.staff_id, during = excluded.during, active = true;
+
+        insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
+        select v_tid, x.trip_id, 'phu_xe', v_old.px,
+               tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), true
+        where v_old.px is not null
+        on conflict (tenant_id, trip_id, role) do update
+          set staff_id = excluded.staff_id, during = excluded.during, active = true;
       end;
     end;
   end loop;

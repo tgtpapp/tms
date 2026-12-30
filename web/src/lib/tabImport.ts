@@ -147,7 +147,16 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const route = findRoute(it.tuyen);
     if (!route) { out.khong_khop.push(label); continue; }
     seenRoutes.add(`${route.id}|${route.dir}`);
-    // Chỉ coi là chuyến không phân công khi CẢ xe VÀ lái đều trống, có nhãn xác nhận rõ.
+    const cung = (t: Trip) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
+    const moMatches = trips.filter((t) => cung(t) && t.status === 'mo');
+    const huyMatches = trips.filter((t) => cung(t) && t.status === 'huy');
+    if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS có nhiều chuyến trùng giờ; dừng đồng bộ để tránh ghép/hủy nhầm.`);
+    const mo = moMatches[0];
+    if (it.xacNhanHuy) {
+      if (mo) { explicitCancelled.add(mo.id); matched.add(mo.id); }
+      continue;
+    }
+    // Chỉ coi là chưa phân công khi snapshot Vexere có nhãn xác nhận rõ.
     // Nếu chỉ thiếu một trong hai, không tự hủy và không tự thay đổi phân công còn lại.
     const hasVehicle = !!it.bks.trim();
     const hasDriver = !!it.lai.trim();
@@ -161,14 +170,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const khongCoLai = !hasDriver && it.xacNhanChuaLai === true;
     const hoanToanChuaPhanCong = khongCoXe && khongCoLai;
     const chiThieuMotPhanCong = khongCoXe !== khongCoLai;
-    const vexereExplicitNoDriver = khongCoLai;
-    const cung = (t: Trip) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
-    const moMatches = trips.filter((t) => cung(t) && t.status === 'mo');
-    const huyMatches = trips.filter((t) => cung(t) && t.status === 'huy');
-    if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS có nhiều chuyến trùng giờ; dừng đồng bộ để tránh ghép/hủy nhầm.`);
-    const mo = moMatches[0];
+    const vexereExplicitUnassigned = khongCoXe || khongCoLai;
     if (mo) {
-      if (vexereExplicitNoDriver) { explicitUnassigned.add(mo.id); continue; }
+      if (vexereExplicitUnassigned) { explicitUnassigned.add(mo.id); continue; }
       if (chiThieuMotPhanCong) {
         matched.add(mo.id);
         partialUnassignedTrips.add(mo.id);
@@ -181,7 +185,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     }
     const huy = huyMatches[0];
     if (huy) {
-      if (vexereExplicitNoDriver) continue; // Vexere vẫn xác nhận chưa có lái: giữ trạng thái hủy
+      if (vexereExplicitUnassigned) continue; // Vexere vẫn xác nhận thiếu phân công: giữ trạng thái hủy
       if (chiThieuMotPhanCong) {
         partialUnassignedTrips.add(huy.id);
         out.can_sua.push(`${label} (chỉ thiếu xe hoặc lái; giữ trạng thái hủy, không tự mở lại)`);
@@ -190,9 +194,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       reopens.push({ trip: huy, veh: v!.id, drv: e!.id, label });
       continue;
     }
-    if (hoanToanChuaPhanCong) {
-      // Chuyến mới hiện rõ cả xe và lái đều trống: tạo rồi hủy mềm trong RPC nguyên tử.
-      adds.push({ route, time: it.gio, veh: null, drv: null, label });
+    if (vexereExplicitUnassigned) {
+      // Snapshot xác nhận thiếu xe hoặc lái: tạo dấu vết chuyến rồi hủy mềm theo đúng nguồn.
+      adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
       continue;
     }
     if (chiThieuMotPhanCong) {
@@ -233,7 +237,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     if (partialUnassignedTrips.has(t.id)) protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
   }
   const missingCandidates = trips.filter((t) =>
-    t.status === 'mo' && explicitUnassigned.has(t.id) && !matched.has(t.id));
+    t.status === 'mo' && (explicitUnassigned.has(t.id) || explicitCancelled.has(t.id)) && !matched.has(t.id));
   const missing: Trip[] = [];
   for (const t of missingCandidates) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;

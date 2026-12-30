@@ -27,7 +27,7 @@ interface Row {
   trip: Trip | null; v: Veh | null; e: Staff | null; addV: string | null; addE: string | null;
   curV: string; curE: string; same: boolean; ok: boolean; st: string; tone: 'ok' | 'warn' | 'bad' | 'muted';
   /** del: Vexere ghi rõ Hủy; unassigned: Vexere xác nhận thiếu xe/lái nhưng chuyến vẫn hoạt động */
-  del?: boolean; unassigned?: boolean; reopen?: Trip | null;
+  del?: boolean; unassigned?: boolean; blocked?: boolean; reopen?: Trip | null;
 }
 
 const TZ = 'Asia/Ho_Chi_Minh';
@@ -185,7 +185,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       else if (driverAmbiguous) r.st = `Tên lái xe ${it.lai} khớp nhiều hồ sơ; cần chọn đúng nhân sự`;
       else if (src === 'lịch Vexere' && it.xacNhanHuy) {
         if (trip) { r.ok = true; r.del = true; r.st = 'Vexere xác nhận Hủy: cập nhật trạng thái chuyến, giữ nguyên vé / hàng / lịch sử'; r.tone = 'warn'; }
-        else { r.ok = !!goneMatch.value; r.same = !!goneMatch.value; r.st = goneMatch.value ? 'Chuyến đã Hủy đúng theo Vexere' : 'Vexere xác nhận Hủy; TMS chưa có chuyến tương ứng, không tạo chuyến mới'; r.tone = 'muted'; }
+        else if (goneMatch.value) { r.ok = true; r.same = true; r.st = 'Chuyến đã Hủy đúng theo Vexere'; r.tone = 'muted'; }
+        else { r.ok = false; r.blocked = true; r.st = 'BLOCKED: Vexere ghi Hủy nhưng TMS không có chuyến trùng giờ; cần mã chuyến ổn định, không ghép gần nhất'; r.tone = 'bad'; }
       }
       else if ((it.bks && !vOk) || (it.lai && !eOk)) r.st = `Có ${[it.bks && !vOk && 'xe', it.lai && !eOk && 'lái xe'].filter(Boolean).join(', ')} không khớp danh sách, nhập tay`;
       else if (!it.bks || !it.lai) {
@@ -312,6 +313,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   }
 
   async function apply(automaticRows?: Row[]): Promise<boolean> {
+    if (rows.some((r) => r.blocked)) { toast('error', 'Snapshot có trạng thái Hủy không ghép được với chuyến TMS duy nhất; dừng toàn bộ ngày để tránh hủy nhầm.'); return false; }
     if (!base || loadError || tripLoading) { toast('error', loadError ?? 'Đang tải dữ liệu đối chiếu TMS; vui lòng chờ trước khi nhập lịch'); return false; }
     if (P?.warn.length) { toast('error', `Dữ liệu nguồn có cảnh báo, chưa cho phép ghi: ${P.warn.join(' · ')}`); return false; }
     const sel = automaticRows ?? rows.filter((r, i) => pick.has(i) && r.ok && !r.same);
@@ -477,6 +479,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length || !isSafeAutoApplyDate(P.ngay, day)) return;
     // Vexere là nguồn chuẩn: cho phép cập nhật cả chuyến có vé/hàng và chuyến đã xuất bến.
     // Backend bảo toàn dữ liệu vé/giao dịch và kiểm tra tương thích sơ đồ ghế.
+    if (rows.some((r) => r.blocked)) return;
     const matched = rows.filter((r) => isSafeAutoApplyRow(r));
     setAutoApplyEnabled(false);
     if (!matched.length) return;

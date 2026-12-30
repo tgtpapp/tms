@@ -353,9 +353,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
         continue;
       }
       const trip = matches[0]!;
-      if (!it.bks || !it.lai) {
+      if (it.xacNhanHuy || !it.bks || !it.lai) {
         if (trip.status !== 'huy' || !(trip.cancel_reason ?? '').startsWith('Không có trong lịch Vexere')) {
-          parityErrors.push(`${it.gio} ${it.tuyen}: thiếu xe/lái nhưng chuyến chưa được hủy mềm/ẩn`);
+          parityErrors.push(`${it.gio} ${it.tuyen}: Vexere xác nhận Hủy/chưa đủ phân công nhưng TMS chưa cập nhật trạng thái`);
         }
         if (trip.vehicle_id !== null) parityErrors.push(`${it.gio} ${it.tuyen}: chuyến đã ẩn nhưng xe chưa được gỡ`);
         if (readBackCrew.some((x) => x.trip_id === trip.id)) parityErrors.push(`${it.gio} ${it.tuyen}: chuyến đã ẩn nhưng vẫn còn lái xe hoạt động`);
@@ -395,7 +395,7 @@ export function summarizeImport(r: TabImportResult): string {
   if (r.mo_lai) parts.push(`mở lại ${r.mo_lai} chuyến Vexere có lại`);
   if (r.bo_sung) parts.push(`điền xe / lái cho ${r.bo_sung} chuyến chưa xếp`);
   if (r.cap_nhat) parts.push(`cập nhật xe / lái theo Vexere cho ${r.cap_nhat} chuyến`);
-  if (r.huy.length) parts.push(`hủy mềm và ẩn ${r.huy.length} chuyến thiếu xe/lái hoặc không còn trên Vexere; vé và dữ liệu giao dịch vẫn được giữ: ${r.huy.slice(0, 5).join('; ')}`);
+  if (r.huy.length) parts.push(`cập nhật Hủy theo trạng thái Vexere cho ${r.huy.length} chuyến; vé và dữ liệu giao dịch vẫn được giữ: ${r.huy.slice(0, 5).join('; ')}`);
   if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuyến có vé nên không tự hủy/khôi phục, giữ nguyên: ${r.giu_ve.slice(0, 5).join('; ')}`);
   if (r.can_sua.length) parts.push(`${r.can_sua.length} chuyến cần sửa tay (chưa thay đổi): ${r.can_sua.slice(0, 5).join('; ')}`);
   if (r.khong_khop.length) parts.push(`${r.khong_khop.length} dòng không khớp trong app: ${r.khong_khop.slice(0, 5).join('; ')}`);

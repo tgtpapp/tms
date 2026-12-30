@@ -73,3 +73,23 @@ D. Replace crop-based and generic fallback rendering with the standalone asset r
 E. Convert remaining legacy/Unicode navigation glyphs, including Super Admin.  
 F. Validate responsive sizes, contrast, accessibility and account synchronization.  
 G. Report PASS/BLOCKED with exact coverage and evidence. Do not activate the new pack for the user's account or deploy until separately instructed.
+
+
+## Implementation progress
+
+### Completed in the isolated design branch
+- Removed the runtime sprite-cropping path for the five core glyphs. Home, ticket, bus, chart and settings now use their own semantic vector geometry and the same material renderer as the rest of the icon family.
+- Removed the check that required the investor composite board as a runtime asset. The icon validation now rejects any future reintroduction of sprite-crop constants or crop markers.
+- Replaced Super Admin sidebar Unicode pictograms with the shared semantic icon renderer. Super Admin remains a separate screen and retains its existing authorization and data boundaries.
+- Added a dedicated wallet glyph and semantic mapping for the Super Admin wallet navigation.
+- Adjusted Super Admin icon alignment for the shared renderer.
+- Preserved the ten existing pack IDs, order, account preference persistence and default. No account selection was changed.
+
+### Remaining before acceptance
+- Complete a full repository-wide inventory of all visible icon call sites, including dynamic and conditional AppIcon names and any standalone Unicode/emoji icon remnants.
+- Refine individual glyph geometry where the current generic silhouette is not sufficiently distinctive for its business meaning.
+- Decide and implement the production asset delivery format. Current artwork is authored as scalable inline SVG with material rendering; this is crisp at arbitrary CSS sizes but is not yet a library of standalone 1024×1024 RGBA PNG masters. Do not label the PNG requirement as passed until real alpha-channel PNG assets are generated and inspected.
+- Run `npm run check` in `web`, then targeted responsive visual QA at 24–128 px on Desktop/Tablet/Mobile and light/dark themes.
+- Verify no visible icon outside the shared renderer remains, including Super Admin header controls and module-specific components.
+
+Current status: **IN PROGRESS — NOT ACCEPTED, NOT MERGED, NOT DEPLOYED.**

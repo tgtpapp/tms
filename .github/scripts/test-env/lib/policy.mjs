@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-export const POLICY_VERSION = 'tms-project-policy-v3';
+export const POLICY_VERSION = 'tms-project-policy-v4';
 
 // Vòng lặp sửa lỗi là hợp đồng bắt buộc cho agent/worker và người vận hành.
 // Đây là quy trình điều phối; CLI kiểm tra và công bố hợp đồng, không tự cấp
@@ -14,6 +14,7 @@ export const REPAIR_LOOP = Object.freeze({
   name: 'TMS A-to-Z Repair Loop',
   version: 1,
   steps: [
+    'READ_POLICY: đọc toàn văn CLAUDE.md, AGENTS.md, MODULE-REGISTRY.md, TEST_ENVIRONMENT.md và hướng dẫn module trước khi làm',
     'SCAN_A_TO_Z: quét toàn bộ phạm vi module được giao, đối chiếu registry và acceptance criteria',
     'CLASSIFY: phân loại từng phát hiện theo module, mức độ, tầng lỗi và dependency',
     'ROOT_CAUSE: truy nguyên nguyên nhân gốc bằng log, code, dữ liệu test và bằng chứng tái hiện',
@@ -24,6 +25,7 @@ export const REPAIR_LOOP = Object.freeze({
     'ITERATE: còn lỗi thì quay lại CLASSIFY/ROOT_CAUSE/FIX/RETEST; chỉ thoát khi PASS hoặc BLOCKED'
   ],
   rules: [
+    'Không đọc/sửa source, chạy lệnh hoặc giao worker trước khi hoàn tất read-set bắt buộc; ghi read-set, app/module scope và tier test dự kiến trước source edit đầu tiên.',
     'Một worker/repair branch mặc định chỉ sở hữu một module; 2–3 module chỉ khi có dependency chứng minh được; trên 3 module phải xin chủ đầu tư duyệt.',
     'Quét và nghiệm thu tuần tự từng module; module chưa PASS không được tuyên bố hoàn tất.',
     'KHÓA PASS: phần đã sửa và kiểm thử PASS phải được giữ nguyên; không tự ý sửa, viết lại, refactor hoặc tối ưu hóa phần đó trong các vòng lặp sau.',
@@ -32,6 +34,8 @@ export const REPAIR_LOOP = Object.freeze({
     'Không bỏ test, vô hiệu hóa assertion, hạ tiêu chuẩn, che lỗi hoặc biến SKIP/NOT RUN thành PASS.',
     'Không tự tạo PR mới nếu chưa được chủ đầu tư cho phép; theo luồng cập nhật main đã được duyệt.',
     'Khi cần quyền, secret, dữ liệu, hạ tầng hoặc phê duyệt ngoài phạm vi thì dừng đúng điểm và báo BLOCKED; không giả lập kết quả.',
+    'Quick check/typecheck/build chỉ là preflight; chỉ kết luận PASS khi TEST tier phù hợp và required CI gate của đúng SHA đều PASS.',
+    'Nếu CI chưa chạy, không có kết quả hoặc timeout thì BLOCKED/NOT RUN; không coi skipped là PASS.',
     'Không triển khai Production trước khi tất cả cổng bắt buộc PASS và có phê duyệt triển khai rõ ràng.',
     'Sau triển khai được duyệt phải chạy smoke test/post-deploy verification; lỗi hậu triển khai thì rollback theo quy trình được duyệt.'
   ],
@@ -49,11 +53,11 @@ export const POLICY_SOURCES = Object.freeze([
 const REQUIRED_MARKERS = Object.freeze({
   'CLAUDE.md': [
     '## 0.', '## 1.', '## 2.', '## 3.', '## 4.', '## 5.', '## 6.',
-    '## 7A.', '## 12.', '## 15.', '## 19.', '## 20.', '## 21.', '## 22.', '## 23.'
+    '## 7A.', '## 12.', '## 15.', '## 19.', '## 20.', '## 20.7.', '## 21.', '## 22.', '## 23.'
   ],
-  'AGENTS.md': ['CLAUDE.md', 'docs/MODULE-REGISTRY.md', 'Do not guess'],
+  'AGENTS.md': ['CLAUDE.md', 'docs/MODULE-REGISTRY.md', 'Mandatory read-before-work and TEST gate', 'Do not guess'],
   'docs/MODULE-REGISTRY.md': ['M01', 'M10', 'SA11'],
-  'docs/TEST_ENVIRONMENT.md': ['Tái sử dụng', 'Cô lập dữ liệu', 'Bảo vệ Production', 'Vòng lặp sửa lỗi A→Z'],
+  'docs/TEST_ENVIRONMENT.md': ['Tái sử dụng', 'Cô lập dữ liệu', 'Bảo vệ Production', 'Cổng đọc quy tắc và nghiệm thu TEST', 'Vòng lặp sửa lỗi A→Z'],
   'docs/rules/TMS-DOC-BASELINE-01.md': ['TMS-DOC-BASELINE-01']
 });
 

@@ -1,7 +1,7 @@
 // Nhập điều hành xe (như app cũ): dán trang "Điều hành xe" của Vexere, hoặc file Excel / CSV / bảng dán từ Excel.
 // Chỉ đọc chữ có sẵn, không đoán. Kết quả là danh sách { ngày, tuyến, giờ, biển số, lái xe }.
 
-export interface ImportItem { ngay: string; tuyen: string; gio: string; bks: string; lai: string; cho: number; xacNhanChuaXe?: boolean; xacNhanChuaLai?: boolean }
+export interface ImportItem { ngay: string; tuyen: string; gio: string; bks: string; lai: string; cho: number; xacNhanChuaXe?: boolean; xacNhanChuaLai?: boolean; xacNhanHuy?: boolean }
 export interface Parsed { kind: 'vexere' | 'list' | 'grid' | ''; items: ImportItem[]; warn: string[]; routes: number; routeNames: string[]; ngay: string; nHuy: number }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -265,7 +265,12 @@ export function parseVexere(txt: string): Parsed {
   const routeNames = Object.keys(hdr);
   const routes = routeNames.length;
   if (routes && !ngay) warn.push('Không thấy ngày trong nội dung dán: dùng ngày đang xem.');
-  const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho, xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai }));
+  // Giữ cả chuyến bị hủy trong snapshot để TMS cập nhật đúng trạng thái nguồn;
+  // không chỉ đếm rồi loại bỏ các dòng Hủy như trước.
+  const items = out.map((x) => ({
+    ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho,
+    xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai, xacNhanHuy: x.huy,
+  }));
   return { kind: routes ? 'vexere' : '', items, warn, routes, routeNames, ngay, nHuy: out.length - items.length };
 }
 

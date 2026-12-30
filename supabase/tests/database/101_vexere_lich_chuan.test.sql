@@ -686,6 +686,10 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D2'), 'T20 hợp lệ vẫn giữ lái đúng snapshot');
 select is((select lower(during) from public.trip_crew where trip_id = (select v from t.ids where k = 'T20')
+  and role = 'lai_xe_1' and active),
+  (app.local_today() + 3 + time '21:15')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+  'Đổi giờ Vexere vẫn cập nhật khung giờ của tổ lái đang hoạt động');
+select is((select lower(during) from public.trip_crew where trip_id = (select v from t.ids where k = 'T20')
   and role = 'lai_xe_2' and staff_id = (select v from t.ids where k = 'D3') and not active),
   (app.local_today() + 3 + time '21:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
   'Đổi giờ Vexere không sửa mốc bắt đầu của dòng lịch sử lái phụ đã inactive');

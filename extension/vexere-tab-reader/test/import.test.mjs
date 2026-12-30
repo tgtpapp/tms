@@ -232,11 +232,11 @@ const rowOf = (db, id) => {
 {
   const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '2 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)', '08:00', '60H-194.06', 'Ghế ngồi 14 chỗ', 'Ngô Huỳnh Anh', '21% (3 vé: 3 ĐC, 0 T.t, 11 T)', '07:00', 'Hủy'].join('\n');
   const db = makeDb({ trips: [T('t_x', 'r1', 'di', '11:00', 'v9'), T('t_y', 'r2', 'di', '09:30', null), T('t_match', 'r1', 'di', '08:00', 'v1')] });
-  const r = await importNewTrips(cancelled, db, '2026-12-05');
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);
+  await assert.rejects(() => importNewTrips(cancelled, db, '2026-12-05'), /mã chuyến ổn định/i);
+  assert.equal(callsOf(db, 'sync_vexere_day').length, 0, 'một lệnh Hủy không ghép được phải chặn toàn bộ ngày');
   assert.equal(db.state.trips.find((t) => t.id === 't_x')?.status, 'mo');
-  assert.equal(r.huy.length, 0);
-  console.log('ok - F: không suy diễn hủy chuyến vắng khỏi snapshot');
+  assert.equal(db.state.trips.find((t) => t.id === 't_match')?.vehicle_id, 'v1');
+  console.log('ok - F: Hủy không có định danh chính xác chặn toàn bộ snapshot, không suy đoán');
 }
 
 // F2. Snapshot một chiều không được hủy nhầm chuyến của chiều ngược lại cùng tuyến.

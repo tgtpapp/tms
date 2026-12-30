@@ -288,6 +288,19 @@ begin
     if jsonb_array_length(v_assignment_result) <> jsonb_array_length(v_all_rows) then
       raise exception 'Kết quả xếp xe/lái không đủ số dòng; rollback toàn bộ ngày' using errcode = '23514';
     end if;
+
+    -- Snapshot Vexere hiện chỉ cung cấp xe và lái chính. import_schedule cũ
+    -- giữ lại lái phụ/phụ xe TMS; vô hiệu hóa các vai trò không có trong snapshot
+    -- sau khi ghi thành công, không xóa lịch sử phân công.
+    update public.trip_crew
+       set active = false
+     where tenant_id = v_tid
+       and trip_id in (
+         select a.trip_id
+         from jsonb_to_recordset(v_all_rows) as a(trip_id uuid)
+       )
+       and role in ('lai_xe_2', 'phu_xe')
+       and active;
   end if;
 
   -- Áp dụng trạng thái hủy do Vexere cung cấp; giữ nguyên toàn bộ vé và lịch sử.

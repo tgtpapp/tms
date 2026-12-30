@@ -513,6 +513,21 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
     });
     let released = 0;
     for (const decision of decisions) {
+      const slot = slots.find(item => item.kind === decision.kind && item.scope === decision.scope);
+      // An OpenCode slot with no materialized run is an orphan-issue candidate.
+      // Close the Issue before releasing the reservation; if close fails, retain
+      // the slot so the next cron tick can retry without allowing a duplicate task.
+      if (decision.kind === "opencode" && slot?.issue_number
+        && ["stale_ttl", "no_run_materialized"].includes(decision.reason)) {
+        const closeResponse = await ghFetch(`https://api.github.com/repos/${REPO}/issues/${slot.issue_number}`, {
+          method: "PATCH",
+          headers: { ...ghHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({ state: "closed", state_reason: "not_planned" }),
+        }).catch(() => null);
+        if (!closeResponse || (!closeResponse.ok && closeResponse.status !== 404)) {
+          return { released, error: "orphan_issue_close_failed" };
+        }
+      }
       const { error: releaseError } = await service.rpc("platform_self_heal_slot_release", {
         p_kind: decision.kind, p_scope: decision.scope, p_reason: decision.reason,
       });

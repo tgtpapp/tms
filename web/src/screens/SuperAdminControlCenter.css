@@ -69,7 +69,7 @@ html[data-mode='dark'] .super-admin.saas-shell {
 .saas-shell .sa-nav-item { position:relative; width:100%; min-height:42px; display:flex; align-items:center; gap:12px; padding:0 11px; border:0; border-radius:8px; background:transparent; color:var(--sa-sidebar-muted); text-align:left; font:inherit; font-size:12px; font-weight:550; cursor:pointer; transition:background .16s,color .16s; }
 .saas-shell .sa-nav-item:hover { background:#1b2a44; color:#fff; }
 .saas-shell .sa-nav-item.is-active { background:linear-gradient(100deg,rgba(91,119,242,.25),rgba(91,119,242,.10)); color:#fff; font-weight:700; }
-.saas-shell .sa-nav-icon { width:21px; flex:none; color:#9aabd0; font-size:18px; text-align:center; line-height:1; }
+.saas-shell .sa-nav-icon { width:21px; min-width:21px; flex:none; display:inline-flex; align-items:center; justify-content:center; color:#9aabd0; line-height:1; }
 .saas-shell .sa-nav-item.is-active .sa-nav-icon { color:#aebcff; }
 .saas-shell .sa-nav-indicator { position:absolute; right:0; top:10px; bottom:10px; width:3px; border-radius:3px 0 0 3px; background:#8499ff; }
 .saas-shell .sa-no-results { padding:8px 10px; color:#aab7cb; font-size:11px; }

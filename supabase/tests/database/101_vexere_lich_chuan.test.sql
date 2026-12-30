@@ -9,9 +9,10 @@ select * from no_plan();
 
 create schema t;
 create table t.ids (k text primary key, v uuid not null);
+create table t.sync_result (result jsonb not null);
 grant usage on schema t to authenticated;
-grant select on t.ids to authenticated;
-grant insert on t.ids to authenticated;
+grant select, insert on t.ids to authenticated;
+grant select, insert on t.sync_result to authenticated;
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'vxadmin@test.local'),
@@ -190,32 +191,38 @@ select is((select vehicle_id from public.trips where tenant_id = (select v from 
   (select v from t.ids where k = 'X2'), 'Chuyến của nhà xe A không bị nhà xe B sửa');
 
 
--- ---------------------------------------------------------------- 5) Đồng bộ cả ngày là một transaction: lỗi phân công phải rollback chuyến vừa tạo
--- Cần đủ cả xe và lái để RPC chuyển chuyến mới vào import_schedule. Nếu lái
--- null, nghiệp vụ đồng bộ sẽ hủy mềm chuyến thiếu phân công thay vì xếp xe;
--- khi đó xe không hợp lệ không kiểm thử được nhánh rollback phân công.
+-- ---------------------------------------------------------------- 5) Một dòng phân công lỗi không được chặn chuyến hợp lệ khác.
+-- Chuyến mới vẫn được tạo; nếu xe không hợp lệ thì chuyến đó giữ trạng thái chưa phân công.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-
-select throws_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
-  app.local_today() + 3,
-  '{}'::uuid[],
+insert into t.sync_result
+select public.sync_vexere_day(
+  app.local_today() + 3, '{}'::uuid[],
   jsonb_build_array(jsonb_build_object(
     'route_id', (select v from t.ids where k = 'R'),
     'direction', 'di', 'depart_time', '19:00',
     'vehicle_id', '99999999-9999-9999-9999-999999999999', 'driver1', (select v from t.ids where k = 'D1')
   )),
-  '[]'::jsonb,
-  '{}'::uuid[]
-), '23514', null, 'Lỗi xếp xe sau khi tạo chuyến phải làm RPC atomic thất bại');
-
+  '[]'::jsonb, '{}'::uuid[]
+);
+select is((select (result ->> 'partial_success')::boolean from t.sync_result), true,
+  'RPC xác nhận cập nhật một phần khi một chuyến có lỗi phân công');
+select is((select (result -> 'assignment_results' -> 0 ->> 'ok')::boolean from t.sync_result), false,
+  'Lỗi xe của chuyến mới được trả riêng theo trip_id');
+insert into t.ids
+select 'T_NEW', (result -> 'created_trip_ids' ->> 0)::uuid from t.sync_result;
+reset role;
 select is((select count(*)::int from public.trips
   where tenant_id = (select v from t.ids where k = 'A')
     and route_id = (select v from t.ids where k = 'R')
     and service_date = app.local_today() + 3
     and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '19:00'),
-  0, 'RPC lỗi phải rollback cả chuyến mới vừa tạo');
+  1, 'Chuyến mới hợp lệ vẫn được tạo dù phân công xe của nó lỗi');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T_NEW')),
+  null, 'Chuyến có xe lỗi được giữ lại nhưng không gán xe giả');
+select is((select count(*)::int from public.trip_crew
+  where trip_id = (select v from t.ids where k = 'T_NEW') and active), 0,
+  'Chuyến có xe lỗi không phát sinh tổ lái dở dang');
 
 -- Thành công: tạo chuyến mới và hủy chuyến dư trong cùng một RPC.
 select lives_ok(format(

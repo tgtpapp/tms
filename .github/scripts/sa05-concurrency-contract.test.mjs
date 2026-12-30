@@ -38,6 +38,10 @@ test("GitHub workflow pagination không được tạo bằng chứng thiếu ru
     "không được sweep slot khi thiếu bằng chứng GitHub");
   assert.doesNotMatch(sweep, /platform_self_heal_slot_sweep/,
     "không được gọi SQL TTL sweep mù");
+  assert.match(sweep, /orphan_issue_close_failed/,
+    "Issue mồ côi phải đóng thành công trước khi nhả slot");
+  assert.ok(sweep.indexOf("orphan_issue_close_failed") < sweep.indexOf("platform_self_heal_slot_release"),
+    "lỗi đóng Issue phải chặn release slot");
   assert.match(slotsModule, /if \(input\.opencodeRunsReadable === false\) continue/,
     "OpenCode slot phải giữ khi GitHub unreadable");
   assert.match(slotsModule, /input\.activeBranchNames\.has\(slot\.scope\)\) continue/,

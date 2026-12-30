@@ -245,15 +245,17 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày.`);
       if (it.lai && !e) throw new Error(`${label}: lái xe ${it.lai} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày.`);
       let tripToCancel = mo;
-      if (!tripToCancel && !huyMatches[0] && (v || e)) {
+      if (v || e) {
         const sameAssignment = trips.filter((t) => t.status === 'mo' && t.route_id === route.id
           && t.direction === route.dir && !matched.has(t.id) && !!v && !!e
           && t.vehicle_id === v.id && lai1(t.id) === e.id);
         const assignmentMatches = sameAssignment.length ? sameAssignment : trips.filter((t) =>
           t.status === 'mo' && t.route_id === route.id && t.direction === route.dir && !matched.has(t.id)
           && ((!!v && t.vehicle_id === v.id) || (!!e && lai1(t.id) === e.id)));
-        if (assignmentMatches.length > 1) throw new Error(`${label}: Vexere Hủy nhưng xe/lái khớp nhiều chuyến TMS; cần mã chuyến ổn định, không ghép gần nhất.`);
-        if (assignmentMatches.length === 1) tripToCancel = assignmentMatches[0];
+        if (assignmentMatches.length > 1 || (tripToCancel && assignmentMatches.some((t) => t.id !== tripToCancel.id))) {
+          throw new Error(`${label}: Vexere Hủy nhưng xe/lái khớp nhiều chuyến TMS; cần mã chuyến ổn định, không ghép gần nhất.`);
+        }
+        if (!tripToCancel && !huyMatches[0] && assignmentMatches.length === 1) tripToCancel = assignmentMatches[0];
       }
       if (tripToCancel) {
         explicitCancelled.add(tripToCancel.id);

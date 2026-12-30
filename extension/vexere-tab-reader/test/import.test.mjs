@@ -358,7 +358,7 @@ const rowOf = (db, id) => {
   const r = await importNewTrips(partialStatus, db, '2026-12-06', { huyChuyenCon: false });
   assert.deepEqual(rowOf(db,'t6'), {trip_id:'t6',vehicle_id:null,driver1:'s1'});
   assert.equal(db.state.trips[0].vehicle_id,null);
-  assert.deepEqual(db.state.crew,[{trip_id:'t6',staff_id:'s1'}]);
+  assert.deepEqual(db.state.crew,[{trip_id:'t6',staff_id:'s1',role:'lai_xe_1'}]);
   assert.equal(r.loi.length,0);
   console.log('ok - H5: áp riêng NULL xe, giữ đúng lái nguồn');
 }

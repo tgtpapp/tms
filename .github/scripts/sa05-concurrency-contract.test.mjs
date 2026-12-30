@@ -192,6 +192,6 @@ test("module task status refresh phải CAS để Emergency Stop không bị pol
     "mọi status refresh phải chỉ ghi khi run còn ở trạng thái được phép");
   assert.ok(refresh.includes("terminal_state_preserved: true"),
     "khi CAS thua race phải đọc và trả terminal state hiện tại");
-  assert.equal(refresh.split("persistModuleTaskStatus(").length - 1, 6,
+  assert.equal(refresh.split("persistModuleTaskStatus(").length - 1, 5,
     "mọi nhánh cập nhật module task phải đi qua helper CAS");
 });

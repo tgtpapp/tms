@@ -391,7 +391,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     const newTrips: { id: string; route_id: string; direction: Dir; service_date: string; depart_time: string; note: string | null }[] = [];
     const errs: string[] = [], cancelIds: string[] = [], reopenIds: string[] = [];
     const madeE: string[] = [], madeV: string[] = [], madeR: string[] = [];
-    let assignmentUnconfirmed = false, writeCommitted = false, successN = 0, failedN = 0;
+    let assignmentUnconfirmed = false, writeCommitted = false, successN = 0, failedN = 0, preflightN = 0, attemptedN = 0;
     const routeIds = new Map<string, string>(), vehIds = new Map<string, string>(), empIds = new Map<string, string>();
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
     const pickType = (cho: number) => {
@@ -402,7 +402,6 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     };
 
     for (const r of sel) {
-      if (errs.length) break;
       const label = `${fmtDate(r.ngay)} ${r.gio} ${r.tuyen}`;
       setBusy(`Đang chuẩn bị ${label}…`);
       if (r.del && r.trip) { cancelIds.push(r.trip.id); continue; }
@@ -452,11 +451,14 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           label });
       } catch (e) {
         const m = errMsg(e);
+        preflightN++;
         errs.push(`${label}: ${/no_overlap/.test(m) ? 'xe hoặc lái xe trùng giờ với chuyến khác' : m}`);
       }
     }
+    attemptedN = plan.length + preflightN;
+    failedN = preflightN;
 
-    if (!errs.length && (plan.length || cancelIds.length || reopenIds.length || newRoutes.length || newVehicles.length || newStaff.length || newTrips.length)) {
+    if ((!errs.length || src === 'lịch Vexere') && (plan.length || cancelIds.length || reopenIds.length || newRoutes.length || newVehicles.length || newStaff.length || newTrips.length)) {
       setBusy(`Đang ghi nguyên tử ${plan.length} phân công, ${newTrips.length} chuyến mới và danh mục…`);
       try {
         const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>(src === 'lịch Vexere' ? 'import_schedule_atomic_auto' : 'import_schedule_atomic_full',
@@ -484,7 +486,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           if (x.warnings?.length) warnN++;
         }
         successN = successfulPlan.length;
-        failedN = plan.length - successN;
+        failedN = attemptedN - successN;
         // Vexere commits successful rows independently. Re-read those rows even if
         // another source row failed; never label the whole batch as rolled back.
         const hasVexereCommit = src === 'lịch Vexere'
@@ -494,7 +496,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         if (verifyPlan.length) {
           const ids = verifyPlan.map((p) => p.trip_id);
           const [savedTrips, savedCrew] = await Promise.all([
-            supabase.from('trips').select('id, vehicle_id, status').in('id', ids),
+            supabase.from('trips').select('id, vehicle_id, status, depart_at, arrive_at').in('id', ids),
             supabase.from('trip_crew').select('trip_id, staff_id, role, active').in('trip_id', ids).eq('active', true),
           ]);
           if (savedTrips.error || savedCrew.error) {
@@ -513,7 +515,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             const driverMatches = p.driver1
               ? actualCrew.length === 1 && actualCrew[0]?.role === 'lai_xe_1' && actualCrew[0]?.staff_id === p.driver1
               : actualCrew.length === 0;
-            if (!actual || actual.status !== 'mo' || actual.vehicle_id !== p.vehicle_id || !driverMatches) {
+            const timeMatches = !!actual
+              && (!p.depart_at || Date.parse(actual.depart_at) === Date.parse(p.depart_at))
+              && (!p.arrive_at || Date.parse(actual.arrive_at) === Date.parse(p.arrive_at));
+            if (!actual || actual.status !== 'mo' || actual.vehicle_id !== p.vehicle_id || !driverMatches || !timeMatches) {
               throw new Error('TMS chưa xác nhận đúng xe/lái xe và đã gỡ toàn bộ phân công cũ: ' + p.label + '; hãy tải lại lịch trước khi thử lại');
             }
           }
@@ -525,10 +530,15 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           if (reopenIds.some((id) => !reopenedIds.has(id))) throw new Error('TMS chưa xác nhận đầy đủ các chuyến mở lại theo Vexere');
         }
         if (newTrips.length) {
-          const created = await supabase.from('trips').select('id, status').in('id', newTrips.map((t) => t.id));
+          const created = await supabase.from('trips').select('id, status, route_id, depart_at').in('id', newTrips.map((t) => t.id));
           if (created.error) throw new Error('Không đọc xác nhận được chuyến mới Vexere: ' + created.error.message);
-          const createdIds = new Set((created.data ?? []).filter((t) => t.status === 'mo').map((t) => t.id));
-          if (newTrips.some((t) => !createdIds.has(t.id))) throw new Error('TMS chưa xác nhận đầy đủ các chuyến mới theo Vexere');
+          const createdById = new Map((created.data ?? []).map((t) => [t.id, t]));
+          if (newTrips.some((t) => {
+            const actual = createdById.get(t.id);
+            const expectedDepart = Date.parse(`${t.service_date}T${t.depart_time}:00+07:00`);
+            return !actual || actual.status !== 'mo' || actual.route_id !== t.route_id
+              || !Number.isFinite(expectedDepart) || Date.parse(actual.depart_at) !== expectedDepart;
+          })) throw new Error('TMS chưa xác nhận đúng tuyến/giờ các chuyến mới theo Vexere');
         }
         if (cancelIds.length) {
           const cancelled = await supabase.from('trips').select('id, status').in('id', cancelIds);
@@ -546,7 +556,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           setSrc('');
           setMsg({ ok: 'Đã ghi và đọc xác nhận lại dữ liệu từ TMS. Có thể dán lịch mới để đối chiếu tiếp.', warn: [] });
         } else if (writeCommitted) {
-          setMsg({ ok: `Đã cập nhật một phần: ${successN}/${plan.length} phân công thành công.`, warn: errs });
+          setMsg({ ok: `Đã cập nhật một phần: ${successN}/${attemptedN} phân công thành công.`, warn: errs });
         }
       } catch (e) { assignmentUnconfirmed = true; errs.push(errMsg(e)); }
     }
@@ -559,7 +569,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           ? 'RPC đã ghi một phần nhưng bước đọc xác nhận bị lỗi; dữ liệu có thể đã được ghi. Tải lại lịch và đối chiếu trước khi thử lại.'
           : assignmentUnconfirmed
             ? 'CHƯA XÁC NHẬN HOÀN TẤT: RPC báo lỗi hoặc chưa xác nhận kết quả; tải lại lịch trước khi thử lại.'
-            : `CHƯA CẬP NHẬT: ${failedN}/${plan.length} phân công lỗi; dữ liệu nguồn chưa được áp dụng.`
+            : `CHƯA CẬP NHẬT: ${failedN}/${attemptedN} phân công lỗi; dữ liệu nguồn chưa được áp dụng.`
       : `Đã nhập lịch nguyên tử: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
         + (madeE.length ? `, thêm ${madeE.length} lái xe` : '') + (madeV.length ? `, thêm ${madeV.length} xe` : '')
         + (madeR.length ? `, thêm ${madeR.length} tuyến` : '')

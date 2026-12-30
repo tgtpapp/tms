@@ -2585,9 +2585,23 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   } else {
     expect(side.iconColor.replace(/\\s/g, ''), 'Icon menu mặc định phải có màu (--ic fallback currentColor)').not.toBe('');
   }
-  // Active: nền gradient theo --primary (backgroundColor transparent vì gradient), bo 8px
-  expect(side.onBg.replace(/\\s/g, ''), 'Mục đang mở dùng gradient nền (backgroundColor transparent)').toMatch(/rgba\\(0, 0, 0, 0\\)|transparent/);
-  expect(side.onRadius).toBe('8px');
+  const sideTokens = await page.evaluate(() => {
+    const probe = (css: string) => {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:absolute;visibility:hidden;' + css;
+      document.body.appendChild(d);
+      const cs = getComputedStyle(d);
+      const out = { color: cs.color, bg: cs.backgroundColor };
+      d.remove();
+      return out;
+    };
+    return {
+      tint: probe('background: color-mix(in srgb, var(--primary) 12%, #fff);').bg,
+    };
+  });
+  // Active: nền tint theo --primary (flat color-mix), bo 11px (premium)
+  expect(side.onBg.replace(/\\s/g, ''), 'Mục đang mở phải tô nền tint theo --primary').toBe(sideTokens.tint.replace(/\\s/g, ''));
+  expect(side.onRadius).toBe('11px');
   // Icon mục đang mở theo --ic của mục (fallback #fff), không phải --primary.
   if (side.onIcVar) {
     expect(side.onIconColor.replace(/\\s/g, ''), `Icon mục đang mở phải theo --ic của mục (${side.onIcVar} → ${side.onIcColor})`).toBe(side.onIcColor.replace(/\\s/g, ''));

@@ -30,7 +30,7 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
       if (table === 'staff_members') return STAFF;
       if (table === 'trip_crew') {
         const tripIds = Array.isArray(eq.trip_id) ? new Set(eq.trip_id) : null;
-        return crew.filter((member) => member.active !== false && (!eq.trip_id || (tripIds ? tripIds.has(member.trip_id) : member.trip_id === eq.trip_id))).map((member) => ({ ...member }));
+        return crew.filter((member) => (!eq.active || member.active !== false) && (!eq.trip_id || (tripIds ? tripIds.has(member.trip_id) : member.trip_id === eq.trip_id))).map((member) => ({ ...member }));
       }
       if (table === 'seat_inventory') return (tickets[eq.trip_id] ?? []).map((status) => ({ status }));
       return [];
@@ -66,7 +66,8 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
         if (failImportSchedule && allRows.length) throw new Error('lỗi mô phỏng xếp xe/lái; transaction rollback');
         for (const row of allRows) {
           const trip = trips.find((t) => t.id === row.trip_id);
-          if (row.vehicle_id && (tickets[row.trip_id] ?? []).some((status) => ['giu','dat','da_tt'].includes(status)) && trip?.vehicle_id !== row.vehicle_id) throw new Error('Xe mới không tương thích sơ đồ ghế của vé đang có');
+          const originalVehicle = oldTrips.find((x) => x.id === row.trip_id)?.vehicle_id ?? null;
+          if (row.vehicle_id && (tickets[row.trip_id] ?? []).some((status) => ['giu','dat','da_tt'].includes(status)) && originalVehicle !== row.vehicle_id) throw new Error('Xe mới không tương thích sơ đồ ghế của vé đang có');
         }
         // Full batch: giải phóng phân công cũ của mọi chuyến trong lô trước khi áp trạng thái cuối.
         for (const id of allRows.map((row) => row.trip_id)) {
@@ -176,6 +177,32 @@ const rowOf = (db, id) => {
   assert.equal(r.loi.length, 0, r.loi.join(' | '));
   assert.equal(db.selectCalls.filter((x) => x.table === 'seat_inventory').length, 0);
   console.log('ok - T: đổi giờ theo khóa xe/lái duy nhất, giữ vé và lịch sử xuất bến');
+}
+
+// T2. Chuyến Hủy có vé đổi giờ và được Vexere mở lại: nhận diện bằng phân công lịch sử duy nhất.
+{
+  const activeAgain = [
+    '05/12/2026', 'Biên Hòa - Vũng Tàu', 'Chọn loại xe',
+    '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
+    '06:00', '60H-194.06', 'Ngô Huỳnh Anh', 'Ghế ngồi 14 chỗ',
+    '21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
+  ].join('\n');
+  const db = makeDb({
+    trips: [{ ...T('t_reopen_time', 'r1', 'di', '08:00', 'v1', 'huy'), departed_at: '2026-12-05T08:05:00+07:00' }],
+    crew: [{ trip_id: 't_reopen_time', staff_id: 's1', active: false }],
+    tickets: { t_reopen_time: ['dat'] },
+  });
+  const r = await importNewTrips(activeAgain, db, '2026-12-05');
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_reopen_ids, ['t_reopen_time']);
+  const row = rowOf(db, 't_reopen_time');
+  assert.equal(row.depart_at, '2026-12-04T23:00:00.000Z');
+  assert.equal(row.arrive_at, '2026-12-05T01:00:00.000Z');
+  assert.equal(db.state.trips[0].status, 'mo');
+  assert.equal(db.state.trips[0].departed_at, '2026-12-05T08:05:00+07:00');
+  assert.equal(r.mo_lai, 1);
+  assert.equal(r.doi_gio, 1);
+  assert.equal(r.loi.length, 0, r.loi.join(' | '));
+  console.log('ok - T2: mở lại và đổi giờ theo phân công lịch sử, giữ vé và departed_at');
 }
 
 // C2. Chuyến đã xuất bến: Vexere vẫn cập nhật phân công, giữ nguyên departed_at.

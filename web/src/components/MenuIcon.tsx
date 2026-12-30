@@ -11,7 +11,7 @@ const ICONS: Record<string, string> = {
   'calendar-check': 'event_available', sitemap: 'account_tree', building: 'business',
   'document-signed': 'task', folder: 'folder', camera: 'photo_camera', users: 'groups',
   'shield-check': 'verified_user', settings: 'settings', computer: 'computer', 'time-past': 'history',
-  user: 'person', headset: 'support_agent', play: 'play_arrow', qrcode: 'qr_code_2', grid: 'grid_view',
+  user: 'person', headset: 'support_agent', wallet: 'account_balance_wallet', play: 'play_arrow', qrcode: 'qr_code_2', grid: 'grid_view',
   'video-camera': 'videocam', compress: 'compress', expand: 'open_in_full', info: 'info', lock: 'lock',
   refresh: 'refresh', exclamation: 'error', plus: 'add', copy: 'content_copy', eye: 'visibility',
   'stop-circle': 'stop_circle', clock: 'schedule', 'wifi-slash': 'wifi_off', 'volume-mute': 'volume_off',

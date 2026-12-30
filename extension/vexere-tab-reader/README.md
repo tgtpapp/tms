@@ -10,7 +10,7 @@
 Đọc bảng lịch / vé trên tab Vexere đang mở và đưa vào TMS, không cần Ctrl+A / Ctrl+C. Có hai cách dùng:
 
 1. **Tại chỗ**: trong TMS, Điều hành → **Nhập lịch Vexere / Excel** → **Lấy từ tab Vexere đang mở**. Nội dung đi vào ô dán như dán tay.
-2. **Từ xa (Hỏi AI)**: trên điện thoại, mở **Hỏi AI** và nhắn, ví dụ *"lấy lịch vé xe hôm nay và điền vào app"*. Yêu cầu được đưa vào hàng đợi; tiện ích trên **máy tính văn phòng** nhận, đọc tab Vexere, nhập chuyến mới và báo kết quả về khung chat. Không cần mở TMS trên máy văn phòng. Có thể nói ngày cần đọc: *"cập nhật lịch ngày 06/12"* hoặc *"lấy lịch ngày mai"*. Ngày tương lai không hủy chuyến chỉ vì vắng khỏi snapshot; chuyến được Vexere hiển thị rõ nhưng cả xe và lái đều trống mới được xét hủy mềm khi chưa xuất bến và không còn vé hiệu lực. Nếu chỉ thiếu một phân công, giữ nguyên chuyến hiện có và báo kiểm tra thủ công; chuyến mới thiếu một phân công không tự tạo.
+2. **Từ xa (Hỏi AI)**: trên điện thoại, mở **Hỏi AI** và nhắn, ví dụ *"lấy lịch vé xe hôm nay và điền vào app"*. Yêu cầu được đưa vào hàng đợi; tiện ích trên **máy tính văn phòng** nhận, đọc tab Vexere, nhập chuyến mới và báo kết quả về khung chat. Không cần mở TMS trên máy văn phòng. Có thể nói ngày cần đọc: *"cập nhật lịch ngày 06/12"* hoặc *"lấy lịch ngày mai"*. Vexere là nguồn chuẩn: với snapshot đúng ngày, đầy đủ và xác minh được, TMS cập nhật đúng giờ/xe/lái của từng chuyến; trường phân công trống từ nguồn được ghi thành NULL, không giữ phân công TMS cũ. Chuyến mới vẫn được tạo dù thiếu xe hoặc lái. Chuyến Vexere đánh dấu Hủy, hoặc chuyến dư trong tuyến/chiều đã xác minh của snapshot đầy đủ, được chuyển trạng thái theo nguồn; chỉ gỡ phân công vận hành, không xóa vé, ghế, thanh toán, phiếu gửi hay lịch sử. Tuyến/ngày ngoài phạm vi snapshot không bị tác động.
 
 ## Phiên bản 1.2.42 – chuẩn hóa ngày Vexere và đồng bộ đối soát toàn bộ lịch trong ngày
 
@@ -19,7 +19,7 @@
 - Chỉ hoàn tất khi xác minh đã tới trang cuối, đúng ngày và chế độ tất cả tuyến.
 - Nếu phân trang không rõ, không chuyển trang được, dữ liệu lặp hoặc bị cắt, tiện ích báo lỗi và không gửi snapshot thiếu sang TMS.
 - Mỗi lượt đồng bộ gửi toàn bộ chuyến có phân công trong snapshot; backend giải phóng phân công cũ của cả lô rồi mới áp trạng thái cuối, tránh xung đột giả khi đổi xe/lái giữa các chuyến.
-- Chuyến được Vexere xác nhận rõ là đồng thời không có xe và không có lái chỉ được hủy mềm/ẩn khi chưa xuất bến và không còn vé hiệu lực (`giu`, `dat`, `da_tt`, `cho_xep`). Nếu còn vé, giữ nguyên chuyến và phân công để xử lý thủ công.
+- Chuyến mới thiếu xe/lái vẫn được tạo; chuyến hiện hữu có phân công trống theo snapshot sẽ được cập nhật NULL. Chuyến hủy theo nguồn chỉ đổi trạng thái và vô hiệu hóa phân công, không xóa vé/ghế/giao dịch/phiếu gửi/lịch sử; không chặn vì chuyến đã xuất bến hoặc có vé.
 - Ghi lịch, hủy mềm và phân công nằm trong một transaction; lỗi giữa chừng rollback toàn bộ. Sau ghi, TMS đọc lại để đối chiếu.
 - Kết quả chỉ tính là cập nhật thành công khi RPC xác nhận và đối chiếu lại sau ghi đạt; có bất kỳ lỗi nào, khung chat và log máy văn phòng phải báo "CHƯA HOÀN TẤT" ngay từ đầu thay vì báo thêm mới/đổi chuyến thành công.
 - TMS yêu cầu tối thiểu tiện ích 1.2.42. Bản 1.2.41 sửa đối soát chuyến thiếu phân công và thông báo khi mất phản hồi sau ghi; bản 1.2.42 sửa chuẩn hóa và xác minh ngày trước khi đọc lịch.

@@ -254,12 +254,12 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     // Nếu Vexere có chuyến mới nhưng TMS còn chuyến cùng tuyến chưa ghép được,
     // có thể đó là chuyến đổi giờ. Không tạo trùng; BLOCKED đến khi định danh duy nhất.
     const sourceNew = out.filter((r) => r.ngay === day && !!r.route?.id && !r.trip && !r.reopen && !r.del && r.ok && !r.same);
-    const ambiguousRoutes = new Set<string>();
+    const unresolvedAssignmentRoutes = new Set<string>();
     for (const r of sourceNew) {
       if ([...trips, ...gone].some((t) => t.service_date === r.ngay && t.route_id === r.route!.id
-        && t.direction === r.route!.dir && !usedTripIds.has(t.id))) ambiguousRoutes.add(`${r.route!.id}|${r.route!.dir}`);
+        && t.direction === r.route!.dir && !usedTripIds.has(t.id))) unresolvedAssignmentRoutes.add(`${r.route!.id}|${r.route!.dir}`);
     }
-    return out.map((r) => r.route?.id && ambiguousRoutes.has(`${r.route.id}|${r.route.dir}`)
+    return out.map((r) => r.route?.id && unresolvedAssignmentRoutes.has(`${r.route.id}|${r.route.dir}`)
       ? { ...r, ok: false, blocked: true, tone: 'bad' as const,
           st: 'BLOCKED: TMS còn chuyến cùng tuyến chưa ghép được nhưng Vexere có chuyến mới/đổi giờ; cần mã chuyến ổn định hoặc xe/lái khớp duy nhất.' }
       : r);

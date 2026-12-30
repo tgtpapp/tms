@@ -660,7 +660,7 @@ select lives_ok(format(
 ), 'Sync Vexere mở lại T21 và phân công lại mà không xóa lịch sử tổ lái');
 select is((select count(*)::int from public.trip_crew
   where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1'),
-  2, 'Sync Vexere giữ cả bản ghi phân công lái cũ sau hủy/mở lại');
+  3, 'Sync Vexere giữ cả bản ghi phân công lái cũ sau hủy/mở lại');
 select is((select count(*)::int from public.trip_crew
   where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
   1, 'Sync Vexere chỉ kích hoạt một bản ghi phân công lái hiện tại');

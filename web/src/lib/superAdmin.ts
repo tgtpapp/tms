@@ -34,6 +34,23 @@ export interface TenantRow {
   gemini_model: string | null;
 }
 
+export interface TenantProvisioningCheck {
+  code: string;
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface TenantProvisioningStatus {
+  tenant_id: string;
+  tenant_code: string;
+  state: 'READY' | 'BLOCKED';
+  ready: boolean;
+  checked_at: string;
+  catalog: { permission_count: number; module_count: number };
+  checks: TenantProvisioningCheck[];
+}
+
 export interface PlatformHealth {
   backend: 'ok' | 'degraded' | 'down' | 'unknown';
   database: 'ok' | 'degraded' | 'down' | 'unknown';
@@ -95,6 +112,16 @@ export async function createPlatformTenant(input: { code: string; name: string; 
     p_code: input.code, p_name: input.name, p_legal_name: input.legalName || null,
     p_tax_code: input.taxCode || null, p_plan: input.plan, p_trial_days: input.trialDays,
   });
+}
+
+/** Kiểm tra tenant đã đủ vai trò, quyền, cấu hình và Chủ nhà xe đã xác minh chưa. */
+export async function getTenantProvisioningStatus(tenantId: string): Promise<TenantProvisioningStatus> {
+  const { data, error } = await supabase.functions.invoke('platform-tenant-provisioning', {
+    body: { tenant_id: tenantId },
+  });
+  if (error) throw new Error(errMsg(error));
+  if (!data || typeof data !== 'object') throw new Error('Không nhận được kết quả kiểm tra cấp phát nhà xe');
+  return data as TenantProvisioningStatus;
 }
 
 export async function setTenantSubscription(input: { tenantId: string; plan: 'trial' | 'basic' | 'premium'; trialDays: number; expiresAt: string | null; reason: string }): Promise<void> {

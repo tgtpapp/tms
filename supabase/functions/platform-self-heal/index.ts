@@ -1672,12 +1672,12 @@ async function handleRequest(req: Request) {
     const issueNumber = Number(body?.issue_number);
     const workerRunId = typeof body?.worker_run_id === "string" ? body.worker_run_id : "";
     const workerResult = body?.result;
-    if (!isValidIssueNumber(issueNumber) || !/^\\d+$/.test(workerRunId)
+    if (!isValidIssueNumber(issueNumber) || !/^\d+$/.test(workerRunId)
       || (workerResult !== "success" && workerResult !== "failure" && workerResult !== "cancelled")) {
       return json(400, { error: "Thông tin kết thúc module task không hợp lệ." });
     }
     const authorization = req.headers.get("Authorization") ?? "";
-    const oidcToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+    const oidcToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
     if (!oidcToken || !await isTrustedOpenCodeIssueAgentRun(oidcToken, workerRunId)) {
       return json(401, { error: "GitHub OIDC identity/run_id của OpenCode issue-agent không hợp lệ." });
     }

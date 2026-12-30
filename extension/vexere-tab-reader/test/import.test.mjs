@@ -306,6 +306,34 @@ const rowOf = (db, id) => {
   console.log('ok - F0: nhận trạng thái Hủy xuất hiện sau thống kê vé');
 }
 
+// F1. Vexere đổi giờ và Hủy cùng lúc: ghép xe/lái duy nhất, cập nhật giờ rồi soft-cancel.
+{
+  const cancelledAfterTimeChange = [
+    'Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước',
+    '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)',
+    '09:00', '60H-194.06', 'Ghế ngồi 14 chỗ', 'Ngô Huỳnh Anh',
+    '21% (3 vé: 3 ĐC, 0 T.t, 11 T)', 'Hủy',
+  ].join('\n');
+  const db = makeDb({
+    trips: [{ ...T('t_huy_time', 'r1', 'di', '08:00', 'v1'), departed_at: '2026-12-05T08:05:00+07:00' }],
+    crew: [{ trip_id: 't_huy_time', staff_id: 's1' }],
+    tickets: { t_huy_time: ['dat'] },
+  });
+  const r = await importNewTrips(cancelledAfterTimeChange, db, '2026-12-05');
+  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t_huy_time']);
+  const row = rowOf(db, 't_huy_time');
+  assert.equal(row.cancel_after_assignment, true);
+  assert.equal(row.depart_at, '2026-12-05T02:00:00.000Z');
+  assert.equal(row.arrive_at, '2026-12-05T04:00:00.000Z');
+  assert.equal(db.state.trips[0].status, 'huy');
+  assert.equal(db.state.trips[0].departed_at, '2026-12-05T08:05:00+07:00');
+  assert.equal(db.state.crew.find((x) => x.trip_id === 't_huy_time')?.active, false);
+  assert.equal(r.doi_gio, 1);
+  assert.equal(r.huy.length, 1);
+  assert.equal(r.loi.length, 0, r.loi.join(' | '));
+  console.log('ok - F1: cập nhật giờ theo xe/lái duy nhất trước khi Hủy, giữ vé và departed_at');
+}
+
 // F. Chuyến vắng khỏi snapshot không bị tự hủy dù tuyến khác có trạng thái Hủy rõ.
 {
   const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '2 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)', '08:00', '60H-194.06', 'Ghế ngồi 14 chỗ', 'Ngô Huỳnh Anh', '21% (3 vé: 3 ĐC, 0 T.t, 11 T)', '07:00', 'Hủy'].join('\n');

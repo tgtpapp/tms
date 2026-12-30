@@ -298,6 +298,10 @@ const rowOf = (db, id) => {
   assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t_cancel_after_summary']);
   assert.equal(rowOf(db, 't_cancel_after_summary')?.cancel_after_assignment, true, 'dòng Hủy được cập nhật lịch trước khi soft-cancel');
   assert.equal(db.state.trips[0].status, 'huy');
+  assert.equal(db.state.trips[0].vehicle_id, 'v1');
+  assert.equal(db.state.crew.find((x) => x.trip_id === 't_cancel_after_summary')?.staff_id, 's1');
+  assert.equal(db.state.crew.find((x) => x.trip_id === 't_cancel_after_summary')?.active, false, 'tổ lái được lưu dấu vết nhưng chuyển inactive sau Hủy');
+  assert.equal(r.cap_nhat, 1, 'thay đổi phân công nguồn trước khi Hủy được thống kê');
   assert.equal(r.huy.length, 1);
   console.log('ok - F0: nhận trạng thái Hủy xuất hiện sau thống kê vé');
 }

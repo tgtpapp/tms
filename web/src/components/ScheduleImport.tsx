@@ -197,31 +197,17 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         const locked = !!trip?.departed_at;
         if (!explicitUnassigned) { r.st = 'Thiếu lái xe nhưng nguồn không xác nhận "Chưa xếp lái": không hủy chuyến'; r.tone = 'bad'; }
         else if (!trip) { r.st = 'Vexere xác nhận chưa xếp lái: không tạo chuyến'; r.tone = 'muted'; }
-        else if (locked) { r.st = 'Không có tài xế nhưng chuyến đã xuất bến: không hủy'; r.tone = 'muted'; }
-        else if (busyTrips.has(trip.id)) { r.st = 'Không có tài xế nhưng chuyến đã có vé / hàng: không hủy, xử lý tay'; r.tone = 'bad'; }
-        else { r.ok = true; r.del = true; r.st = 'Vexere xác nhận chưa xếp lái: sẽ hủy mềm chuyến này'; r.tone = 'warn'; }
+        else { r.ok = true; r.del = true; r.st = 'Vexere xác nhận hủy: cập nhật trạng thái chuyến, giữ nguyên vé / hàng / lịch sử'; r.tone = 'warn'; }
       }
       else if ((it.bks && !vOk) || (it.lai && !eOk)) r.st = `Có ${[it.bks && !vOk && 'xe', it.lai && !eOk && 'lái xe'].filter(Boolean).join(', ')} không khớp danh sách, nhập tay`;
       else if (!vOk || !eOk) r.st = !vOk && !eOk ? 'Thiếu cả lái xe và xe' : !eOk ? 'Thiếu lái xe: không có lái xe thì xe không chạy được' : 'Thiếu xe: lái xe chưa biết chạy xe nào';
       else {
         r.same = !!(trip && v && e && trip.vehicle_id === v.id && d1?.staff_id === e.id);
-        // lịch dán sau là mới nhất: cập nhật cả chuyến đã xuất bến (chỉ xe + lái xe)
-        const locked = !!(trip?.departed_at && !trip.edit_unlocked_at);
-        if (trip && (trip.departed_at || busyTrips.has(trip.id))) {
-          r.ok = true;
-          r.st = trip.departed_at
-            ? 'Chuyến có lịch sử xuất bến: không tự động cập nhật, cần kiểm tra thủ công'
-            : 'Chuyến đang có vé / phiếu gửi hàng: không tự động cập nhật, cần kiểm tra thủ công';
-          r.tone = 'warn';
-        }
-        else if (trip && locked) { r.ok = true; r.st = r.same ? 'Khớp lịch hiện có (chuyến đã xuất bến)' : 'Khác lịch hiện có, chuyến đã xuất bến: sẽ cập nhật'; r.tone = r.same ? 'ok' : 'warn'; }
-        else if (trip) { r.ok = true; r.st = r.same ? 'Khớp lịch hiện có' : !trip.vehicle_id && !d1 ? 'Điền vào chuyến đang trống' : 'Khác lịch hiện có, sẽ cập nhật'; r.tone = r.same ? 'ok' : 'warn'; }
-        else if (route.id && goneMatch.value && (goneMatch.value.departed_at || busyTrips.has(goneMatch.value.id))) {
-          r.st = goneMatch.value.departed_at ? 'Chuyến đã hủy nhưng đã xuất bến: không tự khôi phục' : 'Chuyến đã hủy nhưng còn vé / hàng: không tự khôi phục';
-          r.tone = 'bad';
-        }
+        // Vexere là nguồn chuẩn lịch: đồng bộ xe/lái cả khi chuyến có vé/hàng hoặc lịch sử xuất bến.
+        // Backend chỉ đổi lịch/phân công; không sửa vé, ghế, thanh toán, phiếu gửi hay lịch sử.
+        if (trip) { r.ok = true; r.st = r.same ? 'Khớp lịch Vexere' : 'Cập nhật theo Vexere, giữ nguyên vé / hàng / lịch sử'; r.tone = r.same ? 'ok' : 'warn'; }
         else if (route.id && (r.reopen = goneMatch.value)) {
-          r.ok = true; r.st = 'Chuyến đã hủy trước đó, nay có tài xế: khôi phục và cập nhật'; r.tone = 'warn';
+          r.ok = true; r.st = 'Vexere mở lại chuyến: khôi phục trạng thái và cập nhật, giữ nguyên vé / hàng / lịch sử'; r.tone = 'warn';
         }
         else if (opt.n) { r.ok = true; r.st = route.id ? 'Tạo chuyến mới' : 'Tạo chuyến (tuyến mới)'; r.tone = 'warn'; }
         else r.st = 'Chưa có chuyến này';
@@ -497,9 +483,9 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   // Chuyến mới, dòng hủy, thiếu dữ liệu hoặc xung đột vẫn để người dùng xem xét.
   useEffect(() => {
     if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length || !isSafeAutoApplyDate(P.ngay, day)) return;
-    // Auto-apply tuyệt đối không chạm chuyến có vé/hàng hoặc đã có lịch sử xuất bến,
-    // kể cả khi có cờ mở khóa chỉnh sửa; các dòng này vẫn hiện để người dùng kiểm tra tay.
-    const matched = rows.filter((r) => isSafeAutoApplyRow(r, busyTrips));
+    // Vexere là nguồn chuẩn: cho phép cập nhật cả chuyến có vé/hàng và chuyến đã xuất bến.
+    // Backend bảo toàn dữ liệu vé/giao dịch và kiểm tra tương thích sơ đồ ghế.
+    const matched = rows.filter((r) => isSafeAutoApplyRow(r));
     setAutoApplyEnabled(false);
     if (!matched.length) return;
     const key = [day, ...matched.map((r) => String(r.trip!.id) + ':' + String(r.v!.id) + ':' + String(r.e!.id)).sort()].join('|');

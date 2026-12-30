@@ -97,3 +97,14 @@ For every semantic key, all ten styles must be present and checked:
 
 ## Current implementation status
 The codebase already contains ten named style IDs and an SVG material renderer. That is a useful interactive prototype, not proof of completed production artwork. The ten visual art directions above are the design contract. The existing SVG renderer must be visually validated against this contract; independent 1024×1024 RGBA masters and their alpha-channel validation remain outstanding. Do not mark the ten-style icon set accepted until every semantic key passes all ten styles.
+
+
+## Implementation checkpoint — 2026-12-30
+
+- The runtime vector renderer now defines all ten approved material modes: outline, solid, realistic, glass, chrome, holographic, liquid glass, sculpted ceramic, iridescent titanium, and soft clay.
+- The ten pack IDs and their exact material-mode mapping are now enforced by `web/scripts/check-icons.mjs`; the checker also validates duplicate semantic keys and standalone vector glyph coverage.
+- Removed an unreachable legacy `pastel` renderer branch; the Glassy Pastel pack uses the dedicated glass treatment with its own pale blue/lavender palette.
+- The duplicate-key checker regex was corrected so it actually recognizes unquoted object keys instead of silently skipping them.
+- Branch comparison: 23 commits ahead of `main`, 0 behind. No merge or deployment performed.
+- Validation status: source-level checks are strengthened, but a CI run for the latest commit has not yet been observed. Do not mark the work PASS until the project checks/build complete.
+- Remaining production-grade asset work: independent transparent 1024×1024 PNG masters and per-size raster QA have not been generated or verified. The current output is original vector artwork rendered at runtime, not a completed PNG asset library.

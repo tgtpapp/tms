@@ -230,7 +230,7 @@ test("cron không được reconcile pending run nếu worker GitHub còn queued
   assert.ok(cron.includes("p_active_issue_numbers"), "phải truyền Issue number đang active vào reconcile");
   assert.ok(cron.includes("Không map được UUID run_id") && cron.includes("Không map được Issue number"),
     "active run title không map được identity thì không được reconcile pending rows");
-  assert.match(edgeFunction, /typeof payload\.total_count !== "number" \|\| payload\.total_count > pageRuns\.length/,
+  assert.match(edgeFunction, /typeof payload\.total_count !== "number" \|\| payload\.total_count !== pageRuns\.length/,
     "active workflow evidence phải fail-closed khi total_count thiếu hoặc trang bị cắt");
   assert.ok(cron.indexOf("activePendingRunIds") < cron.indexOf("platform_self_heal_runs_reconcile_stale"),
     "phải thu thập GitHub evidence trước khi gọi reconcile");

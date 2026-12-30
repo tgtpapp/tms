@@ -35,7 +35,7 @@
     {
       "id": "style-separation",
       "level": "warn",
-      "detail": "khoảng cách màu trung bình giữa 2 bộ gần nhau nhất: 38/441"
+      "detail": "khoảng cách màu trung bình giữa 2 bộ gần nhau nhất: 35/441"
     },
     {
       "id": "coverage",
@@ -81,9 +81,9 @@
       "name": "03 · AI 3D Realistic",
       "mode": "realistic",
       "colorCentroid": [
-        51,
-        119,
-        162
+        42,
+        115,
+        159
       ],
       "meanCoverage": 33.5,
       "meanAlpha": 0.364,
@@ -177,12 +177,12 @@
       "name": "09 · AI Iridescent Titanium",
       "mode": "titanium",
       "colorCentroid": [
-        106,
-        107,
-        131
+        112,
+        111,
+        138
       ],
-      "meanCoverage": 32.9,
-      "meanAlpha": 0.362,
+      "meanCoverage": 33,
+      "meanAlpha": 0.363,
       "meanBbox": {
         "w": 17.61,
         "h": 19.7
@@ -215,7 +215,7 @@
       {
         "a": "ai-outline",
         "b": "ai-3d-realistic",
-        "distance": 101
+        "distance": 100
       },
       {
         "a": "ai-outline",
@@ -245,7 +245,7 @@
       {
         "a": "ai-outline",
         "b": "ai-iridescent-titanium",
-        "distance": 153
+        "distance": 152
       },
       {
         "a": "ai-outline",
@@ -255,7 +255,7 @@
       {
         "a": "ai-solid",
         "b": "ai-3d-realistic",
-        "distance": 75
+        "distance": 78
       },
       {
         "a": "ai-solid",
@@ -285,7 +285,7 @@
       {
         "a": "ai-solid",
         "b": "ai-iridescent-titanium",
-        "distance": 120
+        "distance": 118
       },
       {
         "a": "ai-solid",
@@ -295,37 +295,37 @@
       {
         "a": "ai-3d-realistic",
         "b": "ai-glassy-pastel",
-        "distance": 210
+        "distance": 220
       },
       {
         "a": "ai-3d-realistic",
         "b": "ai-chrome-3d",
-        "distance": 83
+        "distance": 92
       },
       {
         "a": "ai-3d-realistic",
         "b": "ai-holographic",
-        "distance": 116
+        "distance": 126
       },
       {
         "a": "ai-3d-realistic",
         "b": "ai-liquid-glass",
-        "distance": 184
+        "distance": 194
       },
       {
         "a": "ai-3d-realistic",
         "b": "ai-sculpted-ceramic",
-        "distance": 164
+        "distance": 174
       },
       {
         "a": "ai-3d-realistic",
         "b": "ai-iridescent-titanium",
-        "distance": 64
+        "distance": 73
       },
       {
         "a": "ai-3d-realistic",
         "b": "ai-soft-clay-3d",
-        "distance": 213
+        "distance": 221
       },
       {
         "a": "ai-glassy-pastel",
@@ -350,7 +350,7 @@
       {
         "a": "ai-glassy-pastel",
         "b": "ai-iridescent-titanium",
-        "distance": 193
+        "distance": 183
       },
       {
         "a": "ai-glassy-pastel",
@@ -375,7 +375,7 @@
       {
         "a": "ai-chrome-3d",
         "b": "ai-iridescent-titanium",
-        "distance": 44
+        "distance": 35
       },
       {
         "a": "ai-chrome-3d",
@@ -395,7 +395,7 @@
       {
         "a": "ai-holographic",
         "b": "ai-iridescent-titanium",
-        "distance": 88
+        "distance": 79
       },
       {
         "a": "ai-holographic",
@@ -410,7 +410,7 @@
       {
         "a": "ai-liquid-glass",
         "b": "ai-iridescent-titanium",
-        "distance": 175
+        "distance": 165
       },
       {
         "a": "ai-liquid-glass",
@@ -420,7 +420,7 @@
       {
         "a": "ai-sculpted-ceramic",
         "b": "ai-iridescent-titanium",
-        "distance": 127
+        "distance": 119
       },
       {
         "a": "ai-sculpted-ceramic",
@@ -430,10 +430,10 @@
       {
         "a": "ai-iridescent-titanium",
         "b": "ai-soft-clay-3d",
-        "distance": 157
+        "distance": 152
       }
     ],
-    "minDistance": 38
+    "minDistance": 35
   },
   "smallestArtwork": [
     {
@@ -3944,8 +3944,8 @@
       "glyph": "home",
       "label": "Trang chủ",
       "svg": "svg/ai-3d-realistic/home.svg",
-      "bytes": 3474,
-      "sha256": "ec87ecf57d3b0a6ea9a1c5295ff966f1db31b683d5e10b384f0fb449a39cf0f4",
+      "bytes": 3477,
+      "sha256": "375a7f7a0ab562e59d758cee4043ff1d0ccf3378ebaa10354d9906bc36b852d6",
       "structural": {
         "ok": true,
         "problems": []
@@ -3971,8 +3971,8 @@
       "glyph": "ticket",
       "label": "Vé",
       "svg": "svg/ai-3d-realistic/ticket.svg",
-      "bytes": 3827,
-      "sha256": "23472bf7bfaefdcde1c33e252da393005378129c793a776ab6aaa9d3e6a6b977",
+      "bytes": 3830,
+      "sha256": "be7241f008a6c226cf39cb930872118c5fef1aaa1d8cb85a31525ec846057d5c",
       "structural": {
         "ok": true,
         "problems": []
@@ -3998,8 +3998,8 @@
       "glyph": "bus",
       "label": "Xe khách",
       "svg": "svg/ai-3d-realistic/bus.svg",
-      "bytes": 4804,
-      "sha256": "fb16bcff3e59f3f9e1272b7d26e750372cb0e0f0ee38b1523b87dc776823150c",
+      "bytes": 4807,
+      "sha256": "733033bcc267986a5113f0f3df3ec8688dc236099c5468cc5888c177ce00b503",
       "structural": {
         "ok": true,
         "problems": []
@@ -4025,8 +4025,8 @@
       "glyph": "chart",
       "label": "Báo cáo",
       "svg": "svg/ai-3d-realistic/chart.svg",
-      "bytes": 4675,
-      "sha256": "7a91830f099dbb4f8c0e7b9a7772a012f9ce409929a7c9d22911ead04b2c9e40",
+      "bytes": 4678,
+      "sha256": "142690d44869f3d0d5ccaeb344b94c7085d957a61646a5ef4be3d163f27492e0",
       "structural": {
         "ok": true,
         "problems": []
@@ -4052,8 +4052,8 @@
       "glyph": "settings",
       "label": "Cài đặt",
       "svg": "svg/ai-3d-realistic/settings.svg",
-      "bytes": 5507,
-      "sha256": "eb72adbcd201368a1e606a9005bd816d62fbe70f5525d8fd985b53f421e4b968",
+      "bytes": 5510,
+      "sha256": "6a04a92d257e4567eb11194d104c8e619e1417389d8f57c57468adc18902b8e9",
       "structural": {
         "ok": true,
         "problems": []
@@ -4064,7 +4064,7 @@
         "w": 20.25,
         "h": 21.38
       },
-      "coverage": 51.2,
+      "coverage": 51.1,
       "transparentRatio": 0.438,
       "meanAlpha": 0.544,
       "corners": [
@@ -4079,8 +4079,8 @@
       "glyph": "calendar",
       "label": "Lịch",
       "svg": "svg/ai-3d-realistic/calendar.svg",
-      "bytes": 4501,
-      "sha256": "bcc41cd9a48e0d56796d6e1761f275c6c6765a0175b5fe1bff6dfe5af4633882",
+      "bytes": 4504,
+      "sha256": "23a38e3a7976d5100906723991e9e9bbdf095bb57c6c2163f92b257882ce4ec0",
       "structural": {
         "ok": true,
         "problems": []
@@ -4091,9 +4091,9 @@
         "w": 18,
         "h": 21
       },
-      "coverage": 51.3,
+      "coverage": 51.2,
       "transparentRatio": 0.438,
-      "meanAlpha": 0.553,
+      "meanAlpha": 0.552,
       "corners": [
         0,
         0,
@@ -4106,8 +4106,8 @@
       "glyph": "location",
       "label": "Vị trí",
       "svg": "svg/ai-3d-realistic/location.svg",
-      "bytes": 3480,
-      "sha256": "6d97b6e5e1d3be84c397d3c4de96ba17376b950d7eb1784b3ea0bf409be846e4",
+      "bytes": 3483,
+      "sha256": "87da28ff37676bca1b4dbb7319babe3d264bb79967e355e1832ca40515622f73",
       "structural": {
         "ok": true,
         "problems": []
@@ -4118,7 +4118,7 @@
         "w": 15,
         "h": 21
       },
-      "coverage": 33.9,
+      "coverage": 33.7,
       "transparentRatio": 0.622,
       "meanAlpha": 0.362,
       "corners": [
@@ -4133,8 +4133,8 @@
       "glyph": "route",
       "label": "Tuyến",
       "svg": "svg/ai-3d-realistic/route.svg",
-      "bytes": 4503,
-      "sha256": "0da685d4fcd116d3d9414b69a8602439b2d8eddbce903e88f6c663a0458bc88c",
+      "bytes": 4506,
+      "sha256": "b18cb68c1d619ba8294f159adbd302a12d91928fe8714e09fd299e4bca14e31e",
       "structural": {
         "ok": true,
         "problems": []
@@ -4160,8 +4160,8 @@
       "glyph": "shield",
       "label": "Bảo vệ",
       "svg": "svg/ai-3d-realistic/shield.svg",
-      "bytes": 3387,
-      "sha256": "3a20f8153c785d69cf4139a2c232d91d0e31847cf08316b17054eba9f807879d",
+      "bytes": 3390,
+      "sha256": "852ce3b0b0be1084921a76fdab309bd26d777cb5efb3465483409373d090de64",
       "structural": {
         "ok": true,
         "problems": []
@@ -4174,7 +4174,7 @@
       },
       "coverage": 46.1,
       "transparentRatio": 0.504,
-      "meanAlpha": 0.484,
+      "meanAlpha": 0.483,
       "corners": [
         0,
         0,
@@ -4187,8 +4187,8 @@
       "glyph": "building",
       "label": "Chi nhánh",
       "svg": "svg/ai-3d-realistic/building.svg",
-      "bytes": 3580,
-      "sha256": "a779f04d73da6580ef6cd07355a564ccc9567f0332c50286eaca267c0da9e7c8",
+      "bytes": 3583,
+      "sha256": "93ecc8ed540e8e71b386b66ced0d10c6e64e3d3e1d9f03c8cc43f21fc3ae69f5",
       "structural": {
         "ok": true,
         "problems": []
@@ -4201,7 +4201,7 @@
       },
       "coverage": 43,
       "transparentRatio": 0.51,
-      "meanAlpha": 0.467,
+      "meanAlpha": 0.466,
       "corners": [
         0,
         0,
@@ -4214,8 +4214,8 @@
       "glyph": "tools",
       "label": "Sửa chữa",
       "svg": "svg/ai-3d-realistic/tools.svg",
-      "bytes": 3561,
-      "sha256": "b635af5f13900be5c9eb0bd27312252b71daef876bcb41ae4d69e75d757cd03f",
+      "bytes": 3564,
+      "sha256": "e5781da899b01cccac10e7869deebe3d8e827fe95729a102dd15fe69268c1649",
       "structural": {
         "ok": true,
         "problems": []
@@ -4228,7 +4228,7 @@
       },
       "coverage": 26.4,
       "transparentRatio": 0.704,
-      "meanAlpha": 0.282,
+      "meanAlpha": 0.281,
       "corners": [
         0,
         0,
@@ -4241,8 +4241,8 @@
       "glyph": "fuel",
       "label": "Nhiên liệu",
       "svg": "svg/ai-3d-realistic/fuel.svg",
-      "bytes": 4048,
-      "sha256": "71ee5b1b55210affdf0ed2144de2ef62f30ac99357acbb583f521ccd1b3e707d",
+      "bytes": 4051,
+      "sha256": "8004d5037ddc95f9f1bb65c04f1e891caa231ae3b1542f0041c133dd15dcfe72",
       "structural": {
         "ok": true,
         "problems": []
@@ -4268,8 +4268,8 @@
       "glyph": "road",
       "label": "Đường",
       "svg": "svg/ai-3d-realistic/road.svg",
-      "bytes": 4821,
-      "sha256": "165f07d26363d949cd9432417f99c877694014e3a5e5187fe92bc6439245ba54",
+      "bytes": 4824,
+      "sha256": "d91ba1cac66c74868f303cbba1d9605ad917e42cf4f47c37dea64f567721a0fe",
       "structural": {
         "ok": true,
         "problems": []
@@ -4295,8 +4295,8 @@
       "glyph": "users",
       "label": "Lái xe & nhân viên",
       "svg": "svg/ai-3d-realistic/users.svg",
-      "bytes": 4931,
-      "sha256": "c806e2ba80d9026fb00fecc106910e5977b34fa6013cad115af560b7f6ae607a",
+      "bytes": 4934,
+      "sha256": "ea00f6f765db2f662bbff9728fcd18be7fcfcbac7cefa85453202242e02dcf43",
       "structural": {
         "ok": true,
         "problems": []
@@ -4322,8 +4322,8 @@
       "glyph": "document",
       "label": "Văn bản",
       "svg": "svg/ai-3d-realistic/document.svg",
-      "bytes": 4197,
-      "sha256": "2a3f1bfe064d498af4f96a67a7e08a37327124b40a46c8f29487081ed8e0b808",
+      "bytes": 4200,
+      "sha256": "1cfd45fcfc9d626ba478daf19f3b44c0e4b62617e3fea9deabeffcb0b414d3a9",
       "structural": {
         "ok": true,
         "problems": []
@@ -4349,8 +4349,8 @@
       "glyph": "folder",
       "label": "Lưu trữ hồ sơ",
       "svg": "svg/ai-3d-realistic/folder.svg",
-      "bytes": 3637,
-      "sha256": "238a2a0c99d8cf25c33f7c5cb2846782729bd0e7bd1945576f19dbc4e8340e51",
+      "bytes": 3640,
+      "sha256": "63ab99fca614522d5e8fbb25c947fae65e97daff4711d9ff51ea9280f2c95fdf",
       "structural": {
         "ok": true,
         "problems": []
@@ -4361,7 +4361,7 @@
         "w": 18.75,
         "h": 19.13
       },
-      "coverage": 52,
+      "coverage": 51.8,
       "transparentRatio": 0.44,
       "meanAlpha": 0.55,
       "corners": [
@@ -4376,8 +4376,8 @@
       "glyph": "camera",
       "label": "Camera",
       "svg": "svg/ai-3d-realistic/camera.svg",
-      "bytes": 3807,
-      "sha256": "7318e6f168a06f06045bc4f6162030e433f5624c771788851d141796d164750a",
+      "bytes": 3810,
+      "sha256": "6c440f065cb5144df3fe411ac853e44b4b6112a6eca432e454ad33475fa97d86",
       "structural": {
         "ok": true,
         "problems": []
@@ -4403,8 +4403,8 @@
       "glyph": "play",
       "label": "Giải trí",
       "svg": "svg/ai-3d-realistic/play.svg",
-      "bytes": 3221,
-      "sha256": "7d49c4ba06f3f7cbb8c5b3abc72dcbae8ccae902ac12cc81c922f287a9fc7d05",
+      "bytes": 3224,
+      "sha256": "c5490fcb3023d042c6325a8dada0d65ff2a1915e97d113b387982b80e3c77cee",
       "structural": {
         "ok": true,
         "problems": []
@@ -4430,8 +4430,8 @@
       "glyph": "badge",
       "label": "Thẻ nhân viên",
       "svg": "svg/ai-3d-realistic/badge.svg",
-      "bytes": 4257,
-      "sha256": "505de6f40c39fa129732200986030c0c2c616789efb486255f0cf814d7ef3533",
+      "bytes": 4260,
+      "sha256": "a3f6aba275929b22f84ff68b910d2ed986261c6e57a1606a68077e08876b7622",
       "structural": {
         "ok": true,
         "problems": []
@@ -4442,7 +4442,7 @@
         "w": 18.75,
         "h": 19.13
       },
-      "coverage": 48.1,
+      "coverage": 48,
       "transparentRatio": 0.474,
       "meanAlpha": 0.505,
       "corners": [
@@ -4457,8 +4457,8 @@
       "glyph": "clipboard",
       "label": "Bảng chấm công",
       "svg": "svg/ai-3d-realistic/clipboard.svg",
-      "bytes": 4557,
-      "sha256": "d7845890dd0f4e309f12555e9c343f9cda6d9583ddaf2492e92d7a296ee9dc2c",
+      "bytes": 4560,
+      "sha256": "4e8a4d1ec1b11a20051c7b51540c2126157584ebb39f78ac12367cc1fa1fe9b3",
       "structural": {
         "ok": true,
         "problems": []
@@ -4469,7 +4469,7 @@
         "w": 15.75,
         "h": 21
       },
-      "coverage": 49.3,
+      "coverage": 49.1,
       "transparentRatio": 0.468,
       "meanAlpha": 0.522,
       "corners": [
@@ -4484,8 +4484,8 @@
       "glyph": "network",
       "label": "Sitemap",
       "svg": "svg/ai-3d-realistic/network.svg",
-      "bytes": 5205,
-      "sha256": "1cda45b2075ad89c730a26ffabc9696b972e050edf23eebeb2d3c6b2c01c6581",
+      "bytes": 5208,
+      "sha256": "2a2b2b7d2f0f282844a15b86045e0f6cc9d0808a4bfe29608d5e3bb23328b0b3",
       "structural": {
         "ok": true,
         "problems": []
@@ -4511,8 +4511,8 @@
       "glyph": "qr",
       "label": "Mã QR",
       "svg": "svg/ai-3d-realistic/qr.svg",
-      "bytes": 6597,
-      "sha256": "2a281fac15e5a276d7716916dc7921d80c32332d46dd35ce794c28b13ebed41d",
+      "bytes": 6600,
+      "sha256": "8167f97087402f78c0b4788f9e6bffee3eb89d8ec8e86cb1b11c46d83d625d28",
       "structural": {
         "ok": true,
         "problems": []
@@ -4523,7 +4523,7 @@
         "w": 18.75,
         "h": 20.25
       },
-      "coverage": 32.5,
+      "coverage": 32.3,
       "transparentRatio": 0.614,
       "meanAlpha": 0.364,
       "corners": [
@@ -4538,8 +4538,8 @@
       "glyph": "computer",
       "label": "Máy tính",
       "svg": "svg/ai-3d-realistic/computer.svg",
-      "bytes": 4083,
-      "sha256": "86dc7473554fba00ed0669858effcfd3e25bc72230cb80559060f99c7cb8609f",
+      "bytes": 4086,
+      "sha256": "2d7e49e7752242ad1b4607b28f8b6d4de61c47df209ac39412f53f74cb36c627",
       "structural": {
         "ok": true,
         "problems": []
@@ -4565,8 +4565,8 @@
       "glyph": "history",
       "label": "Nhật ký",
       "svg": "svg/ai-3d-realistic/history.svg",
-      "bytes": 4323,
-      "sha256": "e3bf4837d80a2aab31ef3ba9407ae962bda1158a255a227abe69f8a8541e1e5e",
+      "bytes": 4326,
+      "sha256": "6446b8d849a929990da40b42fe983afb764eceda77fe2050923ec0837e21b662",
       "structural": {
         "ok": true,
         "problems": []
@@ -4578,7 +4578,7 @@
         "h": 19.88
       },
       "coverage": 24.3,
-      "transparentRatio": 0.699,
+      "transparentRatio": 0.7,
       "meanAlpha": 0.278,
       "corners": [
         0,
@@ -4592,8 +4592,8 @@
       "glyph": "user",
       "label": "Người dùng",
       "svg": "svg/ai-3d-realistic/user.svg",
-      "bytes": 3519,
-      "sha256": "c01c6032884d3bfa60fec0f6760f631d21dfd6402a09873609fce00e432c03e2",
+      "bytes": 3522,
+      "sha256": "9e66619c1b567d5b3e29bf915cc742e775457fed5e55fbc14e2bf43f8b1f588b",
       "structural": {
         "ok": true,
         "problems": []
@@ -4619,8 +4619,8 @@
       "glyph": "timesheet",
       "label": "Bảng công",
       "svg": "svg/ai-3d-realistic/timesheet.svg",
-      "bytes": 4603,
-      "sha256": "233a7f1100fd151c1ca9f401c4069f1e8e484b33a90ab60f7b6644d9f1486f38",
+      "bytes": 4606,
+      "sha256": "0b6dfc957a1ed2bf9b43fadbe3c0e370a48d3e86cb5c9afb1478b70cc5da8c73",
       "structural": {
         "ok": true,
         "problems": []
@@ -4631,7 +4631,7 @@
         "w": 18,
         "h": 21
       },
-      "coverage": 53.1,
+      "coverage": 53,
       "transparentRatio": 0.432,
       "meanAlpha": 0.563,
       "corners": [
@@ -4646,8 +4646,8 @@
       "glyph": "steering",
       "label": "Vô lăng",
       "svg": "svg/ai-3d-realistic/steering.svg",
-      "bytes": 4917,
-      "sha256": "9e4e9f48965783bb2e0b3ef616ff2bb130593072f2b7d6031a0dacdb57c1148b",
+      "bytes": 4920,
+      "sha256": "df9f9fed64d4cd83d0c691595fcab7c47d33e4f6ca09a08eb0a060556d9b69b3",
       "structural": {
         "ok": true,
         "problems": []
@@ -4660,7 +4660,7 @@
       },
       "coverage": 30.3,
       "transparentRatio": 0.625,
-      "meanAlpha": 0.35,
+      "meanAlpha": 0.349,
       "corners": [
         0,
         0,
@@ -4673,8 +4673,8 @@
       "glyph": "signature",
       "label": "Hợp đồng",
       "svg": "svg/ai-3d-realistic/signature.svg",
-      "bytes": 3967,
-      "sha256": "f8502c4084da125df6e77fc22ad6391f0b6175601adb9321abd9816d723cb60a",
+      "bytes": 3970,
+      "sha256": "a7a45af6dfab2c9848a5c04c873b05a9a7fe2266b7fdbb05bb9d19b3fffcaa47",
       "structural": {
         "ok": true,
         "problems": []
@@ -4700,8 +4700,8 @@
       "glyph": "shieldCheck",
       "label": "Đã xác minh",
       "svg": "svg/ai-3d-realistic/shieldCheck.svg",
-      "bytes": 3727,
-      "sha256": "a469e83cf76260fd87aa5d2797d9405acdb8b5557e40a141113eb4f504906722",
+      "bytes": 3730,
+      "sha256": "230053713739ddbcbfcd7208c829af8637f303f6a0d13e515a054f4084a8484d",
       "structural": {
         "ok": true,
         "problems": []
@@ -4714,7 +4714,7 @@
       },
       "coverage": 46.1,
       "transparentRatio": 0.504,
-      "meanAlpha": 0.484,
+      "meanAlpha": 0.483,
       "corners": [
         0,
         0,
@@ -4727,8 +4727,8 @@
       "glyph": "warning",
       "label": "Cảnh báo",
       "svg": "svg/ai-3d-realistic/warning.svg",
-      "bytes": 3803,
-      "sha256": "cfc629a5410226e055707873643526c66def9db70583e7483a0a0f8c84b7ffc4",
+      "bytes": 3806,
+      "sha256": "231e581de4e4136f4be0170dab8cebf9357321a6992a3f97af182a591fe5c155",
       "structural": {
         "ok": true,
         "problems": []
@@ -4754,8 +4754,8 @@
       "glyph": "grid",
       "label": "Lưới",
       "svg": "svg/ai-3d-realistic/grid.svg",
-      "bytes": 4361,
-      "sha256": "805d261bd183c8a812c1b4f9d857fe9b8ca9c369d14c031fba3c3027fc5a2921",
+      "bytes": 4364,
+      "sha256": "494a75b6317afe3b110a6da0e54a28d65fed8b1de20ab3c01ad9b5233c9e43db",
       "structural": {
         "ok": true,
         "problems": []
@@ -4781,8 +4781,8 @@
       "glyph": "video",
       "label": "Video",
       "svg": "svg/ai-3d-realistic/video.svg",
-      "bytes": 3675,
-      "sha256": "c255800ba25cc0f7156827c439b84dbc056ad402acfd02e235804c2de5753474",
+      "bytes": 3678,
+      "sha256": "ed4853aa4e6312bb0b56fdc0a016007f330cc8d15ee1319898d60adc91a1b850",
       "structural": {
         "ok": true,
         "problems": []
@@ -4808,8 +4808,8 @@
       "glyph": "expand",
       "label": "Mở rộng",
       "svg": "svg/ai-3d-realistic/expand.svg",
-      "bytes": 7405,
-      "sha256": "ce88c0970fc746377c1ab33e8ea66a8bc5fa0a2768dd01bfeb3fb4d479d82041",
+      "bytes": 7408,
+      "sha256": "7ea0378ededa218f4afc6d2f6b71f4ccf69f5b914890c88c309578026f408261",
       "structural": {
         "ok": true,
         "problems": []
@@ -4835,8 +4835,8 @@
       "glyph": "info",
       "label": "Thông tin",
       "svg": "svg/ai-3d-realistic/info.svg",
-      "bytes": 3731,
-      "sha256": "4e40f12173bee8b1436cfb951e3f735156709ca0f257d995cc6aca91b856fb0b",
+      "bytes": 3734,
+      "sha256": "dd63b31e16d5ad6e23797badc2e469d751c3d6f638bd8702d845ea945809e4ec",
       "structural": {
         "ok": true,
         "problems": []
@@ -4847,7 +4847,7 @@
         "w": 19.5,
         "h": 20.25
       },
-      "coverage": 51.1,
+      "coverage": 51,
       "transparentRatio": 0.456,
       "meanAlpha": 0.53,
       "corners": [
@@ -4862,8 +4862,8 @@
       "glyph": "lock",
       "label": "Khóa",
       "svg": "svg/ai-3d-realistic/lock.svg",
-      "bytes": 3769,
-      "sha256": "9a00e272cc087ce3b04ce4944b7de8d090cd9450438d5713be9134f8df30ea54",
+      "bytes": 3772,
+      "sha256": "deefbeed56f114f808eeb29e2bb14ff4d58ddaf231fd4c66ed05765cc63f739e",
       "structural": {
         "ok": true,
         "problems": []
@@ -4889,8 +4889,8 @@
       "glyph": "refresh",
       "label": "Làm mới",
       "svg": "svg/ai-3d-realistic/refresh.svg",
-      "bytes": 4033,
-      "sha256": "0acb6b8d3895ea131198fa9cc2dea29f8a0953448d9fda143ed6464556fe8bd6",
+      "bytes": 4036,
+      "sha256": "c2316316b3c6d6635e6546579a090fa6178a6e26054296417bcae7685ea095e9",
       "structural": {
         "ok": true,
         "problems": []
@@ -4916,8 +4916,8 @@
       "glyph": "plus",
       "label": "Thêm",
       "svg": "svg/ai-3d-realistic/plus.svg",
-      "bytes": 3573,
-      "sha256": "0ed4d547f16cba9f06d44b4f21304d250c50af29b699338ad02e0e5b7adade6a",
+      "bytes": 3576,
+      "sha256": "8eb9704a1f24354e993025980abfcb9144f0f34dd33437fdc530e297796b2dca",
       "structural": {
         "ok": true,
         "problems": []
@@ -4943,8 +4943,8 @@
       "glyph": "copy",
       "label": "Sao chép",
       "svg": "svg/ai-3d-realistic/copy.svg",
-      "bytes": 3889,
-      "sha256": "8a70da68fdb668b6020bc13508b0b988723153d5dfa3319258e763c392305096",
+      "bytes": 3892,
+      "sha256": "95e3880e41b6b783cbf9a6323c422a6d7e6d09a27ecba0749ad795841ac33ca6",
       "structural": {
         "ok": true,
         "problems": []
@@ -4957,7 +4957,7 @@
       },
       "coverage": 48.9,
       "transparentRatio": 0.468,
-      "meanAlpha": 0.517,
+      "meanAlpha": 0.516,
       "corners": [
         0,
         0,
@@ -4970,8 +4970,8 @@
       "glyph": "eye",
       "label": "Xem",
       "svg": "svg/ai-3d-realistic/eye.svg",
-      "bytes": 3539,
-      "sha256": "618a5458609092a881153faf0826e04425a24e72883b0fa2cc1cefe2b0651c5f",
+      "bytes": 3542,
+      "sha256": "e258b6cd1f26cbd56b5c02dc1651b419bd08fb88b8e20bd187efd091e159df2b",
       "structural": {
         "ok": true,
         "problems": []
@@ -4997,8 +4997,8 @@
       "glyph": "stop",
       "label": "Dừng",
       "svg": "svg/ai-3d-realistic/stop.svg",
-      "bytes": 3196,
-      "sha256": "a039fd043456f952102c7dd1f24e143abc880df2f1a8c0349ee5f7b99e55b44d",
+      "bytes": 3199,
+      "sha256": "60ed86c9c54837912ed80256ac24b2c154740e29cb814b64d912925892ee606c",
       "structural": {
         "ok": true,
         "problems": []
@@ -5009,9 +5009,9 @@
         "w": 19.5,
         "h": 20.25
       },
-      "coverage": 41.2,
+      "coverage": 41.1,
       "transparentRatio": 0.546,
-      "meanAlpha": 0.436,
+      "meanAlpha": 0.435,
       "corners": [
         0,
         0,
@@ -5024,8 +5024,8 @@
       "glyph": "wifi",
       "label": "Wifi",
       "svg": "svg/ai-3d-realistic/wifi.svg",
-      "bytes": 4319,
-      "sha256": "3e39cdde107454b64952782dacf19c9ffc0850a20381a37f1c9c1f4938728ec5",
+      "bytes": 4322,
+      "sha256": "ece0e15ac1ceda7df3c46ea1566f83ca7b96b05dc60321589a8c52d9a44ef6ea",
       "structural": {
         "ok": true,
         "problems": []
@@ -5051,8 +5051,8 @@
       "glyph": "volume",
       "label": "Âm lượng",
       "svg": "svg/ai-3d-realistic/volume.svg",
-      "bytes": 4023,
-      "sha256": "04534ece26b18d7a4c6c75fe48e4b9b975399f39f8066a2259e1727d3910788a",
+      "bytes": 4026,
+      "sha256": "5d56c00bb48125edcdb09ebaedea843a591af9e10eac10feef8fd6b1a3fd1ea6",
       "structural": {
         "ok": true,
         "problems": []
@@ -5065,7 +5065,7 @@
       },
       "coverage": 26.8,
       "transparentRatio": 0.685,
-      "meanAlpha": 0.296,
+      "meanAlpha": 0.295,
       "corners": [
         0,
         0,
@@ -5078,8 +5078,8 @@
       "glyph": "mobile",
       "label": "Điện thoại",
       "svg": "svg/ai-3d-realistic/mobile.svg",
-      "bytes": 3519,
-      "sha256": "df4e37ba38c8fc61d24137b26c597a7cfa2aed6e85ec5d21a66b39248a1ee7b3",
+      "bytes": 3522,
+      "sha256": "3d2e05824f584d39c87dd5ec75295c9d354c10ea91569d8949b959b8373e18a7",
       "structural": {
         "ok": true,
         "problems": []
@@ -5105,8 +5105,8 @@
       "glyph": "logout",
       "label": "Đăng xuất",
       "svg": "svg/ai-3d-realistic/logout.svg",
-      "bytes": 4713,
-      "sha256": "c4af42872d36922f1ce0c768083a087c78b5760ae7d902ce2a232400f5e6d1ca",
+      "bytes": 4716,
+      "sha256": "6a7d09a7614df8d704a80e2ae2426cbc4dafe88bec038ac67069fa8263ed01ca",
       "structural": {
         "ok": true,
         "problems": []
@@ -5132,8 +5132,8 @@
       "glyph": "download",
       "label": "Tải xuống",
       "svg": "svg/ai-3d-realistic/download.svg",
-      "bytes": 4361,
-      "sha256": "1350b99fe9ea5aadb0d857ca279dbce69a1c1d4ff7799e2410cafdab06028b51",
+      "bytes": 4364,
+      "sha256": "c66b6ce3c65848c5988adfcfe1bc02973f3c21ed2532fb3f1b6a67595959d72f",
       "structural": {
         "ok": true,
         "problems": []
@@ -5159,8 +5159,8 @@
       "glyph": "search",
       "label": "Tìm kiếm",
       "svg": "svg/ai-3d-realistic/search.svg",
-      "bytes": 3899,
-      "sha256": "135414e6d221432bf2f46b108291dc8ffa81db567a1b85b833acf8fb31f54e3e",
+      "bytes": 3902,
+      "sha256": "87f768a7b9bdc88219eca52727153f3542e5bd6aff43d021653861e1ff19656e",
       "structural": {
         "ok": true,
         "problems": []
@@ -5186,8 +5186,8 @@
       "glyph": "clock",
       "label": "Đồng hồ",
       "svg": "svg/ai-3d-realistic/clock.svg",
-      "bytes": 3791,
-      "sha256": "602f963554687c89749be3cf1fd720576e70b91d4820d33c81cfdb0dd806bb1c",
+      "bytes": 3794,
+      "sha256": "a962deefe9185f30d821cff774bb1c13610070204cb6e86d6c139d926c0cb3c6",
       "structural": {
         "ok": true,
         "problems": []
@@ -5200,7 +5200,7 @@
       },
       "coverage": 23.4,
       "transparentRatio": 0.701,
-      "meanAlpha": 0.277,
+      "meanAlpha": 0.276,
       "corners": [
         0,
         0,
@@ -5213,8 +5213,8 @@
       "glyph": "compress",
       "label": "Thu gọn",
       "svg": "svg/ai-3d-realistic/compress.svg",
-      "bytes": 7389,
-      "sha256": "2b238207a36d91c88d9647cba1ffab73626530eab7652da249e435e8835c27e6",
+      "bytes": 7392,
+      "sha256": "e457ff809375bbefb044a7a3a2a43c382c84b128a67fd2babd7b74bc02f29120",
       "structural": {
         "ok": true,
         "problems": []
@@ -5240,8 +5240,8 @@
       "glyph": "wifiOff",
       "label": "Mất wifi",
       "svg": "svg/ai-3d-realistic/wifiOff.svg",
-      "bytes": 4436,
-      "sha256": "8583e12c0abbc6fb2bc930259483192fd6e683c765a06b6618b8fde5b8a29a6e",
+      "bytes": 4439,
+      "sha256": "e2c70a0e5883ac855ca96ee8bb145f760bbb18ee401fb748077469853594dcff",
       "structural": {
         "ok": true,
         "problems": []
@@ -5267,8 +5267,8 @@
       "glyph": "mute",
       "label": "Tắt tiếng",
       "svg": "svg/ai-3d-realistic/mute.svg",
-      "bytes": 4119,
-      "sha256": "85299f675f25718a6bd036762b10cb7197e28ba7dd5142b1c1abb83a415e6a9c",
+      "bytes": 4122,
+      "sha256": "fe28e8f68aaf6a92e6a822ea8011c0585122f35b32ed4227832f31130bdefff7",
       "structural": {
         "ok": true,
         "problems": []
@@ -5281,7 +5281,7 @@
       },
       "coverage": 30.5,
       "transparentRatio": 0.657,
-      "meanAlpha": 0.329,
+      "meanAlpha": 0.328,
       "corners": [
         0,
         0,
@@ -5294,8 +5294,8 @@
       "glyph": "shieldWarning",
       "label": "Cảnh báo ATGT",
       "svg": "svg/ai-3d-realistic/shieldWarning.svg",
-      "bytes": 4005,
-      "sha256": "cf46e11538d2b31d198b1ee8be8d928082183940d288191e070bc909296a1dcd",
+      "bytes": 4008,
+      "sha256": "cc12fb572d4f99048b89c6f6b16f53f9a295c6d11a902c950f0d5ddb77dbb35a",
       "structural": {
         "ok": true,
         "problems": []
@@ -5308,7 +5308,7 @@
       },
       "coverage": 46.1,
       "transparentRatio": 0.504,
-      "meanAlpha": 0.484,
+      "meanAlpha": 0.483,
       "corners": [
         0,
         0,
@@ -5321,8 +5321,8 @@
       "glyph": "bell",
       "label": "Thông báo",
       "svg": "svg/ai-3d-realistic/bell.svg",
-      "bytes": 4103,
-      "sha256": "616901f8486476a57556363111ed86b13aadd41031796932f77dd550be9d2c52",
+      "bytes": 4106,
+      "sha256": "5285fafea4504b567186249d6c2a8eb764f8a0f472906c624acffaa2914e1fd0",
       "structural": {
         "ok": true,
         "problems": []
@@ -5335,7 +5335,7 @@
       },
       "coverage": 43.3,
       "transparentRatio": 0.542,
-      "meanAlpha": 0.45,
+      "meanAlpha": 0.449,
       "corners": [
         0,
         0,
@@ -5348,8 +5348,8 @@
       "glyph": "printer",
       "label": "Máy in",
       "svg": "svg/ai-3d-realistic/printer.svg",
-      "bytes": 4096,
-      "sha256": "5eebed43ee563d6636d67bb231721bfffbc45c03acd498351b1d828f9aaaf126",
+      "bytes": 4099,
+      "sha256": "156d244ab0ddcfca9f41000361d59338190de134035432f0f9e8a403a0ec94d8",
       "structural": {
         "ok": true,
         "problems": []
@@ -5375,8 +5375,8 @@
       "glyph": "pin",
       "label": "Ghim",
       "svg": "svg/ai-3d-realistic/pin.svg",
-      "bytes": 4023,
-      "sha256": "4727406ef48af8fff259fa5f29dbb57260c283a8add7e14b1f9cbb3f0a41e23d",
+      "bytes": 4026,
+      "sha256": "0d54f4de80bc91127e2474468e318e692f1151c2aa639fffb484d9d6cf619b0f",
       "structural": {
         "ok": true,
         "problems": []
@@ -5402,8 +5402,8 @@
       "glyph": "unlock",
       "label": "Mở khóa",
       "svg": "svg/ai-3d-realistic/unlock.svg",
-      "bytes": 3773,
-      "sha256": "8ae15a5d74d95d4b396c3338f878f24f827eb5a770674bdb3291c9af5a817720",
+      "bytes": 3776,
+      "sha256": "048801cdcfb0da8a9e779fc60a1aa996148a1e8112e455d07e73f07414709359",
       "structural": {
         "ok": true,
         "problems": []
@@ -5429,8 +5429,8 @@
       "glyph": "more-vertical",
       "label": "Thêm (dọc)",
       "svg": "svg/ai-3d-realistic/more-vertical.svg",
-      "bytes": 3759,
-      "sha256": "137b5d3bf0059ec208e61cb25c228322420fa7fb518320728e33488dea7da4e2",
+      "bytes": 3762,
+      "sha256": "e2ef28a61dfd253b5f41d90f7bd2347959f755eb52c122b2f1a9b5abbaa7cce2",
       "structural": {
         "ok": true,
         "problems": []
@@ -5456,8 +5456,8 @@
       "glyph": "more-horizontal",
       "label": "Thêm (ngang)",
       "svg": "svg/ai-3d-realistic/more-horizontal.svg",
-      "bytes": 3763,
-      "sha256": "29592d144bbb66232a4997ce6d7b857de134a1383f7e4116a72ca9d3bbaded20",
+      "bytes": 3766,
+      "sha256": "aa8244986e07b04ca1d714cf64e925521186b0b0f28d4a3a4edfc0f13ccae394",
       "structural": {
         "ok": true,
         "problems": []
@@ -5483,8 +5483,8 @@
       "glyph": "close",
       "label": "Đóng",
       "svg": "svg/ai-3d-realistic/close.svg",
-      "bytes": 3537,
-      "sha256": "bd1dfe5be2c3d32303554fa4cd22cbf3594831fb2a945e12845ce61d1854f02d",
+      "bytes": 3540,
+      "sha256": "35e386ada6458cbd065c093d905bf1f326e037e07f63d5aec9817500d2e9c9a6",
       "structural": {
         "ok": true,
         "problems": []
@@ -5510,8 +5510,8 @@
       "glyph": "new-chat",
       "label": "Tạo mới",
       "svg": "svg/ai-3d-realistic/new-chat.svg",
-      "bytes": 3449,
-      "sha256": "9dcb6b9485e871d94641ba9c26143a28d41c58ab3aa8e99262de508c31f01b8e",
+      "bytes": 3452,
+      "sha256": "aadcb052fbd30bdd428e7a62491fb5b3dc350ed4fd1bffb56d29fe80ca6ee05e",
       "structural": {
         "ok": true,
         "problems": []
@@ -5537,8 +5537,8 @@
       "glyph": "thumb-up",
       "label": "Hài lòng",
       "svg": "svg/ai-3d-realistic/thumb-up.svg",
-      "bytes": 3927,
-      "sha256": "b442988bb188ce06591763d631667376154ee7d62d3993ea3fd0ca6a677dc0b1",
+      "bytes": 3930,
+      "sha256": "b8ae1b1842ddb3ebf0337050a705ed9f1becd534962f7677480e996b4934a0f5",
       "structural": {
         "ok": true,
         "problems": []
@@ -5564,8 +5564,8 @@
       "glyph": "thumb-down",
       "label": "Không hài lòng",
       "svg": "svg/ai-3d-realistic/thumb-down.svg",
-      "bytes": 3933,
-      "sha256": "05b04791533f517ac593a85c53d224caa060bab7769c5bede8f195668ea7475d",
+      "bytes": 3936,
+      "sha256": "b565f10dad61b3577183d829971c46f9b354f66ad9c91b36f6c90ed8c96d333d",
       "structural": {
         "ok": true,
         "problems": []
@@ -5576,7 +5576,7 @@
         "w": 19.5,
         "h": 19.13
       },
-      "coverage": 36.3,
+      "coverage": 36.1,
       "transparentRatio": 0.59,
       "meanAlpha": 0.396,
       "corners": [
@@ -5591,8 +5591,8 @@
       "glyph": "mic",
       "label": "Mic",
       "svg": "svg/ai-3d-realistic/mic.svg",
-      "bytes": 4315,
-      "sha256": "1c12376620a240b27473c9e70e19ac3f0e8185465354a54edef112a2d8da41db",
+      "bytes": 4318,
+      "sha256": "fe2bdbd693f85faa4c20162dff95e5ca6f5397730e89e9bd6a730e80424abdb2",
       "structural": {
         "ok": true,
         "problems": []
@@ -5618,8 +5618,8 @@
       "glyph": "arrow-up",
       "label": "Lên",
       "svg": "svg/ai-3d-realistic/arrow-up.svg",
-      "bytes": 3959,
-      "sha256": "8039337a14b3778c31d8087575823986cd9e6b9732541336e867376844f30565",
+      "bytes": 3962,
+      "sha256": "84184ea48ed14a532e4f7267dbad6d1a322d3a8e9c942420f8f5ca8d2444251d",
       "structural": {
         "ok": true,
         "problems": []
@@ -5645,8 +5645,8 @@
       "glyph": "headset",
       "label": "Hỗ trợ",
       "svg": "svg/ai-3d-realistic/headset.svg",
-      "bytes": 4353,
-      "sha256": "e7e1314db4fe1d121f56e5185f890bfa9df045f3baa5078810eada1b7de298b0",
+      "bytes": 4356,
+      "sha256": "bbe6d3f84b368badd250813dc52a28d22307afd4e8137ba7a5889001b85581b1",
       "structural": {
         "ok": true,
         "problems": []
@@ -5657,7 +5657,7 @@
         "w": 18.75,
         "h": 20.25
       },
-      "coverage": 25.7,
+      "coverage": 25.6,
       "transparentRatio": 0.688,
       "meanAlpha": 0.291,
       "corners": [
@@ -14312,8 +14312,8 @@
       "glyph": "home",
       "label": "Trang chủ",
       "svg": "svg/ai-iridescent-titanium/home.svg",
-      "bytes": 3725,
-      "sha256": "ad2ec8022832c50e36d6d5b0e2f2da220f762097e9f44b6e5027292e64468621",
+      "bytes": 3728,
+      "sha256": "dc7bbe2e07d25de2049b01e6749a95c11d5fc61078c203ef519b94b4acae6486",
       "structural": {
         "ok": true,
         "problems": []
@@ -14324,7 +14324,7 @@
         "w": 20.25,
         "h": 21
       },
-      "coverage": 49.8,
+      "coverage": 49.9,
       "transparentRatio": 0.453,
       "meanAlpha": 0.527,
       "corners": [
@@ -14339,8 +14339,8 @@
       "glyph": "ticket",
       "label": "Vé",
       "svg": "svg/ai-iridescent-titanium/ticket.svg",
-      "bytes": 4078,
-      "sha256": "a634085989aa4d0010f2fb13d91db252f1afa64f1ee35924035a6b8082a3ed6b",
+      "bytes": 4081,
+      "sha256": "f1f9c96f604f30f2967120d4824c035425d76eac503eefae95d4284f8113d615",
       "structural": {
         "ok": true,
         "problems": []
@@ -14366,8 +14366,8 @@
       "glyph": "bus",
       "label": "Xe khách",
       "svg": "svg/ai-iridescent-titanium/bus.svg",
-      "bytes": 5055,
-      "sha256": "fbb846d4098402c50f773de1b6e8662a0d2f37337f5dd480857dc1d0783468ba",
+      "bytes": 5058,
+      "sha256": "ac9528fc567407e8f8386dad769aade0deff546d58e4a4aa82025adad05724d4",
       "structural": {
         "ok": true,
         "problems": []
@@ -14393,8 +14393,8 @@
       "glyph": "chart",
       "label": "Báo cáo",
       "svg": "svg/ai-iridescent-titanium/chart.svg",
-      "bytes": 4924,
-      "sha256": "f8dac1706a48db75493604fd484736451dec6f3b4d9838f061ac1a6255a6d6b0",
+      "bytes": 4929,
+      "sha256": "5967b7e624bfca65225b9c5e33a4e8379e2cc9d42ce37fcd876664ddd5488088",
       "structural": {
         "ok": true,
         "problems": []
@@ -14405,9 +14405,9 @@
         "w": 18.38,
         "h": 20.63
       },
-      "coverage": 24.6,
-      "transparentRatio": 0.665,
-      "meanAlpha": 0.313,
+      "coverage": 25,
+      "transparentRatio": 0.661,
+      "meanAlpha": 0.317,
       "corners": [
         0,
         0,
@@ -14420,8 +14420,8 @@
       "glyph": "settings",
       "label": "Cài đặt",
       "svg": "svg/ai-iridescent-titanium/settings.svg",
-      "bytes": 5758,
-      "sha256": "15d4cafb9de7e3a26c367644141369b16c6ebb8f7e690e40798f1f430a9bf46b",
+      "bytes": 5761,
+      "sha256": "577507916955c26c9a09aae449885ab342f24a6535fc121f9ee6574d15e774ad",
       "structural": {
         "ok": true,
         "problems": []
@@ -14432,7 +14432,7 @@
         "w": 20.25,
         "h": 21.75
       },
-      "coverage": 50.3,
+      "coverage": 50.4,
       "transparentRatio": 0.43,
       "meanAlpha": 0.542,
       "corners": [
@@ -14447,8 +14447,8 @@
       "glyph": "calendar",
       "label": "Lịch",
       "svg": "svg/ai-iridescent-titanium/calendar.svg",
-      "bytes": 4751,
-      "sha256": "201af0bc9d7120ba91076d2c79f89a2ac996e5eaa76c91eef3c46f0798b5fad4",
+      "bytes": 4755,
+      "sha256": "7bb04360338d713bf3cb8d21289353e9c0088105fdf7a132ea28dc246bc9cb7a",
       "structural": {
         "ok": true,
         "problems": []
@@ -14461,7 +14461,7 @@
       },
       "coverage": 50.5,
       "transparentRatio": 0.426,
-      "meanAlpha": 0.552,
+      "meanAlpha": 0.553,
       "corners": [
         0,
         0,
@@ -14474,8 +14474,8 @@
       "glyph": "location",
       "label": "Vị trí",
       "svg": "svg/ai-iridescent-titanium/location.svg",
-      "bytes": 3731,
-      "sha256": "a818c10bd520447df42da5ce441a1d5e44d7deeeae83ad07e61283505161514f",
+      "bytes": 3734,
+      "sha256": "659aaa16503e7a19939fca749490425fd3c3ba8874b1c94aec42856587b7119a",
       "structural": {
         "ok": true,
         "problems": []
@@ -14501,8 +14501,8 @@
       "glyph": "route",
       "label": "Tuyến",
       "svg": "svg/ai-iridescent-titanium/route.svg",
-      "bytes": 4753,
-      "sha256": "a4ffaabef70787228093cbfd5e4200385ff83198dc6ab4adb1d30015f5f2ab02",
+      "bytes": 4757,
+      "sha256": "973bac4a8002347184bcbee01135ae95fba3a0ac9789e0cb8e2304f11848ec53",
       "structural": {
         "ok": true,
         "problems": []
@@ -14513,9 +14513,9 @@
         "w": 18,
         "h": 18.75
       },
-      "coverage": 9.8,
-      "transparentRatio": 0.86,
-      "meanAlpha": 0.124,
+      "coverage": 9.9,
+      "transparentRatio": 0.858,
+      "meanAlpha": 0.126,
       "corners": [
         0,
         0,
@@ -14528,8 +14528,8 @@
       "glyph": "shield",
       "label": "Bảo vệ",
       "svg": "svg/ai-iridescent-titanium/shield.svg",
-      "bytes": 3638,
-      "sha256": "40d56373cd61eac0f30642a1deeebbf132e2b151bb8309f060da114959b7538b",
+      "bytes": 3641,
+      "sha256": "d7bd64ff126909dac9e0135a6d8f8ee460d593076aeebf78be48cc2f689b456c",
       "structural": {
         "ok": true,
         "problems": []
@@ -14555,8 +14555,8 @@
       "glyph": "building",
       "label": "Chi nhánh",
       "svg": "svg/ai-iridescent-titanium/building.svg",
-      "bytes": 3831,
-      "sha256": "c25c648b2a2982cbea092aa48633891703cc1cbe9f9e0f046c7b0bf9c85448dd",
+      "bytes": 3834,
+      "sha256": "ecf5de622d59c32a1d3372034010b9479d484b763e95813a837abc264a8cdf04",
       "structural": {
         "ok": true,
         "problems": []
@@ -14582,8 +14582,8 @@
       "glyph": "tools",
       "label": "Sửa chữa",
       "svg": "svg/ai-iridescent-titanium/tools.svg",
-      "bytes": 3812,
-      "sha256": "8a3b7107ed38a9c3a82f2efd8a5d09622166b14fbe41bd678c76bd99717548db",
+      "bytes": 3815,
+      "sha256": "1f505223296dbaaef796587e156dc4b27f8ff6d2c8e4b1c29aeca2106f75e4e0",
       "structural": {
         "ok": true,
         "problems": []
@@ -14609,8 +14609,8 @@
       "glyph": "fuel",
       "label": "Nhiên liệu",
       "svg": "svg/ai-iridescent-titanium/fuel.svg",
-      "bytes": 4298,
-      "sha256": "e2484e18413b4b8e17995377df67aa38d98a656e1edd70c7e587662a00cea85f",
+      "bytes": 4302,
+      "sha256": "b0e0ccca6a851dc1e0c71f68b8540d03bea7776c648264f1d3e1ef2241ee6942",
       "structural": {
         "ok": true,
         "problems": []
@@ -14621,9 +14621,9 @@
         "w": 16.5,
         "h": 18.75
       },
-      "coverage": 30.7,
-      "transparentRatio": 0.629,
-      "meanAlpha": 0.344,
+      "coverage": 31.1,
+      "transparentRatio": 0.627,
+      "meanAlpha": 0.346,
       "corners": [
         0,
         0,
@@ -14636,8 +14636,8 @@
       "glyph": "road",
       "label": "Đường",
       "svg": "svg/ai-iridescent-titanium/road.svg",
-      "bytes": 5072,
-      "sha256": "d1946425bf9a97e089593157a884283f7b437fbf93a82c3cc25e4f160bf4f503",
+      "bytes": 5075,
+      "sha256": "98e7795c2ffb024dc398c0690a2534de15ce41cdd3c8488ed8b1274b1d40efd2",
       "structural": {
         "ok": true,
         "problems": []
@@ -14663,8 +14663,8 @@
       "glyph": "users",
       "label": "Lái xe & nhân viên",
       "svg": "svg/ai-iridescent-titanium/users.svg",
-      "bytes": 5182,
-      "sha256": "e837009cfdc33aecb16741a751cf6b777106102ea246657ae2b8c5f71dcbca5a",
+      "bytes": 5185,
+      "sha256": "3c3758fffb6e5546d29c29fe037aa095893fb1660b30733053fdc085112ef60a",
       "structural": {
         "ok": true,
         "problems": []
@@ -14690,8 +14690,8 @@
       "glyph": "document",
       "label": "Văn bản",
       "svg": "svg/ai-iridescent-titanium/document.svg",
-      "bytes": 4445,
-      "sha256": "b6107159bb060bf615e23aa2960936a1dd7794da9b4ae98426d880dc8b79610d",
+      "bytes": 4451,
+      "sha256": "2dce4dd758c0a3317203ea3b35c78094a53daeef3a84636415211de3aa1af2d7",
       "structural": {
         "ok": true,
         "problems": []
@@ -14717,8 +14717,8 @@
       "glyph": "folder",
       "label": "Lưu trữ hồ sơ",
       "svg": "svg/ai-iridescent-titanium/folder.svg",
-      "bytes": 3888,
-      "sha256": "a6a9d4b4e25ae1dc59c40d051ccad8703c32e100f3781bc17253522da5a9b547",
+      "bytes": 3891,
+      "sha256": "614285d29bda573becc0d4c016c56140f997e3733ca2b0495c52f4e3fde5e2ba",
       "structural": {
         "ok": true,
         "problems": []
@@ -14744,8 +14744,8 @@
       "glyph": "camera",
       "label": "Camera",
       "svg": "svg/ai-iridescent-titanium/camera.svg",
-      "bytes": 4058,
-      "sha256": "c37eadc3686fcc4bdde9b29e49f935d6caeb12bc6616b6d74759118c50b588b0",
+      "bytes": 4061,
+      "sha256": "b25d8dc568e3cb6a0858723723d4f099f05da1dc6987637095a958a3ed4851b6",
       "structural": {
         "ok": true,
         "problems": []
@@ -14771,8 +14771,8 @@
       "glyph": "play",
       "label": "Giải trí",
       "svg": "svg/ai-iridescent-titanium/play.svg",
-      "bytes": 3472,
-      "sha256": "e2769f5120f55bc06169a001bed05fb9a6f8d9515a79320b1fa5a59deccec9d6",
+      "bytes": 3475,
+      "sha256": "bf55139b9da22d5d1416177d573ac9bfdb96408c53659788fc7e800c9751e907",
       "structural": {
         "ok": true,
         "problems": []
@@ -14798,8 +14798,8 @@
       "glyph": "badge",
       "label": "Thẻ nhân viên",
       "svg": "svg/ai-iridescent-titanium/badge.svg",
-      "bytes": 4506,
-      "sha256": "8bdec7f4bf37c895852bb298b83877729335b6440e38a0d5ab1fe1831706e7a2",
+      "bytes": 4511,
+      "sha256": "073b50628f34e20a6098cbd4471f51974067e70849b43e70e3895be6285e2df9",
       "structural": {
         "ok": true,
         "problems": []
@@ -14825,8 +14825,8 @@
       "glyph": "clipboard",
       "label": "Bảng chấm công",
       "svg": "svg/ai-iridescent-titanium/clipboard.svg",
-      "bytes": 4805,
-      "sha256": "a5e8431efca9e37e2be78dfbe33d296976e3a291964eaae9ec381bdd03fb140d",
+      "bytes": 4811,
+      "sha256": "2922670eb89ce8a57886163718a5ed32693a04ae2eace05f11bca17bebe8ce50",
       "structural": {
         "ok": true,
         "problems": []
@@ -14839,7 +14839,7 @@
       },
       "coverage": 49.4,
       "transparentRatio": 0.466,
-      "meanAlpha": 0.522,
+      "meanAlpha": 0.523,
       "corners": [
         0,
         0,
@@ -14852,8 +14852,8 @@
       "glyph": "network",
       "label": "Sitemap",
       "svg": "svg/ai-iridescent-titanium/network.svg",
-      "bytes": 5452,
-      "sha256": "a6931109ae0cbd552b13db90dce02f9df8c7b6ecfbb8d51e76ebac13e076fa1b",
+      "bytes": 5459,
+      "sha256": "89c872cdb7b33c8cc25ffabdbc5fecd82a937803d6ec062d17e48e58197c3d97",
       "structural": {
         "ok": true,
         "problems": []
@@ -14864,9 +14864,9 @@
         "w": 19.5,
         "h": 20.63
       },
-      "coverage": 22.3,
+      "coverage": 22.8,
       "transparentRatio": 0.71,
-      "meanAlpha": 0.258,
+      "meanAlpha": 0.263,
       "corners": [
         0,
         0,
@@ -14879,8 +14879,8 @@
       "glyph": "qr",
       "label": "Mã QR",
       "svg": "svg/ai-iridescent-titanium/qr.svg",
-      "bytes": 6848,
-      "sha256": "cfd20af8e69fea2918b271f79a6b0ccfaf89295661d387522bb7f4fc640745cb",
+      "bytes": 6851,
+      "sha256": "21cda3a15ed2e325e0aa059db04f1b940d8f822be9b0faab435a6f040a52fd8e",
       "structural": {
         "ok": true,
         "problems": []
@@ -14906,8 +14906,8 @@
       "glyph": "computer",
       "label": "Máy tính",
       "svg": "svg/ai-iridescent-titanium/computer.svg",
-      "bytes": 4334,
-      "sha256": "811dde1eae1bdf4932414290a91c34dfc78abbfb690515ed315f6da02fc051cc",
+      "bytes": 4337,
+      "sha256": "2f235630f5de4c7da643cefeb305785593f036e1d036d00c2d973cd6304cbdfc",
       "structural": {
         "ok": true,
         "problems": []
@@ -14933,8 +14933,8 @@
       "glyph": "history",
       "label": "Nhật ký",
       "svg": "svg/ai-iridescent-titanium/history.svg",
-      "bytes": 4573,
-      "sha256": "0afca2234ad8b2773fdaa90ad0468b28640972d65d5b929eca7548b87c69e2c3",
+      "bytes": 4577,
+      "sha256": "6d5c732a7f3b557b88cc24522d84705ae5d66efe96165befb0258fa2ca97e6d9",
       "structural": {
         "ok": true,
         "problems": []
@@ -14945,9 +14945,9 @@
         "w": 18.75,
         "h": 19.88
       },
-      "coverage": 22.8,
-      "transparentRatio": 0.692,
-      "meanAlpha": 0.274,
+      "coverage": 23.5,
+      "transparentRatio": 0.69,
+      "meanAlpha": 0.276,
       "corners": [
         0,
         0,
@@ -14960,8 +14960,8 @@
       "glyph": "user",
       "label": "Người dùng",
       "svg": "svg/ai-iridescent-titanium/user.svg",
-      "bytes": 3770,
-      "sha256": "371f2bf6e1ac730b0f9a76f66fff979d5e4d27f8c98af894800ca313eee1bf98",
+      "bytes": 3773,
+      "sha256": "5e9d4f4b9bf86492363f10ad70b0a876ab1175085bd811bbeb16fff8333049ce",
       "structural": {
         "ok": true,
         "problems": []
@@ -14987,8 +14987,8 @@
       "glyph": "timesheet",
       "label": "Bảng công",
       "svg": "svg/ai-iridescent-titanium/timesheet.svg",
-      "bytes": 4852,
-      "sha256": "1b6f1ce66dd34d7a121ed06defef190c1446bb102fa5fb8652ec4ba073930c38",
+      "bytes": 4857,
+      "sha256": "7939468284eefb803f0bfce391471fbcfb040fa429fd6f424815d85300d89443",
       "structural": {
         "ok": true,
         "problems": []
@@ -15001,7 +15001,7 @@
       },
       "coverage": 52.6,
       "transparentRatio": 0.42,
-      "meanAlpha": 0.563,
+      "meanAlpha": 0.564,
       "corners": [
         0,
         0,
@@ -15014,8 +15014,8 @@
       "glyph": "steering",
       "label": "Vô lăng",
       "svg": "svg/ai-iridescent-titanium/steering.svg",
-      "bytes": 5168,
-      "sha256": "3fe9c0a9328028a9bd6f7c9849177d35b440b6cd5e177b91d416b42c4a679cac",
+      "bytes": 5171,
+      "sha256": "938f0668c07fa3e547add5e1aaef2237068722dd68649a89d7f521355420d921",
       "structural": {
         "ok": true,
         "problems": []
@@ -15028,7 +15028,7 @@
       },
       "coverage": 29.8,
       "transparentRatio": 0.617,
-      "meanAlpha": 0.347,
+      "meanAlpha": 0.348,
       "corners": [
         0,
         0,
@@ -15041,8 +15041,8 @@
       "glyph": "signature",
       "label": "Hợp đồng",
       "svg": "svg/ai-iridescent-titanium/signature.svg",
-      "bytes": 4216,
-      "sha256": "27c0f6f5cbd728592bff60636e96f33e26eaecdaeaf278db122d5f9a0ef89fa8",
+      "bytes": 4221,
+      "sha256": "f20d6d267e3a1a1b5d12920fc79ad7f3a6aea2e950c0a77ebae6abbf3b9dfc4d",
       "structural": {
         "ok": true,
         "problems": []
@@ -15068,8 +15068,8 @@
       "glyph": "shieldCheck",
       "label": "Đã xác minh",
       "svg": "svg/ai-iridescent-titanium/shieldCheck.svg",
-      "bytes": 3977,
-      "sha256": "a8e1f07b3f3c24f832f75c68f4d34d96190bbe3b7f88768bad727c7a2b893ce1",
+      "bytes": 3981,
+      "sha256": "9f55bd3713039e362acdf59c15f43b93b525deef79eef5b21251ea1750be893f",
       "structural": {
         "ok": true,
         "problems": []
@@ -15095,8 +15095,8 @@
       "glyph": "warning",
       "label": "Cảnh báo",
       "svg": "svg/ai-iridescent-titanium/warning.svg",
-      "bytes": 4052,
-      "sha256": "e49aa35adaa22b08177ab84a4bc8dd1b6fb3460d2caf6d2b4d513b4d0905b4a4",
+      "bytes": 4057,
+      "sha256": "be420e4f82ebe1467f696f141155d701ddc0890f5fb24759e43a9bf1cc5d5c1b",
       "structural": {
         "ok": true,
         "problems": []
@@ -15122,8 +15122,8 @@
       "glyph": "grid",
       "label": "Lưới",
       "svg": "svg/ai-iridescent-titanium/grid.svg",
-      "bytes": 4612,
-      "sha256": "d27261576a269221263c12b72773c09fe421839a073a63b3e5442f89ea7f4243",
+      "bytes": 4615,
+      "sha256": "15de89982a9e0c59a40bb26bac4bab60be398acf09c324ccb230639905922aae",
       "structural": {
         "ok": true,
         "problems": []
@@ -15149,8 +15149,8 @@
       "glyph": "video",
       "label": "Video",
       "svg": "svg/ai-iridescent-titanium/video.svg",
-      "bytes": 3926,
-      "sha256": "cdccc481df6f98bebf2a4e3e56b99029ac0201a143050db5a43a59d52944d45d",
+      "bytes": 3929,
+      "sha256": "926a9ed176961e6c623af67ffb42ec7a99f9f543f0a7737191d24539d7870e24",
       "structural": {
         "ok": true,
         "problems": []
@@ -15176,8 +15176,8 @@
       "glyph": "expand",
       "label": "Mở rộng",
       "svg": "svg/ai-iridescent-titanium/expand.svg",
-      "bytes": 7656,
-      "sha256": "46ece73b639c6aff9202a8aa80b9aae19283035453ca80a8183169e8644109f9",
+      "bytes": 7659,
+      "sha256": "a02b5dbe05a07855a982d81eb3d7ae8de621fb0a9df486a3260b82735495fb98",
       "structural": {
         "ok": true,
         "problems": []
@@ -15203,8 +15203,8 @@
       "glyph": "info",
       "label": "Thông tin",
       "svg": "svg/ai-iridescent-titanium/info.svg",
-      "bytes": 3980,
-      "sha256": "8903146889cebe7507e705e6bb613dcd603574174c715f3125a41af043108751",
+      "bytes": 3985,
+      "sha256": "c59c1454320155a44b777edc777e4752ba4d1e106585342175c18812ebece2da",
       "structural": {
         "ok": true,
         "problems": []
@@ -15215,7 +15215,7 @@
         "w": 19.5,
         "h": 20.63
       },
-      "coverage": 50.8,
+      "coverage": 50.9,
       "transparentRatio": 0.447,
       "meanAlpha": 0.531,
       "corners": [
@@ -15230,8 +15230,8 @@
       "glyph": "lock",
       "label": "Khóa",
       "svg": "svg/ai-iridescent-titanium/lock.svg",
-      "bytes": 4020,
-      "sha256": "4a20970dad34bd0c9d23a71c33584f18bd1c0d3d1b53532fcff49503e13991b8",
+      "bytes": 4023,
+      "sha256": "bdc6de362f0c48bd9335b013b6d84fa3b43a1ebf2b5957668f75019ce1bf73eb",
       "structural": {
         "ok": true,
         "problems": []
@@ -15257,8 +15257,8 @@
       "glyph": "refresh",
       "label": "Làm mới",
       "svg": "svg/ai-iridescent-titanium/refresh.svg",
-      "bytes": 4284,
-      "sha256": "2cf269b4f07093f275dc3ef4c424c725eb03fdc23fc4d0050535e9f426def0a2",
+      "bytes": 4287,
+      "sha256": "b628f66925635eaf1619f7d615d7a1db857c095860081769a1b7344108b96e1a",
       "structural": {
         "ok": true,
         "problems": []
@@ -15284,8 +15284,8 @@
       "glyph": "plus",
       "label": "Thêm",
       "svg": "svg/ai-iridescent-titanium/plus.svg",
-      "bytes": 3824,
-      "sha256": "13169062081f04680388a9f248d3e7c6ebd3d78a6579cd924dad6e634c6e6507",
+      "bytes": 3827,
+      "sha256": "dc5ebf5f40bb7502f32e220ea8f73d92738be9a3b4548df8fda32897fb853f03",
       "structural": {
         "ok": true,
         "problems": []
@@ -15298,7 +15298,7 @@
       },
       "coverage": 20.9,
       "transparentRatio": 0.743,
-      "meanAlpha": 0.232,
+      "meanAlpha": 0.233,
       "corners": [
         0,
         0,
@@ -15311,8 +15311,8 @@
       "glyph": "copy",
       "label": "Sao chép",
       "svg": "svg/ai-iridescent-titanium/copy.svg",
-      "bytes": 4140,
-      "sha256": "4813974161aecd903d88ebdbd58487f7d0bb70a79b4faff6c2aef66e358ab5af",
+      "bytes": 4143,
+      "sha256": "e727ba8432d35e081e0651968d8657a482a4cecd7f2ec07ce8dcc082b000c307",
       "structural": {
         "ok": true,
         "problems": []
@@ -15323,7 +15323,7 @@
         "w": 19.13,
         "h": 20.25
       },
-      "coverage": 48.4,
+      "coverage": 48.5,
       "transparentRatio": 0.46,
       "meanAlpha": 0.515,
       "corners": [
@@ -15338,8 +15338,8 @@
       "glyph": "eye",
       "label": "Xem",
       "svg": "svg/ai-iridescent-titanium/eye.svg",
-      "bytes": 3790,
-      "sha256": "82b88d8be702fca9a8df37bdcbce7d83631ee85d07c504f03b6f76de0b2df200",
+      "bytes": 3793,
+      "sha256": "25cca384abdfb6bbaa79d0a616f6043ddc530ad7243928e3113262b4888c38c3",
       "structural": {
         "ok": true,
         "problems": []
@@ -15365,8 +15365,8 @@
       "glyph": "stop",
       "label": "Dừng",
       "svg": "svg/ai-iridescent-titanium/stop.svg",
-      "bytes": 3447,
-      "sha256": "90e8c2d5554413b9c8d5ea75c8e44b896f4d75da74298236abfd7da2e524f26a",
+      "bytes": 3450,
+      "sha256": "d76bf9b8155260dcacb8d08c30aa77c8c79ef070433f6ecb8e10147dc076a49f",
       "structural": {
         "ok": true,
         "problems": []
@@ -15392,8 +15392,8 @@
       "glyph": "wifi",
       "label": "Wifi",
       "svg": "svg/ai-iridescent-titanium/wifi.svg",
-      "bytes": 4570,
-      "sha256": "9a14991c47b968ee885acaaac5969e536413d08991d34e8a6e60e53d2d87be7f",
+      "bytes": 4573,
+      "sha256": "e4968f466e19944c524cea3a00fd1e7e3160bd2e6627eeb65cc52f1e6b8c1821",
       "structural": {
         "ok": true,
         "problems": []
@@ -15406,7 +15406,7 @@
       },
       "coverage": 25.6,
       "transparentRatio": 0.667,
-      "meanAlpha": 0.302,
+      "meanAlpha": 0.303,
       "corners": [
         0,
         0,
@@ -15419,8 +15419,8 @@
       "glyph": "volume",
       "label": "Âm lượng",
       "svg": "svg/ai-iridescent-titanium/volume.svg",
-      "bytes": 4272,
-      "sha256": "9f3fa61d00fcc8735060bda5a40314968bb237864958c04c8df5d6acbc1b1759",
+      "bytes": 4277,
+      "sha256": "7192036419092315fd5ea976b6b766a036b7c4a98331b2cd3fc48718938d7729",
       "structural": {
         "ok": true,
         "problems": []
@@ -15431,9 +15431,9 @@
         "w": 18.75,
         "h": 18.75
       },
-      "coverage": 25.4,
-      "transparentRatio": 0.686,
-      "meanAlpha": 0.291,
+      "coverage": 26,
+      "transparentRatio": 0.683,
+      "meanAlpha": 0.295,
       "corners": [
         0,
         0,
@@ -15446,8 +15446,8 @@
       "glyph": "mobile",
       "label": "Điện thoại",
       "svg": "svg/ai-iridescent-titanium/mobile.svg",
-      "bytes": 3770,
-      "sha256": "c31c14871c96fefd9e9209cc891a6aa395d605353987400f89b4aacfea3d17e2",
+      "bytes": 3773,
+      "sha256": "102d91878924f484b779fe29b6734f1cec5f69bfe9d9bbedff1d02cafd3610de",
       "structural": {
         "ok": true,
         "problems": []
@@ -15473,8 +15473,8 @@
       "glyph": "logout",
       "label": "Đăng xuất",
       "svg": "svg/ai-iridescent-titanium/logout.svg",
-      "bytes": 4964,
-      "sha256": "264352bab32815021e20a481951913f50ca4f0ce01bc19e57d8d7c2f77b20d7d",
+      "bytes": 4967,
+      "sha256": "313a340a486eb9da9f2d6aaca0a22015c9927328a93dd732fe6617039aa9ddbf",
       "structural": {
         "ok": true,
         "problems": []
@@ -15485,7 +15485,7 @@
         "w": 17.63,
         "h": 20.25
       },
-      "coverage": 28.3,
+      "coverage": 28.4,
       "transparentRatio": 0.662,
       "meanAlpha": 0.316,
       "corners": [
@@ -15500,8 +15500,8 @@
       "glyph": "download",
       "label": "Tải xuống",
       "svg": "svg/ai-iridescent-titanium/download.svg",
-      "bytes": 4612,
-      "sha256": "3288fc2873d7dc65cf41f5273aea00e007e6e84710da7c23b8fa3872b709bcad",
+      "bytes": 4615,
+      "sha256": "d8de9032e1dbc04d8648ed1821dc5328ed04fea736975881cda81af4908f0cca",
       "structural": {
         "ok": true,
         "problems": []
@@ -15514,7 +15514,7 @@
       },
       "coverage": 21.6,
       "transparentRatio": 0.72,
-      "meanAlpha": 0.25,
+      "meanAlpha": 0.251,
       "corners": [
         0,
         0,
@@ -15527,8 +15527,8 @@
       "glyph": "search",
       "label": "Tìm kiếm",
       "svg": "svg/ai-iridescent-titanium/search.svg",
-      "bytes": 4150,
-      "sha256": "99252956d73c01790eb5684affa1b56a5fd8dc67ee1056d7b6d672cf2ba96095",
+      "bytes": 4153,
+      "sha256": "fd1ffe166837ba4c84e07d7b87064c2b39a4755045fedb2b151d22a213eeab70",
       "structural": {
         "ok": true,
         "problems": []
@@ -15554,8 +15554,8 @@
       "glyph": "clock",
       "label": "Đồng hồ",
       "svg": "svg/ai-iridescent-titanium/clock.svg",
-      "bytes": 4041,
-      "sha256": "92b4d0283370a4584d47d6928229f6953888f190433075eccecf80063392943c",
+      "bytes": 4045,
+      "sha256": "95b5b06d1dc4a251f6c193dfc05d1fa122bd23a6a59cfca4ae078e7d3fb47311",
       "structural": {
         "ok": true,
         "problems": []
@@ -15566,9 +15566,9 @@
         "w": 18.75,
         "h": 20.25
       },
-      "coverage": 22.1,
-      "transparentRatio": 0.695,
-      "meanAlpha": 0.272,
+      "coverage": 23,
+      "transparentRatio": 0.694,
+      "meanAlpha": 0.275,
       "corners": [
         0,
         0,
@@ -15581,8 +15581,8 @@
       "glyph": "compress",
       "label": "Thu gọn",
       "svg": "svg/ai-iridescent-titanium/compress.svg",
-      "bytes": 7640,
-      "sha256": "0d03d0dc71f2be80c7ee32e382c45218d4553e2505ba7128023b6d6f70251d18",
+      "bytes": 7643,
+      "sha256": "1bfbf6fe51baae64cf61c2441faa6ff7e566d21b204e67f79e06bfaa5a0ffdd3",
       "structural": {
         "ok": true,
         "problems": []
@@ -15608,8 +15608,8 @@
       "glyph": "wifiOff",
       "label": "Mất wifi",
       "svg": "svg/ai-iridescent-titanium/wifiOff.svg",
-      "bytes": 4687,
-      "sha256": "e02846c7df02e7ae9a463f214e0d54a7603c3aac7f79a757dd171d2cae1e7434",
+      "bytes": 4690,
+      "sha256": "7da9157bbedbdaa933d65bdaef590aedc6f289ece670e1f6a8299a0a59bab1d6",
       "structural": {
         "ok": true,
         "problems": []
@@ -15635,8 +15635,8 @@
       "glyph": "mute",
       "label": "Tắt tiếng",
       "svg": "svg/ai-iridescent-titanium/mute.svg",
-      "bytes": 4370,
-      "sha256": "affb1dc87c3f79ce6490b5b7cabf8c8b8a5e052a39d1815a8d901db303750755",
+      "bytes": 4373,
+      "sha256": "2dd27d218f7638e07bd4670376acb49740ee6d4fbd7a131414f6d23bf282d6ea",
       "structural": {
         "ok": true,
         "problems": []
@@ -15647,7 +15647,7 @@
         "w": 19.88,
         "h": 18.75
       },
-      "coverage": 29.2,
+      "coverage": 29.5,
       "transparentRatio": 0.65,
       "meanAlpha": 0.328,
       "corners": [
@@ -15662,8 +15662,8 @@
       "glyph": "shieldWarning",
       "label": "Cảnh báo ATGT",
       "svg": "svg/ai-iridescent-titanium/shieldWarning.svg",
-      "bytes": 4254,
-      "sha256": "6934398663cfc1e7330ba73f440168f73a7c386eff21c105e9821f00bcc8a341",
+      "bytes": 4259,
+      "sha256": "378311ea46151cf16d93f02c82e6339121b1ddb7dad6e25aa321dc58d2b6a95c",
       "structural": {
         "ok": true,
         "problems": []
@@ -15689,8 +15689,8 @@
       "glyph": "bell",
       "label": "Thông báo",
       "svg": "svg/ai-iridescent-titanium/bell.svg",
-      "bytes": 4353,
-      "sha256": "fe8dcdb6a62bb52e838f9f17796c963240c7d35e616a4481a2687c56075a6f07",
+      "bytes": 4357,
+      "sha256": "43578e394bce0c1eff31cb4653243ea8e5ad1d306dbc1c3044cd42520a237112",
       "structural": {
         "ok": true,
         "problems": []
@@ -15703,7 +15703,7 @@
       },
       "coverage": 42.1,
       "transparentRatio": 0.531,
-      "meanAlpha": 0.448,
+      "meanAlpha": 0.449,
       "corners": [
         0,
         0,
@@ -15716,8 +15716,8 @@
       "glyph": "printer",
       "label": "Máy in",
       "svg": "svg/ai-iridescent-titanium/printer.svg",
-      "bytes": 4347,
-      "sha256": "c6eeb98ddc24c46410d030db0c4a618b67ed24ed72580048f818191a87794690",
+      "bytes": 4350,
+      "sha256": "f78d21d2dd4b6a7d84dffc9b12f3d11d835a6df74c0752c788c096815203fab1",
       "structural": {
         "ok": true,
         "problems": []
@@ -15743,8 +15743,8 @@
       "glyph": "pin",
       "label": "Ghim",
       "svg": "svg/ai-iridescent-titanium/pin.svg",
-      "bytes": 4274,
-      "sha256": "772375584ae440ee899cb99b38adb46246ff147b59782f368219da223fe09d92",
+      "bytes": 4277,
+      "sha256": "e282a559f4f4adf9896982dae12e09db196cb31de5635e7ca962768d1e8ca937",
       "structural": {
         "ok": true,
         "problems": []
@@ -15770,8 +15770,8 @@
       "glyph": "unlock",
       "label": "Mở khóa",
       "svg": "svg/ai-iridescent-titanium/unlock.svg",
-      "bytes": 4024,
-      "sha256": "be6cfef17d7f142fff8362cde931a11ab48777741ce62ab3a995a239db13dd16",
+      "bytes": 4027,
+      "sha256": "8b376a12676af6699828e041be07efda548294dcd3d9efc885ba7788fe023416",
       "structural": {
         "ok": true,
         "problems": []
@@ -15783,8 +15783,8 @@
         "h": 18.38
       },
       "coverage": 34.3,
-      "transparentRatio": 0.601,
-      "meanAlpha": 0.372,
+      "transparentRatio": 0.6,
+      "meanAlpha": 0.373,
       "corners": [
         0,
         0,
@@ -15797,8 +15797,8 @@
       "glyph": "more-vertical",
       "label": "Thêm (dọc)",
       "svg": "svg/ai-iridescent-titanium/more-vertical.svg",
-      "bytes": 4010,
-      "sha256": "81d5d72cfa708a27623ecb137510a38fd73db5f58f185bd7f0ecbf6e38df6a82",
+      "bytes": 4013,
+      "sha256": "e6f53f30abf7f896e034fb791c92414836aba248a26594aaefbbfd569b4ce4a7",
       "structural": {
         "ok": true,
         "problems": []
@@ -15824,8 +15824,8 @@
       "glyph": "more-horizontal",
       "label": "Thêm (ngang)",
       "svg": "svg/ai-iridescent-titanium/more-horizontal.svg",
-      "bytes": 4014,
-      "sha256": "62f4edd165fd7572d180bc6edbe9e66cdf8182cf1e8a7195c96f48198b055d7d",
+      "bytes": 4017,
+      "sha256": "282bd45ca4461a7a832d2821508d7a85cf34368e432d62a2ccdf99ac7d348a2d",
       "structural": {
         "ok": true,
         "problems": []
@@ -15851,8 +15851,8 @@
       "glyph": "close",
       "label": "Đóng",
       "svg": "svg/ai-iridescent-titanium/close.svg",
-      "bytes": 3788,
-      "sha256": "ffb4a296ac98d2fd28906fbf08aa15e01e1a6edec3a7d4e49f97a1f4a83e32a7",
+      "bytes": 3791,
+      "sha256": "1c27f69cc37b1d1e84fe9340ad234bec6e5ad53541a269b33d8907b26d133718",
       "structural": {
         "ok": true,
         "problems": []
@@ -15865,7 +15865,7 @@
       },
       "coverage": 19.5,
       "transparentRatio": 0.746,
-      "meanAlpha": 0.23,
+      "meanAlpha": 0.231,
       "corners": [
         0,
         0,
@@ -15878,8 +15878,8 @@
       "glyph": "new-chat",
       "label": "Tạo mới",
       "svg": "svg/ai-iridescent-titanium/new-chat.svg",
-      "bytes": 3700,
-      "sha256": "3c66be54e99b0f4f063f0003705fadf5326fb1825729a2d5808773fab37eb033",
+      "bytes": 3703,
+      "sha256": "7614631a5b743f9bd223b2ea62ed743df194ac054e15ac73ccd800107e103a31",
       "structural": {
         "ok": true,
         "problems": []
@@ -15905,8 +15905,8 @@
       "glyph": "thumb-up",
       "label": "Hài lòng",
       "svg": "svg/ai-iridescent-titanium/thumb-up.svg",
-      "bytes": 4178,
-      "sha256": "288f1c29fb08d6e2f44efa78c1c6aa6b944f7209dfe8a1a841467c8810950c4e",
+      "bytes": 4181,
+      "sha256": "137f8d2c91d9b890cec8fdf124a6e75dd5d643b0bafb520c895e21a285fd5ad0",
       "structural": {
         "ok": true,
         "problems": []
@@ -15932,8 +15932,8 @@
       "glyph": "thumb-down",
       "label": "Không hài lòng",
       "svg": "svg/ai-iridescent-titanium/thumb-down.svg",
-      "bytes": 4184,
-      "sha256": "f062f5e43fd988ed59855606e1253550d7ca380f5457ca09e64edc91e750bea2",
+      "bytes": 4187,
+      "sha256": "d83a580b2b7095c9c61d056d1278c4c44fa9d428be9eec846540ff67bfbf1310",
       "structural": {
         "ok": true,
         "problems": []
@@ -15959,8 +15959,8 @@
       "glyph": "mic",
       "label": "Mic",
       "svg": "svg/ai-iridescent-titanium/mic.svg",
-      "bytes": 4565,
-      "sha256": "85f91a2f9319c6f8dc150daa676cabf0654ac835aa91627e60abef95d237c40a",
+      "bytes": 4569,
+      "sha256": "ea896a6da7b17e2be799ccfad692588c53511dc5008aed742b9ee4874f929b0f",
       "structural": {
         "ok": true,
         "problems": []
@@ -15971,9 +15971,9 @@
         "w": 12.75,
         "h": 21.38
       },
-      "coverage": 16.5,
-      "transparentRatio": 0.792,
-      "meanAlpha": 0.189,
+      "coverage": 16.7,
+      "transparentRatio": 0.789,
+      "meanAlpha": 0.192,
       "corners": [
         0,
         0,
@@ -15986,8 +15986,8 @@
       "glyph": "arrow-up",
       "label": "Lên",
       "svg": "svg/ai-iridescent-titanium/arrow-up.svg",
-      "bytes": 4210,
-      "sha256": "7b7ad0f517be41cb8317b169fbe77fbd790dca7a7424365530a27e8a6454a333",
+      "bytes": 4213,
+      "sha256": "df49dcc917ea5c7fabab538a6732d23bcebbcb9fcb51cdf765917751fe15ff82",
       "structural": {
         "ok": true,
         "problems": []
@@ -16013,8 +16013,8 @@
       "glyph": "headset",
       "label": "Hỗ trợ",
       "svg": "svg/ai-iridescent-titanium/headset.svg",
-      "bytes": 4603,
-      "sha256": "051ea059381641b759b0347c4df57d4cba49c8f2671d18df325e671a1c2bd223",
+      "bytes": 4607,
+      "sha256": "b0c32eb6908eaa1fc92a5f498f50dff3a0dc7654a43a5bb449997d7ec4d571c2",
       "structural": {
         "ok": true,
         "problems": []
@@ -16027,7 +16027,7 @@
       },
       "coverage": 25.3,
       "transparentRatio": 0.688,
-      "meanAlpha": 0.288,
+      "meanAlpha": 0.289,
       "corners": [
         0,
         0,

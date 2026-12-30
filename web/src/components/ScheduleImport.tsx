@@ -519,7 +519,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         if (verifyPlan.length) {
           const ids = verifyPlan.map((p) => p.trip_id);
           const [savedTrips, savedCrew] = await Promise.all([
-            supabase.from('trips').select('id, vehicle_id, status, depart_at, arrive_at').in('id', ids),
+            supabase.from('trips').select('id, route_id, direction, vehicle_id, status, depart_at, arrive_at').in('id', ids),
             supabase.from('trip_crew').select('trip_id, staff_id, role, active').in('trip_id', ids).eq('active', true),
           ]);
           if (savedTrips.error || savedCrew.error) {
@@ -541,7 +541,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             const timeMatches = !!actual
               && (!p.depart_at || Date.parse(actual.depart_at) === Date.parse(p.depart_at))
               && (!p.arrive_at || Date.parse(actual.arrive_at) === Date.parse(p.arrive_at));
-            if (!actual || actual.status !== 'mo' || actual.vehicle_id !== p.vehicle_id || !driverMatches || !timeMatches) {
+            if (!actual || actual.status !== 'mo' || actual.route_id !== p.route_id || actual.direction !== p.direction || actual.vehicle_id !== p.vehicle_id || !driverMatches || !timeMatches) {
               throw new Error('TMS chưa xác nhận đúng xe/lái xe và đã gỡ toàn bộ phân công cũ: ' + p.label + '; hãy tải lại lịch trước khi thử lại');
             }
           }
@@ -553,13 +553,14 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           if (reopenIds.some((id) => !reopenedIds.has(id))) throw new Error('TMS chưa xác nhận đầy đủ các chuyến mở lại theo Vexere');
         }
         if (newTrips.length) {
-          const created = await supabase.from('trips').select('id, status, route_id, depart_at').in('id', newTrips.map((t) => t.id));
+          const created = await supabase.from('trips').select('id, status, route_id, direction, service_date, depart_at').in('id', newTrips.map((t) => t.id));
           if (created.error) throw new Error('Không đọc xác nhận được chuyến mới Vexere: ' + created.error.message);
           const createdById = new Map((created.data ?? []).map((t) => [t.id, t]));
           if (newTrips.some((t) => {
             const actual = createdById.get(t.id);
             const expectedDepart = Date.parse(`${t.service_date}T${t.depart_time}:00+07:00`);
             return !actual || actual.status !== 'mo' || actual.route_id !== t.route_id
+              || actual.direction !== t.direction || actual.service_date !== t.service_date
               || !Number.isFinite(expectedDepart) || Date.parse(actual.depart_at) !== expectedDepart;
           })) throw new Error('TMS chưa xác nhận đúng tuyến/giờ các chuyến mới theo Vexere');
         }

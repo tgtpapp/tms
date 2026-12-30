@@ -105,7 +105,7 @@ The codebase already contains ten named style IDs and an SVG material renderer. 
 - The ten pack IDs and their exact material-mode mapping are now enforced by `web/scripts/check-icons.mjs`; the checker also validates duplicate semantic keys and standalone vector glyph coverage.
 - Removed an unreachable legacy `pastel` renderer branch; the Glassy Pastel pack uses the dedicated glass treatment with its own pale blue/lavender palette.
 - The duplicate-key checker regex was corrected so it actually recognizes unquoted object keys instead of silently skipping them.
-- Branch comparison: 23 commits ahead of `main`, 0 behind. No merge or deployment performed.
+- Branch comparison at this checkpoint: 26 commits ahead of `main`, 0 behind. No merge or deployment performed.
 - Validation status: source-level checks are strengthened, but a CI run for the latest commit has not yet been observed. Do not mark the work PASS until the project checks/build complete.
 - Remaining production-grade asset work: independent transparent 1024×1024 PNG masters and per-size raster QA have not been generated or verified. The current output is original vector artwork rendered at runtime, not a completed PNG asset library.
 
@@ -117,3 +117,11 @@ The codebase already contains ten named style IDs and an SVG material renderer. 
 - All ten pack IDs still map one-to-one to ten distinct material renderer modes.
 - CI limitation: the repository CI workflow runs on `main`, PRs, releases, or manual dispatch; feature-branch pushes alone do not start it. No workflow-dispatch action is available in this session, and no PR was opened (per project instruction). Therefore build/typecheck/unit test status remains unverified here.
 - No account preference, production runtime, `main`, merge, PR, or deployment was changed.
+
+
+## Material-rendering refinement — 2026-12-30
+
+- Added clipped, angle-dependent surface reflections to the Iridescent Titanium face: a restrained titanium/cyan/blue/violet sheen and a narrow metallic reflection ribbon, constrained to the icon silhouette.
+- Added separate restrained studio highlight accents for chrome, ceramic and soft-clay finishes.
+- Extended the icon checker to require the dedicated renderer branches for all ten material modes and the titanium-specific clipped surface treatment.
+- This is a source-level implementation update only; it does not certify a visual raster QA pass or production PNG export.

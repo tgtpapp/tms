@@ -143,7 +143,7 @@ jobs:
           if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'super-admin|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-e2e'; }; then admin=true; else admin=false; fi
           if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'tms-tenant|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-e2e'; }; then tenant=true; else tenant=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
-          if grep -qE '^(extension/vexere-tab-reader/|web/src/lib/tabImport\.ts$|web/src/components/Vexere(Seat|Ticket)Sync\.tsx$|web/src/lib/vexere(Sync|Tickets)\.ts$|web/tests/unit/vexere.*\.test\.(ts|js|mjs)$|web/e2e/vexere-.*\.spec\.ts$|supabase/tests/database/.*vexere.*\.test\.sql$)' /tmp/changed-files.txt; then vexere=true; else vexere=false; fi
+          if grep -qE '^(extension/vexere-tab-reader/|web/src/lib/tabImport\.ts$|web/tests/unit/tabImport\.test\.ts$|web/src/components/Vexere(Seat|Ticket)Sync\.tsx$|web/src/lib/vexere(Sync|Tickets)\.ts$|web/tests/unit/vexere.*\.test\.(ts|js|mjs)$|web/e2e/vexere-.*\.spec\.ts$|supabase/tests/database/.*vexere.*\.test\.sql$)' /tmp/changed-files.txt; then vexere=true; else vexere=false; fi
           echo "vexere=$vexere" >> "$GITHUB_OUTPUT"
           modules="$(jq -c '.modules' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"

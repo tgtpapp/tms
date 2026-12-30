@@ -140,7 +140,7 @@ select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
       'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', null,
       'depart_at', (app.local_today() + 3 + time '08:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
       'arrive_at', (app.local_today() + 3 + time '11:00')::timestamp at time zone 'Asia/Ho_Chi_Minh')), 'lịch Vexere')) e),
-  true, 'Không truyền p_scope: RPC tự suy ra tuyến từ các chuyến trong lô và gỡ xung đột cùng tuyến');
+  true, 'Không truyền p_scope: Vexere vẫn ghi nguồn và giữ nguyên chuyến T7 ngoài batch');
 select is(to_char((select depart_at from public.trips where id = (select v from t.ids where k = 'T16')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
   '08:00', 'Chuyến được đồng bộ theo giờ Vexere khi scope được suy ra');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')),
@@ -154,7 +154,7 @@ select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
       'depart_at', (app.local_today() + 3 + time '08:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
       'arrive_at', (app.local_today() + 3 + time '11:00')::timestamp at time zone 'Asia/Ho_Chi_Minh')),
       'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[])) e),
-  true, 'Có p_scope: xếp được (đã gỡ xe chồng giờ)');
+  true, 'Có p_scope: Vexere vẫn xếp được dù xung đột, không gỡ chuyến T7');
 select is(to_char((select depart_at from public.trips where id = (select v from t.ids where k = 'T16')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
   '08:00', 'Chuyến dời theo giờ Vexere');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')),

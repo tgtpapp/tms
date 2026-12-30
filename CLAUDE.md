@@ -53,7 +53,15 @@ Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đ
 8. **KHÓA PHẠM VI:** đánh dấu các file, RPC, migration, trigger, test, extension và tài liệu thuộc luồng Vexere là PROTECTED / OWNER-LOCKED. Worker/AI không được refactor, đổi logic, đổi schema/API, tối ưu, đổi tên, xóa hoặc chỉnh sửa phần này trong nhiệm vụ khác. Chỉ được thay đổi khi Chủ đầu tư trực tiếp yêu cầu rõ ràng sửa chính luồng Vexere. Mọi diff ngoài phạm vi được BLOCKED; không tự động mở khóa vì dependency hoặc yêu cầu tổng quát.
 9. Không được coi việc thêm tài liệu hoặc đổi giao diện là hoàn tất. Chỉ chuyển trạng thái khóa vận hành sang FROZEN / PASS sau khi code, migration, test và kiểm chứng runtime đều đạt; cho đến lúc đó ghi PROTECTED / IMPLEMENTATION-IN-PROGRESS, không tuyên bố đã hoàn tất.
 
-**Danh mục vùng được bảo vệ tối thiểu:** web/src/components/ScheduleImport.tsx, web/src/lib/scheduleImport.ts, web/src/lib/tabImport.ts, web/src/lib/tabBridge.ts, extension/vexere-tab-reader/**, mọi RPC/migration/trigger chứa Vexere, sync_vexere_day, import_schedule_atomic_auto, các test Vexere và tài liệu quy trình Vexere. Khi phát hiện thêm file phụ thuộc trực tiếp, phải bổ sung vào danh mục trước khi sửa.
+**Danh mục vùng được bảo vệ tối thiểu:** web/src/components/ScheduleImport.tsx, web/src/lib/scheduleImport.ts, web/src/lib/tabImport.ts, web/src/lib/tabBridge.ts, extension/vexere-tab-reader/**, mọi RPC/migration/trigger chứa Vexere, sync_vexere_day, import_schedule_atomic, import_schedule_atomic_full, import_schedule_atomic_auto, các test Vexere và tài liệu quy trình Vexere. Khi phát hiện thêm file phụ thuộc trực tiếp, phải bổ sung vào danh mục trước khi sửa.
+
+### 0.2.1. Trạng thái triển khai và khóa vận hành
+
+- Trạng thái hiện tại của đợt sửa: **PROTECTED / IMPLEMENTATION-IN-PROGRESS**. Chưa được tuyên bố PASS/FROZEN khi migration chưa được kiểm thử trong môi trường TEST, chưa chạy đủ pgTAP/build liên quan và chưa xác minh runtime.
+- Khi toàn bộ nghiệm thu đạt PASS, chuyển vùng này sang **FROZEN / OWNER-LOCKED**. Từ thời điểm đó, cấm mọi AI/worker sửa, refactor, format lại, đổi schema/RPC/trigger, đổi giao diện hoặc cập nhật dependency có ảnh hưởng đến luồng Vexere.
+- Chỉ Chủ đầu tư mới có quyền mở khóa. Lệnh mở khóa phải nêu rõ phạm vi file/chức năng và mục tiêu sửa; yêu cầu chung như “nâng cấp”, “dọn code”, “tối ưu” không được xem là cho phép chạm vùng này.
+- Mọi PR/commit ngoài phạm vi phải kiểm tra diff theo danh mục trên; phát hiện một file thuộc vùng khóa bị thay đổi mà không có lệnh mở khóa thì BLOCKED và không merge/deploy.
+- Không triển khai migration này trực tiếp lên Production. Phải chạy trên TEST trước, xác minh tenant isolation, ID/trạng thái vé, ghế, thanh toán, phiếu gửi, lịch sử xuất bến không đổi; sau khi Chủ đầu tư phê duyệt triển khai mới được đưa lên Production.
 ## 1. Cách làm việc với chủ đầu tư
 
 - Trao đổi bằng tiếng Việt, ngắn gọn, không báo cáo dài. Khi được giao sửa, ưu tiên bắt tay làm ngay; không hỏi lại những điều đã rõ.

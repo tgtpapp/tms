@@ -2530,19 +2530,32 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   // ---- 1. Sidebar: icon phẳng, không ô nền; active nền sáng nhẹ ----
   const side = await page.evaluate(() => {
     const link = document.querySelector<HTMLElement>('.side-link:not(.on)');
-    const icon = link?.querySelector<HTMLElement>('.fi');
+    const icon = link?.querySelector<HTMLElement>('.tms-menu-icon');
     const on = document.querySelector<HTMLElement>('.side-link.on');
-    const onIcon = on?.querySelector<HTMLElement>('.fi');
+    const onIcon = on?.querySelector<HTMLElement>('.tms-menu-icon');
     const nav = document.querySelector<HTMLElement>('.side-nav');
     // Chỉ đo mục THẬT SỰ hiển thị (mục "Quét QR" bị ẩn trên máy tính bằng display:none).
     const label = [...document.querySelectorAll<HTMLElement>('.side-link > span')]
       .find((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== 'none');
     const cs = (el: Element | null | undefined) => (el ? getComputedStyle(el) : null);
+    // Icon menu theo --ic của mục (group color) — không phải --muted.
+    const icVar = link ? getComputedStyle(link).getPropertyValue('--ic').trim() : '';
+    const icProbe = (() => {
+      if (!icVar) return '';
+      const d = document.createElement('div');
+      d.style.cssText = 'position:absolute;visibility:hidden;color:' + icVar;
+      document.body.appendChild(d);
+      const c = getComputedStyle(d).color;
+      d.remove();
+      return c;
+    })();
     return {
       iconBg: icon ? cs(icon)!.backgroundColor : '',
       iconShadow: icon ? cs(icon)!.boxShadow : '',
       iconColor: icon ? cs(icon)!.color : '',
       iconW: icon ? Math.round(icon.getBoundingClientRect().width) : 0,
+      icVar,
+      icColor: icProbe,
       onBg: on ? cs(on)!.backgroundColor : '',
       onIconColor: onIcon ? cs(onIcon)!.color : '',
       onRadius: on ? cs(on)!.borderRadius : '',
@@ -2573,7 +2586,12 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
       tint: probe('background: color-mix(in srgb, var(--primary) 12%, #fff);').bg,
     };
   });
-  expect(side.iconColor.replace(/\s/g, ''), `Icon menu mặc định phải theo token --muted (${sideTokens.muted})`).toBe(sideTokens.muted.replace(/\s/g, ''));
+  // Icon menu mặc định theo --ic của mục (group color), không phải --muted.
+  if (side.icVar) {
+    expect(side.iconColor.replace(/\\s/g, ''), `Icon menu mặc định phải theo --ic của mục (${side.icVar} → ${side.icColor})`).toBe(side.icColor.replace(/\\s/g, ''));
+  } else {
+    expect(side.iconColor.replace(/\\s/g, ''), 'Icon menu mặc định phải có màu (--ic fallback currentColor)').not.toBe('');
+  }
   // Active: nền tint theo --primary, bo 8px, icon theo --primary
   expect(side.onBg.replace(/\s/g, ''), 'Mục đang mở phải tô nền tint theo --primary').toBe(sideTokens.tint.replace(/\s/g, ''));
   expect(side.onRadius).toBe('8px');
@@ -2849,7 +2867,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   await page.getByRole('button', { name: /Classic · Giao diện hiện tại/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-experience', 'classic');
   const classic = await page.evaluate(() => {
-    const icon = document.querySelector<HTMLElement>('.side-link .fi');
+    const icon = document.querySelector<HTMLElement>('.side-link .tms-menu-icon');
     const pres = document.querySelector<HTMLElement>('.ux-pres');
     const pre = document.querySelector<HTMLElement>('.ux-pre');
     return {

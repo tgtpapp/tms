@@ -39,6 +39,21 @@
 
 Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đọc và tuân theo. Tài liệu thiết kế gốc (Giai đoạn 1, đã phê duyệt 14/11/2026): xem `docs/README.md`.
 
+## 0.2. KHÓA CỨNG NGHIỆP VỤ ĐỒNG BỘ LỊCH VÉ XE RẺ (VEXERE) – VÙNG ĐƯỢC BẢO VỆ
+
+**CHỦ ĐẦU TƯ ĐÃ PHÊ DUYỆT – ƯU TIÊN NGHIỆP VỤ TUYỆT ĐỐI.** Vé xe rẻ (Vexere) là nguồn dữ liệu chuẩn duy nhất cho lịch chạy của nhà xe khi thực hiện thao tác đồng bộ Vexere → TMS.
+
+1. Khi nhận snapshot Vexere hợp lệ, TMS phải cập nhật lịch theo nguồn: ngày, tuyến/chiều, giờ khởi hành, xe, lái xe, phụ xe (nếu nguồn có), chuyến mới, trạng thái hủy/mở lại. Không dùng quy tắc điều hành nội bộ TMS để tự ý giữ lịch cũ, từ chối, trì hoãn hoặc ghi đè dữ liệu lịch từ Vexere.
+2. Khi Vexere đổi giờ, đổi xe/lái hoặc hủy/mở lại chuyến đã có vé/phiếu gửi/đã xuất bến, vẫn phải cập nhật trạng thái lịch theo Vexere trong khi **giữ nguyên tuyệt đối** vé, ghế, hành khách, thông tin liên hệ, thanh toán, công nợ, phiếu gửi, ledger, webhook/payment references và lịch sử xuất bến. Không xóa, hủy vé, đổi chủ vé, đổi ghế, hoàn tiền, sửa giao dịch hoặc xóa lịch sử để ép lịch khớp.
+3. Hủy/mở lại là cập nhật trạng thái chuyến, không phải xóa bản ghi. Phải giữ nguyên trip_id khi xác định được cùng một chuyến; ghi audit/source/version và thời điểm đồng bộ để truy vết.
+4. Không được ghép chuyến chỉ theo giờ gần nhất. Ưu tiên khóa định danh ổn định từ Vexere nếu có; nếu snapshot không có ID ổn định, chỉ ghép bằng bộ khóa nghiệp vụ xác định duy nhất. Nếu có hơn một ứng viên hoặc không thể chứng minh danh tính, phải BLOCKED riêng các dòng mơ hồ, không đoán, không tạo chuyến trùng và không làm mất vé.
+5. Xung đột xe/lái/khung giờ hoặc sơ đồ ghế không được phép làm TMS âm thầm bỏ qua lịch Vexere. Phải áp dụng phần lịch có thể xác định an toàn, đồng thời ghi nhận xung đột vận hành để xử lý riêng; không phá dữ liệu vé/giao dịch. Việc thay xe có vé phải giữ nguyên seat_inventory và kiểm tra khả năng tương thích sơ đồ; tuyệt đối không tự đổi nhãn ghế. Nếu không thể đồng thời giữ nguyên vé và áp dụng xe mới do ràng buộc vật lý/sơ đồ ghế, báo BLOCKED có chi tiết, không giả vờ PASS.
+6. Đồng bộ phải nguyên tử theo từng ngày/tenant ở phạm vi có thể; idempotent khi chạy lại cùng snapshot; tenant isolation bắt buộc. Không để một nhà xe tác động dữ liệu nhà xe khác.
+7. Kiểm thử bắt buộc: đổi giờ chuyến có vé; đổi xe/lái chuyến có vé; hủy chuyến có vé; mở lại chuyến có vé; chuyến đã xuất bến; phiếu gửi; vé đã thanh toán; chạy lặp snapshot; snapshot thiếu/nhầm ID; xung đột phân công; rollback; tenant isolation. Xác minh sau ghi cả lịch và toàn bộ số lượng/ID/trạng thái vé, ghế, giao dịch, phiếu gửi không đổi.
+8. **KHÓA PHẠM VI:** đánh dấu các file, RPC, migration, trigger, test, extension và tài liệu thuộc luồng Vexere là PROTECTED / OWNER-LOCKED. Worker/AI không được refactor, đổi logic, đổi schema/API, tối ưu, đổi tên, xóa hoặc chỉnh sửa phần này trong nhiệm vụ khác. Chỉ được thay đổi khi Chủ đầu tư trực tiếp yêu cầu rõ ràng sửa chính luồng Vexere. Mọi diff ngoài phạm vi được BLOCKED; không tự động mở khóa vì dependency hoặc yêu cầu tổng quát.
+9. Không được coi việc thêm tài liệu hoặc đổi giao diện là hoàn tất. Chỉ chuyển trạng thái khóa vận hành sang FROZEN / PASS sau khi code, migration, test và kiểm chứng runtime đều đạt; cho đến lúc đó ghi PROTECTED / IMPLEMENTATION-IN-PROGRESS, không tuyên bố đã hoàn tất.
+
+**Danh mục vùng được bảo vệ tối thiểu:** web/src/components/ScheduleImport.tsx, web/src/lib/scheduleImport.ts, web/src/lib/tabImport.ts, web/src/lib/tabBridge.ts, extension/vexere-tab-reader/**, mọi RPC/migration/trigger chứa Vexere, sync_vexere_day, import_schedule_atomic_auto, các test Vexere và tài liệu quy trình Vexere. Khi phát hiện thêm file phụ thuộc trực tiếp, phải bổ sung vào danh mục trước khi sửa.
 ## 1. Cách làm việc với chủ đầu tư
 
 - Trao đổi bằng tiếng Việt, ngắn gọn, không báo cáo dài. Khi được giao sửa, ưu tiên bắt tay làm ngay; không hỏi lại những điều đã rõ.

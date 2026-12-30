@@ -183,6 +183,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       else if (vehicleAmbiguous) r.st = `Biển số ${it.bks} khớp nhiều xe; cần chuẩn hóa danh mục xe`;
       else if (vehicleInactive) r.st = `Xe ${it.bks} đã ngừng hoạt động; không tự tạo hồ sơ trùng`;
       else if (driverAmbiguous) r.st = `Tên lái xe ${it.lai} khớp nhiều hồ sơ; cần chọn đúng nhân sự`;
+      else if (src === 'lịch Vexere' && it.xacNhanHuy) {
+        if (trip) { r.ok = true; r.del = true; r.st = 'Vexere xác nhận Hủy: cập nhật trạng thái chuyến, giữ nguyên vé / hàng / lịch sử'; r.tone = 'warn'; }
+        else { r.ok = true; r.same = true; r.st = goneMatch.value ? 'Chuyến đã Hủy đúng theo Vexere' : 'Vexere xác nhận Hủy; TMS chưa có chuyến tương ứng'; r.tone = 'muted'; }
+      }
       else if (!it.lai) {
         // Chỉ snapshot Vexere có nhãn xác nhận rõ "Chưa xếp lái" mới được xem là lệnh hủy.
         // Ô trống trong Excel/CSV không đồng nghĩa với yêu cầu hủy chuyến.

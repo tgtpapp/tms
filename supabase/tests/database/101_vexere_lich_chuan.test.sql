@@ -404,6 +404,10 @@ select lives_ok(format(
 ), 'RPC atomic mở lại chuyến bằng p_reopen_ids');
 select is((select status from public.trips where id = (select v from t.ids where k = 'T7')),
   'mo', 'Chuyến được mở lại đúng trạng thái');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')),
+  null::uuid, 'Chuyến mở lại không giữ xe cũ khi Vexere không gửi phân công');
+select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'T7') and active),
+  0, 'Chuyến mở lại không giữ tổ lái cũ khi Vexere không gửi phân công');
 
 select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',

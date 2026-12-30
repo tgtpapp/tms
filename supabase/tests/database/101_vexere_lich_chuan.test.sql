@@ -985,5 +985,34 @@ select is((select departed_at from public.trips where id = (select v from t.ids 
   (select departed_at from t.departure_before where trip_id = (select v from t.ids where k = 'T6')),
   'Gỡ phân công không xóa lịch sử xuất bến');
 
+-- ---------------------------------------------------------------- 15) Vexere đổi giờ chuyến đã xuất bến: cập nhật giờ kế hoạch, giữ departed_at và vé/ghế.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  (select service_date from public.trips where id = (select v from t.ids where k = 'T6')),
+  '{}'::uuid[],
+  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T6'),
+    'vehicle_id', null,
+    'driver1', null,
+    'depart_at', '2026-12-05T05:00:00+07:00',
+    'arrive_at', '2026-12-05T07:00:00+07:00'
+  )),
+  '{}'::uuid[]
+), 'Vexere đổi giờ kế hoạch của chuyến đã xuất bến có vé');
+reset role;
+select is((select depart_at from public.trips where id = (select v from t.ids where k = 'T6')),
+  '2026-12-05T05:00:00+07:00'::timestamptz, 'Giờ khởi hành kế hoạch khớp Vexere');
+select is((select arrive_at from public.trips where id = (select v from t.ids where k = 'T6')),
+  '2026-12-05T07:00:00+07:00'::timestamptz, 'Giờ đến kế hoạch giữ đúng thời lượng chuyến');
+select is((select departed_at from public.trips where id = (select v from t.ids where k = 'T6')),
+  (select departed_at from t.departure_before where trip_id = (select v from t.ids where k = 'T6')),
+  'Đổi giờ kế hoạch không ghi đè thời điểm xuất bến thực tế');
+select is((select count(*)::int from public.seat_inventory
+           where trip_id = (select v from t.ids where k = 'T6') and status = 'giu' and seat_label = 'A1'),
+  1, 'Đổi giờ không xóa vé giữ chỗ hoặc đổi nhãn ghế');
+
 select * from finish();
 rollback;

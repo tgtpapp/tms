@@ -43,9 +43,9 @@ select lives_ok($test$ insert into public.vehicles (id, plate, vehicle_type_id, 
   ('66666666-6666-6666-6666-666666666663', '51B-333.33', (select id from public.vehicle_types where code = 'G29'), 2020),
   ('66666666-6666-6666-6666-666666666664', '51B-444.44', (select id from public.vehicle_types where code = 'G16'), 2020) $test$, 'Bốn xe');
 select lives_ok($$ select public.save_staff('33333333-3333-3333-3333-333333333331', '{"full_name": "Lái Một", "position": "lai_xe", "joined_on": "2020-01-01"}') $$, 'Lái xe 1');
-select lives_ok($ select public.save_staff('33333333-3333-3333-3333-333333333332', '{"full_name": "Lái Hai", "position": "lai_xe", "joined_on": "2020-01-01"}') $, 'Lái xe 2');
-select lives_ok($ select public.save_staff('33333333-3333-3333-3333-333333333333', '{"full_name": "Lái Ba", "position": "lai_xe", "joined_on": "2020-01-01"}') $, 'Lái xe 3');
-select lives_ok($ select public.save_staff('33333333-3333-3333-3333-333333333334', '{"full_name": "Phụ xe Một", "position": "phu_xe", "joined_on": "2020-01-01"}') $, 'Phụ xe 1');
+select lives_ok($test$ select public.save_staff('33333333-3333-3333-3333-333333333332', '{"full_name": "Lái Hai", "position": "lai_xe", "joined_on": "2020-01-01"}') $test$, 'Lái xe 2');
+select lives_ok($test$ select public.save_staff('33333333-3333-3333-3333-333333333333', '{"full_name": "Lái Ba", "position": "lai_xe", "joined_on": "2020-01-01"}') $test$, 'Lái xe 3');
+select lives_ok($test$ select public.save_staff('33333333-3333-3333-3333-333333333334', '{"full_name": "Phụ xe Một", "position": "phu_xe", "joined_on": "2020-01-01"}') $test$, 'Phụ xe 1');
 insert into t.ids values ('D1', '33333333-3333-3333-3333-333333333331'), ('D2', '33333333-3333-3333-3333-333333333332'),
                          ('D3', '33333333-3333-3333-3333-333333333333'), ('P1', '33333333-3333-3333-3333-333333333334'),
                          ('X1', '66666666-6666-6666-6666-666666666661'), ('X2', '66666666-6666-6666-6666-666666666662'),
@@ -1030,7 +1030,7 @@ select ok(
 -- ---------------------------------------------------------------- 13) Vexere status transitions override departed-trip locks and preserve active tickets.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok($ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '23:00', null) $,
+select lives_ok($test$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '23:00', null) $test$,
   'Tạo chuyến kiểm thử trạng thái đã xuất bến');
 reset role;
 insert into t.ids select 'T_DEPARTED', id from public.trips

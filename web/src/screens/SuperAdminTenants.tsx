@@ -63,6 +63,7 @@ export function SuperAdminTenants() {
   const load = useCallback(async () => {
     try {
       setTenants(await rpc<TenantRow[]>('platform_tenants_admin_list'));
+      setProvisioningStatus({}); // Recheck after any tenant/owner/plan/status refresh; never show stale READY.
     } catch (e) {
       toast('error', formatPlatformError(e));
       return;

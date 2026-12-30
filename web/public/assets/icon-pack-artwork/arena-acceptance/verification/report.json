@@ -1,0 +1,52 @@
+{
+  "final": {
+    "file": "analytics.png",
+    "bytes": 480971,
+    "sha256": "5b2dfe4ef08cec91e59cf0f258acf7e7865effb02df6b9be47cd561b8e6d7b1a",
+    "ihdr": {
+      "width": 1024,
+      "height": 1024,
+      "bitDepth": 8,
+      "colorType": 6,
+      "colorTypeName": "RGBA"
+    },
+    "corners": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "opaquePixels": 256272,
+    "partialPixels": 7780,
+    "softEdgePixels": 7709,
+    "coveragePct": 24.44
+  },
+  "raw": {
+    "file": "raw/analytics-ai-raw.png",
+    "bytes": 533788,
+    "sha256": "01889acc078ecd952fcb85fc4ff9e2c7d20547c9b856c97c4027096a7a365a63",
+    "ihdr": {
+      "width": 1024,
+      "height": 1024,
+      "bitDepth": 8,
+      "colorType": 2,
+      "colorTypeName": "RGB"
+    },
+    "corners": [
+      255,
+      255,
+      255,
+      255
+    ],
+    "opaquePixels": 1048576,
+    "partialPixels": 0,
+    "softEdgePixels": 0,
+    "coveragePct": 100
+  },
+  "checks": {
+    "sizeOK": true,
+    "rgbaOK": true,
+    "cornersTransparent": true,
+    "hasAlphaChannel": true
+  }
+}

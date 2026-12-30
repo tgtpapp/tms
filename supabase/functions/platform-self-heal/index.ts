@@ -535,6 +535,7 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
       if (releaseError) return { released, error: "slot_release_failed" };
       released++;
     }
+    return { released };
   } catch {
     return { released: 0, error: "sweep_exception" };
   }

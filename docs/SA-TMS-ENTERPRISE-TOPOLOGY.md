@@ -306,3 +306,14 @@ Nhánh lỗi:
 - [ ] Chỉ đưa trạng thái READY sau khi kiểm thử thực tế bằng tài khoản tenant đạt PASS.
 
 **Lưu ý triển khai:** Mục này là yêu cầu kiến trúc và tiêu chí nghiệm thu đã được xác nhận; không phải tuyên bố rằng toàn bộ provisioning flow đã tồn tại hoặc đã hoạt động trong Production. Trước khi code, phải kiểm kê module/route/permission/RPC/schema hiện tại, đối chiếu với catalog và thiết kế tương thích để không tạo hệ thống cấp quyền thứ hai hoặc phá vỡ tenant hiện hữu.
+
+
+### 11.6 Hiện thực hóa bước đầu trong repository
+
+- `web/src/screens/SuperAdminTenants.tsx`: biểu mẫu cấp phát kết hợp thông tin tenant và tài khoản Chủ nhà xe; sau khi tenant được tạo, hệ thống tiếp tục tạo tài khoản Chủ. Nếu bước tạo Chủ lỗi, giữ lại tenant ID để khôi phục, đối chiếu trạng thái trước khi cho thử lại và tránh tạo tài khoản trùng.
+- `supabase/functions/platform-tenant-provisioning/index.ts`: Edge Function chỉ đọc, chỉ Super Admin được gọi; xác minh phiên qua `my_account_context`, sau đó kiểm tra readiness bằng service role ở phía server. Response chỉ chứa metadata và số lượng tổng hợp, không trả thông tin cá nhân, dữ liệu nghiệp vụ hoặc secrets.
+- Readiness hiện kiểm tra: tenant active; gói dịch vụ còn hạn; đủ 9 vai trò mặc định; toàn bộ permission catalog; độ bao phủ quyền của role owner/admin; đủ 12 cấu hình nghiệp vụ mặc định; đủ 6 storage bucket riêng tư; và tài khoản Chủ đã xác minh/nhận role.
+- `READY` chỉ được trả khi toàn bộ kiểm tra bắt buộc PASS. Chờ SMS, thiếu quyền, thiếu cấu hình, bucket hoặc gói hết hạn đều trả `BLOCKED` cùng từng nguyên nhân.
+- `web/e2e/admin/super-admin-smoke.spec.ts`: kiểm thử luồng tenant → owner → readiness. `supabase/tests/database/96_super_admin_tenant_platform.test.sql`: bổ sung kiểm thử đủ vai trò, permission coverage và cấu hình mặc định.
+- Edge Function được khai báo trong `supabase/config.toml`, deploy inventory của CI và ownership SA01. Việc code có trong main không tự chứng minh Production đã deploy hoặc đã nghiệm thu; phải chờ CI/deploy và kiểm tra readiness trên tenant thực tế.
+- AI provider/API key và các năng lực AI được cấp riêng theo tenant là tích hợp tùy chọn, không làm tenant TMS cơ bản bị đánh dấu BLOCKED khi chưa đăng ký dùng AI.

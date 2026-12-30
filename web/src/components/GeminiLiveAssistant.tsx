@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGeminiLive, type LiveStatus } from '../hooks/useGeminiLive';
 import { useMediaVision } from '../hooks/useMediaVision';
+import { AppIcon } from './MenuIcon';
 
 type Display = 'off' | LiveStatus;
 
@@ -162,7 +163,7 @@ export function GeminiLiveAssistant({ screenLabel, tenantId, embedded = false, w
       aria-label={label}
       title={label}
       onClick={onClick}
-    >{icon}</button>
+     >{icon === 'CC' ? 'CC' : <AppIcon name={icon} size={18} />}</button>
   );
 
   // Chưa mở bảng: chỉ hiện bubble nhỏ (không che bảng điều hành / thanh tab dưới đáy);
@@ -190,7 +191,7 @@ export function GeminiLiveAssistant({ screenLabel, tenantId, embedded = false, w
       {visionOn && (
         <div className="gla-preview">
           <video ref={vision.videoRef} className="gla-video" playsInline muted aria-label="Xem trước camera / màn hình chia sẻ" />
-          {vision.mode === 'camera' && btn('Đổi camera trước / sau', '⟲', () => void vision.flipCamera())}
+          {vision.mode === 'camera' && btn('Đổi camera trước / sau', 'refresh', () => void vision.flipCamera())}
         </div>
       )}
 
@@ -225,7 +226,7 @@ export function GeminiLiveAssistant({ screenLabel, tenantId, embedded = false, w
       {live.audioBlocked && (
         <div className="gla-error" role="alert">
           Trình duyệt đang chặn tiếng của Trợ lý — bấm để bật âm thanh.
-          <button type="button" className="btn small primary" onClick={live.unblockAudio}>🔊 Chạm để bật tiếng</button>
+          <button type="button" className="btn small primary" onClick={live.unblockAudio}><AppIcon name="volume" size={16} /> Chạm để bật tiếng</button>
         </div>
       )}
 
@@ -236,15 +237,15 @@ export function GeminiLiveAssistant({ screenLabel, tenantId, embedded = false, w
         </div>
         <div className="gla-acts">
           {live.status === 'off'
-            ? btn('Bắt đầu nói chuyện', '▶', () => void live.start())
-            : btn(live.muted ? 'Bật mic' : 'Tắt mic', live.muted ? '🔇' : '🎤', live.toggleMute, !live.muted)}
-          {btn(visionOn && vision.mode === 'camera' ? 'Tắt camera' : 'Bật camera', '📷', () => (visionOn && vision.mode === 'camera' ? vision.stop() : void vision.startCamera()), visionOn && vision.mode === 'camera')}
-          {btn(visionOn && vision.mode === 'screen' ? 'Dừng chia sẻ màn hình' : 'Chia sẻ màn hình', '🖥', () => (visionOn && vision.mode === 'screen' ? vision.stop() : void vision.startScreen()), visionOn && vision.mode === 'screen')}
+            ? btn('Bắt đầu nói chuyện', 'play', () => void live.start())
+            : btn(live.muted ? 'Bật mic' : 'Tắt mic', live.muted ? 'mute' : 'mic', live.toggleMute, !live.muted)}
+          {btn(visionOn && vision.mode === 'camera' ? 'Tắt camera' : 'Bật camera', 'camera', () => (visionOn && vision.mode === 'camera' ? vision.stop() : void vision.startCamera()), visionOn && vision.mode === 'camera')}
+          {btn(visionOn && vision.mode === 'screen' ? 'Dừng chia sẻ màn hình' : 'Chia sẻ màn hình', 'computer', () => (visionOn && vision.mode === 'screen' ? vision.stop() : void vision.startScreen()), visionOn && vision.mode === 'screen')}
           {btn(showTranscript ? 'Ẩn phụ đề' : 'Bật phụ đề trực tiếp', 'CC', () => setShowTranscript((s) => !s), showTranscript)}
           {embedded
-            ? btn('Trở lại chat chữ', '⌨', backToChat)
-            : btn('Thu gọn thành bong bóng', '—', () => setPanelOpen(false))}
-          {btn(live.status === 'off' ? 'Đóng bảng điều khiển' : 'Kết thúc cuộc gọi', '✕', () => {
+            ? btn('Trở lại chat chữ', 'keyboard', backToChat)
+            : btn('Thu gọn thành bong bóng', 'compress', () => setPanelOpen(false))}
+          {btn(live.status === 'off' ? 'Đóng bảng điều khiển' : 'Kết thúc cuộc gọi', 'close', () => {
             void (async () => {
               await live.end();
               vision.stop();

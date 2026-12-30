@@ -183,7 +183,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       continue;
     }
     if (huyMatches[0]) {
-      if (assignmentMatches.length) throw new Error(`${label}: có chuyến Hủy đúng giờ và chuyến đang chạy khớp xe/lái; không thể xác định duy nhất.`);
+      if (assignmentMatches.some((t) => t.id !== huyMatches[0].id)) throw new Error(`${label}: có chuyến Hủy đúng giờ và chuyến khác khớp xe/lái; không thể xác định duy nhất.`);
       reopens.push({ trip: huyMatches[0], veh: v?.id ?? null, drv: e?.id ?? null, time: it.gio, label });
       continue;
     }

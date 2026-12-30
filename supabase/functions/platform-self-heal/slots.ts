@@ -82,20 +82,20 @@ export function decideSlotReleases(input: {
   // false khi GitHub không đọc được danh sách run: khi đó "không thấy run"
   // không thể kết luận "run không materialize" — chỉ giải phóng theo TTL (§30).
   opencodeRunsReadable?: boolean;
+  branchRunsReadable?: boolean;
   nowMs: number;
 }): SlotReleaseDecision[] {
   const decisions: SlotReleaseDecision[] = [];
   for (const slot of input.slots) {
-    const claimedAtValid = Number.isFinite(Date.parse(slot.claimed_at));
     const stale = isStaleSlot(slot.claimed_at, input.nowMs);
     const gracePassed = ageMinutes(slot.claimed_at, input.nowMs) > SLOT_NO_RUN_GRACE_MINUTES;
     const run = slot.kind === "opencode" ? openCodeRunForIssue(input.opencodeRuns, slot.issue_number) : undefined;
 
     // Live GitHub evidence outranks TTL. A workflow can remain queued behind a
     // concurrency group longer than its job timeout; TTL alone never proves death.
-    if (slot.kind === "branch" && input.activeBranchNames.has(slot.scope)) continue;
+    if (slot.kind === "branch" && (input.branchRunsReadable !== true || input.activeBranchNames.has(slot.scope))) continue;
     if (slot.kind === "opencode") {
-      if (input.opencodeRunsReadable === false) continue;
+      if (input.opencodeRunsReadable !== true) continue;
       if (run && run.status !== "completed") continue;
       if (run?.status === "completed") {
         const reason = run.conclusion === "success" ? "run_success"

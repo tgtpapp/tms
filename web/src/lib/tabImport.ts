@@ -134,7 +134,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   // Bước 1: chỉ đồng bộ các tuyến ánh xạ được; tuyến chưa cấu hình không được làm
   // chặn các tuyến hợp lệ khác và tuyệt đối không bị dùng để hủy chuyến TMS.
   const unknownRoutes = new Set<string>();
-  for (const name of [...P.routeNames, ...items.map((x) => x.tuyen)]) {
+  for (const name of [...P.routeNames, ...items.map((x) => x.tuyen), ...(P.cancelledItems ?? []).map((x) => x.tuyen)]) {
     if (!findRoute(name)) unknownRoutes.add(name);
   }
   if (unknownRoutes.size) {
@@ -151,6 +151,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   for (const cancelled of P.cancelledItems ?? []) {
     const route = findRoute(cancelled.tuyen);
     if (!route) continue;
+    // Explicit cancellation rows are part of the verified source scope too,
+    // even when the snapshot contains no active trip rows for this route.
+    seenRoutes.add(`${route.id}|${route.dir}`);
     const matches = trips.filter((t) => t.route_id === route.id && t.direction === route.dir
       && hhmm(t.depart_at) === cancelled.gio && (t.status === 'mo' || t.status === 'huy'));
     if (matches.length > 1) throw new Error(`Dòng Hủy ${cancelled.gio} ${cancelled.tuyen} khớp nhiều chuyến TMS; không thể xác định duy nhất.`);

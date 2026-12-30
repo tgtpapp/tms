@@ -21,6 +21,7 @@
 - Mỗi lượt đồng bộ gửi toàn bộ chuyến có phân công trong snapshot; backend giải phóng phân công cũ của cả lô rồi mới áp trạng thái cuối, tránh xung đột giả khi đổi xe/lái giữa các chuyến.
 - "Chưa xếp xe" hoặc "Chưa xếp lái" không phải lệnh Hủy. Gửi đúng phân công xe/lái từ Vexere, kể cả giá trị null để gỡ phân công cũ; giữ nguyên trạng thái chuyến, vé, ghế và lịch sử. Chỉ trạng thái Hủy tường minh mới được hủy mềm; hủy/mở lại không xóa vé hay giao dịch.
 - Nếu header Vexere báo có chuyến Hủy nhưng các dòng Hủy bị ẩn/không đọc được, snapshot bị coi là thiếu dữ liệu và toàn bộ đồng bộ ngày bị BLOCKED. Phải hiển thị đầy đủ dòng Hủy hoặc cung cấp mã chuyến ổn định; không đoán chuyến theo giờ gần nhất.
+- Nếu giờ khởi hành thay đổi, tiện ích chỉ ghép lại chuyến cũ bằng tổ hợp tuyến/ngày + xe/lái khi xác định duy nhất một chuyến; nếu xe/lái đều thay đổi hoặc có nhiều ứng viên, BLOCKED toàn bộ ngày, không tự ghép theo giờ gần nhất.
 - Ghi lịch, hủy mềm và phân công nằm trong một transaction; lỗi giữa chừng rollback toàn bộ. Sau ghi, TMS đọc lại để đối chiếu.
 - Kết quả chỉ tính là cập nhật thành công khi RPC xác nhận và đối chiếu lại sau ghi đạt; có bất kỳ lỗi nào, khung chat và log máy văn phòng phải báo "CHƯA HOÀN TẤT" ngay từ đầu thay vì báo thêm mới/đổi chuyến thành công.
 - TMS yêu cầu tối thiểu tiện ích 1.2.42. Bản 1.2.41 sửa đối soát chuyến thiếu phân công và thông báo khi mất phản hồi sau ghi; bản 1.2.42 sửa chuẩn hóa và xác minh ngày trước khi đọc lịch.

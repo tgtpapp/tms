@@ -153,7 +153,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS có nhiều chuyến trùng giờ; dừng đồng bộ để tránh ghép/hủy nhầm.`);
     const mo = moMatches[0];
     if (it.xacNhanHuy) {
-      if (mo) { explicitCancelled.add(mo.id); matched.add(mo.id); }
+      if (mo) explicitCancelled.add(mo.id);
       continue;
     }
     // Chỉ coi là chưa phân công khi snapshot Vexere có nhãn xác nhận rõ.
@@ -210,7 +210,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   for (const t of trips) {
     // Dòng thiếu phân công đã khớp chính xác giờ, không phải chuyến dư
     // cần suy đoán danh tính khi nguồn đồng thời có thêm chuyến mới.
-    if (t.status !== 'mo' || matched.has(t.id) || explicitUnassigned.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
+    if (t.status !== 'mo' || matched.has(t.id) || explicitUnassigned.has(t.id) || explicitCancelled.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
     const k = `${t.route_id}|${t.direction}`;
     const g = nhom.get(k) ?? { trips: [], adds: [] };
     g.trips.push(t);

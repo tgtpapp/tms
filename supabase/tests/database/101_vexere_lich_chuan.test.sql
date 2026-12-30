@@ -641,6 +641,30 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
   (select v from t.ids where k = 'X2'), 'Chuyến trong batch theo đúng xe cuối cùng từ Vexere');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D1'), 'Chuyến trong batch theo đúng lái cuối cùng từ Vexere');
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb, '[]'::jsonb,
+  array[(select v from t.ids where k = 'T21')]::uuid[]
+), 'Sync Vexere hủy T21 để kiểm tra giữ lịch sử tổ lái');
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  array[(select v from t.ids where k = 'T21')]::uuid[],
+  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T21'),
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', (select v from t.ids where k = 'D1')
+  )),
+  '{}'::uuid[]
+), 'Sync Vexere mở lại T21 và phân công lại mà không xóa lịch sử tổ lái');
+select is((select count(*)::int from public.trip_crew
+  where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1'),
+  2, 'Sync Vexere giữ cả bản ghi phân công lái cũ sau hủy/mở lại');
+select is((select count(*)::int from public.trip_crew
+  where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
+  1, 'Sync Vexere chỉ kích hoạt một bản ghi phân công lái hiện tại');
+
 
 -- Hoán đổi riêng xe, sau đó hoán đổi riêng lái: mỗi thao tác giữ nguyên
 -- phân công còn lại và được kiểm tra bằng cách đọc lại dữ liệu đã ghi.

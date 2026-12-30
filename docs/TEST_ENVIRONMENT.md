@@ -469,7 +469,7 @@ Hợp đồng máy đọc được nằm tại .github/scripts/test-env/lib/poli
 
 ---
 
-## 13. Máy kiểm thử Windows tại văn phòng (D:\\TMS)
+## 13. Máy kiểm thử Windows tại văn phòng (D:\TMS)
 
 Máy Windows chỉ có thể làm self-hosted runner khi đang bật và runner service đang online. Khi máy tắt, GitHub không thể khởi động Docker/Supabase trên máy đó; job nhắm tới runner này sẽ chờ cho tới khi runner online hoặc hết timeout. Vì vậy workflow Ubuntu-hosted hiện tại vẫn là đường chạy dự phòng độc lập.
 
@@ -477,7 +477,7 @@ Trước khi cài runner hoặc chạy full-stack, mở PowerShell và chạy ki
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
-.\\.github\\scripts\\test-env\\windows-preflight.ps1
+.\.github\scripts\test-env\windows-preflight.ps1
 ```
 
 Script chỉ kiểm tra Windows build, RAM, ảo hóa, Node, Git/Bash, Docker daemon, WSL và các công cụ Supabase/Deno/psql. Script không cài phần mềm, không bật Windows Features, không thay đổi dịch vụ, không đọc secret và không đụng dữ liệu.

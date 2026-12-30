@@ -220,6 +220,126 @@ end;
 $$;
 
 
+-- Vexere is the authoritative schedule source. Only this trusted transaction-local
+-- context bypasses overlap rejection; ordinary/manual assignment keeps the guard.
+create or replace function app.vexere_import_assignment_conflict_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_conflict_trip_id uuid;
+  v_conflict_route_name text;
+  v_conflict_depart_at timestamptz;
+  v_conflict_arrive_at timestamptz;
+begin
+  if current_setting('app.nhap_lich', true) is distinct from 'on' then
+    return new;
+  end if;
+  if current_setting('app.vexere_authoritative_sync', true) = 'on' then
+    return new;
+  end if;
+
+  if tg_table_name = 'trips' then
+    if new.vehicle_id is not null then
+      select t.id, coalesce(r.name, '(không rõ tuyến)'), t.depart_at, t.arrive_at
+        into v_conflict_trip_id, v_conflict_route_name, v_conflict_depart_at, v_conflict_arrive_at
+      from public.trips t
+      left join public.routes r on r.tenant_id = t.tenant_id and r.id = t.route_id
+      where t.tenant_id = new.tenant_id
+        and t.id <> new.id
+        and t.status = 'mo'
+        and t.departed_at is null
+        and t.vehicle_id = new.vehicle_id
+        and tstzrange(t.depart_at, t.arrive_at, '[)')
+            && tstzrange(new.depart_at, new.arrive_at, '[)')
+      order by t.depart_at, t.id
+      limit 1;
+
+      if found then
+        raise exception 'Xe bị trùng giờ với chuyến % (%): %–%',
+          v_conflict_trip_id, v_conflict_route_name,
+          to_char(v_conflict_depart_at at time zone 'Asia/Ho_Chi_Minh', 'DD/MM HH24:MI'),
+          to_char(v_conflict_arrive_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI')
+          using errcode = '23514';
+      end if;
+    end if;
+    return new;
+  end if;
+
+  if tg_table_name = 'trip_crew' then
+    if new.active and new.role = 'lai_xe_1' and new.staff_id is not null and new.during is not null then
+      select c.trip_id, coalesce(r.name, '(không rõ tuyến)'), t.depart_at, t.arrive_at
+        into v_conflict_trip_id, v_conflict_route_name, v_conflict_depart_at, v_conflict_arrive_at
+      from public.trip_crew c
+      join public.trips t on t.tenant_id = c.tenant_id and t.id = c.trip_id
+      left join public.routes r on r.tenant_id = t.tenant_id and r.id = t.route_id
+      where c.tenant_id = new.tenant_id
+        and c.trip_id <> new.trip_id
+        and c.staff_id = new.staff_id
+        and c.role = 'lai_xe_1'
+        and c.active
+        and c.during && new.during
+      order by t.depart_at, c.trip_id
+      limit 1;
+
+      if found then
+        raise exception 'Lái xe bị trùng giờ với chuyến % (%): %–%',
+          v_conflict_trip_id, v_conflict_route_name,
+          to_char(v_conflict_depart_at at time zone 'Asia/Ho_Chi_Minh', 'DD/MM HH24:MI'),
+          to_char(v_conflict_arrive_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI')
+          using errcode = '23514';
+      end if;
+    end if;
+    return new;
+  end if;
+
+  return new;
+end;
+$;
+
+revoke execute on function app.vexere_import_assignment_conflict_guard() from public, anon, authenticated;
+
+-- Conflicts are warnings, not reasons to keep a stale schedule. They are returned
+-- alongside each successful Vexere assignment so the operator can resolve them.
+create or replace function app.vexere_assignment_warnings(p_rows jsonb, p_tid uuid)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $
+  select coalesce(jsonb_agg(jsonb_build_object('trip_id', q.trip_id, 'warnings', q.warnings)), '[]'::jsonb)
+  from (
+    select t.id as trip_id,
+      jsonb_agg(to_jsonb(c.message)) filter (where c.message is not null) as warnings
+    from jsonb_to_recordset(coalesce(p_rows, '[]'::jsonb)) e(trip_id uuid)
+    join public.trips t on t.id = e.trip_id and t.tenant_id = p_tid
+    left join lateral (
+      select format('Xe %s trùng giờ với chuyến %s', t.vehicle_id, other.id) as message
+      from public.trips other
+      where t.vehicle_id is not null
+        and other.tenant_id = t.tenant_id and other.id <> t.id
+        and other.status = 'mo' and other.departed_at is null
+        and other.vehicle_id = t.vehicle_id
+        and tstzrange(other.depart_at, other.arrive_at, '[)') && tstzrange(t.depart_at, t.arrive_at, '[)')
+      union all
+      select format('Lái xe %s trùng giờ với chuyến %s', mine.staff_id, other.trip_id) as message
+      from public.trip_crew mine
+      join public.trip_crew other
+        on other.tenant_id = mine.tenant_id and other.trip_id <> mine.trip_id
+       and other.staff_id = mine.staff_id and other.role = 'lai_xe_1'
+       and other.active and other.during && mine.during
+      where mine.tenant_id = t.tenant_id and mine.trip_id = t.id
+        and mine.role = 'lai_xe_1' and mine.active
+    ) c on true
+    group by t.id
+    having count(c.message) > 0
+  ) q;
+$;
+revoke execute on function app.vexere_assignment_warnings(jsonb, uuid) from public, anon, authenticated;
+
+
 create or replace function public.sync_vexere_day(
   p_service_date date,
   p_reopen_ids uuid[] default '{}'::uuid[],

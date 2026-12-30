@@ -113,7 +113,15 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 >"$AUTO_LOG" 2>&1 <<SQL
 set role authenticated;
 set request.jwt.claims = '{"sub":"$OWNER_ID","role":"authenticated"}';
 select public.import_schedule_atomic_auto(
-  '[{"trip_id":"$TRIP_ID","route_id":"$ROUTE_ID","direction":"di","vehicle_id":"$VEHICLE_NEW","driver1":null}]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', '$TRIP_ID'::uuid,
+    'route_id', '$ROUTE_ID'::uuid,
+    'direction', 'di',
+    'vehicle_id', '$VEHICLE_NEW'::uuid,
+    'driver1', null,
+    'depart_at', (select depart_at from public.trips where id = '$TRIP_ID'::uuid),
+    'arrive_at', (select arrive_at from public.trips where id = '$TRIP_ID'::uuid)
+  )),
   'Vexere concurrent race test',
   array['$ROUTE_ID'::uuid],
   '{}'::uuid[], '{}'::uuid[], null,

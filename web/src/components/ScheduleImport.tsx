@@ -521,7 +521,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     const matched = rows.filter((r) => isSafeAutoApplyRow(r));
     setAutoApplyEnabled(false);
     if (!matched.length) return;
-    const key = [day, ...matched.map((r) => String(r.trip!.id) + ':' + String(r.v?.id ?? '-') + ':' + String(r.e?.id ?? '-')).sort()].join('|');
+    const key = [day, ...matched.map((r) => String(r.trip?.id ?? r.reopen?.id ?? '') + ':' + r.gio + ':' + String(r.v?.id ?? '-') + ':' + String(r.e?.id ?? '-')).sort()].join('|');
     if (autoApplyKeyRef.current === key) return;
     autoApplyKeyRef.current = key;
     void apply(matched).then((keepKey) => {

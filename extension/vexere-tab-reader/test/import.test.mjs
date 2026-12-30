@@ -125,7 +125,7 @@ const rowOf = (db, id) => {
   assert.deepEqual(rowOf(db, 't6'), { trip_id: 't6', vehicle_id: 'v1', driver1: 's1' });
   assert.equal(callsOf(db, 'sync_vexere_day_scoped').length, 1, 'toàn bộ thao tác ngày đi qua đúng một RPC');
   assert.equal(db.selectCalls.filter((x) => x.table === 'trip_crew').length, 2, 'tổ lái chỉ được đọc 1 lần đầu và 1 lần read-back, không N+1');
-  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0].args.p_scope, [{ route_id: 'r1', direction: 'di' }, { route_id: 'r1', direction: 've' }], 'gửi đúng phạm vi tuyến/chiều đã đọc từ snapshot');
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0].args.p_scope, [{ route_id: 'r1', direction: 'di' }], 'chỉ gửi tuyến/chiều thực sự có trong snapshot');
   assert.equal(callsOf(db, 'sync_vexere_day_scoped')[0].args.p_rows.length, 1, 'gửi cả chuyến đã khớp, không chỉ chuyến có thay đổi');
   assert.equal(r.bo_sung, 1); assert.equal(r.cap_nhat, 0); assert.equal(r.moi, 2);
   assert.deepEqual(rowOf(db, 'new-07:00'), { trip_id: 'new-07:00', vehicle_id: 'v2', driver1: 's2' });

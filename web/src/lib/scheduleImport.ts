@@ -287,11 +287,11 @@ export function isSafeAutoApplyDate(sourceDate: string, targetDate: string): boo
 /** Fail-closed gate: only complete changed rows matched to one active trip can be auto-applied. */
 export function isSafeAutoApplyRow(
   row: { trip: { id: string; departed_at: string | null } | null; route: { id: string | null } | null;
-    ok: boolean; same: boolean; del?: boolean; v: unknown; e: unknown },
+    ok: boolean; same: boolean; del?: boolean; unassigned?: boolean; v: unknown; e: unknown },
 ): boolean {
   // Vexere controls schedule fields even for ticketed/departed trips; the database
   // preserves ticket/shipment records and validates seat-layout compatibility.
-  if (row.del) return !!(row.trip && row.route?.id && row.ok && !row.same);
+  if (row.del || row.unassigned) return !!(row.trip && row.route?.id && row.ok && !row.same);
   return !!(row.trip && row.route?.id && row.ok && !row.same && row.v && row.e);
 }
 

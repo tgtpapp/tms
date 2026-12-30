@@ -9,6 +9,17 @@ Before inspecting, planning, editing, testing, reviewing, committing, or deployi
 3. Treat these instructions as mandatory. Do not override, weaken, or silently reinterpret `CLAUDE.md`.
 4. If instructions conflict, stop and report the exact conflict. Do not guess.
 
+## Mandatory read-before-work and TEST gate
+
+Before any agent reads task-specific source/logs, plans, edits, runs commands, or delegates work:
+1. Read the complete root `CLAUDE.md` first (including its highest-priority rules).
+2. Read this complete `AGENTS.md`.
+3. Read `docs/MODULE-REGISTRY.md`, identify the owning app/module, and read the linked module instructions. For M06, also read `docs/rules/TMS-DOC-BASELINE-01.md`.
+4. Read `docs/TEST_ENVIRONMENT.md` and the relevant test/acceptance instructions before choosing a test command.
+5. Confirm the read set and scope in the task record/log before the first source edit. If any mandatory file is missing, unreadable, or conflicts with another rule, stop the affected work and report the exact blocker; do not guess.
+
+After a code/config/test change, local quick checks are provisional only. Run the appropriate isolated TEST tier(s) and the canonical CI required checks for the changed scope. A self-healing worker may report success only after the CI run for the exact repaired commit completes successfully; a patch, typecheck, build, or local unit test alone is not final acceptance. Keep PASS/FAIL/NOT RUN evidence and never convert skipped tests into PASS.
+
 ## Work and delivery rules
 
 - Follow the repository's architecture, security, tenant-isolation, authorization, data-integrity, UI, and business rules in `CLAUDE.md`.

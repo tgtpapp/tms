@@ -193,3 +193,14 @@ test("scanAndDispatch không được dùng source_ci mặc định khi đọc s
   assert.match(scan, /if \(cfgError \|\| !cfg\) return json\(503/,
     "không được dispatch khi cấu hình không đọc được hoặc thiếu");
 });
+
+
+test("scanAndDispatch không kết luận không có CI lỗi khi danh sách nhánh bị cắt ở 500", () => {
+  const start = edgeFunction.indexOf("async function scanAndDispatch(");
+  const end = edgeFunction.indexOf("async function", start + 20);
+  const scan = edgeFunction.slice(start, end);
+  assert.ok(scan.includes("page === 5 && branches.length === 100"),
+    "phải phát hiện trang cuối vẫn đầy và còn có thể có nhánh chưa quét");
+  assert.ok(scan.includes("từ chối kết luận không có CI lỗi (fail-closed)"),
+    "không được báo không có việc khi phạm vi nhánh bị cắt");
+});

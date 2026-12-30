@@ -122,8 +122,32 @@ function makeDb(s) {
   const hdr = () => ({ ...KEY_HDR, Authorization: `Bearer ${s.access_token}` });
   return {
     async select(table, cols, eq = {}) {
-      const q = [`select=${encodeURIComponent(cols)}`, ...Object.entries(eq).map(([k, v]) => `${k}=eq.${encodeURIComponent(String(v))}`)];
-      return parse(await fetch(`${CONFIG.url}/rest/v1/${table}?${q.join('&')}`, { headers: hdr() }));
+      const entries = Object.entries(eq);
+      // Mảng rỗng = biết trước không có dòng nào khớp (tránh gửi in.() rỗng gây lỗi truy vấn)
+      if (entries.some(([, v]) => Array.isArray(v) && !v.length)) return [];
+      const enc = (v) => encodeURIComponent(String(v));
+      const buildQ = (es) => [`select=${enc(cols)}`, ...es.map(([k, v]) =>
+        Array.isArray(v) ? `${k}=in.(${v.map(enc).join(',')})` : `${k}=eq.${enc(v)}`)].join('&');
+      // PostgREST cắt mặc định 1000 dòng/trang — phân trang đến khi hết trang,
+      // tuyệt đối không để dữ liệu bị cắt âm thầm (đối soát sẽ sai lệch).
+      const paginate = async (qs) => {
+        const out = [];
+        for (let offset = 0; offset <= 200_000; offset += 1000) {
+          const page = await parse(await fetch(`${CONFIG.url}/rest/v1/${table}?${qs}&limit=1000&offset=${offset}`, { headers: hdr() }));
+          if (!Array.isArray(page)) return page;
+          out.push(...page);
+          if (page.length < 1000) return out;
+        }
+        throw new Error(`Đọc ${table} vượt quá 200 trang; dữ liệu bất thường, dừng để tránh đối soát sai.`);
+      };
+      // Danh sách IN dài (nhiều chuyến/ngày) chia nhỏ 100 id/lần cho URL không quá dài
+      const dai = entries.find(([, v]) => Array.isArray(v) && v.length > 100);
+      if (!dai) return paginate(buildQ(entries));
+      const [k, ids] = dai;
+      const rest = entries.filter(([kk]) => kk !== k);
+      const out = [];
+      for (let i = 0; i < ids.length; i += 100) out.push(...await paginate(buildQ([...rest, [k, ids.slice(i, i + 100)]])));
+      return out;
     },
     async rpc(fn, args) {
       return parse(await fetch(`${CONFIG.url}/rest/v1/rpc/${fn}`, { method: 'POST', headers: hdr(), body: JSON.stringify(args) }));

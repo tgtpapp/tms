@@ -179,7 +179,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     db.select("vehicles", "id, plate", { is_active: true }),
     db.select("staff_members", "id, full_name, position", { is_active: true })
   ]);
-  const crew = await db.select("trip_crew", "trip_id, staff_id", { role: "lai_xe_1", active: true });
+  const crew = await db.select("trip_crew", "trip_id, staff_id", { trip_id: trips.map((t) => t.id), role: "lai_xe_1", active: true });
   const opts = routes.flatMap((r) => ["di", "ve"].map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
   const findRoute = (t) => {
     const found = opts.filter((o) => o.k === routeKey(t));
@@ -415,7 +415,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   }
   try {
     const readBackTrips = await db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, cancel_reason, departed_at", { service_date: ngay });
-    const readBackCrew = await db.select("trip_crew", "trip_id, staff_id", { role: "lai_xe_1", active: true });
+    const readBackCrew = await db.select("trip_crew", "trip_id, staff_id", { trip_id: readBackTrips.map((x) => x.id), role: "lai_xe_1", active: true });
     const sourceKeys = /* @__PURE__ */ new Set();
     const parityErrors = [];
     for (const it of items) {

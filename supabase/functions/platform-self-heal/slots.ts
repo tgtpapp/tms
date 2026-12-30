@@ -86,9 +86,19 @@ export function decideSlotReleases(input: {
 }): SlotReleaseDecision[] {
   const decisions: SlotReleaseDecision[] = [];
   for (const slot of input.slots) {
+    const claimedAtValid = Number.isFinite(Date.parse(slot.claimed_at));
     const stale = isStaleSlot(slot.claimed_at, input.nowMs);
     const gracePassed = ageMinutes(slot.claimed_at, input.nowMs) > SLOT_NO_RUN_GRACE_MINUTES;
     if (stale) {
+      // A malformed timestamp is not proof that the worker died. Preserve the slot
+      // whenever GitHub still shows its matching run (or GitHub evidence is unreadable).
+      if (!claimedAtValid) {
+        if (slot.kind === "branch" && input.activeBranchNames.has(slot.scope)) continue;
+        if (slot.kind === "opencode") {
+          const matchingRun = openCodeRunForIssue(input.opencodeRuns, slot.issue_number);
+          if (input.opencodeRunsReadable === false || (matchingRun && matchingRun.status !== "completed")) continue;
+        }
+      }
       decisions.push({ kind: slot.kind, scope: slot.scope, reason: "stale_ttl" });
       continue;
     }

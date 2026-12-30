@@ -902,6 +902,12 @@ select ok(
   'Đổi xe vẫn bị chặn nếu sơ đồ xe mới không có ghế của vé hiện hữu'
 );
 select ok(
+  position('v_type is not null and exists' in lower(pg_catalog.pg_get_functiondef(
+    'app.check_trip_type_change()'::regprocedure
+  ))) > 0,
+  'Vé/ghế vẫn được kiểm tra khi chuyến cũ chưa có vehicle_type_id'
+);
+select ok(
   position('set_config' in lower(pg_catalog.pg_get_functiondef(
     'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
   ))) < position('public.import_schedule_atomic_full' in lower(pg_catalog.pg_get_functiondef(

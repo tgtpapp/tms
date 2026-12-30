@@ -16,7 +16,10 @@ test('môi trường nạp đủ nguồn quy tắc chuẩn của TMS', () => {
   assert.equal(policy.fingerprint.length, 64);
   assert.ok(policy.domains.length >= 8);
   assert.deepEqual(policy.repairLoop, REPAIR_LOOP);
-  assert.equal(policy.repairLoop.steps.length, 8);
+  assert.equal(policy.repairLoop.steps.length, 9);
+  assert.ok(policy.repairLoop.steps[0].startsWith('READ_POLICY:'));
+  assert.ok(policy.repairLoop.rules.some((rule) => rule.includes('read-set bắt buộc')));
+  assert.ok(policy.repairLoop.rules.some((rule) => rule.includes('required CI gate')));
   assert.ok(policy.repairLoop.steps.some((step) => step.startsWith('ROOT_CAUSE:')));
   assert.ok(policy.repairLoop.steps.some((step) => step.startsWith('RETEST_A_TO_Z:')));
   assert.ok(policy.repairLoop.rules.some((rule) => rule.includes('một module')));

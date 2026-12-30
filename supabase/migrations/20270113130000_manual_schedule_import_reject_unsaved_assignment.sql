@@ -26,7 +26,6 @@ declare
   v_t record;
   v_res jsonb;
   v_scope uuid[];
-  v_source_vexere boolean := lower(coalesce(p_src, '')) like '%vexere%';
 begin
   if v_tid is null or not app.can_issue_order() then raise exception 'Không có quyền xếp xe' using errcode = '42501'; end if;
   if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 500 then raise exception 'Dữ liệu không hợp lệ' using errcode = '22023'; end if;
@@ -46,27 +45,17 @@ begin
   end if;
   perform set_config('app.nhap_lich', 'on', true);
   -- giữ lịch cũ để trả lại nếu dòng nào không xếp được
-  create temp table if not exists nhap_lich_cu (trip_id uuid, vehicle_id uuid, d1 uuid, d2 uuid, px uuid, depart_at timestamptz, arrive_at timestamptz) on commit drop;
+  create temp table if not exists nhap_lich_cu (trip_id uuid, vehicle_id uuid, d1 uuid, d2 uuid, px uuid) on commit drop;
   delete from nhap_lich_cu where true;   -- PostgREST bật safeupdate: DELETE phải có WHERE
-  insert into nhap_lich_cu (trip_id, vehicle_id, d1, d2, px, depart_at, arrive_at)
+  insert into nhap_lich_cu
   select t.id, t.vehicle_id,
-         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_1' and c.active),
-         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_2' and c.active),
-         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'phu_xe' and c.active),
-         t.depart_at, t.arrive_at
+         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_1'),
+         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_2'),
+         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'phu_xe')
   from public.trips t where t.tenant_id = v_tid and t.id = any(v_ids);
-  -- Giải phóng xe của các chuyến trong lô để hoán đổi nguồn không tạo xung đột giả.
-  -- Chỉ gỡ lái chính nếu snapshot thực sự thay đổi người lái; không xóa dòng lịch sử.
-  update public.trips set vehicle_id = null
-   where tenant_id = v_tid and id = any(v_ids) and vehicle_id is not null;
-  update public.trip_crew c set active = false
-   where c.tenant_id = v_tid and c.trip_id = any(v_ids)
-     and c.role = 'lai_xe_1' and c.active
-     and not exists (
-       select 1 from jsonb_array_elements(p_rows) e
-       where (e ->> 'trip_id')::uuid = c.trip_id
-         and nullif(e ->> 'driver1', '')::uuid = c.staff_id
-     );
+  -- làm trống xe + lái xe 1 của cả lô trước (đổi tài giữa các chuyến không bị chồng giờ)
+  update public.trips set vehicle_id = null where tenant_id = v_tid and id = any(v_ids) and vehicle_id is not null;
+  delete from public.trip_crew where tenant_id = v_tid and trip_id = any(v_ids) and role = 'lai_xe_1';
   for x in select (e ->> 'trip_id')::uuid trip_id, nullif(e ->> 'vehicle_id', '')::uuid vehicle_id, nullif(e ->> 'driver1', '')::uuid driver1,
                    nullif(e ->> 'depart_at', '')::timestamptz depart_at, nullif(e ->> 'arrive_at', '')::timestamptz arrive_at
            from jsonb_array_elements(p_rows) e loop
@@ -87,28 +76,18 @@ begin
             and tstzrange(depart_at, arrive_at) && tstzrange(v_t.depart_at, v_t.arrive_at);
         end if;
         if x.driver1 is not null then
-          update public.trip_crew c set active = false
-          from public.trips t
-          where c.tenant_id = v_tid and c.role = 'lai_xe_1' and c.staff_id = x.driver1 and c.active
+          delete from public.trip_crew c using public.trips t
+          where c.tenant_id = v_tid and c.role = 'lai_xe_1' and c.staff_id = x.driver1
             and t.tenant_id = c.tenant_id and t.id = c.trip_id
             and t.status = 'mo' and t.departed_at is null and t.id <> all(v_ids) and t.route_id = any(v_scope)
             and tstzrange(t.depart_at, t.arrive_at) && tstzrange(v_t.depart_at, v_t.arrive_at);
         end if;
       end if;
-      v_res := public.assign_trip(
-        x.trip_id, x.vehicle_id, x.driver1,
-        case when v_source_vexere or x.driver1 is null then null else v_old.d2 end,
-        case when v_source_vexere then null else v_old.px end,
-        null
-      );
+      v_res := public.assign_trip(x.trip_id, x.vehicle_id, x.driver1, case when x.driver1 is null then null else v_old.d2 end, v_old.px, null);
       if not coalesce((v_res ->> 'saved')::boolean, false) then
-        v_res := public.assign_trip(
-          x.trip_id, x.vehicle_id, x.driver1,
-          case when v_source_vexere or x.driver1 is null then null else v_old.d2 end,
-          case when v_source_vexere then null else v_old.px end,
-          left(format('Nhập từ %s: %s', coalesce(nullif(trim(p_src), ''), 'lịch dán'),
-                      (select string_agg(w, '; ') from jsonb_array_elements_text(v_res -> 'warnings') w)), 500)
-        );
+        v_res := public.assign_trip(x.trip_id, x.vehicle_id, x.driver1, case when x.driver1 is null then null else v_old.d2 end, v_old.px,
+                                    left(format('Nhập từ %s: %s', coalesce(nullif(trim(p_src), ''), 'lịch dán'),
+                                                (select string_agg(w, '; ') from jsonb_array_elements_text(v_res -> 'warnings') w)), 500));
       end if;
       -- assign_trip may return saved=false without raising. Never convert that
       -- result into ok=true: the atomic wrapper must see the failure and rollback.
@@ -121,40 +100,11 @@ begin
                'error', case when sqlerrm ~ 'no_overlap|chồng giờ' then 'xe hoặc lái xe trùng giờ với chuyến khác' else sqlerrm end));
       -- trả lại lịch cũ của chuyến này (nếu được)
       begin
-        update public.trips
-           set vehicle_id = v_old.vehicle_id,
-               depart_at = v_old.depart_at,
-               arrive_at = v_old.arrive_at
-         where tenant_id = v_tid and id = x.trip_id;
-        -- A failed row must restore the complete pre-import schedule, including
-        -- the time range of every still-active crew role, not only the primary driver.
-        update public.trip_crew
-           set during = tstzrange(v_old.depart_at, v_old.arrive_at, '[)')
-         where tenant_id = v_tid and trip_id = x.trip_id and active;
-        -- The nested exception block rolls back all assign_trip() writes.
-        -- Only the primary role was deactivated before entering the per-row block;
-        -- restore the prior active snapshot without cycling every role through
-        -- inactive (which would create false history entries).
-        insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-        select v_tid, x.trip_id, 'lai_xe_1', v_old.d1,
-               tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), true
-        where v_old.d1 is not null
-        on conflict (tenant_id, trip_id, role) do update
-          set staff_id = excluded.staff_id, during = excluded.during, active = true;
-
-        insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-        select v_tid, x.trip_id, 'lai_xe_2', v_old.d2,
-               tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), true
-        where v_old.d2 is not null
-        on conflict (tenant_id, trip_id, role) do update
-          set staff_id = excluded.staff_id, during = excluded.during, active = true;
-
-        insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-        select v_tid, x.trip_id, 'phu_xe', v_old.px,
-               tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), true
-        where v_old.px is not null
-        on conflict (tenant_id, trip_id, role) do update
-          set staff_id = excluded.staff_id, during = excluded.during, active = true;
+        update public.trips set vehicle_id = v_old.vehicle_id where tenant_id = v_tid and id = x.trip_id;
+        insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during)
+        select v_tid, t.id, 'lai_xe_1', v_old.d1, tstzrange(t.depart_at, t.arrive_at) from public.trips t
+        where v_old.d1 is not null and t.tenant_id = v_tid and t.id = x.trip_id;
+      exception when others then null;
       end;
     end;
   end loop;

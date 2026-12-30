@@ -42,6 +42,7 @@ export interface TabImportResult {
   can_sua: string[];    // chuyến đã hủy có vé mà Vexere có lại, hoặc chuyến không đổi được: chỉ báo
   khong_khop: string[]; // dòng không khớp tuyến / xe / lái trong app: nhập tay
   loi: string[];        // lỗi khi ghi dữ liệu
+  partial_success?: boolean; // một số chuyến lỗi riêng, các chuyến hợp lệ vẫn đã cập nhật
   huy: string[];        // chuyến không còn trên Vexere, chưa có vé: đã hủy
   giu_ve: string[];     // chuyến không còn trên Vexere nhưng đã có vé: giữ nguyên
 }
@@ -82,7 +83,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   if (tuyChon.requireDateMatch && P.ngay !== today && tuyChon.verifiedDate !== today) throw new Error(`Không xác minh được ngày trên snapshot VeXeRe; ngày yêu cầu ${today}. Dừng trước khi ghi TMS.`);
   const ngay = P.ngay || today;
   if (P.ngay && P.ngay !== today) throw new Error(`Ngày Vexere ${P.ngay} không khớp ngày yêu cầu ${today}.`);
-  const out: TabImportResult = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
+  const out: TabImportResult = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [], partial_success: false };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
 
 
@@ -277,7 +278,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const rows = plan;
   const cancelIds = missing.map((t) => t.id);
 
-  // Một RPC = một transaction DB cho toàn bộ ngày. Bất kỳ lỗi nào phải rollback mọi thao tác.
+  // Một RPC = một transaction DB; lỗi cấu trúc/identity rollback toàn giao dịch,
+  // lỗi phân công riêng lẻ chỉ giữ nguyên chuyến lỗi và vẫn commit các chuyến hợp lệ.
+  const failedAssignmentIds = new Set<string>();
   try {
     const result = await db.rpc<{
       service_date: string;
@@ -286,6 +289,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       cancelled_trip_ids: string[];
       assignment_results: { trip_id: string; ok: boolean; warnings?: string[]; error?: string }[];
       atomic: boolean;
+      partial_success?: boolean;
     }>('sync_vexere_day', {
       p_service_date: ngay,
       p_reopen_ids: reopenIds,
@@ -299,6 +303,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     if (!result?.atomic || result.service_date !== ngay) {
       throw new Error('RPC không xác nhận đúng ngày hoặc không xác nhận tính nguyên tử.');
     }
+    out.partial_success = result.partial_success ?? false;
     out.mo_lai = result.reopened_trip_ids?.length ?? 0;
     const cancelledIds = new Set(result.cancelled_trip_ids ?? []);
     out.moi = (result.created_trip_ids ?? []).filter((id) => !cancelledIds.has(id)).length;
@@ -307,7 +312,11 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
 
     ];
     for (const assigned of result.assignment_results ?? []) {
-      if (!assigned.ok) throw new Error(`RPC trả về dòng xếp xe/lái lỗi: ${assigned.error ?? assigned.trip_id}`);
+      if (!assigned.ok) {
+        failedAssignmentIds.add(assigned.trip_id);
+        out.loi.push(`Vexere chưa áp dụng được chuyến ${assigned.trip_id}; phân công cũ của chuyến này được giữ nguyên: ${assigned.error ?? 'lỗi không xác định'}`);
+        continue;
+      }
       const p = rows.find((a) => a.trip_id === assigned.trip_id);
       const planRow = plan.find((a) => a.trip_id === assigned.trip_id);
       if (p?.kind === 'hit' && planRow && !planRow.unchanged) {
@@ -352,6 +361,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
         parityErrors.push(`${it.gio} ${it.tuyen}: trạng thái chuyến không khớp nguồn đang hoạt động`);
         continue;
       }
+      // Lỗi ghi riêng dòng đã được báo theo assignment_results; không gắn nhầm
+      // trạng thái cũ của chuyến lỗi thành lỗi toàn bộ snapshot khi đọc lại.
+      if (failedAssignmentIds.has(trip.id)) continue;
       const vehicle = findVeh(it.bks);
       const driver = findEmp(it.lai);
       if (!it.bks && trip.vehicle_id !== null) parityErrors.push(`${it.gio} ${it.tuyen}: nguồn không xếp xe nhưng TMS còn xe cũ`);
@@ -384,7 +396,9 @@ export function summarizeImport(r: TabImportResult): string {
   // Có lỗi thì phải nói chưa hoàn tất ngay từ đầu: không được báo cập nhật thành công
   // khi dữ liệu thực tế chưa chắc đã ghi vào TMS.
   const parts = r.loi.length
-    ? [`Đồng bộ lịch ngày ${d[2]}/${d[1]}/${d[0]} CHƯA HOÀN TẤT, không tính là đã cập nhật theo Vexere`]
+    ? [r.partial_success
+      ? `Đồng bộ lịch ngày ${d[2]}/${d[1]}/${d[0]} ĐÃ CẬP NHẬT MỘT PHẦN theo Vexere; chuyến lỗi giữ nguyên phân công cũ`
+      : `Đồng bộ lịch ngày ${d[2]}/${d[1]}/${d[0]} CHƯA HOÀN TẤT, chưa xác nhận cập nhật đầy đủ theo Vexere`]
     : [`Lịch ngày ${d[2]}/${d[1]}/${d[0]}: thêm mới ${r.moi} chuyến, bỏ qua ${r.da_co} chuyến đã có`];
   if (r.mo_lai) parts.push(`mở lại ${r.mo_lai} chuyến Vexere có lại`);
   if (r.bo_sung) parts.push(`điền xe / lái cho ${r.bo_sung} chuyến chưa xếp`);

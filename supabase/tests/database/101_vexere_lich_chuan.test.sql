@@ -1230,10 +1230,12 @@ select is((select count(*)::int from public.seat_inventory where trip_id = (sele
 reset role;
 insert into public.vehicle_type_seats (tenant_id, vehicle_type_id, label, deck, row_no, col_no, kind)
 select (select v from t.ids where k = 'A'), id, 'A1', 1, 1, 1, 'ghe'
-from public.vehicle_types where tenant_id = (select v from t.ids where k = 'A') and code = 'G29';
+from public.vehicle_types where tenant_id = (select v from t.ids where k = 'A') and code = 'G29'
+on conflict do nothing;
 insert into public.vehicle_type_seats (tenant_id, vehicle_type_id, label, deck, row_no, col_no, kind)
 select (select v from t.ids where k = 'A'), id, 'B1', 1, 1, 1, 'ghe'
-from public.vehicle_types where tenant_id = (select v from t.ids where k = 'A') and code = 'G16';
+from public.vehicle_types where tenant_id = (select v from t.ids where k = 'A') and code = 'G16'
+on conflict do nothing;
 insert into public.bookings (id, tenant_id, code, channel)
 values ('77777777-7777-7777-7777-777777777777', (select v from t.ids where k = 'A'), 'VEXERE-LAYOUT-TEST', 'vexere');
 insert into public.seat_inventory (

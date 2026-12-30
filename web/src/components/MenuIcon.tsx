@@ -28,7 +28,7 @@ const AI_SHAPE: Record<string, string> = {
   'calendar-check': 'timesheet', sitemap: 'network', building: 'building',
   'document-signed': 'document', folder: 'folder', camera: 'camera', users: 'users',
   'shield-check': 'shieldCheck', settings: 'settings', 'time-past': 'history',
-  user: 'user', headset: 'headset', play: 'play', qrcode: 'qr', computer: 'computer',
+  user: 'user', headset: 'headset', wallet: 'wallet', play: 'play', qrcode: 'qr', computer: 'computer',
   'grid': 'grid', 'video-camera': 'video', compress: 'compress', expand: 'expand',
   info: 'info', lock: 'lock', refresh: 'refresh', exclamation: 'warning', plus: 'plus',
   copy: 'copy', eye: 'eye', 'stop-circle': 'stop', 'wifi-slash': 'wifiOff',

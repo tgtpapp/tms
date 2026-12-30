@@ -447,6 +447,14 @@ select ok(position('public.import_schedule(v_all_rows, ''Tab Vexere'', ''{}''::u
 
 
 -- ---------------------------------------------------------------- 8) Reopen/cancel ID arrays use explicit unnest output-column aliases.
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  array[(select v from t.ids where k = 'T7')]::uuid[],
+  '[]'::jsonb, '[]'::jsonb, '{}'::uuid[]
+), '22023', 'Mọi chuyến mở lại theo Vexere phải có dòng snapshot đầy đủ, kể cả xe/lái NULL',
+  'RPC không cho mở lại chuyến nếu thiếu dòng snapshot nguồn');
+
 select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3,

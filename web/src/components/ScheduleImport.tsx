@@ -136,7 +136,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       if (allMatch.value && !allMatch.value.r.is_active && src !== 'lịch Vexere') { inactiveRoutes.add(k); return null; }
       const hit = allMatch.value;
       if (hit) return { id: hit.r.id, dir: hit.d };
-      if (!opt.n || !t.trim()) return null;
+      // Vexere chỉ được tạo chuyến trên tuyến đã ánh xạ; không tự tạo danh mục tuyến.
+      if (src === 'lịch Vexere' || !opt.n || !t.trim()) return null;
       const nr = newRoutes.find((x) => x.k === k || x.kr === k);
       if (nr) return { id: null, dir: nr.k === k ? 'di' : 've', newName: nr.name, newCode: nr.code };
       const name = t.trim().replace(/\s*[⇄→–—]\s*|\s+-\s+/g, ' - ').replace(/\s+/g, ' ');
@@ -169,8 +170,9 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const ngay = it.ngay || day;
       const route = resolveRoute(it.tuyen);
       const v = findVeh(it.bks), e = findEmp(it.lai);
-      const addV = !v && allVehCands(it.bks).length === 0 && it.bks && opt.v ? it.bks.toUpperCase() : null;
-      const addE = !e && allEmpCands(it.lai).length === 0 && it.lai && opt.e ? titleCase(it.lai) : null;
+      // Vexere chỉ cập nhật chuyến và phân công đã ánh xạ; không tự tạo xe/lái trong danh mục TMS.
+      const addV = src !== 'lịch Vexere' && !v && allVehCands(it.bks).length === 0 && it.bks && opt.v ? it.bks.toUpperCase() : null;
+      const addE = src !== 'lịch Vexere' && !e && allEmpCands(it.lai).length === 0 && it.lai && opt.e ? titleCase(it.lai) : null;
       const tripMatch = uniqueMatch(trips, (t) => !!route?.id && !!it.gio && t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio);
       const trip = tripMatch.value;
       const goneMatch = uniqueMatch(gone, (t) => !!route?.id && !!it.gio && t.route_id === route.id && t.direction === route.dir && t.service_date === ngay && hhmm(t.depart_at) === it.gio);

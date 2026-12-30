@@ -64,3 +64,16 @@ Nhánh nghiệm thu được đồng bộ trên commit main mới nhất trướ
 - Renderer ưu tiên ảnh raster trong manifest; đường dẫn chỉ được thêm sau khi file PNG/WebP đã được commit vào `web/public/assets/ai-icon-packs/<pack>/<glyph>.webp`.
 - Manifest hiện để trống có chủ đích vì chưa có ảnh raster độc lập nào được nghiệm thu. Khi thêm ảnh ngày tiếp theo, chỉ thêm mapping sau khi kiểm tra file thực tế; không tạo URL ngoài, không dùng placeholder giả làm artwork.
 - Khi manifest có dữ liệu, ảnh raster được hiển thị trực tiếp bằng `img`; các glyph chưa có ảnh vẫn giữ renderer tạm hiện tại và phải tiếp tục được đánh dấu chưa nghiệm thu.
+
+## Chỉ đạo ưu tiên tối cao – hoàn thành đủ 10 bộ artwork AI
+
+**Ưu tiên số 1 của hạng mục icon:** tập trung hoàn thành đủ 10 bộ icon AI đã thống nhất trước khi chuyển sang hạng mục công việc khác. Không coi việc chuẩn bị renderer, manifest, crop ảnh hoặc preview là hoàn thành thiết kế artwork.
+
+- Mỗi bộ có 5 icon cốt lõi: Home, Ticket, Bus, Analytics và Settings; tổng cộng tối thiểu 50 ảnh artwork độc lập.
+- Mỗi ảnh phải được thiết kế và dựng riêng từ đầu theo đúng phong cách của bộ tương ứng. Cấm crop, tách tile, trace hoặc lấy lại hình từ bảng tổng hợp/ảnh tham chiếu để làm file sản phẩm.
+- Ảnh tham chiếu chỉ dùng để định hướng hình dáng và phong cách; không được dùng làm nguồn pixel cho artwork cuối.
+- Mỗi file phải là một icon duy nhất, nền trong suốt thật, sắc nét, không chữ, không watermark và được tối ưu để nhận diện ở kích thước desktop/tablet/mobile.
+- Preview board chỉ được ghép từ các file icon độc lập đã dựng; tuyệt đối không crop preview board ngược lại để tạo asset.
+- Ưu tiên hoàn thiện artwork đủ 10 phong cách; không chuyển sang việc khác trong phạm vi dự án icon khi còn thiếu bộ, trừ blocker khách quan về công cụ/quyền truy cập. Nếu blocker xảy ra, tiếp tục các phần kỹ thuật độc lập nhưng không được đánh dấu bộ icon là hoàn thành.
+- Trạng thái chỉ được ghi COMPLETE khi đủ 50 file độc lập đã được tạo, kiểm tra alpha/kích thước/chất lượng và lưu vào repository. Code/manifest trống hoặc ảnh cắt không được tính vào tiến độ artwork hoàn thành.
+- Danh sách phong cách và thứ tự bắt buộc: AI Outline; AI Solid; AI 3D Realistic; AI Glassy Pastel; AI Chrome 3D; AI Holographic; AI Liquid Glass; AI Sculpted Ceramic; AI Iridescent Titanium; AI Soft Clay 3D.

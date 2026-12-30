@@ -42,6 +42,8 @@ test("GitHub workflow pagination không được tạo bằng chứng thiếu ru
     "OpenCode slot phải giữ khi GitHub unreadable");
   assert.match(slotsModule, /input\.activeBranchNames\.has\(slot\.scope\)\) continue/,
     "branch slot phải giữ khi GitHub vẫn thấy worker active");
+  assert.match(slotsModule, /input\.activeBranchNames\.has\(slot\.scope\)\) continue/,
+    "branch slot phải giữ khi GitHub vẫn thấy worker active");
 });
 
 test("Emergency Stop hủy TẤT CẢ workflow SA05 (kể cả OpenCode) và trả bằng chứng thực trạng thái", () => {
@@ -117,10 +119,10 @@ test("migration: unique partial index chặn trùng slot; claim khóa cùng hàn
     "slot_claim phải khóa hàng settings FOR UPDATE (cùng ổ khóa với stop/worker_claim)");
   assert.match(migration, /exception when unique_violation then[\s\S]*?return 'duplicate'/,
     "xung đột index phải trả 'duplicate' thay vì lỗi 500");
-  assert.match(slotSweepRemovalMigration, /drop function if exists public\\.platform_self_heal_slot_sweep\\(integer\\)/,
+  assert.match(slotSweepRemovalMigration, /drop function if exists public\.platform_self_heal_slot_sweep\\(integer\\)/,
     "SQL TTL sweep mù phải bị gỡ vì không thể kiểm chứng GitHub worker");
-  assert.match(migration, /revoke all on public\\.platform_self_heal_slots from public, anon, authenticated/, "slot table phải cô lập khỏi client thường");
-  assert.match(migration, /revoke all on public\\.platform_self_heal_scan_checkpoints from public, anon, authenticated/, "checkpoint table phải cô lập khỏi client thường");
+  assert.match(migration, /revoke all on public\.platform_self_heal_slots from public, anon, authenticated/, "slot table phải cô lập khỏi client thường");
+  assert.match(migration, /revoke all on public\.platform_self_heal_scan_checkpoints from public, anon, authenticated/, "checkpoint table phải cô lập khỏi client thường");
   for (const fn of ["platform_self_heal_slot_claim(text, text, smallint, uuid, bigint, integer)", "platform_self_heal_slot_release(text, text, text)", "platform_self_heal_slot_release_all(text)"]) {
     assert.ok(migration.includes(`grant execute on function public.${fn} to service_role`), `${fn} chỉ cấp service_role`);
   }

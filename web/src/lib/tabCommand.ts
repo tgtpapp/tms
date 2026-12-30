@@ -9,7 +9,7 @@ import { ngayTrongCau, type TabCmdResult, tabCmdResultText } from './tabCommandD
 // ngayTrongCau/hintTuCau ở đây: hai bản trùng lặp từng cho ngữ nghĩa năm khác nhau
 // (một bản tự nhảy sang năm sau), khiến Hỏi AI hiểu sai ngày so với bài kiểm thử.
 export type { TabCmdResult };
-export { tabCmdResultText, ngayTrongCau, ngayTiepTheo, hintTuCau, SO_NGAY_TIEP_THEO } from './tabCommandDate';
+export { tabCmdResultText, ngayTrongCau, ngayTiepTheo, hintTuCau, SO_NGAY_TIEP_THEO, gopKetQuaNhieuNgay } from './tabCommandDate';
 
 export const TAB_WAIT_MS = 30_000;
 const POLL_MS = 3_000;

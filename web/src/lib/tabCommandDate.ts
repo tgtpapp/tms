@@ -66,6 +66,37 @@ export interface TabCmdResult {
   };
 }
 
+/** Gom kết quả đồng bộ nhiều ngày (mỗi ngày một lệnh) thành một kết quả chung.
+ * Ngày Vexere chưa xếp lịch chỉ ghi vào ngay_chua; chỉ khi MỌI ngày đều chưa có
+ * lịch mới đánh dấu chua_co_lich để câu báo không nuốt mất ngày đã đọc được. */
+export function gopKetQuaNhieuNgay(ds: TabCmdResult[]): TabCmdResult {
+  const tong = (k: 'moi' | 'da_co' | 'bo_sung' | 'cap_nhat' | 'doi_gio' | 'mo_lai') =>
+    ds.reduce((s, r) => s + (r[k] ?? 0), 0);
+  const gopMang = (k: 'huy' | 'giu_ve' | 'can_sua' | 'khong_khop' | 'loi') => ds.flatMap((r) => r[k] ?? []);
+  const out: TabCmdResult = {
+    ngay: ds[0]?.ngay ?? '',
+    ngay_den: ds[ds.length - 1]?.ngay,
+    so_ngay: ds.length,
+    ngay_chua: ds.filter((r) => r.chua_co_lich).map((r) => r.ngay),
+    chua_co_lich: ds.length > 0 && ds.every((r) => r.chua_co_lich),
+    khong_huy: ds.some((r) => r.khong_huy),
+    moi: tong('moi'), da_co: tong('da_co'), bo_sung: tong('bo_sung'),
+    cap_nhat: tong('cap_nhat'), doi_gio: tong('doi_gio'), mo_lai: tong('mo_lai'),
+    huy: gopMang('huy'), giu_ve: gopMang('giu_ve'),
+    can_sua: gopMang('can_sua'), khong_khop: gopMang('khong_khop'), loi: gopMang('loi'),
+  };
+  const ves = ds.flatMap((r) => (r.ve ? [r.ve] : []));
+  if (ves.length) {
+    out.ve = {
+      moi: ves.reduce((s, v) => s + v.moi, 0), cap_nhat: ves.reduce((s, v) => s + v.cap_nhat, 0),
+      huy: ves.reduce((s, v) => s + v.huy, 0), giu_nguyen: ves.reduce((s, v) => s + v.giu_nguyen, 0),
+      bo_qua_xuat_ben: ves.reduce((s, v) => s + v.bo_qua_xuat_ben, 0),
+      khong_khop: ves.flatMap((v) => v.khong_khop), loi: ves.flatMap((v) => v.loi),
+    };
+  }
+  return out;
+}
+
 const ngayNgan = (iso: string) => { const d = iso.split('-'); return `${d[2]}/${d[1]}`; };
 
 function chiTietKetQua(r: TabCmdResult): string[] {

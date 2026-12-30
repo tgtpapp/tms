@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hintTuCau, ngayTrongCau, tabCmdResultText } from '../../src/lib/tabCommandDate.ts';
+import { gopKetQuaNhieuNgay, hintTuCau, ngayTrongCau, tabCmdResultText } from '../../src/lib/tabCommandDate.ts';
 
 const TODAY = '2026-12-14';
 
@@ -61,4 +61,42 @@ test('ngày tương lai giữ chuyến vắng khỏi snapshot không được b�
   assert.match(text, /^Lịch ngày/);
   assert.match(text, /không tự hủy các chuyến chỉ vì vắng khỏi snapshot/);
   assert.doesNotMatch(text, /Lỗi:/);
+});
+
+// ---------------------------------------------------------------- Gom kết quả nhiều ngày:
+// câu không ghi ngày đọc hôm nay + ngày mai; ngày chưa có lịch không được nuốt
+// mất ngày đã đọc được, và lỗi một ngày không được báo thành công chung.
+test('gom hai ngày: cộng số liệu, ngày tương lai chưa có lịch vào ngay_chua', () => {
+  const gop = gopKetQuaNhieuNgay([
+    ketQua({ moi: 2, da_co: 1 }),
+    ketQua({ ngay: '2026-12-15', chua_co_lich: true, khong_huy: true }),
+  ]);
+  assert.equal(gop.so_ngay, 2);
+  assert.equal(gop.ngay, TODAY);
+  assert.equal(gop.ngay_den, '2026-12-15');
+  assert.deepEqual(gop.ngay_chua, ['2026-12-15']);
+  assert.ok(!gop.chua_co_lich);
+  assert.equal(gop.moi, 2);
+  const text = tabCmdResultText(gop);
+  assert.match(text, /^Lịch 2 ngày từ 14\/12 đến 15\/12: thêm mới 2 chuyến/);
+  assert.match(text, /Chưa có lịch, bỏ qua: 15\/12\./);
+});
+
+test('gom hai ngày đều chưa có lịch: báo chưa xếp lịch, không báo thêm mới', () => {
+  const gop = gopKetQuaNhieuNgay([
+    ketQua({ chua_co_lich: true }),
+    ketQua({ ngay: '2026-12-15', chua_co_lich: true }),
+  ]);
+  assert.equal(gop.chua_co_lich, true);
+  assert.match(tabCmdResultText(gop), /^Vexere chưa xếp lịch các ngày từ 14\/12 đến 15\/12, bỏ qua\./);
+});
+
+test('một ngày có lỗi trong lượt gom: dòng đầu vẫn là CHƯA HOÀN TẤT', () => {
+  const gop = gopKetQuaNhieuNgay([
+    ketQua({ moi: 1 }),
+    ketQua({ ngay: '2026-12-15', loi: ['Không xác nhận được kết quả đồng bộ'] }),
+  ]);
+  assert.equal(gop.loi.length, 1);
+  const text = tabCmdResultText(gop);
+  assert.match(text, /^Đồng bộ lịch 2 ngày từ 14\/12 đến 15\/12 CHƯA HOÀN TẤT/);
 });

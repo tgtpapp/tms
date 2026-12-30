@@ -15,9 +15,9 @@ import {
   type FanpageStatus, type PendingInbox,
 } from '../lib/messenger';
 import {
-  docTrangThaiMay, hintTuCau, isLamMoiRequest, isVexereTabRequest, mayKhongTrucText, runTabCommand,
+  docTrangThaiMay, gopKetQuaNhieuNgay, hintTuCau, isLamMoiRequest, isVexereTabRequest, mayKhongTrucText, ngayTiepTheo, runTabCommand,
   TAB_LAM_MOI_TIMEOUT_TEXT, TAB_TIMEOUT_TEXT, tabCmdResultText, tabCmdStatusText,
-  type TabCmdKind, type TrangThaiMay,
+  type TabCmdKind, type TabCmdResult, type TrangThaiMay,
 } from '../lib/tabCommand';
 import { TAB_EXT_DOWNLOAD } from '../lib/tabBridge';
 import { primeLiveAudio } from '../lib/liveAudio';
@@ -363,12 +363,33 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
       // Câu "làm mới tab Vexere" do người dùng gõ cũng chạy như nút bấm
       const loai: TabCmdKind = kind === 'lam_moi_tab' || (isLamMoiRequest(text) && !isVexereTabRequest(text)) ? 'lam_moi_tab' : 'doc_lich_tab';
       const hetGio = loai === 'lam_moi_tab' ? TAB_LAM_MOI_TIMEOUT_TEXT : TAB_TIMEOUT_TEXT;
-      const r = await runTabCommand(
-        loai === 'lam_moi_tab' ? 'vexere' : hintTuCau(text),
-        (st) => patch(slot, (m) => ({ ...m, text: tabCmdStatusText(st) })),
-        (late) => setMsgs((prev) => [...prev, { id: uid(), role: 'assistant', text: late }]),
-        loai,
-      );
+      const onLateTab = (late: string) => setMsgs((prev) => [...prev, { id: uid(), role: 'assistant', text: late }]);
+      const onStatusTab = (st: Parameters<Parameters<typeof runTabCommand>[1]>[0]) => patch(slot, (m) => ({ ...m, text: tabCmdStatusText(st) }));
+      const hint = loai === 'lam_moi_tab' ? 'vexere' : hintTuCau(text);
+      let r: Awaited<ReturnType<typeof runTabCommand>>;
+      if (loai === 'doc_lich_tab' && hint === 'vexere') {
+        // Câu không ghi ngày: đọc hôm nay và ngày mai theo tuần tự (mỗi ngày một lệnh
+        // trên hàng đợi, máy văn phòng tự chuyển ngày tab giữa hai lệnh), rồi gom kết quả.
+        const cacNgay: TabCmdResult[] = [];
+        const loiNgay: string[] = [];
+        let loiDau: string | null = null;
+        const danhSachNgay = ngayTiepTheo(2);
+        for (const [i, d] of danhSachNgay.entries()) {
+          if (i > 0) patch(slot, (m) => ({ ...m, text: `Đã đọc xong ngày ${danhSachNgay[0]?.slice(8)}/${danhSachNgay[0]?.slice(5, 7)}, đang đọc ngày ${d.slice(8)}/${d.slice(5, 7)}…` }));
+          const rr = await runTabCommand(`vexere ngay:${d}`, onStatusTab, onLateTab, loai);
+          if (rr.ok) cacNgay.push(rr.result);
+          else { loiDau ??= rr.error; loiNgay.push(`Ngày ${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}: ${rr.error}`); }
+        }
+        if (cacNgay.length) {
+          const gop = gopKetQuaNhieuNgay(cacNgay);
+          if (loiNgay.length) gop.loi = [...gop.loi, ...loiNgay];
+          r = { ok: true, result: gop };
+        } else {
+          r = { ok: false, error: loiDau ?? 'Không đọc được lịch Vexere.' };
+        }
+      } else {
+        r = await runTabCommand(hint, onStatusTab, onLateTab, loai);
+      }
       if (r.ok) {
         patch(slot, (m) => ({ ...m, text: loai === 'lam_moi_tab' ? 'Đã làm mới tab Vexere trên máy văn phòng. Giờ gửi lại lệnh lấy lịch.' : tabCmdResultText(r.result) }));
       } else {

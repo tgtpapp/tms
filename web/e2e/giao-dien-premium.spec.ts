@@ -73,10 +73,20 @@ test.describe('Giao diện Premium Enterprise', () => {
         const idleIcon = page.locator('.shell .side-link:not(.on) .tms-menu-icon');
         const activeIcon = page.locator('.shell .side-link.on .tms-menu-icon');
         if (mode === 'premium') {
-          const tokens = await page.evaluate(() => ({
-            muted: getComputedStyle(document.documentElement).getPropertyValue('--muted').trim(),
-            primary: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(),
-          }));
+          const tokens = await page.evaluate(() => {
+            const resolve = (value: string) => {
+              const probe = document.createElement('span');
+              probe.style.cssText = 'position:absolute;visibility:hidden;color:' + value;
+              document.body.append(probe);
+              const color = getComputedStyle(probe).color;
+              probe.remove();
+              return color;
+            };
+            return {
+              muted: resolve('var(--muted)'),
+              primary: resolve('var(--primary)'),
+            };
+          });
           await expect.poll(() => idleIcon.evaluate((el) => getComputedStyle(el).color)).toBe(tokens.muted);
           await expect.poll(() => activeIcon.evaluate((el) => getComputedStyle(el).color)).toBe(tokens.primary);
         }

@@ -17,6 +17,7 @@ set search_path = ''
 as $$
 declare
   v_result jsonb;
+  v_warnings jsonb;
   v_trip_id uuid;
   v_tid uuid := app.current_tenant_id();
   v_unlock_ids uuid[] := '{}'::uuid[];
@@ -94,6 +95,11 @@ begin
 
   -- Assign/update only schedule fields. import_schedule keeps all ticket,
   -- passenger, payment, shipment and ledger rows intact.
+  perform set_config(
+    'app.vexere_authoritative_sync',
+    case when lower(coalesce(p_src, 'vexere')) like '%vexere%' then 'on' else 'off' end,
+    true
+  );
   v_result := public.import_schedule(
     coalesce(p_rows, '[]'::jsonb),
     coalesce(p_src, 'Vexere'),
@@ -108,6 +114,22 @@ begin
      ) then
     raise exception 'Có dòng phân công lỗi; rollback toàn bộ đồng bộ Vexere: %', v_result
       using errcode = '23514';
+  end if;
+  if current_setting('app.vexere_authoritative_sync', true) = 'on' then
+    v_warnings := app.vexere_assignment_warnings(coalesce(p_rows, '[]'::jsonb), v_tid);
+    select coalesce(jsonb_agg(
+      case when w.warnings is not null
+        then jsonb_set(r, '{warnings}', coalesce(r -> 'warnings', '[]'::jsonb) || w.warnings, true)
+        else r end
+    ), '[]'::jsonb)
+    into v_result
+    from jsonb_array_elements(v_result) r
+    left join lateral (
+      select e -> 'warnings' as warnings
+      from jsonb_array_elements(v_warnings) e
+      where e ->> 'trip_id' = r ->> 'trip_id'
+      limit 1
+    ) w on true;
   end if;
 
   -- Soft-cancel according to Vexere. Keep trip_id, vehicle history, departure
@@ -363,6 +385,7 @@ declare
   v_created uuid[] := '{}'::uuid[];
   v_assignment_result jsonb := '[]'::jsonb;
   v_errors text;
+  v_warnings jsonb;
   x record;
   v_trip_id uuid;
   v_unlock_ids uuid[] := '{}'::uuid[];
@@ -557,6 +580,7 @@ begin
   -- import_schedule có cơ chế bắt lỗi từng dòng và trả ok=false.
   -- Bắt buộc kiểm tra kết quả rồi raise exception để rollback cả những dòng đã ghi trước đó.
   if jsonb_array_length(v_all_rows) > 0 then
+    perform set_config('app.vexere_authoritative_sync', 'on', true);
     v_assignment_result := public.import_schedule(v_all_rows, 'Tab Vexere', '{}'::uuid[]);
     if v_assignment_result is null or jsonb_typeof(v_assignment_result) is distinct from 'array' then
       raise exception 'RPC nhập phân công trả về dữ liệu không hợp lệ; rollback toàn bộ ngày' using errcode = '23514';
@@ -576,6 +600,20 @@ begin
     if jsonb_array_length(v_assignment_result) <> jsonb_array_length(v_all_rows) then
       raise exception 'Kết quả xếp xe/lái không đủ số dòng; rollback toàn bộ ngày' using errcode = '23514';
     end if;
+    v_warnings := app.vexere_assignment_warnings(v_all_rows, v_tid);
+    select coalesce(jsonb_agg(
+      case when w.warnings is not null
+        then jsonb_set(r, '{warnings}', coalesce(r -> 'warnings', '[]'::jsonb) || w.warnings, true)
+        else r end
+    ), '[]'::jsonb)
+    into v_assignment_result
+    from jsonb_array_elements(v_assignment_result) r
+    left join lateral (
+      select e -> 'warnings' as warnings
+      from jsonb_array_elements(v_warnings) e
+      where e ->> 'trip_id' = r ->> 'trip_id'
+      limit 1
+    ) w on true;
   end if;
 
   -- Hủy mềm theo Vexere nhưng giữ nguyên vé, ghế, thanh toán, phiếu gửi và lịch sử.

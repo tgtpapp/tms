@@ -54,27 +54,9 @@ if (missingPacks.length) { console.error('AI artwork pack definitions missing:',
 if (packModes.get('ai-glassy-pastel') !== 'glass') { console.error('AI Glassy Pastel must use the glass material renderer.'); process.exit(1); }
 if (packModes.get('ai-3d-realistic') !== 'realistic') { console.error('AI 3D Realistic must use its dedicated realistic material renderer.'); process.exit(1); }
 
-// The 10-pack investor board is a runtime sprite for the 5 core glyphs (50 pack/glyph tiles).
-const referenceSpritePath = 'public/assets/ai-icon-artwork/investor-reference.png';
-let referenceSprite;
-try { referenceSprite = readFileSync(referenceSpritePath); } catch {
-  console.error('Investor reference sprite is missing from the public runtime assets.');
-  process.exit(1);
-}
-const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-const validPng = referenceSprite.length >= 24 && referenceSprite.subarray(0, 8).equals(pngSignature);
-const spriteWidth = validPng ? referenceSprite.readUInt32BE(16) : 0;
-const spriteHeight = validPng ? referenceSprite.readUInt32BE(20) : 0;
-if (!validPng || spriteWidth !== 1536 || spriteHeight !== 1024) {
-  console.error(`Investor reference sprite must be a valid 1536x1024 PNG; received ${validPng ? `${spriteWidth}x${spriteHeight}` : 'invalid PNG data'}.`);
-  process.exit(1);
-}
-const referenceMapBody = artworkSource.match(/const REFERENCE_TILE_CENTERS[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? '';
-const referencePacks = [...referenceMapBody.matchAll(/^\s*'([^']+)': \[(.*)\],?$/gm)];
-const referenceMap = new Map(referencePacks.map((m) => [m[1], [...m[2].matchAll(/\[\d+,\d+\]/g)].length]));
-const missingReferenceTiles = expectedPacks.filter((id) => referenceMap.get(id) !== 5);
-if (missingReferenceTiles.length) {
-  console.error('Investor artwork sprite must map exactly five core glyphs for each pack:', missingReferenceTiles.join(', '));
+// Reference boards are never runtime artwork. Only independently authored local raster files may override the temporary vector preview.
+if (artworkSource.includes('REFERENCE_SPRITE') || artworkSource.includes('REFERENCE_TILE_CENTERS') || artworkSource.includes('data-investor-artwork')) {
+  console.error('Crop-based reference-board artwork is forbidden in the runtime icon renderer.');
   process.exit(1);
 }
 

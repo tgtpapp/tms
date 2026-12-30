@@ -102,8 +102,8 @@ select throws_ok(format('select public.assign_trip(%L, %L, %L, null, null, %L)',
     (select v from t.ids where k = 'T6'), (select v from t.ids where k = 'X2'), (select v from t.ids where k = 'D2'), 'x'),
   '42501', null, 'Ngoài nhập lịch: chuyến đã xuất bến vẫn khóa sửa');
 
--- ---------------------------------------------------------------- 3) Gỡ xe chồng giờ CHỈ trong p_scope, và chỉ chuyến CHƯA xuất bến
--- T6 (06:30–09:30, đã xuất bến) giữ X1. Chuyến T7 (07:00–10:00, chưa xuất bến) giữ X2.
+-- ---------------------------------------------------------------- 3) Xung đột xe là cảnh báo; Vexere không tự gỡ phân công chuyến khác
+-- T6 (06:30–09:30, đã xuất bến) giữ X1. Chuyến T7 (07:00–10:00) giữ X2 dù chồng giờ với T16.
 reset role;
 insert into public.trips (tenant_id, route_id, direction, service_date, depart_at, arrive_at, vehicle_id, status)
 values ((select v from t.ids where k = 'A'), (select v from t.ids where k = 'R'), 'di', app.local_today() + 3,
@@ -133,7 +133,7 @@ select ok(exists (
     and conflicting_trip_id = (select v from t.ids where k = 'T7')
     and conflict_type = 'vehicle'
 ), 'Ghi audit xung đột xe mà không gỡ phân công ngoài batch');
--- (a) KHÔNG gửi p_scope: Vexere dời T16 sang 08:00–11:00 và gán X2 (X2 đang ở T7 chồng giờ) ⇒ dòng báo lỗi
+-- (a) Không gửi p_scope: Vexere vẫn áp dụng giờ/xe, không dọn phân công T7 ngoài snapshot.
 select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
     public.import_schedule(jsonb_build_array(jsonb_build_object(
       'trip_id', (select v from t.ids where k = 'T16'),
@@ -143,10 +143,10 @@ select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
   true, 'Không truyền p_scope: RPC tự suy ra tuyến từ các chuyến trong lô và gỡ xung đột cùng tuyến');
 select is(to_char((select depart_at from public.trips where id = (select v from t.ids where k = 'T16')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
   '08:00', 'Chuyến được đồng bộ theo giờ Vexere khi scope được suy ra');
-select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')), null,
-  'Tự gỡ xe chồng giờ ở chuyến cùng tuyến chưa xuất bến');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')),
+  (select v from t.ids where k = 'X2'), 'Không tự gỡ xe của chuyến T7 ngoài snapshot Vexere');
 
--- (b) CÓ p_scope: gỡ X2 khỏi T7 (chưa xuất bến, cùng tuyến đã đọc) rồi xếp X2 cho T16
+-- (b) Có p_scope tuyến nguồn: vẫn chỉ ghi T16, không dùng scope để gỡ X2 khỏi T7.
 select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
     public.import_schedule(jsonb_build_array(jsonb_build_object(
       'trip_id', (select v from t.ids where k = 'T16'),
@@ -157,8 +157,8 @@ select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
   true, 'Có p_scope: xếp được (đã gỡ xe chồng giờ)');
 select is(to_char((select depart_at from public.trips where id = (select v from t.ids where k = 'T16')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
   '08:00', 'Chuyến dời theo giờ Vexere');
-select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')), null,
-  'Gỡ xe chồng giờ ở chuyến CHƯA xuất bến (Vexere là chuẩn)');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')),
+  (select v from t.ids where k = 'X2'), 'Có p_scope cũng không gỡ xe chuyến T7 ngoài snapshot');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T6')), (select v from t.ids where k = 'X1'),
   'KHÔNG gỡ xe của chuyến ĐÃ xuất bến (giữ lịch sử)');
 select is(to_char((select depart_at from public.trips where id = (select v from t.ids where k = 'T6')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),

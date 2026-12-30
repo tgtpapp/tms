@@ -1169,8 +1169,6 @@ insert into t.ids select 'T_DEPARTED', id from public.trips
 -- Attach a known vehicle so the test uses a seat that exists in its real layout.
 update public.trips set vehicle_id = (select v from t.ids where k = 'X1')
  where id = (select v from t.ids where k = 'T_DEPARTED');
-update public.trips set departed_at = depart_at + interval '5 minutes'
- where id = (select v from t.ids where k = 'T_DEPARTED');
 with b as (
   insert into public.bookings (tenant_id, code, created_by)
   values ((select v from t.ids where k = 'A'), 'VEXERE-DEPARTED-BOOKING',
@@ -1194,6 +1192,9 @@ values (
   0, 1, 100000, 'giu', now() + interval '5 minutes',
   '00000000-0000-0000-0000-0000000000b1'
 );
+-- Seed the ticket while the trip is still open, then simulate its departure.
+update public.trips set departed_at = depart_at + interval '5 minutes'
+ where id = (select v from t.ids where k = 'T_DEPARTED');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(

@@ -217,7 +217,13 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       else if (driverAmbiguous) r.st = `Tên lái xe ${it.lai} khớp nhiều hồ sơ; cần chọn đúng nhân sự`;
       else if (src === 'lịch Vexere' && it.xacNhanHuy) {
         if (trip) { r.ok = true; r.del = true; r.st = 'Vexere xác nhận Hủy: cập nhật trạng thái chuyến, giữ nguyên vé / hàng / lịch sử'; r.tone = 'warn'; }
-        else if (goneMatch.value) { r.ok = true; r.same = true; r.st = 'Chuyến đã Hủy đúng theo Vexere'; r.tone = 'muted'; }
+        else if (goneTrip) {
+          const sourceMatches = hhmm(goneTrip.depart_at) === it.gio
+            && (!v || goneTrip.vehicle_id === v.id)
+            && (!e || d1?.staff_id === e.id);
+          if (sourceMatches) { r.ok = true; r.same = true; r.st = 'Chuyến đã Hủy và khớp trạng thái/xe/lái Vexere'; r.tone = 'muted'; }
+          else { r.ok = false; r.blocked = true; r.st = 'BLOCKED: chuyến đã Hủy trong TMS nhưng giờ/xe/lái khác Vexere; cần Vexere mở lại hoặc mã chuyến ổn định để đồng bộ đúng'; r.tone = 'bad'; }
+        }
         else { r.ok = false; r.blocked = true; r.st = 'BLOCKED: Vexere ghi Hủy nhưng TMS không có chuyến trùng giờ; cần mã chuyến ổn định, không ghép gần nhất'; r.tone = 'bad'; }
       }
       else if ((it.bks && !vOk) || (it.lai && !eOk)) r.st = `Có ${[it.bks && !vOk && 'xe', it.lai && !eOk && 'lái xe'].filter(Boolean).join(', ')} không khớp danh sách, nhập tay`;

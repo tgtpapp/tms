@@ -185,7 +185,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       else if (driverAmbiguous) r.st = `Tên lái xe ${it.lai} khớp nhiều hồ sơ; cần chọn đúng nhân sự`;
       else if (src === 'lịch Vexere' && it.xacNhanHuy) {
         if (trip) { r.ok = true; r.del = true; r.st = 'Vexere xác nhận Hủy: cập nhật trạng thái chuyến, giữ nguyên vé / hàng / lịch sử'; r.tone = 'warn'; }
-        else { r.ok = true; r.same = true; r.st = goneMatch.value ? 'Chuyến đã Hủy đúng theo Vexere' : 'Vexere xác nhận Hủy; TMS chưa có chuyến tương ứng'; r.tone = 'muted'; }
+        else { r.ok = !!goneMatch.value; r.same = !!goneMatch.value; r.st = goneMatch.value ? 'Chuyến đã Hủy đúng theo Vexere' : 'Vexere xác nhận Hủy; TMS chưa có chuyến tương ứng, không tạo chuyến mới'; r.tone = 'muted'; }
       }
       else if ((it.bks && !vOk) || (it.lai && !eOk)) r.st = `Có ${[it.bks && !vOk && 'xe', it.lai && !eOk && 'lái xe'].filter(Boolean).join(', ')} không khớp danh sách, nhập tay`;
       else if (!it.bks || !it.lai) {
@@ -492,7 +492,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   }, [autoApplyEnabled, P, base, src, tripLoading, loadError, busy, rows, day]);
   const nSame = rows.filter((r) => r.same).length;
   const nDiff = rows.filter((r) => r.ok && r.trip && !r.same && !r.del).length;
-  const nNew = rows.filter((r) => r.ok && !r.trip && !r.reopen).length;
+  const nNew = rows.filter((r) => r.ok && !r.trip && !r.reopen && !r.del && !r.same).length;
   const nBad = rows.filter((r) => !r.ok && r.tone === 'bad').length;
   const nDel = rows.filter((r) => r.del).length;
   const nUnassigned = rows.filter((r) => r.ok && r.unassigned).length;

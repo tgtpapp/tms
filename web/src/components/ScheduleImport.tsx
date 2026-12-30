@@ -444,6 +444,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         const baseTrip = r.trip ?? r.reopen ?? null;
         const sourceDepartAt = new Date(`${r.ngay}T${r.gio}:00+07:00`);
         const durationMs = baseTrip ? Date.parse(baseTrip.arrive_at) - Date.parse(baseTrip.depart_at) : NaN;
+        if (src === 'lịch Vexere' && baseTrip
+            && (!Number.isFinite(sourceDepartAt.getTime()) || !Number.isFinite(durationMs) || durationMs <= 0)) {
+          throw new Error('Không xác định được thời lượng chuyến cũ để cập nhật giờ Vexere; dòng này được giữ nguyên');
+        }
         plan.push({ trip_id: tripId, route_id: routeId, direction: r.route.dir, vehicle_id: vehId, driver1: empId,
           ...(baseTrip && Number.isFinite(sourceDepartAt.getTime()) && Number.isFinite(durationMs) && durationMs > 0
             ? { depart_at: sourceDepartAt.toISOString(), arrive_at: new Date(sourceDepartAt.getTime() + durationMs).toISOString() }
@@ -564,7 +568,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     setBusy(null);
     const done = errs.length
       ? writeCommitted && !assignmentUnconfirmed
-        ? `ĐÃ CẬP NHẬT MỘT PHẦN: ${successN}/${plan.length} phân công thành công, ${failedN} dòng cần xử lý${del ? `, đã hủy ${del} chuyến theo nguồn` : ''}.`
+        ? `ĐÃ CẬP NHẬT MỘT PHẦN: ${successN}/${attemptedN} phân công thành công, ${failedN} dòng cần xử lý${del ? `, đã hủy ${del} chuyến theo nguồn` : ''}.`
         : writeCommitted
           ? 'RPC đã ghi một phần nhưng bước đọc xác nhận bị lỗi; dữ liệu có thể đã được ghi. Tải lại lịch và đối chiếu trước khi thử lại.'
           : assignmentUnconfirmed

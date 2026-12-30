@@ -1149,7 +1149,9 @@ insert into t.ids select 'T8', id from public.trips
    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '08:00';
 select lives_ok(format('select public.import_schedule(%L, %L)',
   jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T7'),
-    'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D2'))),
+    'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D2'),
+    'depart_at', (app.local_today() + 3 + time '07:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+    'arrive_at', (app.local_today() + 3 + time '10:00')::timestamp at time zone 'Asia/Ho_Chi_Minh')),
   'lịch Vexere'), 'Xếp chuyến nền 07:00 bằng xe X1');
 select lives_ok($$ select public.import_schedule_atomic(
   jsonb_build_array(jsonb_build_object(

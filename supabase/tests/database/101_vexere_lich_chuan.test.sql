@@ -70,7 +70,7 @@ select lives_ok(format('select public.import_schedule(%L, %L)',
   'Xếp chuyến 06:00 (X1 + Lái Một)');
 select lives_ok($$ insert into public.shipments
   (tenant_id, code, trip_id, service_date, to_stop_id, description, fee, fee_payer,
-   fee_paid_at, cod_amount, cod_collected_at, cod_paid_out_at)
+   fee_paid_at, cod_amount, cod_collected_at, cod_paid_out_at, request_id)
   values (
     (select v from t.ids where k = 'A'),
     'VEXERE-SHIP-T6',
@@ -1130,6 +1130,9 @@ select is((select cod_paid_out_at from public.shipments where code = 'VEXERE-SHI
 select is((select shipment_id from public.ledger_transactions where note = 'VEXERE-T6-LEDGER-REFERENCE'),
   (select id from public.shipments where code = 'VEXERE-SHIP-T6'),
   'Đổi giờ/Hủy chuyến không xóa hoặc đổi liên kết sổ cái của phiếu gửi');
+select is((select request_id from public.shipments where code = 'VEXERE-SHIP-T6'),
+  '99999999-9999-9999-9999-999999999991'::uuid,
+  'Đổi giờ/Hủy chuyến không làm mất idempotency/webhook reference của phiếu gửi');
 
 select * from finish();
 rollback;

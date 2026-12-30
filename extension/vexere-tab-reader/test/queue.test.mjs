@@ -58,7 +58,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (u.pathname.startsWith('/rest/v1/rpc/')) {
     const fn = u.pathname.split('/').pop(); rpcs.push(fn);
     if (fn === 'add_extra_trip') return json(`new-${++extra}`);
-    if (fn === 'sync_vexere_day') {
+    if (fn === 'sync_vexere_day_scoped') {
       const add = body.p_adds?.[0];
       if (add) {
         syncedTrip = { id: 'new-1', route_id: add.route_id, direction: add.direction, depart_at: new Date(`${body.p_service_date}T${add.depart_time}:00+07:00`).toISOString(), arrive_at: new Date(Date.parse(`${body.p_service_date}T${add.depart_time}:00+07:00`) + 7200000).toISOString(), vehicle_id: add.vehicle_id, status: 'mo', departed_at: null };
@@ -105,7 +105,7 @@ s = await q.signIn('thinh-phat', '0901234567', 'dung');
 store.__pending = true; patches.length = 0; rpcs.length = 0;
 await q.tick();
 const fin = patches.find((p) => p.body.status === 'xong');
-assert.ok(fin, 'phải ghi xong; patches=' + JSON.stringify(patches) + '; log=' + JSON.stringify(store.lastLog)); assert.equal(fin.body.result.moi, 1); assert.ok(rpcs.includes('sync_vexere_day'));
+assert.ok(fin, 'phải ghi xong; patches=' + JSON.stringify(patches) + '; log=' + JSON.stringify(store.lastLog)); assert.equal(fin.body.result.moi, 1); assert.ok(rpcs.includes('sync_vexere_day_scoped'));
 assert.ok(patches.some((p) => p.body.status === 'dang_xu_ly' && p.body.claimed_by === 'u1'));
 ok('nhận lệnh → đang xử lý → xong với kết quả');
 

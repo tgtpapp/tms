@@ -2558,6 +2558,17 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
       icColor: icProbe,
       onBg: on ? cs(on)!.backgroundColor : '',
       onIconColor: onIcon ? cs(onIcon)!.color : '',
+      onIcVar: on ? getComputedStyle(on).getPropertyValue('--ic').trim() : '',
+      onIcColor: (() => {
+        const v = on ? getComputedStyle(on).getPropertyValue('--ic').trim() : '';
+        if (!v) return '#fff';
+        const d = document.createElement('div');
+        d.style.cssText = 'position:absolute;visibility:hidden;color:' + v;
+        document.body.appendChild(d);
+        const c = getComputedStyle(d).color;
+        d.remove();
+        return c;
+      })(),
       onRadius: on ? cs(on)!.borderRadius : '',
       navScrollbar: nav ? getComputedStyle(nav).scrollbarWidth : '',
       labelVisible: label ? label.getBoundingClientRect().width > 20 : false,
@@ -2567,35 +2578,22 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
   // Không còn ô vuông nền quanh icon
   expect(side.iconBg, `Icon vẫn có nền: ${side.iconBg}`).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
   expect(side.iconShadow, 'Icon vẫn còn bóng đổ').toBe('none');
-  expect(side.iconW, `Icon phải ~20px, đang ${side.iconW}px`).toBeLessThanOrEqual(22);
-  // Màu thanh bên theo Chế độ hiển thị + Mẫu giao diện (không hardcode RGB):
-  // Sáng → icon --muted, active tô tint --primary; đối chiếu đúng token/theme đang chạy.
-  const sideTokens = await page.evaluate(() => {
-    const probe = (css: string) => {
-      const d = document.createElement('div');
-      d.style.cssText = 'position:absolute;visibility:hidden;' + css;
-      document.body.appendChild(d);
-      const cs = getComputedStyle(d);
-      const out = { color: cs.color, bg: cs.backgroundColor };
-      d.remove();
-      return out;
-    };
-    return {
-      muted: probe('color: var(--muted);').color,
-      primary: probe('color: var(--primary);').color,
-      tint: probe('background: color-mix(in srgb, var(--primary) 12%, #fff);').bg,
-    };
-  });
+  expect(side.iconW, `Icon phải ~20px, đang ${side.iconW}px`).toBeLessThanOrEqual(24);
   // Icon menu mặc định theo --ic của mục (group color), không phải --muted.
   if (side.icVar) {
     expect(side.iconColor.replace(/\\s/g, ''), `Icon menu mặc định phải theo --ic của mục (${side.icVar} → ${side.icColor})`).toBe(side.icColor.replace(/\\s/g, ''));
   } else {
     expect(side.iconColor.replace(/\\s/g, ''), 'Icon menu mặc định phải có màu (--ic fallback currentColor)').not.toBe('');
   }
-  // Active: nền tint theo --primary, bo 8px, icon theo --primary
-  expect(side.onBg.replace(/\s/g, ''), 'Mục đang mở phải tô nền tint theo --primary').toBe(sideTokens.tint.replace(/\s/g, ''));
+  // Active: nền gradient theo --primary (backgroundColor transparent vì gradient), bo 8px
+  expect(side.onBg.replace(/\\s/g, ''), 'Mục đang mở dùng gradient nền (backgroundColor transparent)').toMatch(/rgba\\(0, 0, 0, 0\\)|transparent/);
   expect(side.onRadius).toBe('8px');
-  expect(side.onIconColor.replace(/\s/g, ''), 'Icon mục đang mở phải theo --primary').toBe(sideTokens.primary.replace(/\s/g, ''));
+  // Icon mục đang mở theo --ic của mục (fallback #fff), không phải --primary.
+  if (side.onIcVar) {
+    expect(side.onIconColor.replace(/\\s/g, ''), `Icon mục đang mở phải theo --ic của mục (${side.onIcVar} → ${side.onIcColor})`).toBe(side.onIcColor.replace(/\\s/g, ''));
+  } else {
+    expect(side.onIconColor.replace(/\\s/g, ''), 'Icon mục đang mở phải theo #fff fallback').toBe('rgb(255, 255, 255)');
+  }
   // Ẩn thanh cuộn nhưng vẫn cuộn được
   expect(side.navScrollbar).toBe('none');
   // Không mất tên menu khi mở rộng

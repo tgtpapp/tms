@@ -1124,6 +1124,18 @@ select throws_ok($select public.import_schedule_atomic_auto(
   ))
 )$, '22023', 'Snapshot Vexere phải thuộc đúng một ngày dịch vụ đã xác minh',
   'Vexere auto import rejects mixed service dates before any write');
+select throws_ok($select public.import_schedule_atomic_auto(
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T16'),
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 've',
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', (select v from t.ids where k = 'D1')
+  )),
+  'lịch Vexere', '{}'::uuid[], '{}'::uuid[], '{}'::uuid[], null,
+  '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb
+)$, 'P0002', 'Dòng Vexere không khớp chính xác tenant/ngày/tuyến/chiều của chuyến TMS',
+  'Vexere auto import rejects a trip whose route direction does not match its source identity');
 reset role;
 
 

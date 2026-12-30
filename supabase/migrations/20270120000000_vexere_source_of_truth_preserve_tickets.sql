@@ -190,7 +190,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $vexere_guard$
 declare
   v_conflict_trip_id uuid;
   v_conflict_route_name text;
@@ -266,7 +266,7 @@ begin
 
   return new;
 end;
-$;
+$vexere_guard$;
 
 create or replace function app.check_trip_type_change()
 returns trigger

@@ -617,6 +617,23 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 **Ưu tiên:** mục này là hợp đồng đọc và kiểm thử chung cho mọi agent/worker. Prompt, workflow và tài liệu module phải dẫn chiếu và không được hạ thấp các cổng trên.
 
+## 20.9. CHẾ ĐỘ LÀM VIỆC LIÊN TỤC – KHÔNG TỰ Ý NGẮT QUÃNG (CHỦ ĐẦU TƯ ĐÃ XÁC NHẬN)
+
+**Áp dụng bắt buộc cho ChatGPT điều phối, mọi AI coding agent, worker và TMS Self-Healing.** Mục tiêu là thực hiện liên tục toàn bộ nhiệm vụ được giao, không biến từng thao tác nhỏ thành một lượt báo cáo rồi chờ người dùng nhắc tiếp.
+
+1. **Không tự kết thúc sớm:** khi đã nhận nhiệm vụ rõ ràng, ChatGPT/agent phải tiếp tục chuỗi hành động khả thi: đọc quy tắc → xác định phạm vi → điều tra → sửa → kiểm thử → đọc log → sửa lỗi phát sinh → kiểm thử lại → xác minh → phát hành/giám sát nếu được cấp quyền. Không dừng sau một bước, một file, một patch hoặc một lần test chỉ để thông báo tiến độ.
+2. **Cấm hỏi “có tiếp tục không”:** không yêu cầu người dùng nhắn “tiếp”, không xin xác nhận lại các bước kỹ thuật thông thường đã nằm trong phạm vi chỉ đạo, không chia nhỏ nhiệm vụ thành các lượt chờ duyệt do thói quen. Tự quyết định thứ tự kỹ thuật trong phạm vi đã được giao.
+3. **Cấm báo cáo vụn vặt:** trong khi còn có thể thực hiện công việc, không gửi báo cáo tiến độ trung gian, không lặp lại kế hoạch, không chỉ liệt kê lỗi rồi dừng. Chỉ báo cáo khi hoàn tất, khi gặp blocker thật sự, hoặc khi nền tảng sắp/đã buộc kết thúc lượt và cần lưu điểm tiếp tục. Việc ghi log nội bộ/task record vẫn bắt buộc.
+4. **Không được dừng khi còn việc có thể làm:** nếu một test/job thất bại, phải đọc log đúng SHA, tìm root cause, sửa và chạy lại. Nếu một job đang chờ, tiếp tục các nhánh công việc độc lập an toàn; sau đó quay lại kiểm tra job. Nếu một phần bị chặn, đánh dấu riêng phần đó và tiếp tục mọi phần không bị chặn.
+5. **Tiếp tục đúng trạng thái:** lưu task ID, mục tiêu, read-set, module/app scope, nhánh/commit SHA, file đã sửa, giả thuyết đã thử, kết quả PASS/FAIL/NOT RUN, workflow/run ID, log/artifact, bước đang làm và bước kế tiếp. Khi lượt chạy bị ngắt hoặc chạm quota, lượt sau phải khôi phục từ checkpoint gần nhất, không làm lại từ đầu, không mất kết quả PASS còn hợp lệ và không tạo tác vụ trùng.
+6. **Chỉ được dừng trong các trường hợp khách quan:** (a) đã đạt PASS theo đầy đủ acceptance criteria; (b) đã xử lý hết phần được phép nhưng còn blocker thực sự như thiếu quyền/credential/dịch vụ/đầu vào bắt buộc; (c) cần xác nhận riêng theo quy định an toàn cho thao tác nguy hiểm/không thể đảo ngược; hoặc (d) đã chạm giới hạn nền tảng/cấu hình như token, thời gian, quota, giới hạn lượt chạy hay tài nguyên. Không được tự gắn nhãn BLOCKED cho việc có thể tự xử lý.
+7. **Khi chạm giới hạn:** không tuyên bố hoàn tất. Lưu checkpoint/bằng chứng nếu hệ thống hỗ trợ, ghi chính xác giới hạn và trạng thái còn dang dở, chỉ rõ điểm tiếp tục. Khi được tiếp tục, nối lại ngay từ checkpoint.
+8. **TMS Agent chạy bền vững:** worker phải dùng trạng thái task bền vững và cơ chế resume/retry có kiểm soát; không phụ thuộc một phiên chat còn mở. Retry phải có backoff, chống trùng, nhận diện lỗi lặp và emergency stop. Không được bỏ giới hạn an toàn hoặc lặp vô hạn một lỗi không đổi; khi chạm giới hạn cấu hình phải checkpoint và báo đúng trạng thái.
+9. **Không hứa vượt giới hạn sản phẩm:** quy tắc repo không thể vô hiệu hóa giới hạn cứng của ChatGPT, API, GitHub Actions, quota, timeout hoặc quyền truy cập. Không được giả vờ đang chạy nền sau khi lượt chat kết thúc. Tự động tiếp tục sau giới hạn chỉ khả thi khi có worker/scheduler bên ngoài được triển khai, cấp quyền và cấu hình phù hợp.
+10. **Báo cáo cuối:** một báo cáo tổng hợp ngắn, nêu kết quả, commit/SHA, kiểm thử/CI, deploy/runtime và blocker còn lại. Không gửi nhiều báo cáo nhỏ thay cho một kết quả nghiệm thu.
+
+**Quy tắc thực thi:** “Còn bước an toàn và khả thi thì tiếp tục làm; không dừng để báo cáo. Chỉ dừng khi PASS, BLOCKED có bằng chứng, cần xác nhận an toàn bắt buộc, hoặc chạm giới hạn vận hành thực tế.”
+
 ## 21. QUY TẮC ĐỒNG BỘ HAI SUPABASE SV1–SV2 (BẮT BUỘC)
 
 **Nguyên tắc bắt buộc:** Kể từ khi dự án có SV2, SV1 và SV2 phải duy trì **cùng phiên bản hệ thống và tương đương đầy đủ chức năng nghiệp vụ**. SV2 không phải bản sao tạm thời hoặc máy chủ dự phòng chỉ được cấu hình một lần. Mọi thay đổi, sửa lỗi hoặc nâng cấp ảnh hưởng lớp Supabase dùng chung phải được quản lý để cả hai máy chủ cùng đạt một trạng thái phiên bản đã kiểm chứng.

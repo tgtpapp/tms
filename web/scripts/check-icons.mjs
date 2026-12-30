@@ -56,6 +56,31 @@ if (wrongModes.length || packModes.size !== expectedModes.size) { console.error(
 if (missingPacks.length) { console.error('AI artwork pack definitions missing:', missingPacks.join(', ')); process.exit(1); }
 if (packModes.get('ai-glassy-pastel') !== 'glass') { console.error('AI Glassy Pastel must use the glass material renderer.'); process.exit(1); }
 if (packModes.get('ai-3d-realistic') !== 'realistic') { console.error('AI 3D Realistic must use its dedicated realistic material renderer.'); process.exit(1); }
+const requiredMaterialSignatures = [
+  ['ai-outline', /p\.mode === 'outline'/],
+  ['ai-solid', /p\.mode === 'solid'/],
+  ['ai-3d-realistic', /p\.mode === 'realistic'/],
+  ['ai-glassy-pastel', /p\.mode === 'glass'/],
+  ['ai-chrome-3d', /p\.mode === 'chrome'/],
+  ['ai-holographic', /p\.mode === 'holo'/],
+  ['ai-liquid-glass', /p\.mode === 'liquid'/],
+  ['ai-sculpted-ceramic', /p\.mode === 'ceramic'/],
+  ['ai-iridescent-titanium', /p\.mode === 'iridescent'/],
+  ['ai-soft-clay-3d', /p\.mode === 'clay'/],
+];
+const missingMaterialRenderers = requiredMaterialSignatures
+  .filter(([id, signature]) => !signature.test(artworkSource))
+  .map(([id]) => id);
+if (missingMaterialRenderers.length) {
+  console.error('Dedicated material rendering branch missing:', missingMaterialRenderers.join(', '));
+  process.exit(1);
+}
+if (!artworkSource.includes('clipPath id={uid+\'-silhouette\'}') ||
+    !artworkSource.includes('uid+\'-titanium-glow\'') ||
+    !artworkSource.includes('uid+\'-metal-ribbon\'')) {
+  console.error('Iridescent Titanium surface treatment is incomplete.');
+  process.exit(1);
+}
 
 // Composite-board crops are forbidden: every icon must resolve through standalone semantic artwork.
 if (/REFERENCE_SPRITE|REFERENCE_TILE_CENTERS|data-investor-artwork|investor-reference\.png/.test(artworkSource)) {

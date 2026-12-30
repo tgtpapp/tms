@@ -133,6 +133,9 @@ test("cron tick phải ghi heartbeat + chạy reconcile stale runs ở mọi tic
   const block = edgeFunction.slice(cronStart, edgeFunction.indexOf('const auth = req.headers.get("Authorization")'));
   assert.match(block, /platform_self_heal_cron_heartbeat_record/, "mọi tick phải ghi heartbeat (cron health = staleness)");
   assert.match(block, /platform_self_heal_runs_reconcile_stale/, "mọi tick phải chạy đối soát run tồn đọng");
+  assert.match(block, /if \(reconcileError\)/, "lỗi RPC reconcile phải làm tick thất bại, không được báo xanh giả");
+  assert.match(block, /heartbeatStartError/, "lỗi ghi heartbeat mở đầu phải được báo ra");
+  assert.match(block, /if \(partialRunsError\)/, "lỗi đọc scan resumable phải làm tick thất bại thay vì âm thầm bỏ qua");
   assert.match(block, /unknown_schedule_mode/, "schedule_mode lạ phải fail-closed (không rơi nhánh date_range vô chủ)");
   // Heartbeat phải ghi TRƯỚC mọi nhánh return theo lịch (disabled/outside_schedule)
   const heartbeatAt = block.indexOf("platform_self_heal_cron_heartbeat_record");

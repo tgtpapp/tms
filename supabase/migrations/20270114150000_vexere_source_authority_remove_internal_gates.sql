@@ -348,25 +348,10 @@ $$;
 
 
 
--- Vexere rows are authoritative for the complete assignment tuple. The current
--- parser only supplies driver1; never carry old driver2/assistant into the new source state.
-do $migration$
-declare
-  v_definition text;
-  v_old text := 'case when x.driver1 is null then null else v_old.d2 end, v_old.px';
-  v_new text := 'case when lower(coalesce(p_src, '''')) like ''%vexere%'' then null else case when x.driver1 is null then null else v_old.d2 end end, case when lower(coalesce(p_src, '''')) like ''%vexere%'' then null else v_old.px end';
-begin
-  select pg_catalog.pg_get_functiondef(
-    'public.import_schedule(jsonb, text, uuid[])'::regprocedure
-  ) into v_definition;
-  if position(v_old in v_definition) = 0 then
-    raise exception 'Không tìm thấy đoạn giữ lái phụ/phụ xe cũ trong import_schedule';
-  end if;
-  v_definition := replace(v_definition, v_old, v_new);
-  execute v_definition;
-end;
-$migration$;
-
+-- Vexere assignment tuple handling is already enforced by migration
+-- 20270113130000_manual_schedule_import_reject_unsaved_assignment.sql.
+-- Do not rewrite import_schedule here: that earlier migration has already
+-- changed its function body, so a second text-based replacement is stale.
 
 -- The separate auto-apply UI path uses import_schedule_atomic_auto(). For that
 -- transaction only, Vexere's reopen/cancel states win even when trips have tickets,

@@ -1,5 +1,8 @@
-import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { hasExactPermissionCoverage } from "../../functions/platform-tenant-provisioning/permission-coverage.ts";
+
+function assertEquals(actual: unknown, expected: unknown): void {
+  if (actual !== expected) throw new Error(`Expected ${expected}, received ${actual}`);
+}
 
 Deno.test("accepts exact permission coverage", () => {
   assertEquals(

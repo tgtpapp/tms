@@ -1109,7 +1109,7 @@ async function readActiveWorkflowRuns(workflowFile: string): Promise<Array<{ id:
     if (!response.ok) return null;
     const payload = await response.json() as { total_count?: number; workflow_runs?: Array<{ id: number; status: string; display_title?: string }> };
     const pageRuns = payload.workflow_runs ?? [];
-    if (typeof payload.total_count !== "number" || payload.total_count > pageRuns.length) return null;
+    if (typeof payload.total_count !== "number" || payload.total_count !== pageRuns.length) return null;
     runs.push(...pageRuns);
   }
   return runs;

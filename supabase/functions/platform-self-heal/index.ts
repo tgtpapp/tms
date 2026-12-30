@@ -1107,8 +1107,10 @@ async function readActiveWorkflowRuns(workflowFile: string): Promise<Array<{ id:
   for (const status of ["requested", "waiting", "queued", "in_progress"]) {
     const response = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflowFile}/runs?status=${status}&per_page=100`, { headers: ghHeaders });
     if (!response.ok) return null;
-    const payload = await response.json() as { workflow_runs?: Array<{ id: number; status: string; display_title?: string }> };
-    runs.push(...(payload.workflow_runs ?? []));
+    const payload = await response.json() as { total_count?: number; workflow_runs?: Array<{ id: number; status: string; display_title?: string }> };
+    const pageRuns = payload.workflow_runs ?? [];
+    if (typeof payload.total_count !== "number" || payload.total_count > pageRuns.length) return null;
+    runs.push(...pageRuns);
   }
   return runs;
 }
@@ -1671,9 +1673,33 @@ async function handleRequest(req: Request) {
     // Mọi lỗi sau mốc heartbeat phải được ghi lại thành `error:...` — nếu không,
     // evaluateCronHealth sẽ báo xanh giả trong khi tick thực chất đang hỏng (§30).
     try {
-    // Đối soát run tồn đọng chạy ở MỌI tick (idempotent): run pending quá hạn hoặc
-    // running mất tim đập worker → `failure` kèm bằng chứng; không bao giờ tự đặt success.
-    const { data: reconciled, error: reconcileError } = await service.rpc("platform_self_heal_runs_reconcile_stale");
+    // Đọc bằng chứng live trước khi reconcile: workflow có thể đang queued/waiting
+    // sau workflow_dispatch do concurrency group, dù run row đã quá 30 phút.
+    const [activeWorkerRuns, activeMainRuns, activeOpenCodeRuns] = await Promise.all([
+      readActiveWorkflowRuns(WORKFLOW),
+      readActiveWorkflowRuns("tms-main-self-heal.yml"),
+      readActiveWorkflowRuns(OPENCODE_WORKFLOW_FILE),
+    ]);
+    if (activeWorkerRuns === null || activeMainRuns === null || activeOpenCodeRuns === null) {
+      throw new Error("Không đọc đủ trạng thái GitHub SA05; bỏ qua reconcile để không đóng nhầm worker đang chờ.");
+    }
+    const activePendingRunIds = new Set<string>();
+    for (const item of [...activeWorkerRuns, ...activeMainRuns]) {
+      const match = / · ([0-9a-f-]{36})$/i.exec(item.display_title ?? "");
+      if (match && isUuid(match[1])) activePendingRunIds.add(match[1]);
+    }
+    const activeIssueNumbers = new Set<number>();
+    for (const item of activeOpenCodeRuns) {
+      const match = / · ([1-9][0-9]*)$/.exec(item.display_title ?? "");
+      const issueNumber = match ? Number(match[1]) : NaN;
+      if (Number.isSafeInteger(issueNumber) && issueNumber > 0) activeIssueNumbers.add(issueNumber);
+    }
+    // Đối soát run tồn đọng chạy ở MỌI tick (idempotent), nhưng không đóng pending
+    // run có worker GitHub active/queued tương ứng. Running stale vẫn theo heartbeat 90m.
+    const { data: reconciled, error: reconcileError } = await service.rpc("platform_self_heal_runs_reconcile_stale", {
+      p_active_pending_run_ids: [...activePendingRunIds],
+      p_active_issue_numbers: [...activeIssueNumbers],
+    });
     if (reconcileError) throw new Error("Không đối soát được run SA05 tồn đọng.");
 
     // Dọn slot chạy ở MỌI tick (trước các nhánh return theo lịch) để slot không bị kẹt

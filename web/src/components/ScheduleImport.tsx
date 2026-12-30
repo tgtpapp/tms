@@ -498,32 +498,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             if (savedCrew.error) throw new Error('RPC đã trả kết quả nhưng không đọc được tổ lái sau khi ghi: ' + savedCrew.error.message);
             const tripById = new Map((savedTrips.data ?? []).map((t) => [t.id, t]));
             const driverByTrip = new Map((savedCrew.data ?? []).filter((c) => c.active).map((c) => [c.trip_id, c.staff_id]));
-            const touchedIds = new Set([...plan.map((p) => p.trip_id), ...newTrips.map((t) => t.id)]);
-            const activeDriverByTrip = driverByTrip;
-            const allSavedTrips = savedTrips.data ?? [];
-            for (let i = 0; i < allSavedTrips.length; i++) {
-              const a = allSavedTrips[i]!;
-              if (a.status !== 'mo') continue;
-              const aStart = Date.parse(a.depart_at), aEnd = Date.parse(a.arrive_at);
-              if (!Number.isFinite(aStart) || !Number.isFinite(aEnd) || aEnd <= aStart) continue;
-              for (let j = i + 1; j < allSavedTrips.length; j++) {
-                const b = allSavedTrips[j]!;
-                if (b.status !== 'mo' || (!touchedIds.has(a.id) && !touchedIds.has(b.id))) continue;
-                const bStart = Date.parse(b.depart_at), bEnd = Date.parse(b.arrive_at);
-                if (!Number.isFinite(bStart) || !Number.isFinite(bEnd) || bEnd <= bStart || aStart >= bEnd || bStart >= aEnd) continue;
-                const aLabel = `${hhmm(a.depart_at)} ${dirName(base.routes.find((x) => x.id === a.route_id), a.direction)}`;
-                const bLabel = `${hhmm(b.depart_at)} ${dirName(base.routes.find((x) => x.id === b.route_id), b.direction)}`;
-                if (a.vehicle_id && a.vehicle_id === b.vehicle_id) {
-                  const plate = base.vehicles.find((v) => v.id === a.vehicle_id)?.plate ?? a.vehicle_id;
-                  conflictWarnings.push(`Xe ${plate} trùng giờ giữa ${aLabel} và ${bLabel}; lịch Vexere đã được áp dụng, không tự đổi chuyến khác.`);
-                }
-                const aDriver = activeDriverByTrip.get(a.id), bDriver = activeDriverByTrip.get(b.id);
-                if (aDriver && aDriver === bDriver) {
-                  const name = base.staff.find((s) => s.id === aDriver)?.full_name ?? aDriver;
-                  conflictWarnings.push(`Lái xe ${name} trùng giờ giữa ${aLabel} và ${bLabel}; lịch Vexere đã được áp dụng, cần điều hành xử lý.`);
-                }
-              }
-            }
+            // RPC là nguồn chuẩn cho cảnh báo trùng xe/lái; không tự suy diễn lại từ snapshot client cũ.
             warnN = new Set(conflictWarnings).size;
             for (const p of plan) {
               const actual = tripById.get(p.trip_id);

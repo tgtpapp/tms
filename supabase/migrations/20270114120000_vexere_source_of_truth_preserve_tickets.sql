@@ -335,7 +335,7 @@ as $vexere_warnings$
   from (
     select t.id as trip_id,
       jsonb_agg(to_jsonb(c.message)) filter (where c.message is not null) as warnings
-    from jsonb_to_recordset(coalesce(p_rows, '[]'::jsonb)) e(trip_id uuid)
+    from jsonb_to_recordset(coalesce(p_rows, '[]'::jsonb)) e(trip_id uuid, cancel_after_assignment boolean)
     join public.trips t on t.id = e.trip_id and t.tenant_id = p_tid
     left join lateral (
       select format('Xe %s trùng giờ với chuyến %s', t.vehicle_id, other.id) as message
@@ -355,6 +355,7 @@ as $vexere_warnings$
       where mine.tenant_id = t.tenant_id and mine.trip_id = t.id
         and mine.role = 'lai_xe_1' and mine.active
     ) c on true
+    where not coalesce(e.cancel_after_assignment, false)
     group by t.id
     having count(c.message) > 0
   ) q;

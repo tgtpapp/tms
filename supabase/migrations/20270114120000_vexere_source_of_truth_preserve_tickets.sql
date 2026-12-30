@@ -307,6 +307,18 @@ begin
     raise exception 'Dữ liệu không hợp lệ' using errcode = '22023';
   end if;
   select array_agg((e ->> 'trip_id')::uuid) into v_ids from jsonb_array_elements(p_rows) e;
+  if coalesce(cardinality(v_ids), 0) <>
+     (select count(distinct nullif(e ->> 'trip_id', '')::uuid) from jsonb_array_elements(p_rows) e) then
+    raise exception 'Danh sách chuyến nhập bị thiếu hoặc trùng trip_id' using errcode = '22023';
+  end if;
+  if exists (
+    select 1 from public.trip_crew c
+    where c.tenant_id = v_tid and c.trip_id = any(coalesce(v_ids, '{}'::uuid[])) and c.active
+    group by c.trip_id, c.role
+    having count(*) > 1
+  ) then
+    raise exception 'Chuyến có nhiều phân công đang hoạt động cho cùng vai trò; cần đối soát trước khi đồng bộ' using errcode = '23514';
+  end if;
   if p_scope is null then
     select coalesce(array_agg(distinct t.route_id), '{}'::uuid[]) into v_scope
     from public.trips t

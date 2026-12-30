@@ -295,11 +295,11 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     const unchanged = newV === curV && newD === curD && !hasUnprovidedCrew;
     if (unchanged) out.da_co++;
     const overwrite = !!curV && newV !== curV || !!curD && newD !== curD;
-    plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, depart_at: h.depart_at, arrive_at: h.arrive_at, label: h.label, kind: "hit", overwrite, unchanged });
+    plan.push({ trip_id: h.trip.id, route_id: h.trip.route_id, direction: h.trip.direction, vehicle_id: newV, driver1: newD, depart_at: h.depart_at, arrive_at: h.arrive_at, label: h.label, kind: "hit", overwrite, unchanged });
   }
   const reopenIds = reopenEligible.map((r) => r.trip.id);
   for (const r of reopenEligible) {
-    plan.push({ trip_id: r.trip.id, vehicle_id: r.veh, driver1: r.drv, depart_at: r.depart_at, arrive_at: r.arrive_at, label: r.label, kind: "mo_lai", overwrite: false });
+    plan.push({ trip_id: r.trip.id, route_id: r.trip.route_id, direction: r.trip.direction, vehicle_id: r.veh, driver1: r.drv, depart_at: r.depart_at, arrive_at: r.arrive_at, label: r.label, kind: "mo_lai", overwrite: false });
   }
   const addPayload = adds.map((a) => ({
     route_id: a.route.id,
@@ -312,15 +312,19 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   const rows = plan;
   const cancelIds = missing.map((t) => t.id);
   try {
-    const result = await db.rpc("sync_vexere_day", {
+    const result = await db.rpc("sync_vexere_day_scoped", {
       p_service_date: ngay,
       p_reopen_ids: reopenIds,
       p_adds: addPayload,
-      p_rows: rows.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at }) => ({
-        trip_id, vehicle_id, driver1,
+      p_rows: rows.map(({ trip_id, route_id, direction, vehicle_id, driver1, depart_at, arrive_at }) => ({
+        trip_id, route_id, direction, vehicle_id, driver1,
         ...(depart_at && arrive_at ? { depart_at, arrive_at } : {})
       })),
-      p_cancel_ids: cancelIds
+      p_cancel_ids: cancelIds,
+      p_scope: [...seenRoutes].map((key) => {
+        const [route_id, direction] = key.split("|");
+        return { route_id, direction };
+      })
     });
     if (!result?.atomic || result.service_date !== ngay) {
       throw new Error("RPC kh\xF4ng x\xE1c nh\u1EADn \u0111\xFAng ng\xE0y ho\u1EB7c kh\xF4ng x\xE1c nh\u1EADn t\xEDnh nguy\xEAn t\u1EED.");

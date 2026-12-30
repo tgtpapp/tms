@@ -31,7 +31,7 @@ import { FuelPriceAlert } from '../components/FuelPriceAlert';
 import { FuelReportAlert } from '../components/FuelReportAlert';
 import { hasShare, takeSharedFiles } from '../lib/shareIn';
 import { brandApp, touchIconFromLogo } from '../lib/pwa';
-import { applyIconPack, getIconPack, loadIconPackForAccount, GROUP_COLORS, ICON_PACK_CHANGED_EVENT, NEUTRAL_ICON, type IconPackChangeDetail } from '../lib/iconPack';
+import { applyIconPack, getIconPack, loadIconPackForAccount, ICON_PACK_CHANGED_EVENT, type IconPackChangeDetail } from '../lib/iconPack';
 const EntertainmentScreen = lazy(() => import('./Entertainment').then((m) => ({ default: m.EntertainmentScreen })));   // màn nạp khi mở, không nạp cùng lúc
 import { autoArchiveSafety } from '../lib/safety';
 const RepairsScreen = lazy(() => import('./Repairs').then((m) => ({ default: m.RepairsScreen })));   // màn nạp khi mở, không nạp cùng lúc
@@ -302,7 +302,6 @@ export function TenantShell({ ctx }: { ctx: AccountContext }) {
                 <button key={t.key} className={[tab === t.key ? 'side-link on' : 'side-link', t.key === 'fuel' && fuelWait > 0 && 'nav-alert'].filter(Boolean).join(' ')}
                         aria-current={tab === t.key ? 'page' : undefined} data-ten={t.label}
                         title={t.key === 'fuel' && fuelWait > 0 ? `${fuelWait} phiếu đổ dầu chờ duyệt` : t.label}
-                        style={{ ['--ic' as string]: GROUP_COLORS[t.group] ?? NEUTRAL_ICON,  }}
                         onClick={(e) => { ripple(e); if (t.key === 'support' && tab !== 'support') setLastScreen(tab ?? ''); bumpUsage(ctx.user_id ?? '', t.key); setTab(t.key); window.scrollTo({ top: 0 }); }}>
                   <MenuIcon name={t.icon} />
                   <span>{t.label}</span>

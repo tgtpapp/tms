@@ -43,6 +43,14 @@ test('kết quả thành công vẫn báo đủ số liệu theo ngày', () => {
   assert.match(text, /Đã điền xe \/ lái cho 1 chuyến chưa xếp\./);
 });
 
+test('cảnh báo trùng xe/lái vẫn xác nhận lịch đã cập nhật theo Vexere', () => {
+  const text = tabCmdResultText(ketQua({ canh_bao: ['06:00 Biên Hòa - Vũng Tàu: Xe trùng giờ với chuyến T16'] }));
+  assert.match(text, /^Lịch ngày/);
+  assert.match(text, /đã cập nhật lịch theo Vexere nhưng có cảnh báo vận hành/i);
+  assert.match(text, /Xe trùng giờ với chuyến T16/);
+  assert.doesNotMatch(text, /CHƯA HOÀN TẤT/);
+});
+
 test('có lỗi thì dòng đầu phải là CHƯA HOÀN TẤT, không báo thêm mới thành công', () => {
   const text = tabCmdResultText(ketQua({ moi: 3, loi: ['Đối chiếu lại sau đồng bộ không đạt: sai xe sau khi ghi'] }));
   assert.match(text, /^Đồng bộ lịch ngày 14\/12\/2026 CHƯA HOÀN TẤT, không tính là đã cập nhật theo Vexere\./);

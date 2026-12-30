@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Vé — 01 · AI Outline" data-glyph="ticket" data-pack="ai-outline" data-mode="outline" data-grid="24">
+<title>Vé — 01 · AI Outline</title>
+<desc>Bộ 01 · AI Outline · glyph ticket · lưới 24×24 · nền trong suốt · Single-weight blue line art, no fill, no shadow.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<path d="M5.3 5.2h13.4a2.7 2.7 0 0 1 2.7 2.7v1.2a2.9 2.9 0 0 0 0 5.8v1.2a2.7 2.7 0 0 1-2.7 2.7H5.3a2.7 2.7 0 0 1-2.7-2.7v-1.2a2.9 2.9 0 0 0 0-5.8V7.9a2.7 2.7 0 0 1 2.7-2.7z" fill="#fff"/>
+<path d="M12 8.5L12.88 10.79L15.33 10.92L13.43 12.46L14.06 14.83L12 13.5L9.94 14.83L10.57 12.46L8.67 10.92L11.12 10.79Z" fill="#000"/>
+
+</mask></defs>
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5.3 5.2h13.4a2.7 2.7 0 0 1 2.7 2.7v1.2a2.9 2.9 0 0 0 0 5.8v1.2a2.7 2.7 0 0 1-2.7 2.7H5.3a2.7 2.7 0 0 1-2.7-2.7v-1.2a2.9 2.9 0 0 0 0-5.8V7.9a2.7 2.7 0 0 1 2.7-2.7z" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g><path d="M12 8.5L12.88 10.79L15.33 10.92L13.43 12.46L14.06 14.83L12 13.5L9.94 14.83L10.57 12.46L8.67 10.92L11.12 10.79Z" fill="none" stroke="#0f62fe" stroke-width="1.9"/>
+
+</g>
+</svg>

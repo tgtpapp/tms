@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Camera — 02 · AI Solid" data-glyph="camera" data-pack="ai-solid" data-mode="solid" data-grid="24">
+<title>Camera — 02 · AI Solid</title>
+<desc>Bộ 02 · AI Solid · glyph camera · lưới 24×24 · nền trong suốt · Flat single-blue silhouette with transparent knockouts.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="2.6" y="6.9" width="18.8" height="13.3" rx="2.9" fill="#fff"/><rect x="8.6" y="3.4" width="6.8" height="3.5" rx="1.4" fill="#fff"/><circle cx="12" cy="13.5" r="2.3" fill="#fff"/>
+<circle cx="12" cy="13.5" r="4.4" fill="#000"/><circle cx="18.5" cy="10" r="0.9" fill="#000"/>
+<circle cx="12" cy="13.5" r="2.3" fill="#fff"/>
+</mask></defs>
+<g>
+<path d="M-6 -6H30V30H-6Z" fill="#2563eb" mask="url(#sil)"/>
+
+</g>
+</svg>

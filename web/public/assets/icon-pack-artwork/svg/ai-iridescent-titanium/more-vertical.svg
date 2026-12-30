@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Thêm (dọc) — 09 · AI Iridescent Titanium" data-glyph="more-vertical" data-pack="ai-iridescent-titanium" data-mode="titanium" data-grid="24">
+<title>Thêm (dọc) — 09 · AI Iridescent Titanium</title>
+<desc>Bộ 09 · AI Iridescent Titanium · glyph more-vertical · lưới 24×24 · nền trong suốt · Brushed titanium, angle-shifting rainbow sheen, cold machined edge.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<circle cx="12" cy="5.3" r="1.95" fill="#fff"/><circle cx="12" cy="12" r="1.95" fill="#fff"/><circle cx="12" cy="18.7" r="1.95" fill="#fff"/>
+
+
+</mask></defs>
+<defs>
+<linearGradient id="face" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#b9c8e4"/><stop offset="0.2" stop-color="#64748f"/><stop offset="0.4" stop-color="#3c4759"/><stop offset="0.6" stop-color="#8d9cb8"/><stop offset="0.8" stop-color="#38424f"/><stop offset="1" stop-color="#67748a"/></linearGradient>
+<linearGradient id="rain" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4ff0ff" stop-opacity="0.55"/><stop offset="0.26" stop-color="#5f8bff" stop-opacity="0.5"/><stop offset="0.5" stop-color="#c46bff" stop-opacity="0.5"/><stop offset="0.74" stop-color="#ff6fae" stop-opacity="0.45"/><stop offset="1" stop-color="#63ffd6" stop-opacity="0.55"/></linearGradient>
+<linearGradient id="streak" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.45"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+</defs>
+<g>
+<g opacity="0.064"><path d="M-6 -6H30V30H-6Z" fill="#0d1620" mask="url(#sil)" transform="translate(12 13.5) scale(1.07) translate(-12 -12)"/></g><g opacity="0.096"><path d="M-6 -6H30V30H-6Z" fill="#0d1620" mask="url(#sil)" transform="translate(12 13.35) scale(1.03) translate(-12 -12)"/></g><g opacity="0.160"><path d="M-6 -6H30V30H-6Z" fill="#0d1620" mask="url(#sil)" transform="translate(12 13.25) scale(1) translate(-12 -12)"/></g>
+<path d="M-6 -6H30V30H-6Z" fill="#1d262f" mask="url(#sil)" transform="translate(0 1.2)"/>
+<path d="M-6 -6H30V30H-6Z" fill="url(#face)" mask="url(#sil)"/>
+<g mask="url(#sil)"><rect x="-6" y="-6" width="36" height="36" fill="url(#rain)" opacity=".62"/><polygon points="-6,19 30,-3 30,2 -6,24" fill="url(#streak)" opacity=".8"/>
+<path d="M-6 2.5h36M-6 6h36M-6 9.5h36M-6 13h36M-6 16.5h36M-6 20h36M-6 23.5h36" stroke="#ffffff" stroke-opacity=".1" stroke-width=".5" fill="none"/>
+<path d="M-6 4.2h36M-6 7.7h36M-6 11.2h36M-6 14.7h36M-6 18.2h36M-6 21.7h36" stroke="#0f1a24" stroke-opacity=".14" stroke-width=".45" fill="none"/></g>
+<g mask="url(#sil)"><g transform="translate(0.45 0.55)"><g fill="none" stroke="#26313c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.5"><circle cx="12" cy="5.3" r="1.95" fill="none" stroke="#26313c" stroke-width="1.8"/><circle cx="12" cy="12" r="1.95" fill="none" stroke="#26313c" stroke-width="1.8"/><circle cx="12" cy="18.7" r="1.95" fill="none" stroke="#26313c" stroke-width="1.8"/></g></g></g><g mask="url(#sil)"><g transform="translate(-0.45 -0.55)"><g fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.8"><circle cx="12" cy="5.3" r="1.95" fill="none" stroke="#ffffff" stroke-width="1.8"/><circle cx="12" cy="12" r="1.95" fill="none" stroke="#ffffff" stroke-width="1.8"/><circle cx="12" cy="18.7" r="1.95" fill="none" stroke="#ffffff" stroke-width="1.8"/></g></g></g>
+<g mask="url(#sil)"><g fill="none" stroke="#33414e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"><circle cx="12" cy="5.3" r="1.95" fill="none" stroke="#33414e" stroke-width="1.2"/><circle cx="12" cy="12" r="1.95" fill="none" stroke="#33414e" stroke-width="1.2"/><circle cx="12" cy="18.7" r="1.95" fill="none" stroke="#33414e" stroke-width="1.2"/></g></g>
+
+</g>
+</svg>

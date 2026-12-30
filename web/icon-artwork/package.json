@@ -1,0 +1,15 @@
+{
+  "name": "tms-icon-artwork",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Bộ artwork 64 biểu tượng × 10 phong cách cho TMS — SVG gốc nền trong suốt, lưới 24×24.",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:svg": "node build.mjs --no-png",
+    "verify": "node build.mjs --verify-only"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2"
+  }
+}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Tắt tiếng — 01 · AI Outline" data-glyph="mute" data-pack="ai-outline" data-mode="outline" data-grid="24">
+<title>Tắt tiếng — 01 · AI Outline</title>
+<desc>Bộ 01 · AI Outline · glyph mute · lưới 24×24 · nền trong suốt · Single-weight blue line art, no fill, no shadow.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<path d="M3.2 9.1L7.3 9.1L12.4 4.5L12.4 19.5L7.3 14.9L3.2 14.9Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><line x1="15.3" y1="9.9" x2="20.3" y2="14.9" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><line x1="20.3" y1="9.9" x2="15.3" y2="14.9" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+
+
+</mask></defs>
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 9.1L7.3 9.1L12.4 4.5L12.4 19.5L7.3 14.9L3.2 14.9Z" fill="none" stroke="#0f62fe" stroke-width="1.9"/><line x1="15.3" y1="9.9" x2="20.3" y2="14.9" fill="none" stroke="#0f62fe" stroke-width="1.9"/><line x1="20.3" y1="9.9" x2="15.3" y2="14.9" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g>
+
+</g>
+</svg>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Người dùng — 01 · AI Outline" data-glyph="user" data-pack="ai-outline" data-mode="outline" data-grid="24">
+<title>Người dùng — 01 · AI Outline</title>
+<desc>Bộ 01 · AI Outline · glyph user · lưới 24×24 · nền trong suốt · Single-weight blue line art, no fill, no shadow.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<circle cx="12" cy="7.7" r="3.55" fill="#fff"/><rect x="4.6" y="14" width="14.8" height="8" rx="4" fill="#fff"/>
+
+
+</mask></defs>
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.7" r="3.55" fill="none" stroke="#0f62fe" stroke-width="1.9"/><rect x="4.6" y="14" width="14.8" height="8" rx="4" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g>
+
+</g>
+</svg>

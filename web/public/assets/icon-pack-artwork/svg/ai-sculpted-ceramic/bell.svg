@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Thông báo — 08 · AI Sculpted Ceramic" data-glyph="bell" data-pack="ai-sculpted-ceramic" data-mode="ceramic" data-grid="24">
+<title>Thông báo — 08 · AI Sculpted Ceramic</title>
+<desc>Bộ 08 · AI Sculpted Ceramic · glyph bell · lưới 24×24 · nền trong suốt · Ivory glazed ceramic, two-tone sculpted bevel, engraved detail.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<path d="M12 2.7a6.5 6.5 0 0 0-6.5 6.5c0 6.7-2.6 8.5-2.6 8.5h18.2s-2.6-1.8-2.6-8.5A6.5 6.5 0 0 0 12 2.7z" fill="#fff" stroke="#fff" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><circle cx="12" cy="20.1" r="1.8" fill="#fff"/>
+
+
+</mask></defs>
+<defs>
+<linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffefb"/><stop offset="0.38" stop-color="#f7ecdd"/><stop offset="0.74" stop-color="#e9d8c1"/><stop offset="1" stop-color="#d2bda2"/></linearGradient>
+<linearGradient id="gloss" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+</defs>
+<g>
+<g opacity="0.045"><path d="M-6 -6H30V30H-6Z" fill="#6b5138" mask="url(#sil)" transform="translate(12 13.5) scale(1.07) translate(-12 -12)"/></g><g opacity="0.067"><path d="M-6 -6H30V30H-6Z" fill="#6b5138" mask="url(#sil)" transform="translate(12 13.35) scale(1.03) translate(-12 -12)"/></g><g opacity="0.112"><path d="M-6 -6H30V30H-6Z" fill="#6b5138" mask="url(#sil)" transform="translate(12 13.25) scale(1) translate(-12 -12)"/></g>
+<path d="M-6 -6H30V30H-6Z" fill="#a68e72" mask="url(#sil)" transform="translate(0 1.4)"/>
+<path d="M-6 -6H30V30H-6Z" fill="url(#face)" mask="url(#sil)"/>
+<g mask="url(#sil)"><ellipse cx="8.4" cy="6.4" rx="7" ry="3" fill="url(#gloss)" opacity="0.7" transform="rotate(-30 8.4 6.4)"/><ellipse cx="15.6" cy="18.4" rx="5.6" ry="2.6" fill="#9a8064" opacity="0.14" transform="rotate(-18 15.6 18.4)"/></g>
+<g mask="url(#sil)"><g transform="translate(0.45 0.55)"><g fill="none" stroke="#9c805f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.5"><path d="M12 2.7a6.5 6.5 0 0 0-6.5 6.5c0 6.7-2.6 8.5-2.6 8.5h18.2s-2.6-1.8-2.6-8.5A6.5 6.5 0 0 0 12 2.7z" fill="none" stroke="#9c805f" stroke-width="2"/><circle cx="12" cy="20.1" r="1.8" fill="none" stroke="#9c805f" stroke-width="2"/></g></g></g><g mask="url(#sil)"><g transform="translate(-0.45 -0.55)"><g fill="none" stroke="#fffdf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.98"><path d="M12 2.7a6.5 6.5 0 0 0-6.5 6.5c0 6.7-2.6 8.5-2.6 8.5h18.2s-2.6-1.8-2.6-8.5A6.5 6.5 0 0 0 12 2.7z" fill="none" stroke="#fffdf6" stroke-width="2"/><circle cx="12" cy="20.1" r="1.8" fill="none" stroke="#fffdf6" stroke-width="2"/></g></g></g>
+<g mask="url(#sil)"><g fill="none" stroke="#8b7457" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.85"><path d="M12 2.7a6.5 6.5 0 0 0-6.5 6.5c0 6.7-2.6 8.5-2.6 8.5h18.2s-2.6-1.8-2.6-8.5A6.5 6.5 0 0 0 12 2.7z" fill="none" stroke="#8b7457" stroke-width="1.1"/><circle cx="12" cy="20.1" r="1.8" fill="none" stroke="#8b7457" stroke-width="1.1"/></g></g>
+<path d="M4 17.7h16" fill="none" stroke="#fffbf2" stroke-width="0.6" stroke-linecap="round" stroke-linejoin="round" transform="translate(-0.32 -0.38)" opacity=".85"/><path d="M4 17.7h16" fill="none" stroke="#8a7052" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</g>
+</svg>

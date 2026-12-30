@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Ghim — 02 · AI Solid" data-glyph="pin" data-pack="ai-solid" data-mode="solid" data-grid="24">
+<title>Ghim — 02 · AI Solid</title>
+<desc>Bộ 02 · AI Solid · glyph pin · lưới 24×24 · nền trong suốt · Flat single-blue silhouette with transparent knockouts.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="8.3" y="2.5" width="7.4" height="3.3" rx="1.4" fill="#fff"/><path d="M9.5 5.7L14.5 5.7L13.7 12.4L10.3 12.4Z" fill="#fff" stroke="#fff" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><line x1="12" y1="12.4" x2="12" y2="21.2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+
+
+</mask></defs>
+<g>
+<path d="M-6 -6H30V30H-6Z" fill="#2563eb" mask="url(#sil)"/>
+
+</g>
+</svg>

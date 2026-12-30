@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Lịch — 07 · AI Liquid Glass" data-glyph="calendar" data-pack="ai-liquid-glass" data-mode="liquid" data-grid="24">
+<title>Lịch — 07 · AI Liquid Glass</title>
+<desc>Bộ 07 · AI Liquid Glass · glyph calendar · lưới 24×24 · nền trong suốt · Thick aqua glass body, liquid highlights, bright rim, pooled caustics.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="3.2" y="5.3" width="17.6" height="16.3" rx="2.7" fill="#fff"/><line x1="8" y1="3.1" x2="8" y2="6.4" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/><line x1="16" y1="3.1" x2="16" y2="6.4" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/>
+<circle cx="8" cy="13.4" r="1.15" fill="#000"/><circle cx="12" cy="13.4" r="1.15" fill="#000"/><circle cx="16" cy="13.4" r="1.15" fill="#000"/><circle cx="8" cy="17.4" r="1.15" fill="#000"/><circle cx="12" cy="17.4" r="1.15" fill="#000"/>
+
+</mask></defs>
+<defs>
+<linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8ffff" stop-opacity="0.92"/><stop offset="0.26" stop-color="#7fdcff" stop-opacity="0.7"/><stop offset="0.58" stop-color="#1d90d8" stop-opacity="0.8"/><stop offset="1" stop-color="#0a4f95" stop-opacity="0.94"/></linearGradient>
+<linearGradient id="gloss" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.98"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.25"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+<linearGradient id="inner" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#094b83" stop-opacity="0"/><stop offset="1" stop-color="#053254" stop-opacity="0.55"/></linearGradient>
+<linearGradient id="caustic" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d6fbff" stop-opacity="0.9"/><stop offset="1" stop-color="#d6fbff" stop-opacity="0"/></linearGradient>
+</defs>
+<g>
+<g opacity="0.042"><path d="M-6 -6H30V30H-6Z" fill="#0f5f96" mask="url(#sil)" transform="translate(12 13.5) scale(1.07) translate(-12 -12)"/></g><g opacity="0.062"><path d="M-6 -6H30V30H-6Z" fill="#0f5f96" mask="url(#sil)" transform="translate(12 13.35) scale(1.03) translate(-12 -12)"/></g><g opacity="0.104"><path d="M-6 -6H30V30H-6Z" fill="#0f5f96" mask="url(#sil)" transform="translate(12 13.25) scale(1) translate(-12 -12)"/></g>
+<path d="M-6 -6H30V30H-6Z" fill="url(#face)" mask="url(#sil)"/>
+<g mask="url(#sil)"><ellipse cx="8.4" cy="6" rx="6.8" ry="3" fill="url(#gloss)" opacity="0.95" transform="rotate(-32 8.4 6)"/><ellipse cx="9.4" cy="20" rx="8.2" ry="3.2" fill="url(#inner)" opacity="0.95" transform="rotate(-8 9.4 20)"/><ellipse cx="15" cy="18" rx="5.4" ry="2.4" fill="url(#caustic)" opacity="0.85" transform="rotate(-16 15 18)"/></g>
+<g mask="url(#sil)"><g fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".55"><rect x="3.2" y="5.3" width="17.6" height="16.3" rx="2.7" fill="none" stroke="#ffffff" stroke-width="4"/><line x1="8" y1="3.1" x2="8" y2="6.4" fill="none" stroke="#ffffff" stroke-width="4"/><line x1="16" y1="3.1" x2="16" y2="6.4" fill="none" stroke="#ffffff" stroke-width="4"/></g></g>
+<g mask="url(#sil)"><g fill="none" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.95"><rect x="3.2" y="5.3" width="17.6" height="16.3" rx="2.7" fill="none" stroke="#ffffff" stroke-width="1.3"/><line x1="8" y1="3.1" x2="8" y2="6.4" fill="none" stroke="#ffffff" stroke-width="1.3"/><line x1="16" y1="3.1" x2="16" y2="6.4" fill="none" stroke="#ffffff" stroke-width="1.3"/></g></g>
+<path d="M4.7 10.3h14.6" fill="none" stroke="#0a4d84" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round" transform="translate(0.34 0.42)" opacity=".6"/><path d="M4.7 10.3h14.6" fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</g>
+</svg>

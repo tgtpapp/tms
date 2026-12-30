@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Nhiên liệu — 01 · AI Outline" data-glyph="fuel" data-pack="ai-outline" data-mode="outline" data-grid="24">
+<title>Nhiên liệu — 01 · AI Outline</title>
+<desc>Bộ 01 · AI Outline · glyph fuel · lưới 24×24 · nền trong suốt · Single-weight blue line art, no fill, no shadow.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="3.4" y="4" width="9.8" height="17" rx="1.6" fill="#fff"/><line x1="13.2" y1="6.8" x2="17" y2="6.8" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+<rect x="5.2" y="6.2" width="6.2" height="4.4" rx="0.8" fill="#000"/>
+
+</mask></defs>
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="4" width="9.8" height="17" rx="1.6" fill="none" stroke="#0f62fe" stroke-width="1.9"/><line x1="13.2" y1="6.8" x2="17" y2="6.8" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g><rect x="5.2" y="6.2" width="6.2" height="4.4" rx="0.8" fill="none" stroke="#0f62fe" stroke-width="1.9"/>
+<path d="M15.9 8.1c2.4 1.2 3.4 3.8 2.6 6.6-.7 2.4-2.4 4-4.6 4.3" fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

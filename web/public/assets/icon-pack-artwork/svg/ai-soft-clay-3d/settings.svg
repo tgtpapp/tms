@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Cài đặt — 10 · AI Soft Clay 3D" data-glyph="settings" data-pack="ai-soft-clay-3d" data-mode="clay" data-grid="24">
+<title>Cài đặt — 10 · AI Soft Clay 3D</title>
+<desc>Bộ 10 · AI Soft Clay 3D · glyph settings · lưới 24×24 · nền trong suốt · Puffy clay volume, soft rounding, warm shadow, embossed detail.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<path d="M20.99 9.25A9.4 9.4 0 0 1 20.99 14.75L18.48 14.38A6.9 6.9 0 0 1 18.26 14.89L20.3 16.41A9.4 9.4 0 0 1 16.41 20.3L14.89 18.26A6.9 6.9 0 0 1 14.38 18.48L14.75 20.99A9.4 9.4 0 0 1 9.25 20.99L9.62 18.48A6.9 6.9 0 0 1 9.11 18.26L7.59 20.3A9.4 9.4 0 0 1 3.7 16.41L5.74 14.89A6.9 6.9 0 0 1 5.52 14.38L3.01 14.75A9.4 9.4 0 0 1 3.01 9.25L5.52 9.62A6.9 6.9 0 0 1 5.74 9.11L3.7 7.59A9.4 9.4 0 0 1 7.59 3.7L9.11 5.74A6.9 6.9 0 0 1 9.62 5.52L9.25 3.01A9.4 9.4 0 0 1 14.75 3.01L14.38 5.52A6.9 6.9 0 0 1 14.89 5.74L16.41 3.7A9.4 9.4 0 0 1 20.3 7.59L18.26 9.11A6.9 6.9 0 0 1 18.48 9.62L20.99 9.25Z" fill="#fff" stroke="#fff" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="12" cy="12" r="3.15" fill="#000"/>
+
+</mask></defs>
+<defs>
+<linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffeeb4"/><stop offset="0.28" stop-color="#ffc978"/><stop offset="0.66" stop-color="#fb9a4c"/><stop offset="1" stop-color="#e8742f"/></linearGradient>
+<linearGradient id="gloss" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/><stop offset="0.48" stop-color="#ffffff" stop-opacity="0.2"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+<linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c2551d" stop-opacity="0"/><stop offset="1" stop-color="#b74911" stop-opacity="0.5"/></linearGradient>
+</defs>
+<g>
+<g opacity="0.054"><path d="M-6 -6H30V30H-6Z" fill="#a45214" mask="url(#sil)" transform="translate(12 13.5) scale(1.07) translate(-12 -12)"/></g><g opacity="0.082"><path d="M-6 -6H30V30H-6Z" fill="#a45214" mask="url(#sil)" transform="translate(12 13.35) scale(1.03) translate(-12 -12)"/></g><g opacity="0.136"><path d="M-6 -6H30V30H-6Z" fill="#a45214" mask="url(#sil)" transform="translate(12 13.25) scale(1) translate(-12 -12)"/></g>
+<path d="M-6 -6H30V30H-6Z" fill="url(#face)" mask="url(#sil)" transform="translate(12 12) scale(1.05) translate(-12 -12)"/>
+<g mask="url(#sil)"><g transform="translate(12 12) scale(1.05) translate(-12 -12)"><ellipse cx="8.4" cy="6.2" rx="7.4" ry="3.4" fill="url(#gloss)" opacity="0.92" transform="rotate(-32 8.4 6.2)"/><ellipse cx="14.2" cy="20.4" rx="7.4" ry="3.2" fill="url(#shade)" opacity="0.95" transform="rotate(-14 14.2 20.4)"/></g></g>
+
+</g>
+</svg>

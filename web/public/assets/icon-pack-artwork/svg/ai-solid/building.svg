@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Chi nhánh — 02 · AI Solid" data-glyph="building" data-pack="ai-solid" data-mode="solid" data-grid="24">
+<title>Chi nhánh — 02 · AI Solid</title>
+<desc>Bộ 02 · AI Solid · glyph building · lưới 24×24 · nền trong suốt · Flat single-blue silhouette with transparent knockouts.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="4.8" y="2.5" width="14.4" height="18.9" rx="2" fill="#fff"/>
+<rect x="7.4" y="5.6" width="2.4" height="2.2" rx="0.6" fill="#000"/><rect x="14.2" y="5.6" width="2.4" height="2.2" rx="0.6" fill="#000"/><rect x="7.4" y="9.8" width="2.4" height="2.2" rx="0.6" fill="#000"/><rect x="14.2" y="9.8" width="2.4" height="2.2" rx="0.6" fill="#000"/><rect x="10" y="15.4" width="4" height="6" rx="1" fill="#000"/>
+
+</mask></defs>
+<g>
+<path d="M-6 -6H30V30H-6Z" fill="#2563eb" mask="url(#sil)"/>
+
+</g>
+</svg>

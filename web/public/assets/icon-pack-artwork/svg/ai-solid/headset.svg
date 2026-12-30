@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Hỗ trợ — 02 · AI Solid" data-glyph="headset" data-pack="ai-solid" data-mode="solid" data-grid="24">
+<title>Hỗ trợ — 02 · AI Solid</title>
+<desc>Bộ 02 · AI Solid · glyph headset · lưới 24×24 · nền trong suốt · Flat single-blue silhouette with transparent knockouts.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<path d="M4.1 12.68A7.9 7.9 0 1 1 19.9 12.68" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none"/><rect x="2.9" y="12.4" width="4.5" height="7.6" rx="2" fill="#fff"/><rect x="16.6" y="12.4" width="4.5" height="7.6" rx="2" fill="#fff"/>
+
+
+</mask></defs>
+<g>
+<path d="M-6 -6H30V30H-6Z" fill="#2563eb" mask="url(#sil)"/>
+<path d="M18.8 20v.6a2 2 0 0 1-2 2h-3.2" fill="none" stroke="#dbeafe" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</g>
+</svg>

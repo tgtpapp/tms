@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Đồng hồ — 01 · AI Outline" data-glyph="clock" data-pack="ai-outline" data-mode="outline" data-grid="24">
+<title>Đồng hồ — 01 · AI Outline</title>
+<desc>Bộ 01 · AI Outline · glyph clock · lưới 24×24 · nền trong suốt · Single-weight blue line art, no fill, no shadow.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<path d="M2.8 12a9.2 9.2 0 1 0 18.4 0a9.2 9.2 0 1 0 -18.4 0ZM4.6 12a7.4 7.4 0 1 0 14.8 0a7.4 7.4 0 1 0 -14.8 0Z" fill="#fff" fill-rule="evenodd"/>
+
+
+</mask></defs>
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.2" fill="none" stroke="#0f62fe" stroke-width="1.9"/><circle cx="12" cy="12" r="7.4" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g>
+<path d="M12 7.2v5l3.4 2" fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

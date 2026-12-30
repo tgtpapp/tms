@@ -48,4 +48,6 @@ html[data-mode='dark'] .ip-prev .tms-menu-icon { color: #e2e8f0; }
 
 /* Center shared SVG artwork in the existing navigation icon tile. */
 .tms-ai-menu-icon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
-.tms-ai-menu-icon > svg { display: block; flex: none; }
+.tms-ai-menu-icon > svg,
+.tms-ai-menu-icon > img { display: block; flex: none; width: 100%; height: 100%; object-fit: contain; }
+.tms-ai-menu-icon > img { border-radius: 22%; }

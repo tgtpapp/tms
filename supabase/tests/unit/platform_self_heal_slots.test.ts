@@ -308,6 +308,7 @@ Deno.test("slot TTL và quyết định sweep: stale, no-run, worker-not-active,
   const now = Date.parse("2027-01-15T10:00:00Z");
   const slots: ActiveSlotView[] = [
     { kind: "opencode", scope: "s-stale", issue_number: 1, claimed_at: new Date(now - (SLOT_TTL_MINUTES + 5) * 60_000).toISOString() },
+    { kind: "opencode", scope: "s-missing-issue", issue_number: null, claimed_at: new Date(now - (SLOT_TTL_MINUTES + 5) * 60_000).toISOString() },
     { kind: "opencode", scope: "s-success", issue_number: 2, claimed_at: new Date(now - 10 * 60_000).toISOString() },
     { kind: "opencode", scope: "s-running", issue_number: 3, claimed_at: new Date(now - 10 * 60_000).toISOString() },
     { kind: "opencode", scope: "s-stale-running", issue_number: 6, claimed_at: new Date(now - (SLOT_TTL_MINUTES + 5) * 60_000).toISOString() },
@@ -333,6 +334,7 @@ Deno.test("slot TTL và quyết định sweep: stale, no-run, worker-not-active,
   });
   const byScope = Object.fromEntries(decisions.map(item => [item.scope, item.reason]));
   assertEquals(byScope["s-stale"], "stale_ttl", "slot quá TTL và không còn worker được xác minh thì được nhả");
+  assertEquals(byScope["s-missing-issue"], undefined, "slot OpenCode thiếu issue identity phải giữ, không thể xác minh worker");
   assertEquals(byScope["s-stale-running"], undefined, "workflow queued/in_progress vẫn giữ slot dù vượt TTL");
   assertEquals(byScope["s-success"], "run_success");
   assertEquals(byScope["s-running"], undefined, "run đang chạy phải giữ slot");

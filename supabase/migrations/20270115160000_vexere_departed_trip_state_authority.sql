@@ -344,6 +344,13 @@ notify pgrst, 'reload schema';
 -- Preserve each ended crew assignment before it is deactivated, replaced, or deleted.
 -- The live table keeps its stable (tenant_id, trip_id, role) key; this archive stores
 -- every prior assignment without changing existing application read contracts.
+-- Historical assignments remain in the archive; only active rows must be unique per person/trip.
+alter table public.trip_crew
+  drop constraint if exists trip_crew_tenant_id_trip_id_staff_id_key;
+create unique index if not exists trip_crew_active_staff_per_trip
+  on public.trip_crew (tenant_id, trip_id, staff_id)
+  where active;
+
 create table if not exists public.trip_crew_history (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null,

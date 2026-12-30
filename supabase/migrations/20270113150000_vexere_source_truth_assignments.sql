@@ -389,27 +389,15 @@ begin
     raise exception 'Có chuyến cần hủy không hợp lệ, khác ngày, đã hủy hoặc đã xuất bến' using errcode = '22023';
   end if;
 
-  -- Chuyến nằm trong danh sách hủy mềm cũng phải không còn vé hiệu lực.
-  -- Khóa các dòng vé sau khi đã khóa chuyến để chặn race với thao tác bán/giữ vé.
+  -- Khóa vé hiện hữu theo thứ tự ổn định để tuần tự hóa với thao tác bán/giữ vé.
+  -- Vexere có quyền đổi trạng thái chuyến; tuyệt đối không sửa/xóa các dòng vé.
   perform 1
   from public.seat_inventory s
   where s.tenant_id = v_tid
     and s.trip_id = any(v_cancel)
     and s.status in ('giu', 'dat', 'da_tt', 'cho_xep')
+  order by s.trip_id, s.id
   for update;
-
-  select s.trip_id into v_trip_id
-  from public.seat_inventory s
-  where s.tenant_id = v_tid
-    and s.trip_id = any(v_cancel)
-    and s.status in ('giu', 'dat', 'da_tt', 'cho_xep')
-  order by s.trip_id
-  limit 1;
-
-  if found then
-    raise exception 'Không thể hủy mềm chuyến % vì còn vé hiệu lực; giữ nguyên chuyến và dừng đồng bộ', v_trip_id
-      using errcode = '23514';
-  end if;
 
   -- Chỉ bảo vệ vé của chuyến cần mở lại; vé hiệu lực cũng chặn tự khôi phục.
   perform 1

@@ -51,6 +51,10 @@ insert into t.ids values ('D1', '33333333-3333-3333-3333-333333333331'), ('D2', 
                          ('X1', '66666666-6666-6666-6666-666666666661'), ('X2', '66666666-6666-6666-6666-666666666662'),
                          ('X3', '66666666-6666-6666-6666-666666666663'), ('X4', '66666666-6666-6666-6666-666666666664');
 insert into t.ids select 'R', id from public.routes where code = 'HN-VT';
+select set_config('app.test_vexere_scope', jsonb_build_array(
+  jsonb_build_object('route_id', (select v from t.ids where k = 'R'), 'direction', 'di'),
+  jsonb_build_object('route_id', (select v from t.ids where k = 'R'), 'direction', 've')
+)::text, true);
 
 -- Hai chuyến trong ngày: 06:00 và 16:00
 -- (dòng 'Chủ B' đã được tách xuống phần cách ly nhà xe)
@@ -230,14 +234,14 @@ select is((select vehicle_id from public.trips where tenant_id = (select v from 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 insert into t.sync_result
-select public.sync_vexere_day(
+select public.sync_vexere_day_scoped(
   app.local_today() + 3, '{}'::uuid[],
   jsonb_build_array(jsonb_build_object(
     'route_id', (select v from t.ids where k = 'R'),
     'direction', 'di', 'depart_time', '19:00',
     'vehicle_id', '99999999-9999-9999-9999-999999999999', 'driver1', (select v from t.ids where k = 'D1')
   )),
-  '[]'::jsonb, '{}'::uuid[]
+  '[]'::jsonb, '{}'::uuid[], current_setting('app.test_vexere_scope')::jsonb
 );
 select is((select (result ->> 'partial_success')::boolean from t.sync_result), true,
   'RPC xác nhận cập nhật một phần khi một chuyến có lỗi phân công');
@@ -260,7 +264,7 @@ select is((select count(*)::int from public.trip_crew
 
 -- Thành công: tạo chuyến mới và hủy chuyến dư trong cùng một RPC.
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   '{}'::uuid[],
   jsonb_build_array(jsonb_build_object(
@@ -283,7 +287,7 @@ select is((select count(*)::int from public.trips
 
 -- Cùng payload add cũ chạy lại phải bị chặn sau khi lấy khóa ngày, không tạo chuyến thứ hai.
 select throws_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   '{}'::uuid[],
   jsonb_build_array(jsonb_build_object(
@@ -304,7 +308,7 @@ select is((select count(*)::int from public.trips
 
 -- Hai dòng add trùng khóa ngay trong một payload cũng phải bị từ chối.
 select throws_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 4,
   '{}'::uuid[],
   jsonb_build_array(
@@ -317,7 +321,7 @@ select throws_ok(format(
 
 -- Null direction must fail closed before any trip is inserted.
 select throws_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   '{}'::uuid[],
   jsonb_build_array(jsonb_build_object(
@@ -333,7 +337,7 @@ select throws_ok(format(
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   '{}'::uuid[],
   '[]'::jsonb,
@@ -392,7 +396,7 @@ values (
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   '{}'::uuid[],
   '[]'::jsonb,
@@ -416,7 +420,7 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   '{}'::uuid[],
   '[]'::jsonb,
@@ -455,7 +459,7 @@ select ok(position('public.import_schedule(v_all_rows, ''Tab Vexere'', ''{}''::u
 
 -- ---------------------------------------------------------------- 8) Reopen/cancel ID arrays use explicit unnest output-column aliases.
 select throws_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   array[(select v from t.ids where k = 'T7')]::uuid[],
   '[]'::jsonb, '[]'::jsonb, '{}'::uuid[]
@@ -463,7 +467,7 @@ select throws_ok(format(
   'RPC không cho mở lại chuyến nếu thiếu dòng snapshot nguồn');
 
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   array[(select v from t.ids where k = 'T7')]::uuid[],
   '[]'::jsonb,
@@ -485,7 +489,7 @@ select is((select count(*)::int from public.trip_crew where trip_id = (select v 
   0, 'Chuyến mở lại không giữ tổ lái cũ khi Vexere không gửi phân công');
 
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   '{}'::uuid[],
   '[]'::jsonb,
@@ -500,7 +504,7 @@ select is((select status from public.trips where id = (select v from t.ids where
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   '{}'::uuid[],
   '[]'::jsonb,
@@ -518,7 +522,7 @@ select is((select count(*)::int from public.seat_inventory where trip_id = (sele
 -- Vexere là nguồn chuẩn: xe/lái trùng lịch phải được ghi nhận thành cảnh báo,
 -- không được chặn chuyến nguồn hoặc rollback cả ngày.
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   '{}'::uuid[],
   jsonb_build_array(jsonb_build_object(
@@ -553,7 +557,7 @@ select ok(exists (
     and resolved_at is null
 ), 'Ghi nhận riêng cảnh báo lái xe trùng với T6');
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb, '[]'::jsonb,
   array[(select v from t.ids where k = 'T_VEXERE_CONFLICT')]::uuid[]
 ), 'Vexere hủy chuyến nguồn có cảnh báo xung đột');
@@ -572,7 +576,7 @@ select is((select count(*)::int from public.trips
 
 -- Chuyến mới thiếu tài xế vẫn được tạo và giữ trạng thái hoạt động theo nguồn.
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   '{}'::uuid[],
   jsonb_build_array(jsonb_build_object(
@@ -597,7 +601,7 @@ select is((select count(*)::int from public.trip_crew where trip_id = (select v 
 
 -- Chuyến mới không có cả xe lẫn lái vẫn là chuyến hoạt động; không tự hủy/ẩn.
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3, '{}'::uuid[],
   jsonb_build_array(jsonb_build_object(
     'route_id', (select v from t.ids where k = 'R'),
@@ -651,7 +655,7 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3,
   '{}'::uuid[],
   '[]'::jsonb,
@@ -827,7 +831,7 @@ select is((select lower(during) from public.trip_crew where trip_id = (select v 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
     'trip_id', (select v from t.ids where k = 'T20'),
@@ -847,7 +851,7 @@ select ok(exists (select 1 from public.vexere_assignment_conflicts
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
     'trip_id', (select v from t.ids where k = 'T20'),
@@ -878,7 +882,7 @@ select is((select staff_id from public.trip_crew where trip_id = (select v from 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(
     jsonb_build_object(
@@ -910,7 +914,7 @@ select is((select staff_id from public.trip_crew where trip_id = (select v from 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(
     jsonb_build_object(
@@ -1199,7 +1203,7 @@ update public.trips set departed_at = depart_at + interval '5 minutes'
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb, '[]'::jsonb,
   array[(select v from t.ids where k = 'T_DEPARTED')]::uuid[]
 ), 'Vexere hủy chuyến đã xuất bến dù còn vé hiệu lực');
@@ -1208,7 +1212,7 @@ select is((select status from public.trips where id = (select v from t.ids where
 select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T_DEPARTED')),
   1, 'Hủy chuyến đã xuất bến không xóa vé');
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3, array[(select v from t.ids where k = 'T_DEPARTED')]::uuid[],
   '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
@@ -1261,7 +1265,7 @@ values (
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  'select public.sync_vexere_day_scoped(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[], current_setting(''app.test_vexere_scope'')::jsonb)',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
     'trip_id', (select v from t.ids where k = 'T21'),
@@ -1334,7 +1338,7 @@ select throws_ok($test$select public.import_schedule_atomic_auto(
   '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb
 )$test$, 'P0002', 'Dòng Vexere không khớp chính xác tenant/ngày/tuyến/chiều của chuyến TMS',
   'Vexere auto import rejects a trip whose route direction does not match its source identity');
-select throws_ok($test$select public.sync_vexere_day(
+select throws_ok($test$select public.sync_vexere_day_scoped(
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
     'trip_id', (select v from t.ids where k = 'T21'),
@@ -1344,7 +1348,7 @@ select throws_ok($test$select public.sync_vexere_day(
     'driver1', (select v from t.ids where k = 'D1'),
     'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T21')),
     'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T21'))
-  )), '{}'::uuid[]
+  )), '{}'::uuid[], current_setting('app.test_vexere_scope')::jsonb
 )$test$, 'P0002', 'Danh tính chuyến Vexere không khớp tenant/ngày/tuyến/chiều/giờ TMS',
   'Extension sync RPC rejects a trip whose source direction differs from the stored trip');
 reset role;

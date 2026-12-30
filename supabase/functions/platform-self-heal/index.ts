@@ -1304,7 +1304,7 @@ async function dispatchModuleTask(
     await service.from("platform_self_heal_runs").update({
       status: runStatus,
       details: { ...baseDetails, ...extra, module_task_status: moduleTaskStatus, error: message },
-    }).eq("id", runId);
+    }).eq("id", runId).in("status", ["queued", "dispatching", "running"]);
   };
 
   // Scope mà workflow chưa enforce ownership → fail-closed, không giao việc (guard cho
@@ -1389,6 +1389,30 @@ async function dispatchModuleTask(
   const issueNumber = issuePayload.number;
   const issueExtra = { issue_number: issueNumber, issue_url: issuePayload.html_url ?? null };
 
+  // Persist issue identity on both the run and its reserved slot BEFORE dispatch.
+  // If the process crashes after this point, cron can correlate the slot with the
+  // eventual workflow or close the orphan issue; a DB write failure must not dispatch.
+  const { data: linkedRun, error: linkRunError } = await service.from("platform_self_heal_runs")
+    .update({ details: { ...baseDetails, ...issueExtra, module_task_status: "queued" } })
+    .eq("id", runId).in("status", ["queued", "dispatching", "running"])
+    .select("id").maybeSingle();
+  if (linkRunError || !linkedRun) {
+    await closeIssue(issueNumber);
+    await releaseSlot("issue_link_failed");
+    await markTerminal("failed", "Không lưu được liên kết Issue vào SA05; đã từ chối dispatch.", issueExtra);
+    return json(502, { error: "Không lưu được liên kết Issue vào SA05; workflow chưa được dispatch.", code: "ISSUE_LINK_FAILED", run_id: runId, task_id: task.taskId, issue_number: issueNumber });
+  }
+  const { data: linkedSlot, error: linkSlotError } = await service.from("platform_self_heal_slots")
+    .update({ issue_number: issueNumber })
+    .eq("kind", "opencode").eq("scope", slotScope).is("released_at", null)
+    .select("kind").maybeSingle();
+  if (linkSlotError || !linkedSlot) {
+    await closeIssue(issueNumber);
+    await releaseSlot("slot_issue_link_failed");
+    await markTerminal("failed", "Không lưu được Issue identity vào slot; đã từ chối dispatch.", issueExtra);
+    return json(502, { error: "Không lưu được Issue identity vào slot; workflow chưa được dispatch.", code: "SLOT_ISSUE_LINK_FAILED", run_id: runId, task_id: task.taskId, issue_number: issueNumber });
+  }
+
   // Re-check Emergency Stop NGAY TRƯỚC workflow_dispatch (fail-closed khi không xác minh được).
   const { data: preSettings, error: preSettingsError } = await service
     .from("platform_self_heal_settings").select("stop_requested").eq("id", true).maybeSingle();
@@ -1415,10 +1439,6 @@ async function dispatchModuleTask(
     await markTerminal("failed", message, issueExtra);
     return json(502, { error: message, detail, code: "GITHUB_DISPATCH_FAILED", run_id: runId, task_id: task.taskId, status: "failed", issue_number: issueNumber });
   }
-  await service.from("platform_self_heal_slots")
-    .update({ issue_number: issueNumber })
-    .eq("kind", "opencode").eq("scope", slotScope).is("released_at", null);
-
   // Stop chen NGAY SAU dispatch: hủy run vừa kích hoạt thay vì để chạy lậu.
   // Fail-closed cả khi không đọc được settings (lỗi đọc trước đây bị bỏ qua và
   // task vẫn được xác nhận "queued" dù không xác minh được trạng thái dừng).
@@ -1437,19 +1457,6 @@ async function dispatchModuleTask(
     return json(409, { error: message, code: "BLOCKED", run_id: runId, task_id: task.taskId, status: "blocked", issue_number: issueNumber });
   }
 
-  const { error: updateError } = await service.from("platform_self_heal_runs").update({
-    details: { ...baseDetails, ...issueExtra, module_task_status: "queued" },
-  }).eq("id", runId);
-  if (updateError) {
-    return json(502, {
-      error: "Issue giao việc đã được tạo và workflow đã nhận nhưng chưa ghi được liên kết vào SA05; hãy dùng liên kết trong phản hồi này để theo dõi.",
-      code: "RECORDED_PARTIAL",
-      run_id: runId,
-      task_id: task.taskId,
-      issue_number: issueNumber,
-      issue_url: issuePayload.html_url ?? null,
-    });
-  }
   return json(202, {
     accepted: true,
     task_id: task.taskId,

@@ -153,6 +153,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const mo = moMatches[0];
     if (it.xacNhanHuy) {
       if (mo) { explicitCancelled.add(mo.id); matched.add(mo.id); }
+      else if (!huyMatches[0]) out.can_sua.push(`${label}: Vexere ghi Hủy nhưng TMS không có chuyến trùng giờ; cần mã chuyến ổn định, không ghép gần nhất`);
       continue;
     }
     // Chỉ coi là chưa phân công khi snapshot Vexere có nhãn xác nhận rõ.

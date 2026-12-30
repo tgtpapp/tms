@@ -10,6 +10,7 @@ import { useToast } from '../lib/toast';
 import { dirName, reverseName, type Dir } from '../lib/routes';
 import { parseVxLayoutPayload, parseVxPayload, type VxLayout, type VxPayload } from '../lib/vexereTickets';
 import { VexereSeatSync } from './VexereSeatSync';
+import { uniqueVexereDriverMatch } from '../lib/vexereCrewParity';
 import { VexereTicketSync } from './VexereTicketSync';
 import { classifyDuplicateRows, isSafeAutoApplyDate, isSafeAutoApplyRow, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
 
@@ -151,8 +152,12 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     const findVeh = (b: string) => uniqueMatch(vehCands(b), () => true).value;
     const allEmpCands = (n: string) => base.staff.filter((s) => norm(s.full_name) === norm(n));
     const empCands = (n: string) => allEmpCands(n).filter((s) => src === 'lịch Vexere' || s.is_active);
-    const driverCands = (n: string) => empCands(n).filter((s) => s.position === 'lai_xe');
-    const findEmp = (n: string) => uniqueMatch(driverCands(n), () => true).value;
+    const driverCands = (n: string) => src === 'lịch Vexere'
+      ? empCands(n) // Vexere là nguồn phân công; position nội bộ TMS không được phủ quyết.
+      : empCands(n).filter((s) => s.position === 'lai_xe');
+    const findEmp = (n: string) => src === 'lịch Vexere'
+      ? uniqueVexereDriverMatch(base.staff, n)
+      : uniqueMatch(driverCands(n), () => true).value;
     const sourceKeys = P.items.map((it) => {
       const route = resolveRoute(it.tuyen);
       return route && it.gio ? `${it.ngay || day}|${route.id ?? routeKey(route.newName ?? it.tuyen)}|${route.dir}|${it.gio}` : '';

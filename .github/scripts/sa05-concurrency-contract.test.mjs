@@ -10,6 +10,7 @@ const slotsModule = readFileSync(`${root}supabase/functions/platform-self-heal/s
 const dispatchCore = readFileSync(`${root}supabase/functions/platform-self-heal/dispatch-core.ts`, "utf8");
 const scanCheckpoint = readFileSync(`${root}supabase/functions/platform-self-heal/scan-checkpoint.ts`, "utf8");
 const migration = readFileSync(`${root}supabase/migrations/20270115000000_sa05_slot_reservations_and_scan_checkpoints.sql`, "utf8");
+const slotSweepRemovalMigration = readFileSync(`${root}supabase/migrations/20270117000000_sa05_disable_blind_slot_ttl_sweep.sql`, "utf8");
 
 const ALL_SA05_WORKFLOWS = [
   "tms-self-heal-worker.yml",
@@ -33,6 +34,14 @@ test("GitHub workflow pagination không được tạo bằng chứng thiếu ru
     "giới hạn 3 trang phải nhận biết kết quả vẫn còn bị cắt");
   assert.match(sweep, /opencodeRunsReadable = false/,
     "kết quả phân trang không đầy đủ không được dùng để giải phóng slot do không thấy run");
+  assert.match(sweep, /if \(!githubReadable\) return/,
+    "không được sweep slot khi thiếu bằng chứng GitHub");
+  assert.doesNotMatch(sweep, /platform_self_heal_slot_sweep/,
+    "không được gọi SQL TTL sweep mù");
+  assert.match(slotsModule, /if \(input\.opencodeRunsReadable === false\) continue/,
+    "OpenCode slot phải giữ khi GitHub unreadable");
+  assert.match(slotsModule, /input\.activeBranchNames\.has\(slot\.scope\)\) continue/,
+    "branch slot phải giữ khi GitHub vẫn thấy worker active");
 });
 
 test("Emergency Stop hủy TẤT CẢ workflow SA05 (kể cả OpenCode) và trả bằng chứng thực trạng thái", () => {
@@ -108,10 +117,11 @@ test("migration: unique partial index chặn trùng slot; claim khóa cùng hàn
     "slot_claim phải khóa hàng settings FOR UPDATE (cùng ổ khóa với stop/worker_claim)");
   assert.match(migration, /exception when unique_violation then[\s\S]*?return 'duplicate'/,
     "xung đột index phải trả 'duplicate' thay vì lỗi 500");
-  assert.match(migration, /platform_self_heal_slot_sweep[\s\S]*?claimed_at < now\(\) - make_interval/, "phải có TTL sweep");
-  assert.match(migration, /revoke all on public\.platform_self_heal_slots from public, anon, authenticated/, "slot table phải cô lập khỏi client thường");
-  assert.match(migration, /revoke all on public\.platform_self_heal_scan_checkpoints from public, anon, authenticated/, "checkpoint table phải cô lập khỏi client thường");
-  for (const fn of ["platform_self_heal_slot_claim(text, text, smallint, uuid, bigint, integer)", "platform_self_heal_slot_release(text, text, text)", "platform_self_heal_slot_release_all(text)", "platform_self_heal_slot_sweep(integer)"]) {
+  assert.match(slotSweepRemovalMigration, /drop function if exists public\\.platform_self_heal_slot_sweep\\(integer\\)/,
+    "SQL TTL sweep mù phải bị gỡ vì không thể kiểm chứng GitHub worker");
+  assert.match(migration, /revoke all on public\\.platform_self_heal_slots from public, anon, authenticated/, "slot table phải cô lập khỏi client thường");
+  assert.match(migration, /revoke all on public\\.platform_self_heal_scan_checkpoints from public, anon, authenticated/, "checkpoint table phải cô lập khỏi client thường");
+  for (const fn of ["platform_self_heal_slot_claim(text, text, smallint, uuid, bigint, integer)", "platform_self_heal_slot_release(text, text, text)", "platform_self_heal_slot_release_all(text)"]) {
     assert.ok(migration.includes(`grant execute on function public.${fn} to service_role`), `${fn} chỉ cấp service_role`);
   }
 });

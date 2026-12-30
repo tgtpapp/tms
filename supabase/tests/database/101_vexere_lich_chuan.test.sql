@@ -883,16 +883,19 @@ select ok(
   'RPC auto-apply bật cờ transaction-local trước khi ghi'
 );
 select ok(
-  position('seat_inventory' in lower(pg_catalog.pg_get_functiondef(
+  position('app.vexere_authoritative_sync' in lower(pg_catalog.pg_get_functiondef(
     'app.guard_vexere_auto_assignment()'::regprocedure
-  ))) = 0
+  ))) > 0
+  and position('seat_inventory' in lower(pg_catalog.pg_get_functiondef(
+    'app.guard_vexere_auto_assignment()'::regprocedure
+  ))) > 0
   and position('shipments' in lower(pg_catalog.pg_get_functiondef(
     'app.guard_vexere_auto_assignment()'::regprocedure
-  ))) = 0
+  ))) > 0
   and position('departed_at' in lower(pg_catalog.pg_get_functiondef(
     'app.guard_vexere_auto_assignment()'::regprocedure
-  ))) = 0,
-  'Auto-apply không chặn lịch vì vé/hàng/xuất bến; bảo toàn bản ghi do RPC và trigger sơ đồ ghế đảm nhiệm'
+  ))) > 0,
+  'Chỉ sync Vexere được bỏ qua guard; auto-apply nguồn khác vẫn bị chặn khi có vé/hàng/xuất bến'
 );
 select ok(
   position('cho_xep' in lower(pg_catalog.pg_get_functiondef(

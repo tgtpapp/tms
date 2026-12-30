@@ -25,7 +25,7 @@ if (!mainSource.includes("material-symbols/rounded.css")) {
 }
 const iconSource = readFileSync('src/components/MenuIcon.tsx', 'utf8');
 const iconBody = iconSource.match(/const ICONS[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? '';
-const iconEntries = [...iconBody.matchAll(/(?:'([^']+)'|([A-Za-z][\\w-]*))\\s*:/g)].map((m) => m[1] ?? m[2]);
+const iconEntries = [...iconBody.matchAll(/(?:'([^']+)'|([A-Za-z][\w-]*))\s*:/g)].map((m) => m[1] ?? m[2]);
 const duplicateIconKeys = iconEntries.filter((name, index) => iconEntries.indexOf(name) !== index);
 if (duplicateIconKeys.length) {
   console.error('Duplicate semantic icon keys:', [...new Set(duplicateIconKeys)].join(', '));
@@ -50,6 +50,9 @@ const artworkSource = readFileSync('src/components/IconPackArtwork.tsx', 'utf8')
 const packModes = new Map([...artworkSource.matchAll(/'([^']+)':\s*\{[^\n]*mode:'([^']+)'/g)].map((m) => [m[1], m[2]]));
 const expectedPacks = ['ai-outline','ai-solid','ai-3d-realistic','ai-glassy-pastel','ai-chrome-3d','ai-holographic','ai-liquid-glass','ai-sculpted-ceramic','ai-iridescent-titanium','ai-soft-clay-3d'];
 const missingPacks = expectedPacks.filter((id) => !packModes.has(id));
+const expectedModes = new Map([['ai-outline','outline'],['ai-solid','solid'],['ai-3d-realistic','realistic'],['ai-glassy-pastel','glass'],['ai-chrome-3d','chrome'],['ai-holographic','holo'],['ai-liquid-glass','liquid'],['ai-sculpted-ceramic','ceramic'],['ai-iridescent-titanium','iridescent'],['ai-soft-clay-3d','clay']]);
+const wrongModes = [...expectedModes].filter(([id, mode]) => packModes.get(id) !== mode).map(([id, mode]) => `${id}: expected ${mode}, got ${packModes.get(id) ?? 'missing'}`);
+if (wrongModes.length || packModes.size !== expectedModes.size) { console.error('AI pack material definitions invalid:', wrongModes.join('; ') || `expected ${expectedModes.size} packs, found ${packModes.size}`); process.exit(1); }
 if (missingPacks.length) { console.error('AI artwork pack definitions missing:', missingPacks.join(', ')); process.exit(1); }
 if (packModes.get('ai-glassy-pastel') !== 'glass') { console.error('AI Glassy Pastel must use the glass material renderer.'); process.exit(1); }
 if (packModes.get('ai-3d-realistic') !== 'realistic') { console.error('AI 3D Realistic must use its dedicated realistic material renderer.'); process.exit(1); }

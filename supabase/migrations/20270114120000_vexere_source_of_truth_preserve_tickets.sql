@@ -334,7 +334,7 @@ as $vexere_warnings$
     from jsonb_to_recordset(coalesce(p_rows, '[]'::jsonb)) e(trip_id uuid, cancel_after_assignment boolean)
     join public.trips t on t.id = e.trip_id and t.tenant_id = p_tid
     left join lateral (
-      select format('Xe %s trùng giờ với chuyến %s', t.vehicle_id, other.id) as message
+      select format('Xe %s trùng giờ với chuyến %s', coalesce((select v.plate from public.vehicles v where v.tenant_id = t.tenant_id and v.id = t.vehicle_id), t.vehicle_id::text), other.id) as message
       from public.trips other
       where t.vehicle_id is not null
         and other.tenant_id = t.tenant_id and other.id <> t.id
@@ -342,7 +342,7 @@ as $vexere_warnings$
         and other.vehicle_id = t.vehicle_id
         and tstzrange(other.depart_at, other.arrive_at, '[)') && tstzrange(t.depart_at, t.arrive_at, '[)')
       union all
-      select format('Lái xe %s trùng giờ với chuyến %s', mine.staff_id, other.trip_id) as message
+      select format('Lái xe %s trùng giờ với chuyến %s', coalesce((select sm.full_name from public.staff_members sm where sm.tenant_id = mine.tenant_id and sm.id = mine.staff_id), mine.staff_id::text), other.trip_id) as message
       from public.trip_crew mine
       join public.trip_crew other
         on other.tenant_id = mine.tenant_id and other.trip_id <> mine.trip_id

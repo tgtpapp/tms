@@ -5,10 +5,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   activityDailyCounts, activityRangeStart, buildActivity, buildAlerts, buildOverview,
-  capacityLevel, capacityTier, computeCapacity, estimateGrowthAndForecast, filterActivity,
-  latestScan, mapAiWorkforceState, mapInfraLevel, sv2RowsOf, cloudflareRowsOf,
+  capacityLevel, capacityTier, classifySecurity, computeCapacity, estimateGrowthAndForecast,
+  filterActivity, latestScan, mapAiWorkforceState, mapInfraLevel, sv2RowsOf, cloudflareRowsOf,
   summarizeTenants, worstLevel,
-  type OverviewSources, type SourceResult,
+  type OverviewSources, type SourceResult, type SecurityOverview,
 } from '../../src/lib/platformOverview.ts';
 
 const ok = <T>(value: T, elapsedMs = 5): SourceResult<T> => ({ ok: true, value, elapsedMs });
@@ -125,7 +125,7 @@ test('AI: PASS/FAIL chỉ từ lượt run cuối thật; BLOCKED khi dừng kh�
   const failure = [{ id: 'r2', requested_at: '2026-12-29T08:00:00Z', status: 'failure', mode: 'manual', details: {} }];
   assert.equal(mapAiWorkforceState(settings(), failure).state, 'FAIL');
   assert.equal(mapAiWorkforceState(settings({ stop_requested: true }), success).state, 'BLOCKED');
-  assert.equal(mapAiWorkforceState(null, success).state, 'IDLE');
+  assert.equal(mapAiWorkforceState(null, success).state, 'UNKNOWN');
 });
 
 /* ---------- tenants ---------- */
@@ -233,6 +233,7 @@ test('activity: xây dựng, lọc theo thời gian/thành phần/mức độ v�
 
 test('buildOverview: thành phần thiếu dữ liệu ⇒ UNKNOWN, không tự thành HEALTHY', () => {
   const sources = baseSources({
+    tenants: err('tenants fail'),
     healthStats: err('network error'),
     storageStats: err('permission denied'),
   });
@@ -322,4 +323,101 @@ test('latestScan: chỉ trả lượt quét có kết quả thật', () => {
   assert.equal(scan!.total, 2);
   assert.equal(scan!.critical, 1);
   assert.equal(latestScan([{ id: 'x', requested_at: '2026-12-29T01:00:00Z', status: 'success', mode: 'manual', details: {} }]), null);
+});
+
+test('AI Workforce: settings thiếu ⇒ UNKNOWN (không giả thành IDLE)', () => {
+  const r = mapAiWorkforceState(null, []);
+  assert.equal(r.state, 'UNKNOWN');
+  assert.match(r.detail, /IDLE/);
+});
+
+test('AI Workforce: settings có + không có run hoạt động + enabled ⇒ IDLE (xác nhận không có tác vụ)', () => {
+  const settings = { enabled: true, schedule_mode: 'manual', start_time: '00:00', end_time: '05:00', weekdays: [0, 1, 2, 3, 4, 5, 6], date_from: null, date_to: null, selected_dates: [], timezone: 'Asia/Ho_Chi_Minh', stop_requested: false };
+  const r = mapAiWorkforceState(settings, []);
+  assert.equal(r.state, 'IDLE');
+});
+
+test('Security classify: critical > 0 ⇒ CRITICAL, không PASS', () => {
+  const cls = classifySecurity({
+    sourceScan: { at: '2026-12-29T01:00:00Z', complete: true, scanned: 10, eligible: 10, total: 3, critical: 1, high: 1, medium: 1, dependency: 'none' },
+    anomalies: [], runtimeScan: { level: 'UNKNOWN', source: 'UNAVAILABLE', detail: '' },
+    backup: { level: 'HEALTHY', source: 'CACHED', detail: '', at: null },
+    restoreTest: { level: 'UNKNOWN', source: 'UNAVAILABLE', detail: '' },
+    incidents: [],
+  });
+  assert.equal(cls.level, 'CRITICAL');
+  assert.equal(cls.critical, 1);
+  assert.match(cls.reason, /Critical/);
+});
+
+test('Security classify: không có scan + bằng chứng bắt buộc thiếu ⇒ UNKNOWN (không PASS)', () => {
+  const cls = classifySecurity({
+    sourceScan: null, anomalies: [],
+    runtimeScan: { level: 'UNKNOWN', source: 'UNAVAILABLE', detail: '' },
+    backup: { level: 'HEALTHY', source: 'CACHED', detail: '', at: null },
+    restoreTest: { level: 'UNKNOWN', source: 'UNAVAILABLE', detail: '' },
+    incidents: [],
+  });
+  assert.equal(cls.level, 'UNKNOWN');
+});
+
+test('Security classify: scan hoàn tất, không phát hiện + bằng chứng đủ ⇒ HEALTHY', () => {
+  const cls = classifySecurity({
+    sourceScan: { at: '2026-12-29T01:00:00Z', complete: true, scanned: 10, eligible: 10, total: 0, critical: 0, high: 0, medium: 0, dependency: 'none' },
+    anomalies: [],
+    runtimeScan: { level: 'HEALTHY', source: 'LIVE', detail: '' },
+    backup: { level: 'HEALTHY', source: 'CACHED', detail: '', at: null },
+    restoreTest: { level: 'HEALTHY', source: 'LIVE', detail: '' },
+    incidents: [],
+  });
+  assert.equal(cls.level, 'HEALTHY');
+});
+
+test('buildOverview: health không đánh HEALTHY chỉ vì health_stats RPC thành công', () => {
+  // health_stats ok nhưng tenants + storage đều lỗi ⇒ tenant/SV1 phải UNKNOWN.
+  const data = buildOverview({
+    now: '2026-12-29T10:00:00.000Z',
+    tenants: err('tenants fail'),
+    healthStats: ok([{ key: 'neon', value: { ok: true, configured: true }, updated_at: '2026-12-29T02:00:00Z' }]),
+    storageStats: err('storage fail'),
+    infrastructure: ok([]),
+    selfHealSettings: ok({ enabled: false, schedule_mode: 'manual', start_time: '00:00', end_time: '05:00', weekdays: [0, 1, 2, 3, 4, 5, 6], date_from: null, date_to: null, selected_dates: [], timezone: 'Asia/Ho_Chi_Minh', stop_requested: false }),
+    selfHealRuns: ok([]),
+    auditLogs: ok([]),
+    aiModels: ok([]),
+  }, { dbLimitMb: 1024, fileLimitMb: 10240 }, Date.parse('2026-12-29T10:00:00.000Z'));
+  const tenant = data.health.find((h) => h.id === 'tms-tenant')!;
+  assert.equal(tenant.level, 'UNKNOWN');
+  const sv1 = data.health.find((h) => h.id === 'supabase-sv1')!;
+  assert.equal(sv1.level, 'UNKNOWN');
+  assert.ok(tenant.errors.length > 0);
+});
+
+test('buildOverview: health đánh HEALTHY khi probe tương ứng sống thật', () => {
+  const data = buildOverview(baseSources(), { dbLimitMb: 1024, fileLimitMb: 10240 }, Date.parse('2026-12-29T10:00:00.000Z'));
+  assert.equal(data.health.find((h) => h.id === 'tms-tenant')!.level, 'HEALTHY');
+  assert.equal(data.health.find((h) => h.id === 'supabase-sv1')!.level, 'HEALTHY');
+});
+
+test('buildOverview: security có classification và không HEALTHY khi bằng chứng thiếu', () => {
+  const data = buildOverview(baseSources(), { dbLimitMb: 1024, fileLimitMb: 10240 }, Date.parse('2026-12-29T10:00:00.000Z'));
+  assert.ok(data.security.classification);
+  // baseSources không có scan + runtime/restore UNKNOWN ⇒ không HEALTHY.
+  assert.notEqual(data.security.classification.level, 'HEALTHY');
+});
+
+test('buildOverview: AI Workforce UNKNOWN khi settings thiếu', () => {
+  const data = buildOverview({
+    now: '2026-12-29T10:00:00.000Z',
+    tenants: ok([]),
+    healthStats: ok([]),
+    storageStats: ok({ database_bytes: 1, storage_bytes: 1, storage_objects: 1, buckets: [], updated_at: '2026-12-29T09:59:00Z' }),
+    infrastructure: ok([]),
+    selfHealSettings: err('settings fail'),
+    selfHealRuns: ok([]),
+    auditLogs: ok([]),
+    aiModels: ok([]),
+  }, { dbLimitMb: 1024, fileLimitMb: 10240 }, Date.parse('2026-12-29T10:00:00.000Z'));
+  assert.equal(data.aiWorkforce.state, 'UNKNOWN');
+  assert.equal(data.health.find((h) => h.id === 'ai-workforce')!.level, 'UNKNOWN');
 });

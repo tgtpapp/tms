@@ -3,7 +3,7 @@
 //  - lịch, xe và lái của mọi chuyến khớp duy nhất đều theo Vexere, kể cả chuyến có vé/hàng/đã xuất bến;
 //  - "Chưa xếp xe/lái" chỉ gỡ đúng phân công thiếu, KHÔNG đồng nghĩa Hủy chuyến;
 //  - chỉ đổi trạng thái chuyến khi snapshot ghi rõ Hủy hoặc chuyến được mở lại rõ ràng;
-//  - không suy diễn hủy từ dòng bị thiếu; không ghép chuyến lệch giờ khi thiếu ID ổn định;
+//  - không suy diễn hủy từ dòng bị thiếu; khi giờ lệch chỉ ghép bằng tổ hợp tuyến + xe/lái xác định duy nhất, không ghép giờ gần nhất;
 //  - xung đột sơ đồ ghế thì BLOCKED đổi xe, giữ nguyên vé/ghế và báo rõ.
 // Không tạo tuyến / xe / lái mới. Mọi thao tác ghi của một ngày đi qua duy nhất RPC sync_vexere_day để rollback nguyên ngày khi có lỗi.
 // File này không dùng DOM hay supabase-js nên tiện ích đóng gói lại được: npm run build:ext (xem extension/vexere-tab-reader/README.md).
@@ -49,7 +49,7 @@ interface Veh { id: string; plate: string }
 interface Staff { id: string; full_name: string; position: string }
 interface Crew { trip_id: string; staff_id: string }
 interface Opt { id: string; dir: Dir; k: string }
-interface PlanRow { trip_id: string; vehicle_id: string | null; driver1: string | null; label: string; kind: 'hit' | 'mo_lai' | 'them'; overwrite: boolean; unchanged?: boolean }
+interface PlanRow { trip_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; label: string; kind: 'hit' | 'mo_lai' | 'them'; overwrite: boolean; unchanged?: boolean; timeChanged?: boolean }
 
 const TZ = 'Asia/Ho_Chi_Minh';
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
@@ -138,8 +138,8 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   }
   const matched = new Set<string>();     // chuyến đã khớp với một dòng nguồn chính xác
   const explicitCancelled = new Set<string>(); // chuyến nguồn ghi rõ trạng thái Hủy
-  const hits: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
-  const reopens: { trip: Trip; veh: string | null; drv: string | null; label: string }[] = [];
+  const hits: { trip: Trip; veh: string | null; drv: string | null; time: string; label: string }[] = [];
+  const reopens: { trip: Trip; veh: string | null; drv: string | null; time: string; label: string }[] = [];
   const adds: { route: Opt; time: string; veh: string | null; drv: string | null; label: string }[] = [];
   for (const it of items) {
     const label = `${it.gio} ${it.tuyen}`;
@@ -166,14 +166,31 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const e = findEmp(it.lai);
     if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
     if (it.lai && !e) throw new Error(`${label}: lái xe ${it.lai} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
+    // Khi giờ Vexere thay đổi, chỉ được nhận diện lại chuyến bằng phân công nguồn
+    // (xe hoặc lái) nếu đúng duy nhất một chuyến cùng tuyến/ngày. Không dùng giờ gần nhất.
+    const assignmentMatches = trips.filter((t) => t.status === 'mo'
+      && t.route_id === route.id && t.direction === route.dir && !matched.has(t.id)
+      && ((!!v && t.vehicle_id === v.id) || (!!e && lai1(t.id) === e.id)));
     if (mo) {
+      if (assignmentMatches.some((t) => t.id !== mo.id)) {
+        throw new Error(`${label}: giờ khớp một chuyến nhưng xe/lái lại khớp chuyến khác; định danh mơ hồ, dừng toàn bộ ngày.`);
+      }
       matched.add(mo.id);
-      hits.push({ trip: mo, veh: v?.id ?? null, drv: e?.id ?? null, label });
+      hits.push({ trip: mo, veh: v?.id ?? null, drv: e?.id ?? null, time: it.gio, label });
       continue;
     }
-    const huy = huyMatches[0];
-    if (huy) {
-      reopens.push({ trip: huy, veh: v?.id ?? null, drv: e?.id ?? null, label });
+    if (huyMatches[0]) {
+      if (assignmentMatches.length) throw new Error(`${label}: có chuyến Hủy đúng giờ và chuyến đang chạy khớp xe/lái; không thể xác định duy nhất.`);
+      reopens.push({ trip: huyMatches[0], veh: v?.id ?? null, drv: e?.id ?? null, time: it.gio, label });
+      continue;
+    }
+    if (assignmentMatches.length > 1) {
+      throw new Error(`${label}: giờ đã đổi nhưng xe/lái khớp ${assignmentMatches.length} chuyến TMS; cần mã chuyến ổn định, không ghép gần nhất.`);
+    }
+    if (assignmentMatches.length === 1) {
+      const trip = assignmentMatches[0];
+      matched.add(trip.id);
+      hits.push({ trip, veh: v?.id ?? null, drv: e?.id ?? null, time: it.gio, label });
       continue;
     }
     adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
@@ -228,12 +245,23 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const curD = lai1(h.trip.id);
     const newV = h.veh;
     const newD = h.drv;
-    const unchanged = newV === curV && newD === curD;
+    const timeChanged = hhmm(h.trip.depart_at) !== h.time;
+    let depart_at: string | undefined, arrive_at: string | undefined;
+    if (timeChanged) {
+      const sourceDepart = new Date(`${ngay}T${h.time}:00+07:00`);
+      const durationMs = Date.parse(h.trip.arrive_at) - Date.parse(h.trip.depart_at);
+      if (!Number.isFinite(sourceDepart.getTime()) || !Number.isFinite(durationMs) || durationMs <= 0) {
+        throw new Error(`${h.label}: không xác định được thời lượng chuyến cũ để cập nhật giờ an toàn; dừng toàn bộ ngày.`);
+      }
+      depart_at = sourceDepart.toISOString();
+      arrive_at = new Date(sourceDepart.getTime() + durationMs).toISOString();
+    }
+    const unchanged = newV === curV && newD === curD && !timeChanged;
     if (unchanged) out.da_co++;
     const overwrite = newV !== curV || newD !== curD;
-    // Gửi toàn bộ chuyến được phân công trong snapshot, kể cả chuyến không đổi.
-    // RPC giải phóng phân công cũ của cả lô trước khi áp dụng trạng thái cuối.
-    plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: 'hit', overwrite, unchanged });
+    if (timeChanged) out.doi_gio++;
+    plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, ...(depart_at && arrive_at ? { depart_at, arrive_at } : {}),
+      label: h.label, kind: 'hit', overwrite, unchanged, timeChanged });
   }
 
   // Chuẩn bị toàn bộ thao tác; không ghi từng RPC riêng lẻ.
@@ -266,7 +294,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       p_service_date: ngay,
       p_reopen_ids: reopenIds,
       p_adds: addPayload,
-      p_rows: rows.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
+      p_rows: rows.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, vehicle_id, driver1, ...(depart_at && arrive_at ? { depart_at, arrive_at } : {}) })),
       p_cancel_ids: cancelIds,
     });
     if (!result?.atomic || result.service_date !== ngay) {
@@ -281,9 +309,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       if (!assigned.ok) throw new Error(`RPC trả về dòng xếp xe/lái lỗi: ${assigned.error ?? assigned.trip_id}`);
       const p = rows.find((a) => a.trip_id === assigned.trip_id);
       const planRow = plan.find((a) => a.trip_id === assigned.trip_id);
-      if (p?.kind === 'hit' && planRow && !planRow.unchanged) {
+      if (p?.kind === 'hit' && planRow) {
         if (planRow.overwrite) out.cap_nhat++;
-        else out.bo_sung++;
+        else if (!planRow.unchanged && !planRow.timeChanged) out.bo_sung++;
       }
     }
   } catch (err) {

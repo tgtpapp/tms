@@ -93,9 +93,14 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     db.select<Veh>('vehicles', 'id, plate', {}),
     db.select<Staff>('staff_members', 'id, full_name, position', {}),
   ]);
-  // Một truy vấn IN lấy tổ lái của đúng các chuyến thuộc ngày đang đồng bộ.
-  // Giữ adapter REST của tiện ích 1.2.37 tương thích: RLS tenant giới hạn dữ liệu nhà xe hiện tại.
-  const crew = await db.select<Crew>('trip_crew', 'trip_id, staff_id, role', { active: true });
+  // Chỉ đọc tổ lái đang hoạt động của các chuyến trong ngày đồng bộ.
+  // Không quét toàn bộ tổ lái tenant; bộ lọc trip_id dùng cùng adapter với bước read-back.
+  const crew = trips.length
+    ? await db.select<Crew>('trip_crew', 'trip_id, staff_id, role', {
+        active: true,
+        trip_id: trips.map((trip) => trip.id),
+      })
+    : [];
   const opts: Opt[] = routes.flatMap((r) => (['di', 've'] as Dir[]).map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
   const findRoute = (t: string) => {
     const found = opts.filter((o) => o.k === routeKey(t));
@@ -122,7 +127,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const drivers = c.filter((s) => s.position === 'lai_xe');
     return drivers.length === 1 ? drivers[0]! : null;
   };
-  const lai1 = (tripId: string) => crew.find((c) => c.trip_id === tripId)?.staff_id ?? null;
+  const lai1 = (tripId: string) => crew.find((c) => c.trip_id === tripId && c.role === 'lai_xe_1')?.staff_id ?? null;
   const routeName = (routeId: string, d: Dir) => dirName(routes.find((x) => x.id === routeId), d);
 
   // Bước 1: chỉ đồng bộ các tuyến ánh xạ được; tuyến chưa cấu hình không được làm

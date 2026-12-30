@@ -17,8 +17,8 @@ export interface TabImportDb {
   rpc<T>(fn: string, args: Record<string, unknown>): Promise<T>;
 }
 
-/** Lý do ghi khi hủy tự động chuyến không có trong lịch Vexere (để nhận diện và ẩn khỏi Điều hành) */
-export const HUY_TU_VEXERE = 'Không có trong lịch Vexere (thiếu xe hoặc lái; đồng bộ nguồn chuẩn)';
+/** Lý do soft-cancel khi Vexere xác nhận trạng thái Hủy (để nhận diện và ẩn khỏi Điều hành) */
+export const HUY_TU_VEXERE = 'Không có trong lịch Vexere (đồng bộ trạng thái nguồn)';
 /** Lý do của bản tiện ích cũ (trước khi đổi chữ): vẫn nhận diện để ẩn các chuyến đã hủy tự động từ trước */
 export const HUY_TU_VEXERE_CU = 'Không có tài xế trên lịch Vexere';
 /** Chuyến đã hủy tự động theo lịch Vexere (kể cả lý do của bản cũ): Điều hành không hiện */
@@ -36,11 +36,11 @@ export interface TabImportResult {
   bo_sung: number;      // chuyến đã có, còn trống xe / lái: đã điền theo Vexere
   cap_nhat: number;     // chuyến đã có, xe / lái khác Vexere: đã cập nhật theo Vexere
   doi_gio: number;      // chuyến đổi giờ theo Vexere (giữ vé, giữ lịch sử)
-  can_sua: string[];    // chuyến đã hủy có vé mà Vexere có lại, hoặc chuyến không đổi được: chỉ báo
+  can_sua: string[];    // chuyến bị BLOCKED do định danh/xung đột, cần xử lý rõ ràng
   khong_khop: string[]; // dòng không khớp tuyến / xe / lái trong app: nhập tay
   loi: string[];        // lỗi khi ghi dữ liệu
-  huy: string[];        // chuyến không còn trên Vexere, chưa có vé: đã hủy
-  giu_ve: string[];     // chuyến không còn trên Vexere nhưng đã có vé: giữ nguyên
+  huy: string[];        // chuyến có dòng Hủy tường minh từ Vexere: đã soft-cancel
+  giu_ve: string[];     // trường legacy; không dùng vé để chặn cập nhật lịch nguồn
 }
 
 interface Route { id: string; name: string; name_ve: string | null }
@@ -420,8 +420,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
         ? trip.departed_at === null
         : !!trip.departed_at && Date.parse(trip.departed_at) === Date.parse(expectedDepartedAt);
       if (!departureHistoryOk) parityErrors.push(`${it.gio} ${it.tuyen}: lịch sử xuất bến thực tế đã bị thay đổi`);
-      const expectedDepart = new Date(`${ngay}T${it.gio}:00+07:00`).getTime();
-      if (Date.parse(trip.depart_at) !== expectedDepart) parityErrors.push(`${it.gio} ${it.tuyen}: giờ khởi hành sau đồng bộ không khớp Vexere`);
+      if (hhmm(trip.depart_at) !== it.gio) parityErrors.push(`${it.gio} ${it.tuyen}: giờ khởi hành sau đồng bộ không khớp Vexere`);
       if (planRow?.arrive_at && Date.parse(trip.arrive_at) !== Date.parse(planRow.arrive_at)) {
         parityErrors.push(`${it.gio} ${it.tuyen}: giờ đến kế hoạch không được lưu đúng`);
       }
@@ -462,7 +461,7 @@ export function summarizeImport(r: TabImportResult): string {
   if (r.bo_sung) parts.push(`điền xe / lái cho ${r.bo_sung} chuyến chưa xếp`);
   if (r.cap_nhat) parts.push(`cập nhật xe / lái theo Vexere cho ${r.cap_nhat} chuyến`);
   if (r.huy.length) parts.push(`cập nhật Hủy theo trạng thái Vexere cho ${r.huy.length} chuyến; vé và dữ liệu giao dịch vẫn được giữ: ${r.huy.slice(0, 5).join('; ')}`);
-  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuyến có vé nên không tự hủy/khôi phục, giữ nguyên: ${r.giu_ve.slice(0, 5).join('; ')}`);
+  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuyến được giữ nguyên do snapshot không có chỉ thị trạng thái Hủy tường minh: ${r.giu_ve.slice(0, 5).join('; ')}`);
   if (r.can_sua.length) parts.push(`${r.can_sua.length} chuyến cần sửa tay (chưa thay đổi): ${r.can_sua.slice(0, 5).join('; ')}`);
   if (r.khong_khop.length) parts.push(`${r.khong_khop.length} dòng không khớp trong app: ${r.khong_khop.slice(0, 5).join('; ')}`);
   if (r.loi.length) parts.push(`${r.loi.length} lỗi: ${r.loi.slice(0, 3).join('; ')}`);

@@ -399,6 +399,13 @@ begin
         ) then
           raise exception 'Không tìm thấy xe trong nhà xe này' using errcode = 'P0002';
         end if;
+        if x.driver1 is null and v_driver2 is not null then
+          raise exception 'Chọn lái xe 1 trước lái xe 2' using errcode = '22023';
+        end if;
+        if (x.driver1 is not null and (x.driver1 = v_driver2 or x.driver1 = v_old.px))
+           or (v_driver2 is not null and v_driver2 = v_old.px) then
+          raise exception 'Một người không thể giữ 2 vai trò trên cùng chuyến' using errcode = '22023';
+        end if;
         update public.trips
         set vehicle_id = x.vehicle_id,
             assign_note = nullif(trim(format('Đồng bộ nguồn %s', coalesce(nullif(trim(p_src), ''), 'Vexere'))), ''),

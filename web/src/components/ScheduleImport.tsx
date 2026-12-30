@@ -464,7 +464,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           { p_rows: plan.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at, cancel_after_assignment }) => ({ trip_id, vehicle_id, driver1, depart_at, arrive_at, ...(cancel_after_assignment ? { cancel_after_assignment: true } : {}) })),
             p_src: src,
             // Chỉ cho phép dọn phân công chồng giờ trong các tuyến thực sự có trong snapshot đã dán.
-            p_scope: [...new Set(plan.map(({ route_id }) => route_id).filter(Boolean))],
+            p_scope: src.toLowerCase().includes('vexere') ? [] : [...new Set(plan.map(({ route_id }) => route_id).filter(Boolean))],
             p_reopen_ids: reopenIds, p_cancel_ids: cancelIds,
             p_cancel_reason: `Hủy theo trạng thái nguồn ${src}`,
             p_new_routes: newRoutes, p_new_vehicles: newVehicles, p_new_staff: newStaff, p_new_trips: newTrips });

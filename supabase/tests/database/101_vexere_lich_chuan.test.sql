@@ -349,7 +349,7 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select throws_ok(format(
+select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3,
   '{}'::uuid[],
@@ -360,12 +360,12 @@ select throws_ok(format(
     'driver1', null
   )),
   '{}'::uuid[]
-), '23514', null, 'RPC rollback toàn ngày khi trigger chặn xe mới có sơ đồ ghế không tương thích với vé hiện hữu');
+), 'Vexere vẫn đổi xe khác sơ đồ ghế; không xóa hoặc sửa vé hiện hữu');
 reset role;
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
-  (select v from t.ids where k = 'X1'), 'Đổi xe không tương thích bị rollback, xe cũ vẫn giữ nguyên');
+  (select v from t.ids where k = 'X4'), 'T16 nhận đúng xe Vexere dù sơ đồ ghế khác');
 select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
-  1, 'Vé vẫn nguyên vẹn sau khi từ chối xe không tương thích');
+  1, 'Vé giữ chỗ vẫn nguyên vẹn sau khi đổi xe khác sơ đồ');
 
 select throws_ok(format(
   'insert into public.seat_inventory (tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id, from_idx, to_idx, price, status, hold_until, created_by) values (%L, %L, %L, %L, %L, %L, 0, 1, 100000, %L, now() + interval ''5 minutes'', %L)',
@@ -490,18 +490,18 @@ select lives_ok(format(
   )),
   '[]'::jsonb,
   '{}'::uuid[]
-), 'Chuyến mới thiếu tài xế được tạo rồi hủy mềm nguyên tử');
+), 'Chuyến mới thiếu tài xế vẫn được tạo và giữ trạng thái hoạt động');
 insert into t.ids select 'T_UNASSIGNED', id from public.trips
  where tenant_id = (select v from t.ids where k = 'A')
    and route_id = (select v from t.ids where k = 'R')
    and service_date = app.local_today() + 3
    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '20:30';
 select is((select status from public.trips where id = (select v from t.ids where k = 'T_UNASSIGNED')),
-  'huy', 'Chuyến mới thiếu tài xế không được để ở lịch hoạt động');
+  'mo', 'Chuyến mới thiếu tài xế vẫn là chuyến mở theo nguồn');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T_UNASSIGNED')),
-  null, 'Chuyến mới thiếu tài xế không giữ lại xe đã đọc một phần');
+  (select v from t.ids where k = 'X1'), 'Chuyến mới giữ đúng xe nguồn dù thiếu tài xế');
 select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'T_UNASSIGNED') and active),
-  0, 'Chuyến mới thiếu tài xế không có tổ lái hoạt động');
+  0, 'Chuyến mới thiếu tài xế không tự sinh tổ lái');
 
 -- ---------------------------------------------------------------- 10) Full batch giải phóng mọi phân công cũ trước khi áp trạng thái cuối (đổi xe/lái chéo).
 set local role authenticated;

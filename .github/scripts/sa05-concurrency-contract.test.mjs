@@ -42,7 +42,7 @@ test("GitHub workflow pagination không được tạo bằng chứng thiếu ru
     "Issue mồ côi phải đóng thành công trước khi nhả slot");
   assert.ok(sweep.indexOf("orphan_issue_close_failed") < sweep.indexOf("platform_self_heal_slot_release"),
     "lỗi đóng Issue phải chặn release slot");
-  assert.match(slotsModule, /if \(input\.opencodeRunsReadable === false\) continue/,
+  assert.match(slotsModule, /if \(input\.opencodeRunsReadable !== true\) continue/,
     "OpenCode slot phải giữ khi GitHub unreadable");
   assert.match(slotsModule, /input\.activeBranchNames\.has\(slot\.scope\)\) continue/,
     "branch slot phải giữ khi GitHub vẫn thấy worker active");
@@ -123,7 +123,7 @@ test("migration: unique partial index chặn trùng slot; claim khóa cùng hàn
     "slot_claim phải khóa hàng settings FOR UPDATE (cùng ổ khóa với stop/worker_claim)");
   assert.match(migration, /exception when unique_violation then[\s\S]*?return 'duplicate'/,
     "xung đột index phải trả 'duplicate' thay vì lỗi 500");
-  assert.match(slotSweepRemovalMigration, /drop function if exists public\.platform_self_heal_slot_sweep\\(integer\\)/,
+  assert.ok(slotSweepRemovalMigration.includes("drop function if exists public.platform_self_heal_slot_sweep(integer)"),
     "SQL TTL sweep mù phải bị gỡ vì không thể kiểm chứng GitHub worker");
   assert.match(migration, /revoke all on public\.platform_self_heal_slots from public, anon, authenticated/, "slot table phải cô lập khỏi client thường");
   assert.match(migration, /revoke all on public\.platform_self_heal_scan_checkpoints from public, anon, authenticated/, "checkpoint table phải cô lập khỏi client thường");

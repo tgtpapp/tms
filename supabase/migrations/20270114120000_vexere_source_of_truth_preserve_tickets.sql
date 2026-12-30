@@ -317,7 +317,7 @@ begin
     raise exception 'Có chuyến mở lại không thuộc ngày yêu cầu hoặc không ở trạng thái đã hủy' using errcode = 'P0002';
   end if;
 
-  -- Xác minh chuyến hủy: đúng ngày, đang mở, chưa xuất bến.
+  -- Xác minh chuyến cần hủy: đúng tenant/ngày và đang mở; giữ nguyên lịch sử xuất bến.
   if exists (
     select 1 from unnest(v_cancel) id
     where not exists (
@@ -326,7 +326,7 @@ begin
         and t.service_date = p_service_date and t.status = 'mo'
     )
   ) then
-    raise exception 'Có chuyến cần hủy không hợp lệ, khác ngày, đã hủy hoặc đã xuất bến' using errcode = '22023';
+    raise exception 'Có chuyến cần hủy không hợp lệ, khác ngày hoặc đã hủy' using errcode = '22023';
   end if;
 
   -- Các dòng xếp xe/lái hiện hữu phải thuộc đúng ngày và là chuyến đang mở,
@@ -424,7 +424,7 @@ begin
   -- import_schedule có cơ chế bắt lỗi từng dòng và trả ok=false.
   -- Bắt buộc kiểm tra kết quả rồi raise exception để rollback cả những dòng đã ghi trước đó.
   if jsonb_array_length(v_all_rows) > 0 then
-    v_assignment_result := public.import_schedule(v_all_rows, 'Tab Vexere');
+    v_assignment_result := public.import_schedule(v_all_rows, 'Tab Vexere', '{}'::uuid[]);
     if v_assignment_result is null or jsonb_typeof(v_assignment_result) is distinct from 'array' then
       raise exception 'RPC nhập phân công trả về dữ liệu không hợp lệ; rollback toàn bộ ngày' using errcode = '23514';
     end if;

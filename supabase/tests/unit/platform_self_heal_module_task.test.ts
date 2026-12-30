@@ -103,6 +103,15 @@ Deno.test("issue payload carries marker, module scope, depth and prompt without 
   assert(issue.body.includes("Quét sâu"));
   assert(issue.body.includes(validInput.prompt));
   assert(issue.body.includes("docs/MODULE-OWNERSHIP-MAP.md"));
+  assert(issue.body.includes("## Bắt buộc đọc trước khi làm"));
+  assert(issue.body.includes("## Chế độ thực hiện liên tục — bắt buộc"));
+  assert(issue.body.includes("## Giới hạn phạm vi bắt buộc"));
+  assert(issue.body.includes("Không dừng giữa chừng để báo cáo tiến độ"));
+  assert(issue.body.includes("checkpoint task/scope/branch/SHA"));
+  assert(issue.body.includes("CLAUDE.md → AGENTS.md → docs/MODULE-REGISTRY.md"));
+  assert(issue.body.includes("docs/TEST_ENVIRONMENT.md"));
+  assert(issue.body.includes("tier TEST dự kiến"));
+  assert(issue.body.includes("CI của commit đó PASS"));
   assertEquals(issue.title.includes(validInput.prompt), false);
 
   const system = validateModuleTaskInput({ ...validInput, module_code: "SYSTEM", depth: "full" });

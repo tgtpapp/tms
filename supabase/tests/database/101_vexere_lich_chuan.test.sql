@@ -1251,6 +1251,17 @@ select ok(
 
 select is(current_setting('app.vexere_auto_apply', true), 'off',
   'Cờ bỏ qua xung đột chỉ tồn tại trong RPC Vexere và được reset sau giao dịch');
+select is(coalesce(current_setting('app.vexere_authoritative_sync', true), 'off'), 'off',
+  'Context nguồn Vexere được khôi phục sau khi RPC hoàn tất, không rò sang lệnh kế tiếp');
+select ok(
+  position('v_previous_auto_context' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  ))) > 0
+  and position('set_config' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic_auto(jsonb,text,uuid[],uuid[],uuid[],text,jsonb,jsonb,jsonb,jsonb)'::regprocedure
+  ))) > 0,
+  'Auto-apply khôi phục cờ transaction-local sau khi RPC lồng hoàn tất'
+);
 select ok(
   position('app.vexere_authoritative_sync' in pg_catalog.pg_get_functiondef(
     'public.import_schedule(jsonb,text,uuid[])'::regprocedure

@@ -182,3 +182,23 @@ test("Deep Scan tự tiếp tục: lease chống quét trùng, vòng lặp resum
   assert.match(selfHealing, /action:'scan_cancel'/, "UI phải gọi được Cancel thật");
   assert.match(selfHealing, /force_fresh:opts\?\.forceFresh===true/, "Rescan phải ép quét tươi không adopt checkpoint cũ");
 });
+
+
+test("module task phải lưu Issue identity vào run và slot trước workflow dispatch", () => {
+  const start = edgeFunction.indexOf("async function dispatchModuleTask(");
+  const end = edgeFunction.indexOf("// Evidence-based refresh for module tasks", start);
+  const dispatch = edgeFunction.slice(start, end);
+  const runLink = dispatch.indexOf("update({ details: { ...baseDetails, ...issueExtra");
+  const slotLink = dispatch.indexOf("update({ issue_number: issueNumber })");
+  const workflowDispatch = dispatch.indexOf("actions/workflows/${OPENCODE_WORKFLOW_FILE}/dispatches");
+  assert.ok(runLink >= 0 && slotLink > runLink && workflowDispatch > slotLink,
+    "Issue identity của run và slot phải được lưu trước khi dispatch workflow");
+  assert.ok(dispatch.includes("linkRunError") && dispatch.includes("linkSlotError"),
+    "lỗi ghi liên kết phải chặn dispatch");
+  assert.ok(dispatch.includes("!linkedRun") && dispatch.includes("!linkedSlot"),
+    "không có row được cập nhật cũng phải fail-closed");
+  assert.ok(!dispatch.includes("RECORDED_PARTIAL"),
+    "không được dispatch rồi mới phát hiện không lưu được liên kết");
+  assert.match(dispatch, /\.in\("status", \["queued", "dispatching", "running"\]\)/,
+    "terminal write của module task không được ghi đè Emergency Stop");
+});

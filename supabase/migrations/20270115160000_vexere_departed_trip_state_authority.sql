@@ -328,7 +328,7 @@ begin
     'reopened_trip_ids', to_jsonb(v_reopen),
     'cancelled_trip_ids', to_jsonb(v_cancel),
     'assignment_results', v_assignment_result,
-    'atomic', false,
+    'atomic', true,
     'partial_success', exists (
       select 1 from jsonb_array_elements(v_assignment_result) e
       where coalesce((e ->> 'ok')::boolean, false) is not true

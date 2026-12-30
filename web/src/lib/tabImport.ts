@@ -341,7 +341,10 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   try {
     const readBackTrips = await db.select<Trip>('trips', 'id, route_id, direction, depart_at, arrive_at, vehicle_id, status, cancel_reason, departed_at', { service_date: ngay });
     // Một truy vấn IN đọc lại tổ lái, giới hạn trong các chuyến của ngày này.
-    const readBackCrew = await db.select<Crew>('trip_crew', 'trip_id, staff_id, role', { active: true });
+    const readBackCrew = await db.select<Crew>('trip_crew', 'trip_id, staff_id, role', {
+      active: true,
+      trip_id: readBackTrips.map((trip) => trip.id),
+    });
     const sourceKeys = new Set<string>();
     const parityErrors: string[] = [];
     for (const it of items) {

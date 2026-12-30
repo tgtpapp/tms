@@ -31,10 +31,14 @@ begin
     raise exception 'Dữ liệu đồng bộ không hợp lệ hoặc vượt quá 500 chuyến' using errcode = '22023';
   end if;
   if cardinality(coalesce(p_reopen_ids, '{}'::uuid[])) <>
-       (select count(distinct x) from unnest(coalesce(p_reopen_ids, '{}'::uuid[])) x)
+       (select count(distinct r.id) from unnest(coalesce(p_reopen_ids, '{}'::uuid[])) as r(id))
      or cardinality(coalesce(p_cancel_ids, '{}'::uuid[])) <>
-       (select count(distinct x) from unnest(coalesce(p_cancel_ids, '{}'::uuid[])) x)
-     or coalesce(p_reopen_ids, '{}'::uuid[]) && coalesce(p_cancel_ids, '{}'::uuid[]) then
+       (select count(distinct c.id) from unnest(coalesce(p_cancel_ids, '{}'::uuid[])) as c(id))
+     or coalesce(p_reopen_ids, '{}'::uuid[]) && coalesce(p_cancel_ids, '{}'::uuid[])
+     or exists (
+       select 1 from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) e
+       where nullif(e ->> 'trip_id', '')::uuid = any(coalesce(p_cancel_ids, '{}'::uuid[]))
+     ) then
     raise exception 'Danh sách chuyến bị trùng hoặc xung đột' using errcode = '22023';
   end if;
 

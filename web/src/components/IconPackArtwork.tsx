@@ -69,22 +69,7 @@ const EXTRA_ICON_SHAPES = {
 };
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);
 const CORE_ICON_GLYPHS = ['home','ticket','bus','chart','settings'];
-// The investor's uploaded 10-pack board contains the exact 50 approved glyph artworks.
-// Each style card has five large glyph tiles; crop those tiles from the original board
-// rather than approximating these five core symbols with generic SVG geometry.
-const REFERENCE_SPRITE = '/assets/ai-icon-artwork/investor-reference.png';
-const REFERENCE_TILE_CENTERS: Record<string, Array<[number, number]>> = {
-  'ai-outline': [[81,236],[176,236],[260,236],[119,339],[224,339]],
-  'ai-solid': [[386,236],[480,236],[571,236],[421,339],[522,339]],
-  'ai-3d-realistic': [[671,236],[775,236],[865,236],[718,339],[820,339]],
-  'ai-glassy-pastel': [[978,236],[1075,236],[1167,236],[1016,339],[1119,339]],
-  'ai-chrome-3d': [[1276,236],[1373,236],[1463,236],[1319,339],[1420,339]],
-  'ai-holographic': [[80,650],[176,650],[260,650],[119,752],[224,752]],
-  'ai-liquid-glass': [[386,650],[480,650],[571,650],[421,752],[522,752]],
-  'ai-sculpted-ceramic': [[671,650],[775,650],[865,650],[718,752],[820,752]],
-  'ai-iridescent-titanium': [[978,650],[1075,650],[1167,650],[1016,752],[1119,752]],
-  'ai-soft-clay-3d': [[1276,650],[1373,650],[1463,650],[1319,752],[1420,752]],
-};
+// The reference board is a design guide only. Production artwork must be independently authored per glyph.
 // Local raster manifest. Add an entry only after its PNG/WebP has been committed
 // under web/public/assets/ai-icon-packs/<pack>/<glyph>.webp.
 // Empty until each artwork is individually generated, checked and approved.
@@ -124,25 +109,6 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
     loading="lazy"
     style={{ display:'block', width:size, height:size, flex:'0 0 auto', objectFit:'contain' }}
   />;
-  const coreGlyphIndex = CORE_ICON_GLYPHS.indexOf(name);
-  const referenceCenter = REFERENCE_TILE_CENTERS[pack]?.[coreGlyphIndex];
-  if (coreGlyphIndex >= 0 && referenceCenter) {
-    const crop = 108;
-    const scale = size / crop;
-    const left = referenceCenter[0] - crop / 2;
-    const top = referenceCenter[1] - crop / 2;
-    return <span
-      aria-hidden="true"
-      data-investor-artwork={`${pack}:${name}`}
-      style={{
-        display: 'inline-block', width: size, height: size, flex: '0 0 auto',
-        borderRadius: Math.max(5, Math.round(size * .18)),
-        backgroundImage: `url(${REFERENCE_SPRITE})`, backgroundRepeat: 'no-repeat',
-        backgroundSize: `${1536 * scale}px ${1024 * scale}px`,
-        backgroundPosition: `${-left * scale}px ${-top * scale}px`,
-      }}
-    />;
-  }
   const faceOpacity = p.mode === 'liquid' ? .68 : 1;
   if (p.mode === 'outline') return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={p.edge} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{filter:'drop-shadow(0 2px 2px #8ebaff)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body}/>{shape.detail.map((d,i)=><path key={i} d={d}/>)}</svg>;
   if (p.mode === 'solid') {

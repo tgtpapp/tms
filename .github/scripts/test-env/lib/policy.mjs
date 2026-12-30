@@ -5,14 +5,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-export const POLICY_VERSION = 'tms-project-policy-v4';
+export const POLICY_VERSION = 'tms-project-policy-v5';
 
 // Vòng lặp sửa lỗi là hợp đồng bắt buộc cho agent/worker và người vận hành.
 // Đây là quy trình điều phối; CLI kiểm tra và công bố hợp đồng, không tự cấp
 // quyền ghi mã nguồn hoặc tự triển khai Production.
 export const REPAIR_LOOP = Object.freeze({
   name: 'TMS A-to-Z Repair Loop',
-  version: 1,
+  version: 2,
   steps: [
     'READ_POLICY: đọc toàn văn CLAUDE.md, AGENTS.md, MODULE-REGISTRY.md, TEST_ENVIRONMENT.md và hướng dẫn module trước khi làm',
     'SCAN_A_TO_Z: quét toàn bộ phạm vi module được giao, đối chiếu registry và acceptance criteria',
@@ -22,7 +22,8 @@ export const REPAIR_LOOP = Object.freeze({
     'RETEST_A_TO_Z: chạy lại toàn bộ bộ test A→Z bắt buộc của module bị ảnh hưởng',
     'VERIFY_REGRESSION: chạy lại test phụ thuộc/shared scope khi thay đổi có thể ảnh hưởng chúng',
     'EVIDENCE: ghi PASS/FAIL/NOT RUN cho từng tiêu chí cùng log, commit và lý do',
-    'ITERATE: còn lỗi thì quay lại CLASSIFY/ROOT_CAUSE/FIX/RETEST; chỉ thoát khi PASS hoặc BLOCKED'
+    'ITERATE: còn lỗi thì quay lại CLASSIFY/ROOT_CAUSE/FIX/RETEST; chỉ thoát khi PASS hoặc BLOCKED',
+    'CONTINUE_OR_CHECKPOINT: không báo cáo vụn vặt hoặc tự dừng; tiếp tục khi còn bước khả thi, lưu checkpoint và resume khi chạm giới hạn'
   ],
   rules: [
     'Không đọc/sửa source, chạy lệnh hoặc giao worker trước khi hoàn tất read-set bắt buộc; ghi read-set, app/module scope và tier test dự kiến trước source edit đầu tiên.',
@@ -37,7 +38,11 @@ export const REPAIR_LOOP = Object.freeze({
     'Quick check/typecheck/build chỉ là preflight; chỉ kết luận PASS khi TEST tier phù hợp và required CI gate của đúng SHA đều PASS.',
     'Nếu CI chưa chạy, không có kết quả hoặc timeout thì BLOCKED/NOT RUN; không coi skipped là PASS.',
     'Không triển khai Production trước khi tất cả cổng bắt buộc PASS và có phê duyệt triển khai rõ ràng.',
-    'Sau triển khai được duyệt phải chạy smoke test/post-deploy verification; lỗi hậu triển khai thì rollback theo quy trình được duyệt.'
+    'Sau triển khai được duyệt phải chạy smoke test/post-deploy verification; lỗi hậu triển khai thì rollback theo quy trình được duyệt.',
+    'Không tự ý kết thúc task hoặc yêu cầu người dùng nhắc tiếp khi còn việc an toàn/khả thi; chỉ báo cáo cuối, blocker có bằng chứng, phê duyệt an toàn bắt buộc hoặc giới hạn vận hành thực tế.',
+    'Lưu checkpoint có task/scope/read-set/SHA/file/log/test/trạng thái/bước kế tiếp; resume đúng điểm, không làm lại mù hoặc tạo task trùng.',
+    'Giới hạn nền tảng không thể bị vô hiệu hóa bằng policy; không tuyên bố chạy nền sau khi lượt chat kết thúc; muốn tiếp tục tự động cần worker/scheduler bền vững.',
+    'TMS worker phải dùng durable state, retry/backoff có giới hạn, deduplication, loop detection và emergency stop.'
   ],
   exit: ['PASS: mọi tiêu chí bắt buộc có bằng chứng đạt', 'BLOCKED: nêu rõ blocker, chủ thể cần cấp quyền/phê duyệt và bước tiếp theo']
 });

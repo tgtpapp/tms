@@ -214,22 +214,9 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       }
       return r;
     });
-    // Chuyến của ngày này (tuyến có trong lịch dán) mà lịch dán không có, chưa xếp xe và lái xe (vd chuyến tự tạo theo lịch chạy):
-    // xóa luôn để lịch trong app khớp đúng lịch Vexere. Chuyến đã xếp xe / lái, đã xuất bến, đã có vé / hàng thì giữ.
-    const used = new Set(out.map((r) => r.trip?.id).filter(Boolean));
-    const keys = new Set(out.filter((r) => r.ngay === day && r.route?.id).map((r) => `${r.route!.id}|${r.route!.dir}`));
-    // Chỉ reconciliation chuyến dư khi TOÀN BỘ dòng của ngày đều được ánh xạ và xác thực.
-    // Một dòng lỗi/không rõ tuyến sẽ chặn mọi thao tác hủy suy đoán trong snapshot.
-    const canReconcileMissing = src === 'lịch Vexere' && out.every((r) => r.ngay !== day || (!!r.route?.id && r.ok));
-    if (canReconcileMissing) for (const t of trips) {
-      const routeKeyForTrip = `${t.route_id}|${t.direction}`;
-      if (t.service_date !== day || used.has(t.id) || !keys.has(routeKeyForTrip)) continue;
-      if (t.vehicle_id || crew.some((c) => c.trip_id === t.id && c.active && (c.role === 'lai_xe_1' || c.role === 'lai_xe_2'))) continue;
-      if (t.departed_at || busyTrips.has(t.id)) continue;
-      out.push({ ngay: day, tuyen: dirName(base.routes.find((x) => x.id === t.route_id), t.direction), gio: hhmm(t.depart_at), rb: '', rl: '', cho: 0,
-        route: { id: t.route_id, dir: t.direction }, trip: t, v: null, e: null, addV: null, addE: null, curV: '', curE: '', same: false,
-        ok: true, del: true, st: `Không có trong ${src || 'lịch dán'}, chưa xếp xe / lái: sẽ hủy mềm chuyến này`, tone: 'warn' });
-    }
+    // Không suy diễn chuyến bị hủy chỉ vì không xuất hiện trong snapshot.
+    // Chỉ dòng Vexere có chỉ thị trạng thái rõ ràng mới được phép hủy/mở lại.
+    // Điều này tránh snapshot thiếu trang/thiếu tuyến làm mất lịch và không đụng dữ liệu vé/hàng.
     return out;
   }, [P, base, trips, crew, opt, day, gone, busyTrips, src]);
 

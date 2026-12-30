@@ -1783,11 +1783,11 @@ async function handleRequest(req: Request) {
       // 3) Bằng chứng thực trạng: đọc lại ngay sau khi hủy — run vẫn chưa completed là chưa dừng.
       const afterCancel = await readActiveWorkflowRuns(workflow);
       if (afterCancel !== null) {
-        const verifiedStill = afterCancel
+        // A 202 cancellation response is only an accepted request, not proof
+        // that the workflow has reached a terminal state. Trust the live re-read.
+        stillActive = afterCancel
           .filter((item) => item.status !== "completed")
-          .map((item) => item.id)
-          .filter((id) => !cancelledRunIds.includes(id));
-        stillActive = [...verifiedStill, ...cancelFailedRunIds];
+          .map((item) => item.id);
       } else {
         // Không xác minh được sau hủy → mọi run đã gửi lệnh hủy được liệt kê vào "còn treo".
         stillActive = [...cancelledRunIds, ...cancelFailedRunIds];
@@ -1799,21 +1799,37 @@ async function handleRequest(req: Request) {
     const { data: releasedSlots, error: releaseError } = await service.rpc("platform_self_heal_slot_release_all", { p_reason: "emergency_stop" });
     const branchCount = await service.rpc("platform_self_heal_slot_active_count", { p_kind: "branch" });
     const opencodeCount = await service.rpc("platform_self_heal_slot_active_count", { p_kind: "opencode" });
+    const slotCountsReadable = !branchCount.error && !opencodeCount.error;
 
-    // 5) Chỉ xác nhận "đã dừng" khi có bằng chứng: 0 run hoạt động + 0 slot hoạt động.
+    // 5) Không suy diễn lỗi RPC thành 0 slot; cũng không coi lệnh cancel 202 là
+    //    bằng chứng worker đã kết thúc. Chỉ xác nhận dừng khi mọi phép đọc/ghi đều rõ.
     const evidence = summarizeStopEvidence({
       stopRequested: true,
       workflowStates,
-      activeSlotCount: { branch: Number(branchCount.data ?? 0), opencode: Number(opencodeCount.data ?? 0) },
+      activeSlotCount: {
+        branch: branchCount.error ? 1 : Number(branchCount.data ?? 0),
+        opencode: opencodeCount.error ? 1 : Number(opencodeCount.data ?? 0),
+      },
     });
-    return json(200, {
-      stopped: evidence.verified_clear,
-      cancelled_workers: evidence.cancelled_runs.length,
+    const verifiedClear = evidence.verified_clear && !releaseError && slotCountsReadable;
+    return json(verifiedClear ? 200 : 503, {
+      stopped: verifiedClear,
       ...evidence,
+      verified_clear: verifiedClear,
+      active_slots: {
+        branch: branchCount.error ? null : Number(branchCount.data ?? 0),
+        opencode: opencodeCount.error ? null : Number(opencodeCount.data ?? 0),
+      },
+      slot_count_errors: {
+        branch: branchCount.error?.message ?? null,
+        opencode: opencodeCount.error?.message ?? null,
+        release: releaseError?.message ?? null,
+      },
+      cancelled_workers: evidence.cancelled_runs.length,
       released_slots: releaseError ? null : Number(releasedSlots ?? 0),
-      note: evidence.verified_clear
+      note: verifiedClear
         ? "Đã dừng: không còn workflow SA05 hoạt động và không còn slot hoạt động."
-        : "Đã gửi lệnh hủy nhưng vẫn còn run/slot hoạt động — kiểm tra lại bằng stop_status; worker sẽ tự dừng ở claim/kiểm tra kế tiếp.",
+        : "Chưa thể xác nhận đã dừng: còn worker hoạt động hoặc không đọc/ghi xác minh được trạng thái slot. Kiểm tra lại bằng stop_status.",
     });
   }
 

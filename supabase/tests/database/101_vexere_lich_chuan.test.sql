@@ -42,8 +42,11 @@ select lives_ok($test$ insert into public.vehicles (id, plate, vehicle_type_id, 
   ('66666666-6666-6666-6666-666666666663', '51B-333.33', (select id from public.vehicle_types where code = 'G29'), 2020),
   ('66666666-6666-6666-6666-666666666664', '51B-444.44', (select id from public.vehicle_types where code = 'G16'), 2020) $test$, 'Bốn xe');
 select lives_ok($$ select public.save_staff('33333333-3333-3333-3333-333333333331', '{"full_name": "Lái Một", "position": "lai_xe", "joined_on": "2020-01-01"}') $$, 'Lái xe 1');
-select lives_ok($$ select public.save_staff('33333333-3333-3333-3333-333333333332', '{"full_name": "Lái Hai", "position": "lai_xe", "joined_on": "2020-01-01"}') $$, 'Lái xe 2');
+select lives_ok($ select public.save_staff('33333333-3333-3333-3333-333333333332', '{"full_name": "Lái Hai", "position": "lai_xe", "joined_on": "2020-01-01"}') $, 'Lái xe 2');
+select lives_ok($ select public.save_staff('33333333-3333-3333-3333-333333333333', '{"full_name": "Lái Ba", "position": "lai_xe", "joined_on": "2020-01-01"}') $, 'Lái xe 3');
+select lives_ok($ select public.save_staff('33333333-3333-3333-3333-333333333334', '{"full_name": "Phụ xe Một", "position": "phu_xe", "joined_on": "2020-01-01"}') $, 'Phụ xe 1');
 insert into t.ids values ('D1', '33333333-3333-3333-3333-333333333331'), ('D2', '33333333-3333-3333-3333-333333333332'),
+                         ('D3', '33333333-3333-3333-3333-333333333333'), ('P1', '33333333-3333-3333-3333-333333333334'),
                          ('X1', '66666666-6666-6666-6666-666666666661'), ('X2', '66666666-6666-6666-6666-666666666662'),
                          ('X3', '66666666-6666-6666-6666-666666666663'), ('X4', '66666666-6666-6666-6666-666666666664');
 insert into t.ids select 'R', id from public.routes where code = 'HN-VT';
@@ -522,6 +525,15 @@ select lives_ok(format('select public.assign_trip(%L, %L, %L, null, null, null)'
 select lives_ok(format('select public.assign_trip(%L, %L, %L, null, null, null)',
   (select v from t.ids where k = 'T21'), (select v from t.ids where k = 'X2'), (select v from t.ids where k = 'D2')),
   'Xếp ban đầu X2/D2 cho T21');
+insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
+select (select v from t.ids where k = 'A'), (select v from t.ids where k = 'T20'), v.role, v.staff_id,
+       tstzrange(t.depart_at, t.arrive_at), true
+from public.trips t
+cross join (values
+  ('lai_xe_2'::text, (select v from t.ids where k = 'D3')),
+  ('phu_xe'::text, (select v from t.ids where k = 'P1'))
+) as v(role, staff_id)
+where t.id = (select v from t.ids where k = 'T20');
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
@@ -541,6 +553,9 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
   (select v from t.ids where k = 'X2'), 'T20 nhận xe X2 sau khi giải phóng toàn batch');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D2'), 'T20 nhận lái D2 sau khi giải phóng toàn batch');
+select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'T20')
+  and role in ('lai_xe_2', 'phu_xe') and active), 0,
+  'Vexere không gửi lái phụ/phụ xe: gỡ phân công cũ nhưng giữ lịch sử');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
   (select v from t.ids where k = 'X1'), 'T21 nhận xe X1 sau khi giải phóng toàn batch');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),

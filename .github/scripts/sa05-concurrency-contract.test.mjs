@@ -41,6 +41,8 @@ test("Emergency Stop không xác nhận dừng chỉ vì GitHub nhận lệnh ca
   assert.ok(!block.includes("!cancelledRunIds.includes(id)"),
     "không được loại run đang active chỉ vì lệnh cancel đã được chấp nhận");
   assert.match(block, /slotCountsReadable/, "lỗi đọc số slot phải chặn xác nhận dừng");
+  assert.match(block, /branchCount\.data !== null/, "null slot count không được hiểu thành 0");
+  assert.match(block, /opencodeCount\.data !== null/, "null OpenCode slot count không được hiểu thành 0");
   assert.match(block, /!releaseError/, "lỗi release slot phải chặn xác nhận dừng");
   assert.match(block, /return json\(verifiedClear \? 200 : 503/);
 });

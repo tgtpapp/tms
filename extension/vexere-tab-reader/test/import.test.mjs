@@ -9,6 +9,8 @@ const TEXT = [
   '08:00', '60F-008.56', 'Ghế ngồi 28 chỗ', 'Khổng Minh Ninh', '50% (14 vé: 14 ĐC, 0 T.t, 14 T)', 'Đã xuất bến', 'AUTO',
 ].join('\n');
 
+const ONE_07 = TEXT.split('\n').slice(0, 5).concat(TEXT.split('\n').slice(12, 18)).join('\n').replace('3 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)', '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)');
+
 const ROUTES = [{ id: 'r1', name: 'Biên Hòa - Vũng Tàu', name_ve: null }, { id: 'r2', name: 'Vũng Tàu - Hố Nai', name_ve: null }];
 const VEHS = [{ id: 'v1', plate: '60H-194.06' }, { id: 'v2', plate: '60F-004.39' }, { id: 'v8', plate: '60F-008.56' }, { id: 'v9', plate: '60B-000.00' }];
 const STAFF = [{ id: 's1', full_name: 'Ngô Huỳnh Anh', position: 'lai_xe' }, { id: 's2', full_name: 'VŨ TIẾN HÙNG', position: 'lai_xe' }, { id: 's8', full_name: 'Khổng Minh Ninh', position: 'lai_xe' }];
@@ -189,7 +191,7 @@ const rowOf = (db, id) => {
 // E. Chuyến đã hủy tự động mà Vexere lại có: mở lại, xếp xe / lái theo Vexere
 {
   const db = makeDb({ trips: [T('t_h', 'r1', 'di', '07:00', null, 'huy', 'Không có trong lịch Vexere (tự hủy khi đọc lịch: không có xe, lái, chưa bán vé)')] });
-  const r = await importNewTrips(TEXT, db, '2026-12-05');
+  const r = await importNewTrips(ONE_07, db, '2026-12-05');
   assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_reopen_ids, ['t_h']);
   assert.deepEqual(rowOf(db, 't_h'), { trip_id: 't_h', vehicle_id: 'v2', driver1: 's2' });
   assert.equal(r.mo_lai, 1);
@@ -199,7 +201,7 @@ const rowOf = (db, id) => {
 // E2. Chuyến hủy tự động bằng lý do của bản cũ ("Không có tài xế trên lịch Vexere") cũng được mở lại khi Vexere có lại
 {
   const db = makeDb({ trips: [T('t_c', 'r1', 'di', '07:00', null, 'huy', 'Không có tài xế trên lịch Vexere')] });
-  await importNewTrips(TEXT, db, '2026-12-05');
+  await importNewTrips(ONE_07, db, '2026-12-05');
   assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_reopen_ids, ['t_c']);
   console.log('ok - E2: mở lại chuyến hủy bằng lý do bản cũ');
 }
@@ -207,7 +209,7 @@ const rowOf = (db, id) => {
 // E3. Chuyến đã xuất bến nhưng Vexere có lại: mở lại theo nguồn, giữ departed_at.
 {
   const db = makeDb({ trips: [{ ...T('t_h', 'r1', 'di', '07:00', null, 'huy'), departed_at: '2026-12-05T07:05:00+07:00' }] });
-  const r = await importNewTrips(TEXT, db, '2026-12-05');
+  const r = await importNewTrips(ONE_07, db, '2026-12-05');
   assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_reopen_ids, ['t_h']);
   assert.equal(db.state.trips[0].status, 'mo');
   assert.equal(db.state.trips[0].departed_at, '2026-12-05T07:05:00+07:00');

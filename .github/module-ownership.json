@@ -759,7 +759,8 @@
         "supabase/functions/app-install/index.ts",
         "supabase/tests/database/15_nhap_du_lieu_cu.test.sql",
         "supabase/tests/database/48_chuyen_du_lieu_cu.test.sql",
-        "web/tests/unit/tabImport.test.ts"
+        "web/tests/unit/tabImport.test.ts",
+        "web/src/lib/vexereCrewParity.ts"
       ]
     },
     {

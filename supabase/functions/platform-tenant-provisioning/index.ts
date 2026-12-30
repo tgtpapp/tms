@@ -18,6 +18,11 @@ const REQUIRED_ROLES = [
   'dispatcher', 'accountant', 'driver', 'staff',
 ] as const;
 
+const REQUIRED_STORAGE_BUCKETS = [
+  'banner-designs', 'banner-kho', 'company-photos',
+  'daily-ai-banners', 'giay-to', 'gioi-thieu',
+] as const;
+
 const REQUIRED_SETTINGS = [
   'ban_ve.giu_ghe_quay_phut',
   'ban_ve.giu_ghe_online_phut',
@@ -79,18 +84,20 @@ async function handle(req: Request): Promise<Response> {
     if (tenantError) throw tenantError;
     if (!tenant) return json(404, { error: 'Không tìm thấy nhà xe' });
 
-    const [rolesResult, permissionsResult, settingsResult] = await Promise.all([
+    const [rolesResult, permissionsResult, settingsResult, bucketsResult] = await Promise.all([
       admin.from('roles').select('id,code').eq('tenant_id', tenantId),
       admin.from('permissions').select('code,module'),
       admin.from('tenant_settings').select('key').eq('tenant_id', tenantId),
+      admin.storage.listBuckets(),
     ]);
-    for (const result of [rolesResult, permissionsResult, settingsResult]) {
+    for (const result of [rolesResult, permissionsResult, settingsResult, bucketsResult]) {
       if (result.error) throw result.error;
     }
 
     const roles = rolesResult.data ?? [];
     const permissions = permissionsResult.data ?? [];
     const settings = settingsResult.data ?? [];
+    const buckets = bucketsResult.data ?? [];
     const ownerRole = roles.find((role) => role.code === 'owner');
     const adminRole = roles.find((role) => role.code === 'admin');
     const requiredRolesFound = REQUIRED_ROLES.filter((code) => roles.some((role) => role.code === code));
@@ -121,6 +128,7 @@ async function handle(req: Request): Promise<Response> {
       ? !!tenant.trial_ends_at && new Date(tenant.trial_ends_at).getTime() > now
       : !tenant.subscription_expires_at || new Date(tenant.subscription_expires_at).getTime() > now;
     const settingsFound = REQUIRED_SETTINGS.filter((key) => settings.some((row) => row.key === key));
+    const bucketsFound = REQUIRED_STORAGE_BUCKETS.filter((id) => buckets.some((bucket) => bucket.id === id && bucket.public === false));
     const moduleCount = new Set(permissions.map((permission) => permission.module).filter(Boolean)).size;
     const checks: Check[] = [
       { code: 'tenant_active', label: 'Nhà xe đang hoạt động', passed: tenant.status === 'active', detail: tenant.status === 'active' ? 'Tenant đang active' : `Trạng thái hiện tại: ${tenant.status}` },
@@ -130,6 +138,7 @@ async function handle(req: Request): Promise<Response> {
       { code: 'owner_permissions', label: 'Chủ nhà xe có đủ quyền TMS', passed: !!ownerRole && permissions.length > 0 && ownerPermissionCount === permissions.length, detail: `${ownerPermissionCount}/${permissions.length} quyền` },
       { code: 'admin_permissions', label: 'Quản trị nhà xe có đủ quyền TMS', passed: !!adminRole && permissions.length > 0 && adminPermissionCount === permissions.length, detail: `${adminPermissionCount}/${permissions.length} quyền` },
       { code: 'default_settings', label: 'Đủ cấu hình nghiệp vụ mặc định', passed: settingsFound.length === REQUIRED_SETTINGS.length, detail: `${settingsFound.length}/${REQUIRED_SETTINGS.length} cấu hình` },
+      { code: 'storage_buckets', label: 'Đủ kho lưu trữ cho chức năng TMS', passed: bucketsFound.length === REQUIRED_STORAGE_BUCKETS.length, detail: `${bucketsFound.length}/${REQUIRED_STORAGE_BUCKETS.length} bucket riêng tư` },
       { code: 'owner_verified', label: 'Chủ nhà xe đã xác minh và nhận quyền', passed: activeOwnerCount > 0, detail: activeOwnerCount > 0 ? 'Đã có tài khoản Chủ đang hoạt động' : 'Chưa có Chủ nhà xe active; cần hoàn tất xác minh SMS' },
     ];
 

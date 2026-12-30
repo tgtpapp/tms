@@ -9,6 +9,7 @@
 ### Chỉ thị bắt buộc về quyền quyết định lịch và phân công
 
 - Vexere là nguồn quyết định cuối cùng cho giờ, xe, lái xe, phụ xe và trạng thái chuyến trong snapshot hợp lệ. TMS không được áp đặt quy tắc điều hành riêng để chặn, trì hoãn, từ chối, tự đổi hoặc ghi đè các trường này.
+- Ánh xạ lái xe phải khớp duy nhất theo tên đã chuẩn hóa trong đúng tenant. Trường `position`/trạng thái nhân sự nội bộ TMS không được phủ quyết tên lái do Vexere cung cấp; tên không khớp hoặc trùng nhiều hồ sơ thì BLOCKED vì chưa xác minh được danh tính.
 - Trước khi áp dụng snapshot, gỡ phân công xe/lái/phụ xe cũ của các chuyến thuộc batch; sau đó áp dụng phân công mới đúng như snapshot. Với thay đổi giữa nhiều chuyến, xử lý theo hai pha (clear assignments for batch → apply source assignments) để không phụ thuộc thứ tự dòng.
 - Áp dụng cho chuyến mới, chuyến qua giờ/đổi giờ, chuyến tăng cường, chuyến hủy, chuyến mở lại và các chuyến đổi xe/lái. Nếu Vexere hủy chuyến hoặc bỏ phân công, TMS phản ánh đúng trạng thái/phân công nguồn nhưng giữ bản ghi và lịch sử.
 - Xung đột trùng xe/lái/chồng giờ chỉ là cảnh báo/audit; không được làm fail một dòng hoặc rollback lịch hợp lệ từ Vexere. Không tự gỡ phân công của chuyến khác ngoài quyết định có trong snapshot Vexere.

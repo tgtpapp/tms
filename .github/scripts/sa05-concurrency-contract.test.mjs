@@ -29,6 +29,8 @@ test("Emergency Stop hủy TẤT CẢ workflow SA05 (kể cả OpenCode) và tr�
   assert.match(stopBlock, /platform_self_heal_slot_release_all/, "stop phải thu hồi toàn bộ slot");
   assert.match(stopBlock, /verified_clear/, "stop phải trả bằng chứng verified_clear");
   assert.match(stopBlock, /summarizeStopEvidence/, "stop phải tổng hợp bằng chứng qua bộ chung (remaining_active_runs, cancelled_runs, active_slots)");
+  assert.match(stopBlock, /branchCount\.error \|\| opencodeCount\.error/, "stop không được ép lỗi đếm slot thành 0");
+  assert.match(stopBlock, /releaseError \|\| branchCount\.error \|\| opencodeCount\.error/, "lỗi thu hồi slot phải chặn xác nhận dừng");
   assert.match(stopBlock, /status !== "completed"/, "stop phải đọc lại trạng thái run thực tế sau khi hủy");
 });
 

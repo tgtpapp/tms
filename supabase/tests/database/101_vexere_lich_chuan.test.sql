@@ -83,7 +83,8 @@ select lives_ok($$ insert into public.shipments
     '2026-12-01T08:00:00+07:00',
     5000,
     '2026-12-05T08:10:00+07:00',
-    '2026-12-05T08:30:00+07:00'
+    '2026-12-05T08:30:00+07:00',
+    '99999999-9999-9999-9999-999999999991'
   ) $, 'Tạo phiếu gửi gắn với chuyến để kiểm tra bảo toàn');
 select lives_ok($ insert into public.ledger_transactions
   (tenant_id, kind, shipment_id, note, created_by)

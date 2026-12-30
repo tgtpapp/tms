@@ -1968,8 +1968,17 @@ async function handleRequest(req: Request) {
         };
       }),
     };
-    await service.from("platform_self_heal_runs").update({ status: finalStatus, details }).eq("id", runId);
-    return json(200, { status: finalStatus, found: true, worker_runs: details.worker_runs });
+    const { data: statusUpdated, error: statusUpdateError } = await service.from("platform_self_heal_runs")
+      .update({ status: finalStatus, details }).eq("id", runId)
+      .in("status", ["queued", "dispatching", "running"]).select("id,status").maybeSingle();
+    if (statusUpdateError) return json(500, { error: "Không ghi được trạng thái worker đã đối soát." });
+    if (!statusUpdated) {
+      const { data: latest, error: latestError } = await service.from("platform_self_heal_runs")
+        .select("status").eq("id", runId).maybeSingle();
+      if (latestError || !latest) return json(502, { error: "Không xác minh được trạng thái cuối của worker." });
+      return json(200, { status: latest.status, found: true, terminal_state_preserved: true, worker_runs: details.worker_runs });
+    }
+    return json(200, { status: statusUpdated.status, found: true, worker_runs: details.worker_runs });
   }
 
   if (action === "scan") {

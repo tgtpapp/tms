@@ -31,7 +31,7 @@
 
 ## Khóa thay đổi
 
-Các file thuộc phạm vi tối thiểu: ScheduleImport.tsx, scheduleImport.ts, tabImport.ts, tabBridge.ts, extension/vexere-tab-reader/**, mọi migration/RPC/trigger chứa Vexere hoặc sync_vexere_day, import_schedule_atomic_auto, test và tài liệu liên quan.
+Các file thuộc phạm vi tối thiểu: ScheduleImport.tsx, scheduleImport.ts, tabImport.ts, tabBridge.ts, tabCommandDate.ts, extension/vexere-tab-reader/**, mọi migration/RPC/trigger chứa Vexere hoặc sync_vexere_day, import_schedule_atomic_auto, test và tài liệu liên quan.
 
 Không worker/AI nào được tự ý sửa/refactor/tối ưu vùng này trong nhiệm vụ khác. Chỉ mở khóa khi Chủ đầu tư trực tiếp chỉ đạo sửa chính luồng Vexere. Mọi thay đổi ngoài phạm vi bị BLOCKED.
 

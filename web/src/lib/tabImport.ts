@@ -29,7 +29,7 @@ export const isHuyTuVexere = (t: { status: string; cancel_reason?: string | null
 
 export interface TabImportResult {
   ngay: string;
-  khong_huy?: boolean;  // ngày tương lai: không hủy chuyến vắng khỏi snapshot; vẫn xử lý dòng VeXeRe thiếu cả xe và lái
+  khong_huy?: boolean;  // luôn true: không suy diễn Hủy từ dòng vắng snapshot; chỉ nhận trạng thái Hủy tường minh
   moi: number;          // chuyến mới đã tạo
   mo_lai: number;       // chuyến đã hủy tự động nhưng Vexere lại có: đã mở lại
   da_co: number;        // chuyến đã có, khớp hoàn toàn: bỏ qua
@@ -61,7 +61,7 @@ export const todayVn = () => new Date().toLocaleDateString('sv-SE', { timeZone: 
 
 /**
  * today: ngày cần ghi khi dòng Vexere không có ngày (ngày đang đọc).
- * huyChuyenCon: giữ tương thích cấu hình báo cáo cũ; không dùng việc thiếu dòng trong snapshot làm lệnh hủy. Chỉ chỉ thị trạng thái rõ ràng từ Vexere mới được đổi trạng thái chuyến.
+ * huyChuyenCon: tham số legacy giữ tương thích; không còn ảnh hưởng nghiệp vụ. Không dùng dòng vắng snapshot làm lệnh Hủy.
  */
 export async function importNewTrips(text: string, db: TabImportDb, today: string, tuyChon: { huyChuyenCon?: boolean; requireDateMatch?: boolean; verifiedDate?: string } = {}): Promise<TabImportResult> {
   const ngayTuongLai = today > todayVn();
@@ -78,7 +78,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   if (tuyChon.requireDateMatch && P.ngay !== today && tuyChon.verifiedDate !== today) throw new Error(`Không xác minh được ngày trên snapshot VeXeRe; ngày yêu cầu ${today}. Dừng trước khi ghi TMS.`);
   const ngay = P.ngay || today;
   if (P.ngay && P.ngay !== today) throw new Error(`Ngày Vexere ${P.ngay} không khớp ngày yêu cầu ${today}.`);
-  const out: TabImportResult = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
+  const out: TabImportResult = { ngay, khong_huy: true, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
 
 

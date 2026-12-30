@@ -54,10 +54,18 @@ begin
          (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_2' and c.active),
          (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'phu_xe' and c.active)
   from public.trips t where t.tenant_id = v_tid and t.id = any(v_ids);
-  -- làm trống xe + lái xe 1 của cả lô trước (đổi tài giữa các chuyến không bị chồng giờ)
-  update public.trips set vehicle_id = null where tenant_id = v_tid and id = any(v_ids) and vehicle_id is not null;
-  update public.trip_crew set active = false
-   where tenant_id = v_tid and trip_id = any(v_ids) and role = 'lai_xe_1' and active;
+  -- Giải phóng xe của các chuyến trong lô để hoán đổi nguồn không tạo xung đột giả.
+  -- Chỉ gỡ lái chính nếu snapshot thực sự thay đổi người lái; không xóa dòng lịch sử.
+  update public.trips set vehicle_id = null
+   where tenant_id = v_tid and id = any(v_ids) and vehicle_id is not null;
+  update public.trip_crew c set active = false
+   where c.tenant_id = v_tid and c.trip_id = any(v_ids)
+     and c.role = 'lai_xe_1' and c.active
+     and not exists (
+       select 1 from jsonb_array_elements(p_rows) e
+       where (e ->> 'trip_id')::uuid = c.trip_id
+         and nullif(e ->> 'driver1', '')::uuid = c.staff_id
+     );
   for x in select (e ->> 'trip_id')::uuid trip_id, nullif(e ->> 'vehicle_id', '')::uuid vehicle_id, nullif(e ->> 'driver1', '')::uuid driver1,
                    nullif(e ->> 'depart_at', '')::timestamptz depart_at, nullif(e ->> 'arrive_at', '')::timestamptz arrive_at
            from jsonb_array_elements(p_rows) e loop

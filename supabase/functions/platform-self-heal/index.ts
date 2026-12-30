@@ -1592,7 +1592,7 @@ async function handleRequest(req: Request) {
   }
 
   const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; force_fresh?: unknown; module?: unknown; prompt?: unknown; issue_number?: unknown; task_id?: unknown; module_code?: unknown; branch_strategy?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "stop_status" ? "stop_status" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : body?.action === "module_task_dispatch" ? "module_task_dispatch" : body?.action === "module_task_status" ? "module_task_status" : body?.action === "scan_pause" ? "scan_pause" : body?.action === "scan_resume" ? "scan_resume" : body?.action === "scan_cancel" ? "scan_cancel" : "dispatch";
+  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "worker_finalize" ? "worker_finalize" : body?.action === "stop" ? "stop" : body?.action === "stop_status" ? "stop_status" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : body?.action === "module_task_dispatch" ? "module_task_dispatch" : body?.action === "module_task_status" ? "module_task_status" : body?.action === "scan_pause" ? "scan_pause" : body?.action === "scan_resume" ? "scan_resume" : body?.action === "scan_cancel" ? "scan_cancel" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === "main_worker_claim" || action === "main_worker_claim_v2") {
@@ -1641,6 +1641,36 @@ async function handleRequest(req: Request) {
     if (claimError) return json(500, { error: "Không xác minh được quyền chạy worker; từ chối fail-closed." });
     if (claimed !== true) return json(409, { error: "Yêu cầu đã dừng hoặc không còn quyền chạy worker." });
     return json(200, { claimed: true, run_id: runId });
+  }
+
+  if (action === "worker_finalize") {
+    const runId = typeof body?.run_id === "string" ? body.run_id : "";
+    const workerResult = body?.result === "success" || body?.result === "cancelled" ? body.result : "failure";
+    const workerRunId = typeof body?.worker_run_id === "string" && /^\\d{1,20}$/.test(body.worker_run_id)
+      ? body.worker_run_id : "";
+    if (!isUuid(runId) || !workerRunId) return json(400, { error: "Thông tin kết thúc worker không hợp lệ." });
+    const authorization = req.headers.get("Authorization") ?? "";
+    const oidcToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+    if (!oidcToken || !await isTrustedSelfHealWorker(oidcToken)) {
+      return json(401, { error: "GitHub Actions OIDC identity không hợp lệ; từ chối finalize worker." });
+    }
+    const { data: finalized, error: finalizeError } = await service.from("platform_self_heal_runs")
+      .update({
+        status: workerResult,
+        details: {
+          worker_finalized_at: new Date().toISOString(),
+          worker_final_result: workerResult,
+          worker_github_run_id: workerRunId,
+        },
+      })
+      .eq("id", runId).in("status", ["queued", "dispatching", "running"])
+      .select("id,status").maybeSingle();
+    if (finalizeError) return json(500, { error: "Không ghi được kết quả cuối của worker." });
+    if (finalized) return json(200, { finalized: true, status: finalized.status, run_id: runId });
+    const { data: latest, error: latestError } = await service.from("platform_self_heal_runs")
+      .select("status").eq("id", runId).maybeSingle();
+    if (latestError || !latest) return json(502, { error: "Không xác minh được trạng thái cuối của yêu cầu." });
+    return json(200, { finalized: false, status: latest.status, terminal_state_preserved: true, run_id: runId });
   }
 
   if (action === "cron") {

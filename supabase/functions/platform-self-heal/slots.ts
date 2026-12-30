@@ -74,13 +74,12 @@ function openCodeRunForIssue(runs: WorkflowRunLite[], issueNumber: number | null
 // - slot OpenCode: run tương ứng đã kết thúc → giải phóng theo kết luận; không thấy run
 //   nào sau hạn trễ > SLOT_NO_RUN_GRACE_MINUTES → dispatch không materialize → giải phóng;
 // - slot nhánh: nhánh không còn worker nào đang chạy và đã quá hạn trễ → giải phóng;
-// - mọi slot quá TTL được coi là chết (crash/mất điện) → giải phóng an toàn.
+// - TTL chỉ là fallback sau khi GitHub đã đọc đầy đủ và không còn worker tương ứng.
 export function decideSlotReleases(input: {
   slots: ActiveSlotView[];
   opencodeRuns: WorkflowRunLite[];
   activeBranchNames: ReadonlySet<string>;
-  // false khi GitHub không đọc được danh sách run: khi đó "không thấy run"
-  // không thể kết luận "run không materialize" — chỉ giải phóng theo TTL (§30).
+  // Chỉ giải phóng khi hai nguồn GitHub đều được đọc đầy đủ; undefined/false là unknown.
   opencodeRunsReadable?: boolean;
   branchRunsReadable?: boolean;
   nowMs: number;
@@ -96,6 +95,7 @@ export function decideSlotReleases(input: {
     if (slot.kind === "branch" && (input.branchRunsReadable !== true || input.activeBranchNames.has(slot.scope))) continue;
     if (slot.kind === "opencode") {
       if (input.opencodeRunsReadable !== true) continue;
+      if (!Number.isSafeInteger(slot.issue_number) || (slot.issue_number as number) < 1) continue;
       if (run && run.status !== "completed") continue;
       if (run?.status === "completed") {
         const reason = run.conclusion === "success" ? "run_success"

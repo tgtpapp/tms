@@ -293,9 +293,9 @@ begin
   delete from nhap_lich_cu where true;
   insert into nhap_lich_cu
   select t.id, t.vehicle_id,
-    (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_1' and c.active order by c.created_at desc nulls last limit 1),
-    (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_2' and c.active order by c.created_at desc nulls last limit 1),
-    (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'phu_xe' and c.active order by c.created_at desc nulls last limit 1)
+    (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_1' and c.active limit 1),
+    (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_2' and c.active limit 1),
+    (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'phu_xe' and c.active limit 1)
   from public.trips t where t.tenant_id = v_tid and t.id = any(v_ids);
 
   update public.trips set vehicle_id = null

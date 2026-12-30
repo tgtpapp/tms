@@ -38,6 +38,12 @@ begin
      or exists (
        select 1 from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) e
        where nullif(e ->> 'trip_id', '')::uuid = any(coalesce(p_cancel_ids, '{}'::uuid[]))
+         and coalesce((e ->> 'cancel_after_assignment')::boolean, false) is not true
+     )
+     or exists (
+       select 1 from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) e
+       where coalesce((e ->> 'cancel_after_assignment')::boolean, false) is true
+         and not (nullif(e ->> 'trip_id', '')::uuid = any(coalesce(p_cancel_ids, '{}'::uuid[])))
      ) then
     raise exception 'Danh sách chuyến bị trùng hoặc xung đột' using errcode = '22023';
   end if;
@@ -353,8 +359,13 @@ begin
   if exists (
     select 1 from jsonb_array_elements(v_rows) e
     where (e ->> 'trip_id')::uuid = any(v_cancel)
+      and coalesce((e ->> 'cancel_after_assignment')::boolean, false) is not true
+  ) or exists (
+    select 1 from jsonb_array_elements(v_rows) e
+    where coalesce((e ->> 'cancel_after_assignment')::boolean, false) is true
+      and not ((e ->> 'trip_id')::uuid = any(v_cancel))
   ) then
-    raise exception 'Một chuyến không thể vừa xếp xe/lái vừa bị hủy trong cùng lượt đồng bộ' using errcode = '22023';
+    raise exception 'Dòng vừa cập nhật lịch vừa Hủy phải có cờ cancel_after_assignment hợp lệ' using errcode = '22023';
   end if;
   -- Mở lại chuyến trong cùng transaction; lỗi ở bất kỳ chuyến nào sẽ rollback toàn bộ.
   foreach v_trip_id in array v_reopen loop

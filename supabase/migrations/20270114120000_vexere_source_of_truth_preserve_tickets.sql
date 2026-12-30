@@ -338,7 +338,7 @@ as $vexere_warnings$
       from public.trips other
       where t.vehicle_id is not null
         and other.tenant_id = t.tenant_id and other.id <> t.id
-        and other.status = 'mo' and other.departed_at is null
+        and other.status = 'mo'
         and other.vehicle_id = t.vehicle_id
         and tstzrange(other.depart_at, other.arrive_at, '[)') && tstzrange(t.depart_at, t.arrive_at, '[)')
       union all

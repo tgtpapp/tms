@@ -168,7 +168,10 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     if (it.lai && !e) throw new Error(`${label}: lái xe ${it.lai} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
     // Khi giờ Vexere thay đổi, chỉ được nhận diện lại chuyến bằng phân công nguồn
     // (xe hoặc lái) nếu đúng duy nhất một chuyến cùng tuyến/ngày. Không dùng giờ gần nhất.
-    const assignmentMatches = trips.filter((t) => t.status === 'mo'
+    const sameAssignment = trips.filter((t) => t.status === 'mo'
+      && t.route_id === route.id && t.direction === route.dir && !matched.has(t.id)
+      && !!v && !!e && t.vehicle_id === v.id && lai1(t.id) === e.id);
+    const assignmentMatches = sameAssignment.length ? sameAssignment : trips.filter((t) => t.status === 'mo'
       && t.route_id === route.id && t.direction === route.dir && !matched.has(t.id)
       && ((!!v && t.vehicle_id === v.id) || (!!e && lai1(t.id) === e.id)));
     if (mo) {
@@ -259,7 +262,6 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const unchanged = newV === curV && newD === curD && !timeChanged;
     if (unchanged) out.da_co++;
     const overwrite = newV !== curV || newD !== curD;
-    if (timeChanged) out.doi_gio++;
     plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, ...(depart_at && arrive_at ? { depart_at, arrive_at } : {}),
       label: h.label, kind: 'hit', overwrite, unchanged, timeChanged });
   }
@@ -310,6 +312,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       const p = rows.find((a) => a.trip_id === assigned.trip_id);
       const planRow = plan.find((a) => a.trip_id === assigned.trip_id);
       if (p?.kind === 'hit' && planRow) {
+        if (planRow.timeChanged) out.doi_gio++;
         if (planRow.overwrite) out.cap_nhat++;
         else if (!planRow.unchanged && !planRow.timeChanged) out.bo_sung++;
       }

@@ -61,6 +61,23 @@ async function isTrustedSelfHealWorker(token: string): Promise<boolean> {
     return false;
   }
 }
+async function isTrustedSelfHealWorkerRun(token: string, expectedRunId: string): Promise<boolean> {
+  try {
+    const { payload } = await jwtVerify(token, GITHUB_OIDC_JWKS, {
+      issuer: "https://token.actions.githubusercontent.com",
+      audience: "urn:tms:self-heal:worker",
+    });
+    const workflowRef = String(payload.workflow_ref ?? payload.job_workflow_ref ?? "");
+    return payload.repository === REPO
+      && payload.ref === "refs/heads/main"
+      && acceptableSelfHealSubs(payload).includes(String(payload.sub))
+      && payload.event_name === "workflow_dispatch"
+      && String(payload.run_id ?? "") === expectedRunId
+      && workflowRef === "tgtpapp/tms/.github/workflows/tms-self-heal-worker.yml@refs/heads/main";
+  } catch {
+    return false;
+  }
+}
 async function isTrustedMainSelfHealWorker(token: string): Promise<boolean> {
   try {
     const { payload } = await jwtVerify(token, GITHUB_OIDC_JWKS, {
@@ -1651,8 +1668,8 @@ async function handleRequest(req: Request) {
     if (!isUuid(runId) || !workerRunId || (workerResult !== "success" && workerResult !== "failure" && workerResult !== "cancelled")) return json(400, { error: "Thông tin kết thúc worker không hợp lệ." });
     const authorization = req.headers.get("Authorization") ?? "";
     const oidcToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
-    if (!oidcToken || !await isTrustedSelfHealWorker(oidcToken)) {
-      return json(401, { error: "GitHub Actions OIDC identity không hợp lệ; từ chối finalize worker." });
+    if (!oidcToken || !await isTrustedSelfHealWorkerRun(oidcToken, workerRunId)) {
+      return json(401, { error: "GitHub Actions OIDC identity/run_id không hợp lệ; từ chối finalize worker." });
     }
     const { data: finalized, error: finalizeError } = await service.from("platform_self_heal_runs")
       .update({ status: workerResult })

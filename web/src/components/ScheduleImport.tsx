@@ -542,7 +542,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
               && (!p.depart_at || Date.parse(actual.depart_at) === Date.parse(p.depart_at))
               && (!p.arrive_at || Date.parse(actual.arrive_at) === Date.parse(p.arrive_at));
             if (!actual || actual.status !== 'mo' || actual.route_id !== p.route_id || actual.direction !== p.direction || actual.vehicle_id !== p.vehicle_id || !driverMatches || !timeMatches) {
-              throw new Error('TMS chưa xác nhận đúng xe/lái xe và đã gỡ toàn bộ phân công cũ: ' + p.label + '; hãy tải lại lịch trước khi thử lại');
+              throw new Error('TMS chưa xác nhận đúng tuyến/chiều, xe/lái xe và thời gian theo Vexere: ' + p.label + '; hãy tải lại lịch trước khi thử lại');
             }
           }
         }

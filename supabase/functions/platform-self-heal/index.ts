@@ -1799,7 +1799,9 @@ async function handleRequest(req: Request) {
     const { data: releasedSlots, error: releaseError } = await service.rpc("platform_self_heal_slot_release_all", { p_reason: "emergency_stop" });
     const branchCount = await service.rpc("platform_self_heal_slot_active_count", { p_kind: "branch" });
     const opencodeCount = await service.rpc("platform_self_heal_slot_active_count", { p_kind: "opencode" });
-    const slotCountsReadable = !branchCount.error && !opencodeCount.error;
+    const slotCountsReadable = !branchCount.error && !opencodeCount.error
+      && branchCount.data !== null && branchCount.data !== undefined
+      && opencodeCount.data !== null && opencodeCount.data !== undefined;
 
     // 5) Không suy diễn lỗi RPC thành 0 slot; cũng không coi lệnh cancel 202 là
     //    bằng chứng worker đã kết thúc. Chỉ xác nhận dừng khi mọi phép đọc/ghi đều rõ.
@@ -1854,6 +1856,8 @@ async function handleRequest(req: Request) {
     // Lỗi RPC đếm slot KHÔNG được ép thành 0: 0 slot giả sẽ tạo verified_clear giả
     // trong bằng chứng dừng khẩn cấp (cùng lớp "không đọc được ≠ rỗng", §30.3/§32).
     if (branchCount.error || opencodeCount.error
+      || branchCount.data === null || branchCount.data === undefined
+      || opencodeCount.data === null || opencodeCount.data === undefined
       || !Number.isFinite(Number(branchCount.data)) || !Number.isFinite(Number(opencodeCount.data))) {
       return json(502, { error: "Không xác minh được số slot đang hoạt động; từ chối kết luận đã dừng (fail-closed)." });
     }

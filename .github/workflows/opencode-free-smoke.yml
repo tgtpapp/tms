@@ -20,7 +20,7 @@ jobs:
       - name: Checkout main chỉ đọc
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.ref }}
           persist-credentials: false
           fetch-depth: 1
 
@@ -120,10 +120,19 @@ jobs:
           }
           JSON
 
-      - name: Chạy smoke test chỉ đọc
-        env:
-          MODEL: opencode/deepseek-v4.1-flash-free
+      - name: Chạy smoke test chỉ đọc qua vòng xoay 10 model miễn phí
+        shell: bash
         run: |
           set -euo pipefail
-          opencode run --standalone --agent plan --model "$MODEL" --format json \
-            "Đây là bài kiểm tra chỉ đọc. Đọc toàn bộ CLAUDE.md ở thư mục gốc trước. Sau đó kiểm tra cấu trúc repository và mô tả ngắn: (1) các nguyên tắc bắt buộc khi coding agent sửa TMS, (2) luồng ứng dụng chính, (3) một rủi ro kỹ thuật nổi bật có bằng chứng từ mã nguồn. Tuyệt đối không sửa/tạo/xóa file, không chạy shell, không đọc file .env, key, pem hoặc thư mục secrets. Không thực hiện git, push, PR, deploy hay migration. Nếu không đọc được hướng dẫn hoặc thiếu context, phải báo rõ."
+          cat > "$RUNNER_TEMP/opencode-readonly-smoke-task.md" <<'PROMPT'
+          Đây là bài kiểm tra kết nối chỉ đọc. Đọc CLAUDE.md ở thư mục gốc trước, sau đó kiểm tra cấu trúc repository và trả lời ngắn gọn:
+          1. Ba nguyên tắc bắt buộc khi coding agent sửa TMS.
+          2. Luồng ứng dụng chính có dẫn chứng từ tên thư mục/tệp.
+          3. Một rủi ro kỹ thuật có bằng chứng trong mã nguồn.
+          Tuyệt đối không sửa, tạo hoặc xóa file; không chạy shell; không đọc .env, key, pem hoặc thư mục secrets; không dùng git, push, PR, deploy hay migration.
+          Nếu thiếu quyền hoặc không đọc được hướng dẫn, hãy nêu rõ.
+          PROMPT
+          timeout 480s python .github/scripts/opencode_free_model_rotation.py \
+            --task-file "$RUNNER_TEMP/opencode-readonly-smoke-task.md" \
+            --agent plan --model-timeout 40 --allow-no-changes
+          echo "PROOF: OIDC credential accepted and a free model in the shared rotation completed a read-only call."

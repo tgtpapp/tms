@@ -176,6 +176,8 @@ test("scan Pause/Resume/Cancel dùng trạng thái active làm CAS, không sửa
   }
   assert.match(cancel, /terminal status|đã kết thúc trước khi yêu cầu hủy/i,
     "Cancel không được ghi đè success/failure đã chốt");
+  assert.ok(cancel.indexOf("if (!cancelled)") < cancel.indexOf("persistCancelledCheckpoint"),
+    "checkpoint chỉ được đánh dấu cancelled sau khi Cancel thắng CAS");
 });
 
 test("Deep Scan tự tiếp tục: lease chống quét trùng, vòng lặp resumable, cron resume, Pause/Resume/Cancel/Rescan thật", () => {

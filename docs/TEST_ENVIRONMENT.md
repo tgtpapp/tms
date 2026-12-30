@@ -430,6 +430,29 @@ NOT RUN, không được báo PASS giả.
 
 ---
 
+### 14.1. Cổng đọc quy tắc và nghiệm thu TEST
+
+Trước khi agent/worker bắt đầu xử lý task, phải đọc đầy đủ theo thứ tự `CLAUDE.md`,
+`AGENTS.md`, `docs/MODULE-REGISTRY.md` + hướng dẫn module, rồi tài liệu này và
+test/acceptance criteria trực tiếp. M06 đọc thêm baseline văn bản/chứng từ.
+Ghi lại read-set, app/module scope và tier dự kiến trước source edit đầu tiên.
+Thiếu file/không đọc được toàn văn/xung đột quy tắc thì BLOCKED; không tiếp tục
+bằng giả định hoặc kiến thức từ phiên cũ.
+
+Sau mỗi patch, dùng môi trường TEST cô lập cho tier phù hợp. Các lệnh nhanh như
+`git diff --check`, typecheck hoặc build chỉ là preflight. Trên repair branch,
+worker phải đợi CI chạy trên chính SHA của patch; chỉ CI success mới là bằng
+chứng hoàn tất cổng kiểm thử. Nếu CI fail, đọc log của đúng run/SHA, sửa nguyên
+nhân và lặp lại; không chạy lại các bước PASS còn hợp lệ. Nếu CI không khởi chạy,
+không có kết quả hoặc timeout, trạng thái là BLOCKED/NOT RUN.
+
+`tms-test-env.yml` là workflow xác nhận công cụ/môi trường dùng chung; nó không
+thay thế `ci.yml`. `ci.yml` là cổng nghiệm thu chính thức cho PR/main và phải
+chạy các test module/shared scope được classifier chọn. Khi dùng CLI cục bộ,
+chạy `doctor` trước, sau đó `status/plan`, `bootstrap`, `start/health` nếu
+tier cần database/browser, rồi `test --tier <tier>`; lưu report/log và không
+dùng Production credentials hoặc dữ liệu Production.
+
 ## 14. Vòng lặp sửa lỗi A→Z — bắt buộc
 
 Đây là quy trình sửa lỗi chuẩn của TMS, áp dụng cho người vận hành, OpenCode, AI worker và Self-Healing. **Không được dừng ở việc chỉ liệt kê lỗi.**

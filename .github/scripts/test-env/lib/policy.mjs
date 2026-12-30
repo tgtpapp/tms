@@ -58,11 +58,11 @@ export const POLICY_SOURCES = Object.freeze([
 const REQUIRED_MARKERS = Object.freeze({
   'CLAUDE.md': [
     '## 0.', '## 1.', '## 2.', '## 3.', '## 4.', '## 5.', '## 6.',
-    '## 7A.', '## 12.', '## 15.', '## 19.', '## 20.', '## 20.7.', '## 20.8.', '## 21.', '## 22.', '## 23.'
+    '## 7A.', '## 12.', '## 15.', '## 19.', '## 20.', '## 20.7.', '## 20.8.', '## 20.9.', '## 21.', '## 22.', '## 23.'
   ],
   'AGENTS.md': ['CLAUDE.md', 'docs/MODULE-REGISTRY.md', 'Mandatory read-before-work and TEST gate', 'Do not guess'],
   'docs/MODULE-REGISTRY.md': ['M01', 'M10', 'SA11'],
-  'docs/TEST_ENVIRONMENT.md': ['Tái sử dụng', 'Cô lập dữ liệu', 'Bảo vệ Production', 'Cổng đọc quy tắc và nghiệm thu TEST', 'Vòng lặp sửa lỗi A→Z'],
+  'docs/TEST_ENVIRONMENT.md': ['Tái sử dụng', 'Cô lập dữ liệu', 'Bảo vệ Production', 'Cổng đọc quy tắc và nghiệm thu TEST', 'Không ngắt quãng và khôi phục công việc', 'Vòng lặp sửa lỗi A→Z'],
   'docs/rules/TMS-DOC-BASELINE-01.md': ['TMS-DOC-BASELINE-01']
 });
 

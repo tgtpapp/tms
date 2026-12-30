@@ -266,9 +266,8 @@ begin
   -- import_schedule có cơ chế bắt lỗi từng dòng và trả ok=false.
   -- Bắt buộc kiểm tra kết quả rồi raise exception để rollback cả những dòng đã ghi trước đó.
   if jsonb_array_length(v_all_rows) > 0 then
-    -- NULL tự suy ra phạm vi tuyến trong import_schedule và có thể gỡ phân công
-    -- của chuyến ngoài batch. Mảng rỗng giữ nguyên mọi chuyến ngoài batch;
-    -- xung đột với chúng phải làm RPC thất bại và rollback.
+    -- Mảng rỗng giữ nguyên mọi chuyến ngoài batch. Xung đột với chuyến ngoài batch
+    -- chỉ được ghi cảnh báo; phân công Vexere vẫn được áp dụng nguyên trạng.
     v_assignment_result := public.import_schedule(v_all_rows, 'Tab Vexere', '{}'::uuid[]);
     if v_assignment_result is null or jsonb_typeof(v_assignment_result) is distinct from 'array' then
       raise exception 'RPC nhập phân công trả về dữ liệu không hợp lệ; rollback toàn bộ ngày' using errcode = '23514';

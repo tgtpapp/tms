@@ -616,7 +616,13 @@ select is((
     app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
     jsonb_build_array(
       jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'), 'vehicle_id', (select v from t.ids where k = 'X3'), 'driver1', (select v from t.ids where k = 'D2')),
-      jsonb_build_object('trip_id', (select v from t.ids where k = 'T21'), 'vehicle_id', '99999999-9999-9999-9999-999999999999', 'driver1', (select v from t.ids where k = 'D1'))
+      jsonb_build_object(
+        'trip_id', (select v from t.ids where k = 'T21'),
+        'vehicle_id', '99999999-9999-9999-9999-999999999999',
+        'driver1', (select v from t.ids where k = 'D1'),
+        'depart_at', (app.local_today() + 3 + time '22:30')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+        'arrive_at', (app.local_today() + 4 + time '01:30')::timestamp at time zone 'Asia/Ho_Chi_Minh'
+      )
     ), '{}'::uuid[]
   )->'assignment_results'->1->>'ok'
 )::boolean, false, 'Lỗi T21 được trả riêng thay vì rollback T20');
@@ -629,6 +635,13 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
   (select v from t.ids where k = 'X1'), 'T21 lỗi giữ nguyên xe cũ');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D1'), 'T21 lỗi giữ nguyên lái cũ');
+select is(to_char((select depart_at from public.trips where id = (select v from t.ids where k = 'T21')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
+  '22:00', 'T21 lỗi phải khôi phục giờ xuất bến cũ, không giữ giờ Vexere dở dang');
+select is(to_char((select arrive_at from public.trips where id = (select v from t.ids where k = 'T21')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
+  '01:00', 'T21 lỗi phải khôi phục giờ đến cũ');
+select is((select lower(during) from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
+  (select depart_at from public.trips where id = (select v from t.ids where k = 'T21')),
+  'Tổ lái T21 phải được khôi phục đúng khung giờ cũ');
 
 -- T21 ngoài batch giữ nguyên phân công. Vexere vẫn được áp dụng T20;
 -- xung đột được ghi nhận, không được chặn snapshot hoặc tự gỡ T21.

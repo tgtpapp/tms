@@ -1945,7 +1945,13 @@ async function handleRequest(req: Request) {
         };
       }),
     };
-    await service.from("platform_self_heal_runs").update({ status: finalStatus, details }).eq("id", runId);
+    // Compare-and-set: Emergency Stop may cancel the run after the read above.
+    // Never let a stale status poll overwrite that cancellation.
+    const { error: statusUpdateError } = await service.from("platform_self_heal_runs")
+      .update({ status: finalStatus, details }).eq("id", runId).eq("status", existing.status);
+    if (statusUpdateError) {
+      return json(500, { error: "Không ghi được kết quả worker vào lịch sử bảo trì." });
+    }
     return json(200, { status: finalStatus, found: true, worker_runs: details.worker_runs });
   }
 

@@ -136,6 +136,9 @@ test("cron tick phải ghi heartbeat + chạy reconcile stale runs ở mọi tic
   assert.match(block, /if \(reconcileError\)/, "lỗi RPC reconcile phải làm tick thất bại, không được báo xanh giả");
   assert.match(block, /heartbeatStartError/, "lỗi ghi heartbeat mở đầu phải được báo ra");
   assert.match(block, /if \(partialRunsError\)/, "lỗi đọc scan resumable phải làm tick thất bại thay vì âm thầm bỏ qua");
+  assert.match(block, /slotSweep\.error/, "lỗi dọn slot phải làm tick thất bại thay vì báo thành công");
+  assert.match(edgeFunction, /if \(releaseError\) return \{ released, error: "slot_release_failed" \}/, "lỗi nhả slot phải được truyền lên cron");
+  assert.match(edgeFunction, /if \(ttlError\) return \{ released, error: "slot_ttl_sweep_failed" \}/, "lỗi TTL sweep phải được truyền lên cron");
   assert.match(block, /unknown_schedule_mode/, "schedule_mode lạ phải fail-closed (không rơi nhánh date_range vô chủ)");
   // Heartbeat phải ghi TRƯỚC mọi nhánh return theo lịch (disabled/outside_schedule)
   const heartbeatAt = block.indexOf("platform_self_heal_cron_heartbeat_record");

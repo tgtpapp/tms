@@ -12,7 +12,7 @@
 - Khi lịch chuyến thay đổi, giữ nguyên vé, ghế, hành khách, thanh toán, công nợ, phiếu gửi, ledger, webhook/payment references và lịch sử. Không xóa vé/giao dịch, không đổi ghế hoặc hoàn tiền tự động.
 - "Chưa xếp xe" / "Chưa xếp lái" là trạng thái phân công, không phải Hủy: gỡ đúng trường xe/lái thiếu, giữ chuyến hoạt động. Chỉ trạng thái **Hủy** tường minh mới hủy chuyến; dòng vắng snapshot hoặc ô trống không xác nhận không được suy diễn.
 - Hủy/mở lại là cập nhật trạng thái chuyến, không xóa bản ghi.
-- Không ghép theo giờ gần nhất. Nếu không có ID chuyến ổn định và bộ khóa không xác định duy nhất, BLOCKED dòng mơ hồ, không đoán.
+- Không ghép theo giờ gần nhất. Nếu không có ID chuyến ổn định và bộ khóa không xác định duy nhất, BLOCKED toàn bộ đồng bộ ngày. Nếu header báo Hủy nhưng dòng Hủy bị ẩn/không đọc được, snapshot không hợp lệ và cũng BLOCKED toàn bộ ngày.
 - Xung đột định danh, phân công hoặc sơ đồ ghế làm không thể bảo toàn vé/ghế phải BLOCKED và rollback toàn bộ đồng bộ của ngày/tenant; không ghi một phần, không ghép gần nhất và không âm thầm bỏ qua.
 - Đồng bộ cần idempotent, có audit, nguyên tử theo ngày/tenant và bảo đảm tenant isolation.
 

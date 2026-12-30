@@ -10,18 +10,13 @@ import time
 from pathlib import Path
 from typing import Callable
 
-# OpenCode Console free catalog. Keep this list coding-chat models only.
+# OpenCode Console free catalog. Models confirmed quota-exhausted (429) or
+# unavailable (no-route) in the 2026-12-30 smoke test are excluded until
+# the catalog is deliberately refreshed after quota recovery.
 FREE_MODEL_PRIORITY = (
-    "opencode/deepseek-v4.1-flash-free",
-    "opencode/mimo-v2.6-flash-free",
-    "opencode/hy4-flash-free",
     "opencode/nemotron-3.5-lightning-free",
-    "opencode/big-pickle",
-    "opencode/tidepool-alpha-free",
     "opencode/flint-v1.1-free",
     "opencode/iceman-free",
-    "opencode/muse-ember-1.1-free",
-    "opencode/nemotron-3.5-super-vl-free",
 )
 DEFAULT_MODEL_TIMEOUT_SECONDS = 150
 IGNORED_UNTRACKED = {

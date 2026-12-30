@@ -8,7 +8,7 @@ import { routeKey } from '../lib/scheduleImport';
 import { toSyncTicket, type VxPayload } from '../lib/vexereTickets';
 
 interface Route { id: string; name: string; name_ve: string | null; is_active: boolean }
-interface Trip { id: string; route_id: string; direction: Dir; depart_at: string }
+interface Trip { id: string; route_id: string; direction: Dir; depart_at: string; departed_at: string | null }
 interface Res { moi: number; cap_nhat: number; huy: number; giu_nguyen: number; loi: { ghe: string; loi: string }[] }
 
 const TZ = 'Asia/Ho_Chi_Minh';
@@ -22,7 +22,7 @@ export function VexereTicketSync({ data, routes, onDone }: { data: VxPayload; ro
 
   useEffect(() => {
     setRes({});
-    void supabase.from('trips').select('id, route_id, direction, depart_at').eq('service_date', data.ngay).eq('status', 'mo')
+    void supabase.from('trips').select('id, route_id, direction, depart_at, departed_at').eq('service_date', data.ngay).eq('status', 'mo')
       .then((r) => setTrips((r.data ?? []) as Trip[]));
   }, [data]);
 
@@ -30,9 +30,11 @@ export function VexereTicketSync({ data, routes, onDone }: { data: VxPayload; ro
     const opts = routes.filter((r) => r.is_active).flatMap((r) => (['di', 've'] as Dir[]).map((d) => ({ r, d, k: routeKey(dirName(r, d)) })));
     return data.chuyen.map((c) => {
       const o = opts.find((x) => x.k === routeKey(c.tuyen));
-      const trip = o && trips ? trips.find((t) => t.route_id === o.r.id && t.direction === o.d && hhmm(t.depart_at) === c.gio) ?? null : null;
+      const found = o && trips ? trips.find((t) => t.route_id === o.r.id && t.direction === o.d && hhmm(t.depart_at) === c.gio) ?? null : null;
+      // Chuyến đã xuất bến: không đồng bộ vé nữa (server cũng từ chối) — báo rõ thay vì hiện nút đồng bộ
+      const trip = found && !found.departed_at ? found : null;
       const live = c.ve.filter((v) => v.st === 1 || v.st === 2).length;
-      return { c, trip, live, why: !o ? 'Không có tuyến này trong TMS' : trips && !trip ? 'Không có chuyến giờ này trong TMS' : '' };
+      return { c, trip, live, why: !o ? 'Không có tuyến này trong TMS' : found?.departed_at ? 'Chuyến đã xuất bến, không đồng bộ vé' : trips && !found ? 'Không có chuyến giờ này trong TMS' : '' };
     });
   }, [data, routes, trips]);
 

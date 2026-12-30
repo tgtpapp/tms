@@ -88,6 +88,13 @@ select is((select status from public.seat_inventory where seat_label = 'B01' ord
 select is(public.sync_vexere_tickets((select v from t.ids where k = 'T'), jsonb_build_array(
   jsonb_build_object('id', '101', 'ghe', 'A1', 'tt', 'huy'))) -> 'huy', '1'::jsonb, 'Vé hủy trên Vexere: hủy trong TMS');
 select is((select count(*)::int from public.seat_inventory where status in ('giu', 'dat', 'da_tt') and seat_label <> 'B01'), 0, 'Hết vé Vexere');
+
+-- chuyến đã xuất bến: khóa toàn bộ đồng bộ vé (cả tạo mới lẫn quét hủy vé vắng mặt)
+select lives_ok($$ update public.trips set departed_at = now() where id = (select v from t.ids where k = 'T') $$, 'Đánh dấu đã xuất bến');
+select throws_ok($$ select public.sync_vexere_tickets((select v from t.ids where k = 'T'), '[]') $$, '22023', null,
+  'Chuyến đã xuất bến: từ chối đồng bộ vé');
+select is((select status from public.seat_inventory where seat_label = 'B01' order by created_at limit 1), 'giu',
+  'Vé của chuyến đã xuất bến không bị quét hủy');
 reset role;
 
 select * from finish();

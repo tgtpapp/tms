@@ -49,6 +49,18 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
       provisioningRequests.push({ type: 'tenant', body: route.request().postDataJSON() as Record<string, unknown> });
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify('00000000-0000-4000-8000-000000000099') });
     }
+    if (url.includes('/rpc/platform_tenants_admin_list')) {
+      const ownerCreated = provisioningRequests.some((request) => request.type === 'owner');
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify(ownerCreated ? [{
+          id: '00000000-0000-4000-8000-000000000099', code: 'tenant-preview', name: 'Nhà xe kiểm thử',
+          status: 'active', has_owner: true, owner_pending: false, subscription_plan: 'trial',
+          trial_started_at: new Date().toISOString(), trial_ends_at: new Date(Date.now() + 86400000).toISOString(),
+          subscription_expires_at: null, gemini_connected: false, gemini_model: null,
+        }] : []),
+      });
+    }
     await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
   await page.route('**/functions/v1/**', async (route) => {
@@ -64,6 +76,18 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
       return route.fulfill({
         status: 200, contentType: 'application/json',
         body: JSON.stringify({ user_id: '00000000-0000-4000-8000-000000000098', owner_pending_verification: true }),
+      });
+    }
+    if (url.includes('/platform-tenant-provisioning')) {
+      provisioningRequests.push({ type: 'readiness', body: route.request().postDataJSON() as Record<string, unknown> });
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({
+          tenant_id: '00000000-0000-4000-8000-000000000099', tenant_code: 'tenant-preview',
+          state: 'READY', ready: true, checked_at: new Date().toISOString(),
+          catalog: { permission_count: 109, module_count: 28 },
+          checks: [{ code: 'owner_verified', label: 'Chủ nhà xe đã xác minh và nhận quyền', passed: true, detail: 'Đã có tài khoản Chủ đang hoạt động' }],
+        }),
       });
     }
     await route.fulfill({
@@ -137,6 +161,10 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
     phone: '0901234567',
     full_name: 'Chủ kiểm thử',
   });
+  await page.getByRole('button', { name: 'Kiểm tra sẵn sàng', exact: true }).click();
+  await expect(page.getByText(/READY · Đủ điều kiện sử dụng TMS/)).toBeVisible();
+  await expect(page.getByText(/109 quyền \/ 28 nhóm chức năng/)).toBeVisible();
+  expect(provisioningRequests.some((request) => request.type === 'readiness')).toBe(true);
   await page.getByRole('button', { name: 'Tài khoản Super Admin', exact: true }).click();
   await expect(page.locator('.sa-page-heading h1')).toHaveText('Tài khoản Super Admin');
   await page.getByRole('button', { name: 'Nhật ký kiểm toán', exact: true }).click();

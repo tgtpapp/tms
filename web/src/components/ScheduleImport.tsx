@@ -478,7 +478,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             errs.push(p.label + ': ' + (x?.error ?? 'RPC không xác nhận lưu phân công'));
             continue;
           }
-          if (x.warnings?.length) warnN++;
+          if (x.warnings?.length) conflictWarnings.push(...x.warnings.map((warning) => `${p.label}: ${warning}`));
         }
         if (!errs.length) {
           // RPC đã trả đủ xác nhận thành công; lỗi đọc phía dưới không có nghĩa transaction đã rollback.
@@ -524,7 +524,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
                 }
               }
             }
-            warnN += conflictWarnings.length;
+            warnN = new Set(conflictWarnings).size;
             for (const p of plan) {
               const actual = tripById.get(p.trip_id);
               const expectedStatus = p.cancel_after_assignment ? 'huy' : 'mo';
@@ -568,7 +568,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       : `Đã nhập lịch nguyên tử: cập nhật ${up} chuyến, tạo mới ${nw} chuyến`
         + (madeE.length ? `, thêm ${madeE.length} lái xe` : '') + (madeV.length ? `, thêm ${madeV.length} xe` : '')
         + (madeR.length ? `, thêm ${madeR.length} tuyến` : '')
-        + (warnN ? `, ${warnN} chuyến có cảnh báo (đã ghi lý do)` : '')
+        + (warnN ? `, ${warnN} cảnh báo vận hành: ${[...new Set(conflictWarnings)].slice(0, 2).join(' · ')}` : '')
         + (del ? `, hủy mềm ${del} chuyến không có lái xe` : '')
         + (back ? `, khôi phục ${back} chuyến` : '');
     toast(errs.length ? 'error' : 'ok', errs.length ? `${done}. ${errs.length} dòng lỗi: ${errs.slice(0, 3).join(' · ')}` : done);

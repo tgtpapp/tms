@@ -17,6 +17,7 @@ export type ReconcileRunInput = {
   status: string;
   requested_at: string;
   worker_last_checked_at?: string | null;
+  active_worker?: boolean;
 };
 
 export type ReconcileDecision = {
@@ -51,6 +52,9 @@ export function decideRunReconciliation(
 ): ReconcileDecision | null {
   const status = run.status;
   if (status === "queued" || status === "dispatching") {
+    // A workflow may remain queued behind a GitHub concurrency group beyond the
+    // stale-pending threshold. Live GitHub evidence must win over age alone.
+    if (run.active_worker === true) return null;
     const ageMinutes = (nowMs - parseMs(run.requested_at)) / 60_000;
     if (ageMinutes > thresholds.pendingStaleMinutes) {
       return {

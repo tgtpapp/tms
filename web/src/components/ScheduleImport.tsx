@@ -462,8 +462,11 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>(src === 'lịch Vexere' ? 'import_schedule_atomic_auto' : 'import_schedule_atomic_full',
           { p_rows: plan.map(({ trip_id, route_id, direction, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, route_id, direction, vehicle_id, driver1, depart_at, arrive_at })),
             p_src: src,
-            // Chỉ cho phép dọn phân công chồng giờ trong các tuyến thực sự có trong snapshot đã dán.
-            p_scope: src === 'lịch Vexere' ? [] : [...new Set(plan.map(({ route_id }) => route_id).filter(Boolean))],
+            // Vexere gửi danh sách tuyến của snapshot để backend khóa đúng phạm vi;
+            // import_schedule không được dùng danh sách này để gỡ phân công chuyến khác.
+            p_scope: src === 'lịch Vexere'
+              ? [...new Set(rows.filter((r) => r.ngay === day && r.route?.id).map((r) => r.route!.id!))]
+              : [...new Set(plan.map(({ route_id }) => route_id).filter(Boolean))],
             p_reopen_ids: reopenIds, p_cancel_ids: cancelIds,
             p_cancel_reason: `Không có tài xế trên ${src}`,
             p_new_routes: newRoutes, p_new_vehicles: newVehicles, p_new_staff: newStaff, p_new_trips: newTrips });

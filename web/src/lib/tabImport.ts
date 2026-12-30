@@ -31,12 +31,12 @@ export interface TabImportResult {
   ngay: string;
   khong_huy?: boolean;  // luôn true: không suy diễn Hủy từ dòng vắng snapshot; chỉ nhận trạng thái Hủy tường minh
   moi: number;          // chuyến mới đã tạo
-  mo_lai: number;       // chuyến đã hủy tự động nhưng Vexere lại có: đã mở lại
+  mo_lai: number;       // chuyến TMS đã hủy nhưng Vexere mở lại: đã mở lại
   da_co: number;        // chuyến đã có, khớp hoàn toàn: bỏ qua
   bo_sung: number;      // chuyến đã có, còn trống xe / lái: đã điền theo Vexere
   cap_nhat: number;     // chuyến đã có, xe / lái khác Vexere: đã cập nhật theo Vexere
   doi_gio: number;      // chuyến đổi giờ theo Vexere (giữ vé, giữ lịch sử)
-  can_sua: string[];    // chuyến bị BLOCKED do định danh/xung đột, cần xử lý rõ ràng
+  can_sua: string[];    // chuyến bị BLOCKED do định danh hoặc không thể bảo toàn dữ liệu vé/ghế
   canh_bao: string[];   // lịch đã cập nhật theo Vexere nhưng có xung đột vận hành cần xử lý
   khong_khop: string[]; // dòng không khớp tuyến / xe / lái trong app: nhập tay
   loi: string[];        // lỗi khi ghi dữ liệu
@@ -441,9 +441,36 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       if (it.xacNhanHuy && trip.status !== 'huy') parityErrors.push(`${it.gio} ${it.tuyen}: Vexere xác nhận Hủy nhưng TMS chưa hủy chuyến`);
       if (!it.xacNhanHuy && trip.status !== 'mo') parityErrors.push(`${it.gio} ${it.tuyen}: chuyến đang hoạt động trên Vexere nhưng TMS chưa mở`);
     }
-    // "Chuyến thừa" chỉ là lỗi khi đồng bộ đầy đủ cả ngày (hôm nay / quá khứ):
-    // VeXeRe là nguồn chuẩn cho toàn bộ ngày đó. Ngày tương lai (khong_huy) cố tình
-    // giữ lại các chuyến vắng khỏi snapshot (chưa đăng đủ lịch) nên không đối chiếu mục này.
+    // Xung đột xe/lái do chính snapshot Vexere được ghi đúng theo nguồn;
+    // không tự đổi chuyến khác để nhường tài nguyên, chỉ phát cảnh báo cho điều hành.
+    const touchedIds = new Set([...plan.map((p) => p.trip_id), ...(result.created_trip_ids ?? [])]);
+    const activeDriverByTrip = new Map(readBackCrew.filter((x) => x.active).map((x) => [x.trip_id, x.staff_id]));
+    const overlapWarnings = new Set<string>();
+    for (let i = 0; i < readBackTrips.length; i++) {
+      const a = readBackTrips[i]!;
+      if (a.status !== 'mo') continue;
+      const aStart = Date.parse(a.depart_at), aEnd = Date.parse(a.arrive_at);
+      if (!Number.isFinite(aStart) || !Number.isFinite(aEnd) || aEnd <= aStart) continue;
+      for (let j = i + 1; j < readBackTrips.length; j++) {
+        const b = readBackTrips[j]!;
+        if (b.status !== 'mo' || (!touchedIds.has(a.id) && !touchedIds.has(b.id))) continue;
+        const bStart = Date.parse(b.depart_at), bEnd = Date.parse(b.arrive_at);
+        if (!Number.isFinite(bStart) || !Number.isFinite(bEnd) || bEnd <= bStart
+          || aStart >= bEnd || bStart >= aEnd) continue;
+        const aLabel = `${hhmm(a.depart_at)} ${routeName(a.route_id, a.direction)}`;
+        const bLabel = `${hhmm(b.depart_at)} ${routeName(b.route_id, b.direction)}`;
+        if (a.vehicle_id && a.vehicle_id === b.vehicle_id) {
+          const plate = vehicles.find((v) => v.id === a.vehicle_id)?.plate ?? a.vehicle_id;
+          overlapWarnings.add(`Xe ${plate} trùng giờ giữa ${aLabel} và ${bLabel}; lịch Vexere đã được áp dụng, không tự đổi chuyến khác.`);
+        }
+        const aDriver = activeDriverByTrip.get(a.id), bDriver = activeDriverByTrip.get(b.id);
+        if (aDriver && aDriver === bDriver) {
+          const name = staff.find((s) => s.id === aDriver)?.full_name ?? aDriver;
+          overlapWarnings.add(`Lái xe ${name} trùng giờ giữa ${aLabel} và ${bLabel}; lịch Vexere đã được áp dụng, cần điều hành xử lý.`);
+        }
+      }
+    }
+    out.canh_bao.push(...overlapWarnings);
     // Không đánh lỗi hoặc hủy chuyến chỉ vì không xuất hiện trong snapshot; nguồn có thể phân trang/ẩn dòng.
     if (parityErrors.length) out.loi.push(`Đối chiếu lại sau đồng bộ không đạt: ${parityErrors.slice(0, 20).join(' | ')}`);
   } catch (err) {
@@ -467,6 +494,7 @@ export function summarizeImport(r: TabImportResult): string {
   if (r.huy.length) parts.push(`cập nhật Hủy theo trạng thái Vexere cho ${r.huy.length} chuyến; vé và dữ liệu giao dịch vẫn được giữ: ${r.huy.slice(0, 5).join('; ')}`);
   if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuyến được giữ nguyên do snapshot không có chỉ thị trạng thái Hủy tường minh: ${r.giu_ve.slice(0, 5).join('; ')}`);
   if (r.can_sua.length) parts.push(`${r.can_sua.length} chuyến cần sửa tay (chưa thay đổi): ${r.can_sua.slice(0, 5).join('; ')}`);
+  if (r.canh_bao.length) parts.push(`CẢNH BÁO vận hành (lịch Vexere đã được áp dụng): ${r.canh_bao.slice(0, 5).join('; ')}`);
   if (r.khong_khop.length) parts.push(`${r.khong_khop.length} dòng không khớp trong app: ${r.khong_khop.slice(0, 5).join('; ')}`);
   if (r.loi.length) parts.push(`${r.loi.length} lỗi: ${r.loi.slice(0, 3).join('; ')}`);
   return parts.join('. ') + '.';

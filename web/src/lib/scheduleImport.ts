@@ -265,13 +265,17 @@ export function parseVexere(txt: string): Parsed {
   const routeNames = Object.keys(hdr);
   const routes = routeNames.length;
   if (routes && !ngay) warn.push('Không thấy ngày trong nội dung dán: dùng ngày đang xem.');
-  // Giữ cả chuyến bị hủy trong snapshot để TMS cập nhật đúng trạng thái nguồn;
-  // không chỉ đếm rồi loại bỏ các dòng Hủy như trước.
+  // Giữ cả chuyến Hủy hiển thị để TMS nhận đúng lệnh trạng thái nguồn.
   const items = out.map((x) => ({
     ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho,
     xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai, xacNhanHuy: x.huy,
   }));
-  return { kind: routes ? 'vexere' : '', items, warn, routes, routeNames, ngay, nHuy: out.length - items.length };
+  // Header tổng hợp có thể báo Hủy dù Vexere đang ẩn các dòng đó. Không được đoán
+  // chuyến nào bị Hủy: nếu số dòng Hủy đọc được không khớp header, chặn toàn bộ ngày.
+  const nHuy = Object.values(hdr).reduce((sum, value) => sum + value.h, 0);
+  const nHuyVisible = out.filter((x) => x.huy).length;
+  if (nHuy !== nHuyVisible) warn.push(`Vexere báo ${nHuy} chuyến Hủy nhưng chỉ đọc được ${nHuyVisible} dòng Hủy; cần hiển thị đầy đủ hoặc cung cấp mã chuyến để định danh. Dừng đồng bộ, không đoán chuyến.`);
+  return { kind: routes ? 'vexere' : '', items, warn, routes, routeNames, ngay, nHuy };
 }
 
 /** File mẫu CSV (mở bằng Excel được) */

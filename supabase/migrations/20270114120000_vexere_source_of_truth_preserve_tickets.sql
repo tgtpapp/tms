@@ -345,7 +345,7 @@ begin
          select 1 from public.trips t
          where t.id = (e ->> 'trip_id')::uuid
            and t.tenant_id = v_tid and t.service_date = p_service_date
-           and (t.status = 'mo' or t.id = any(v_reopen))
+           and (t.status = 'mo' or t.id = any(v_reopen) or t.id = any(v_cancel))
        )
   ) then
     raise exception 'Dòng xếp xe/lái chứa chuyến không thuộc đúng ngày hoặc không hợp lệ' using errcode = 'P0002';

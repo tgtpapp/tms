@@ -22,6 +22,8 @@ test("worker phải chốt trạng thái run khi workflow kết thúc kể cả 
   const finalizeStart = edgeFunction.indexOf('if (action === "worker_finalize") {');
   const finalizeEnd = edgeFunction.indexOf('if (action === "cron") {', finalizeStart);
   const finalize = edgeFunction.slice(finalizeStart, finalizeEnd);
+  assert.match(finalize, /isTrustedSelfHealWorkerRun\(oidcToken, workerRunId\)/,
+    "finalize phải ràng buộc worker_run_id với run_id trong GitHub OIDC");
   assert.match(finalize, /isTrustedSelfHealWorker/,
     "finalize phải xác minh GitHub OIDC worker");
   assert.match(finalize, /\.in\("status", \["queued", "dispatching", "running"\]\)/,

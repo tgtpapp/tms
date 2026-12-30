@@ -503,9 +503,12 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
               const departureHistoryOk = !!actual && (p.expected_departed_at === undefined
                 || (p.expected_departed_at === null ? actual.departed_at === null
                   : Date.parse(actual.departed_at ?? '') === Date.parse(p.expected_departed_at)));
+              const crewOk = p.cancel_after_assignment
+                ? (p.driver1 ? (savedCrew.data ?? []).some((x) => x.trip_id === p.trip_id && x.staff_id === p.driver1 && !x.active)
+                  : !(savedCrew.data ?? []).some((x) => x.trip_id === p.trip_id && x.active))
+                : (driverByTrip.get(p.trip_id) ?? null) === p.driver1;
               if (!actual || actual.status !== expectedStatus || actual.vehicle_id !== p.vehicle_id
-                  || !timeOk || !departureHistoryOk
-                  || (!p.cancel_after_assignment && (driverByTrip.get(p.trip_id) ?? null) !== p.driver1)) {
+                  || !timeOk || !departureHistoryOk || !crewOk) {
                 throw new Error('TMS chưa xác nhận đúng trạng thái/xe/lái/giờ hoặc lịch sử xuất bến sau khi ghi: ' + p.label + '; hãy tải lại lịch trước khi thử lại');
               }
             }

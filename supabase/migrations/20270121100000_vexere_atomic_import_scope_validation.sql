@@ -126,6 +126,30 @@ begin$new$;
 
     if exists (
       select 1
+      from unnest(coalesce(p_reopen_ids, '{}'::uuid[])) r(id)
+      where not exists (
+        select 1 from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) e
+        where (e ->> 'trip_id')::uuid = r.id
+      )
+    ) then
+      raise exception 'Mọi chuyến Vexere mở lại phải có dòng phân công nguồn, kể cả khi xe/lái là NULL'
+        using errcode = '22023';
+    end if;
+
+    if exists (
+      select 1
+      from jsonb_array_elements(coalesce(p_new_trips, '[]'::jsonb)) n
+      where not exists (
+        select 1 from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) e
+        where (e ->> 'trip_id')::uuid = (n ->> 'id')::uuid
+      )
+    ) then
+      raise exception 'Mọi chuyến mới Vexere phải có dòng nguồn tương ứng trong p_rows'
+        using errcode = '22023';
+    end if;
+
+    if exists (
+      select 1
       from unnest(coalesce(p_cancel_ids, '{}'::uuid[])) c(id)
       where not exists (
         select 1 from public.trips t

@@ -629,6 +629,7 @@ select lives_ok(format('select public.assign_trip(%L, %L, %L, null, null, null)'
 select lives_ok(format('select public.assign_trip(%L, %L, %L, null, null, null)',
   (select v from t.ids where k = 'T21'), (select v from t.ids where k = 'X2'), (select v from t.ids where k = 'D2')),
   'Xếp ban đầu X2/D2 cho T21');
+reset role;
 insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
 select (select v from t.ids where k = 'A'), (select v from t.ids where k = 'T20'), v.role, v.staff_id,
        tstzrange(t.depart_at, t.arrive_at), true

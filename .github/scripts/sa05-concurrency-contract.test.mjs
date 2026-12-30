@@ -208,10 +208,10 @@ test("cron phải fail-closed khi heartbeat, reconcile hoặc slot sweep lỗi",
   const cron = edgeFunction.slice(cronStart, cronEnd);
   assert.match(cron, /heartbeatStartError/, "không được tiếp tục nếu không ghi được heartbeat bắt đầu");
   assert.match(cron, /reconcileError/, "lỗi reconcile phải làm cron tick thất bại");
-  assert.match(cron, /sweepResult\\.error/, "lỗi sweep slot phải làm cron tick thất bại");
+  assert.ok(cron.includes("sweepResult.error"), "lỗi sweep slot phải làm cron tick thất bại");
   const sweepStart = edgeFunction.indexOf("async function sweepSelfHealSlots(");
   const sweepEnd = edgeFunction.indexOf("async function stopReason", sweepStart);
   const sweep = edgeFunction.slice(sweepStart, sweepEnd);
-  assert.match(sweep, /if \\(releaseError\\)/, "lỗi nhả slot phải được trả về caller");
-  assert.match(sweep, /if \\(ttlError\\)/, "lỗi TTL sweep phải được trả về caller");
+  assert.ok(sweep.includes("if (releaseError)"), "lỗi nhả slot phải được trả về caller");
+  assert.ok(sweep.includes("if (ttlError)"), "lỗi TTL sweep phải được trả về caller");
 });

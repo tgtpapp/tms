@@ -501,7 +501,7 @@ AUTO`;
   assert.deepEqual(rowOf(db1,'t6'), {trip_id:'t6',vehicle_id:null,driver1:'s1'});
   assert.equal(db1.state.trips[0].status,'mo');
   assert.equal(db1.state.trips[0].vehicle_id,null);
-  assert.deepEqual(db1.state.crew, [{trip_id:'t6',staff_id:'s1'}]);
+  assert.deepEqual(db1.state.crew, [{trip_id:'t6',staff_id:'s1',role:'lai_xe_1'}]);
   assert.equal(r1.loi.length,0);
 
   const missingDriver = ['Biên Hòa - Vũng Tàu','Ghế ngồi 14 chỗ','-','Ẩn các chuyến trước','1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)','06:00','60H-194.06','Ghế ngồi 14 chỗ','Chưa xếp lái','0% (0 vé: 0 ĐC, 0 T.t, 15 T)'].join('\n');

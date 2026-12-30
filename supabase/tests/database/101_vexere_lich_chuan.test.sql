@@ -1136,5 +1136,42 @@ select is((select request_id from public.shipments where code = 'VEXERE-SHIP-T6'
   '99999999-9999-9999-9999-999999999991'::uuid,
   'Đổi giờ/Hủy chuyến không làm mất idempotency/webhook reference của phiếu gửi');
 
+-- 18) Vexere là nguồn chuẩn: xung đột phân công được ghi theo nguồn, không tự sửa chuyến khác.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok($$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '07:00', null) $$, 'Tạo chuyến nền 07:00');
+select lives_ok($$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '08:00', null) $$, 'Tạo chuyến Vexere 08:00');
+insert into t.ids select 'T7', id from public.trips
+ where route_id = (select v from t.ids where k = 'R') and service_date = app.local_today() + 3
+   and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '07:00';
+insert into t.ids select 'T8', id from public.trips
+ where route_id = (select v from t.ids where k = 'R') and service_date = app.local_today() + 3
+   and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '08:00';
+select lives_ok(format('select public.import_schedule(%L, %L)',
+  jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T7'),
+    'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D2'))),
+  'lịch Vexere'), 'Xếp chuyến nền 07:00 bằng xe X1');
+select lives_ok($$ select public.import_schedule_atomic(
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T8'),
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', (select v from t.ids where k = 'D1'),
+    'depart_at', (app.local_today() + 3 + time '08:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+    'arrive_at', (app.local_today() + 3 + time '11:00')::timestamp at time zone 'Asia/Ho_Chi_Minh'
+  )),
+  'lịch Vexere',
+  array[(select v from t.ids where k = 'R')]::uuid[],
+  array[]::uuid[],
+  array[]::uuid[],
+  null
+) $$, 'Vexere ghi chuyến 08:00 dù xe X1 đang có chuyến trùng giờ');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T8')),
+  (select v from t.ids where k = 'X1'), 'Chuyến Vexere nhận đúng xe X1 theo nguồn');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')),
+  (select v from t.ids where k = 'X1'), 'Không tự sửa chuyến nền để nhường xe');
+select is(current_setting('app.vexere_auto_apply', true), 'off',
+  'Cờ bỏ qua xung đột chỉ tồn tại trong RPC Vexere và được reset sau giao dịch');
+reset role;
+
 select * from finish();
 rollback;

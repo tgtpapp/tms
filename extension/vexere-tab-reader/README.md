@@ -22,7 +22,7 @@
 - Chuyến mới thiếu xe/lái vẫn được tạo; chuyến hiện hữu có phân công trống theo snapshot sẽ được cập nhật NULL. Chuyến hủy theo nguồn chỉ đổi trạng thái và vô hiệu hóa phân công, không xóa vé/ghế/giao dịch/phiếu gửi/lịch sử; không chặn vì chuyến đã xuất bến hoặc có vé.
 - Toàn bộ snapshot ngày chạy trong một transaction. Lỗi cấu trúc, tenant, ngày hoặc danh tính chuyến làm rollback toàn bộ; lỗi phân công riêng của một chuyến trả `ok=false`, khôi phục phân công cũ của chính chuyến đó và không ngăn các chuyến hợp lệ khác. Nếu không thể khôi phục an toàn, giao dịch phải rollback thay vì báo thành công giả.
 - TMS đọc lại sau khi ghi. Chỉ báo hoàn tất khi RPC và đối chiếu sau ghi đều đạt; lỗi riêng từng chuyến phải báo **ĐÃ CẬP NHẬT MỘT PHẦN** và liệt kê chuyến chưa áp dụng, không gộp thành lỗi toàn ngày; lỗi snapshot/toàn cục phải báo **CHƯA HOÀN TẤT**.
-- TMS yêu cầu tối thiểu tiện ích 1.2.42. Bản 1.2.41 sửa đối soát chuyến thiếu phân công và thông báo khi mất phản hồi sau ghi; bản 1.2.42 sửa chuẩn hóa và xác minh ngày trước khi đọc lịch.
+- TMS yêu cầu tiện ích 1.2.44 trở lên. Bản 1.2.41 sửa đối soát chuyến thiếu phân công và thông báo khi mất phản hồi sau ghi; bản 1.2.42 sửa chuẩn hóa và xác minh ngày trước khi đọc lịch; bản 1.2.44 giữ ranh giới cột khi đọc DOM, ánh xạ lái theo tên duy nhất không phụ thuộc `position` TMS và trả lỗi từng chuyến để tiếp tục các dòng hợp lệ.
 
 ## Tải và cài đặt (dùng nội bộ, một lần cho mỗi máy văn phòng)
 

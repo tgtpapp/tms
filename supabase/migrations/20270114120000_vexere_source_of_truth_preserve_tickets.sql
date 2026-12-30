@@ -21,6 +21,7 @@ declare
   v_trip_id uuid;
   v_tid uuid := app.current_tenant_id();
   v_unlock_ids uuid[] := '{}'::uuid[];
+  v_was_locked boolean;
 begin
   if v_tid is null or not app.can_issue_order() then
     raise exception 'Không có quyền đồng bộ lịch' using errcode = '42501';
@@ -64,16 +65,32 @@ begin
   order by t.id
   for update;
 
-  -- Reopen the same trip row. reopen_trip preserves tickets, shipments and
-  -- departure history; it only changes trip state and removes stale assignment.
+  -- Reopen the same trip row without calling legacy reopen_trip, which DELETEs crew history.
   foreach v_trip_id in array coalesce(p_reopen_ids, '{}'::uuid[]) loop
-    if not exists (
-      select 1 from public.trips t
-      where t.id = v_trip_id and t.tenant_id = v_tid and t.status = 'huy'
-    ) then
+    select (t.departed_at is not null and t.edit_unlocked_at is null)
+      into v_was_locked
+    from public.trips t
+    where t.id = v_trip_id and t.tenant_id = v_tid and t.status = 'huy'
+    for update;
+    if not found then
       raise exception 'Không tìm thấy chuyến đã hủy để khôi phục: %', v_trip_id using errcode = 'P0002';
     end if;
-    perform public.reopen_trip(v_trip_id);
+    if v_was_locked then
+      update public.trips
+      set edit_unlocked_at = now(), edit_unlocked_by = auth.uid()
+      where tenant_id = v_tid and id = v_trip_id;
+    end if;
+    update public.trips
+    set status = 'mo', cancel_reason = null, vehicle_id = null
+    where tenant_id = v_tid and id = v_trip_id and status = 'huy';
+    update public.trip_crew
+    set active = false
+    where tenant_id = v_tid and trip_id = v_trip_id and active;
+    if v_was_locked then
+      update public.trips
+      set edit_unlocked_at = null, edit_unlocked_by = null
+      where tenant_id = v_tid and id = v_trip_id;
+    end if;
   end loop;
 
   -- A departed trip is temporarily unlocked only inside this transaction.
@@ -103,7 +120,10 @@ begin
   v_result := public.import_schedule(
     coalesce(p_rows, '[]'::jsonb),
     coalesce(p_src, 'Vexere'),
-    coalesce(p_scope, '{}'::uuid[])
+    case
+      when lower(coalesce(p_src, 'vexere')) like '%vexere%' then '{}'::uuid[]
+      else coalesce(p_scope, '{}'::uuid[])
+    end
   );
 
   if jsonb_typeof(v_result) is distinct from 'array'

@@ -192,26 +192,28 @@ begin
     from public.vehicles
     where id = new.vehicle_id and tenant_id = new.tenant_id;
 
-    if new.vehicle_type_id is null then
-      new.vehicle_type_id := v_type;
-    elsif v_type is distinct from new.vehicle_type_id then
-      if exists (
-        select 1
-        from public.seat_inventory s
-        where s.tenant_id = new.tenant_id
-          and s.trip_id = new.id
-          and s.status in ('giu', 'dat', 'da_tt', 'cho_xep')
-          and not exists (
-            select 1 from public.vehicle_type_seats v
-            where v.tenant_id = s.tenant_id
-              and v.vehicle_type_id = v_type
-              and upper(trim(v.label)) = upper(trim(s.seat_label))
-          )
-      ) then
-        raise exception 'Xe mới không có đủ ghế tương thích; giữ nguyên xe hiện tại để bảo toàn vé/ghế' using errcode = '23514';
-      end if;
-      new.vehicle_type_id := v_type;
+    -- Validate booked/held seats even when the previous trip has no vehicle_type_id.
+    -- A missing layout on the new vehicle remains backward-compatible; when a layout
+    -- exists, every live seat label must be present before changing the assignment.
+    if v_type is not null and exists (
+      select 1 from public.vehicle_type_seats v
+      where v.tenant_id = new.tenant_id and v.vehicle_type_id = v_type
+    ) and exists (
+      select 1
+      from public.seat_inventory s
+      where s.tenant_id = new.tenant_id
+        and s.trip_id = new.id
+        and s.status in ('giu', 'dat', 'da_tt', 'cho_xep')
+        and not exists (
+          select 1 from public.vehicle_type_seats v
+          where v.tenant_id = s.tenant_id
+            and v.vehicle_type_id = v_type
+            and upper(trim(v.label)) = upper(trim(s.seat_label))
+        )
+    ) then
+      raise exception 'Xe mới không có đủ ghế tương thích; giữ nguyên xe hiện tại để bảo toàn vé/ghế' using errcode = '23514';
     end if;
+    new.vehicle_type_id := v_type;
   end if;
   return new;
 end;

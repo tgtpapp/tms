@@ -79,6 +79,8 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
           const trip = trips.find((t) => t.id === row.trip_id);
           if (!trip) throw new Error('không tìm thấy chuyến phân công');
           trip.vehicle_id = row.vehicle_id ?? null;
+          if (row.depart_at) trip.depart_at = row.depart_at;
+          if (row.arrive_at) trip.arrive_at = row.arrive_at;
           for (let i = crew.length - 1; i >= 0; i--) if (crew[i].trip_id === row.trip_id) crew.splice(i, 1);
           if (row.driver1) crew.push({ trip_id: row.trip_id, staff_id: row.driver1 });
           assignment_results.push({ trip_id: row.trip_id, ok: true });
@@ -151,6 +153,31 @@ const rowOf = (db, id) => {
   assert.deepEqual(db.selectCalls.filter((x) => x.table === 'seat_inventory').length, 0, 'không sửa hoặc xóa dữ liệu vé');
   console.log('ok - C: không đổi xe chuyến có vé, giữ nguyên dữ liệu');
 }
+// T. Giờ khởi hành đổi nhưng xe/lái khớp duy nhất: cập nhật giờ, giữ vé và lịch sử xuất bến.
+{
+  const changedTime = [
+    '05/12/2026', 'Biên Hòa - Vũng Tàu', 'Chọn loại xe',
+    '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
+    '06:00', '60H-194.06', 'Ngô Huỳnh Anh', 'Ghế ngồi 14 chỗ',
+    '21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
+  ].join('\n');
+  const db = makeDb({
+    trips: [{ ...T('t_time', 'r1', 'di', '08:00', 'v1'), departed_at: '2026-12-05T08:05:00+07:00' }],
+    crew: [{ trip_id: 't_time', staff_id: 's1' }],
+    tickets: { t_time: ['dat'] },
+  });
+  const r = await importNewTrips(changedTime, db, '2026-12-05');
+  const row = rowOf(db, 't_time');
+  assert.equal(row.depart_at, '2026-12-04T23:00:00.000Z');
+  assert.equal(row.arrive_at, '2026-12-05T01:00:00.000Z');
+  assert.equal(db.state.trips[0].departed_at, '2026-12-05T08:05:00+07:00');
+  assert.equal(db.state.trips[0].status, 'mo');
+  assert.equal(r.doi_gio, 1);
+  assert.equal(r.loi.length, 0, r.loi.join(' | '));
+  assert.equal(db.selectCalls.filter((x) => x.table === 'seat_inventory').length, 0);
+  console.log('ok - T: đổi giờ theo khóa xe/lái duy nhất, giữ vé và lịch sử xuất bến');
+}
+
 // C2. Chuyến đã xuất bến: Vexere vẫn cập nhật phân công, giữ nguyên departed_at.
 {
   const db = makeDb({ trips: [{ ...T('t8', 'r1', 'di', '08:00', 'v9'), departed_at: '2026-12-05T08:05:00+07:00' }], crew: [{ trip_id: 't8', staff_id: 's2' }] });

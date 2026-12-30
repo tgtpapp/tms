@@ -527,23 +527,25 @@ AUTO`;
   console.log('ok - H9: lặp lại cùng snapshot idempotent, không tạo trùng');
 }
 
-// H10. Đồng bộ lặp lại chuyến chỉ thiếu lái vẫn giữ nguyên, không tạo/hủy chuyến.
+// H10. Đồng bộ lặp lại chuyến chỉ thiếu lái cập nhật đúng phân công và idempotent.
 {
   const missingDriver = ['Biên Hòa - Vũng Tàu','Ghế ngồi 14 chỗ','-','Ẩn các chuyến trước','1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)','06:00','60H-194.06','Ghế ngồi 14 chỗ','Chưa xếp lái','0% (0 vé: 0 ĐC, 0 T.t, 15 T)'].join('\n');
   const db = makeDb({ trips: [T('t6','r1','di','06:00','v1')], crew: [{trip_id:'t6',staff_id:'s1'}] });
   const first = await importNewTrips(missingDriver, db, '2026-12-05');
   assert.equal(first.huy.length,0);
-  assert.equal(first.can_sua.length,1);
+  assert.equal(first.can_sua.length,0);
+  assert.deepEqual(rowOf(db,'t6'), { trip_id:'t6', vehicle_id:'v1', driver1:null });
   const second = await importNewTrips(missingDriver, db, '2026-12-05');
   assert.equal(second.huy.length,0);
   assert.equal(db.state.trips.length,1);
   assert.equal(db.state.trips[0].status,'mo');
-  assert.equal(second.can_sua.length,1);
+  assert.equal(second.can_sua.length,0);
+  assert.equal(second.da_co,1);
   assert.equal(second.loi.length,0,second.loi.join(' | '));
-  console.log('ok - H10: lặp lại chuyến thiếu riêng lái vẫn giữ nguyên');
+  console.log('ok - H10: lặp lại chuyến thiếu riêng lái vẫn đồng bộ idempotent');
 }
 
-// H11. Chuyến chỉ thiếu lái khớp giờ không bị hủy hoặc coi là chuyến dư khi có chuyến mới cùng tuyến.
+// H11. Chuyến chỉ thiếu lái được cập nhật và không bị coi là chuyến dư khi có chuyến mới cùng tuyến.
 {
   const snapshot = ['Biên Hòa - Vũng Tàu','Ghế ngồi 14 chỗ','-','Ẩn các chuyến trước','2 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
     '06:00','60H-194.06','Ghế ngồi 14 chỗ','Chưa xếp lái','0% (0 vé: 0 ĐC, 0 T.t, 15 T)',
@@ -555,7 +557,8 @@ AUTO`;
   assert.equal(args.p_adds.length, 1);
   assert.equal(args.p_adds[0].depart_time, '07:00');
   assert.equal(result.loi.length, 0, result.loi.join(' | '));
-  assert.equal(result.can_sua.length, 1);
+  assert.equal(result.can_sua.length, 0);
+  assert.deepEqual(rowOf(db,'t6'), { trip_id:'t6', vehicle_id:'v1', driver1:null });
   assert.equal(db.state.trips.find(t => t.id === 't6').status, 'mo');
   assert.equal(db.state.trips.find(t => t.id === 'new-07:00').status, 'mo');
   console.log('ok - H11: chuyến thiếu một phân công được giữ, chuyến mới vẫn được thêm');

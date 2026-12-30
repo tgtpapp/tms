@@ -1135,6 +1135,12 @@ select throws_ok($test$select public.import_schedule_atomic_auto(
     'direction', 'di',
     'vehicle_id', (select v from t.ids where k = 'X1'),
     'driver1', (select v from t.ids where k = 'D1')
+  ), jsonb_build_object(
+    'trip_id', '88888888-8888-8888-8888-888888888881'::uuid,
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di',
+    'vehicle_id', null,
+    'driver1', null
   )),
   'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[], '{}'::uuid[], '{}'::uuid[], null,
   '[]'::jsonb, '[]'::jsonb, '[]'::jsonb,

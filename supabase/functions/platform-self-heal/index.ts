@@ -1645,29 +1645,17 @@ async function handleRequest(req: Request) {
 
   if (action === "worker_finalize") {
     const runId = typeof body?.run_id === "string" ? body.run_id : "";
-    const workerResult = body?.result === "success" || body?.result === "cancelled" ? body.result : "failure";
-    const workerRunId = typeof body?.worker_run_id === "string" && /^\\d{1,20}$/.test(body.worker_run_id)
+    const workerResult = body?.result;
+    const workerRunId = typeof body?.worker_run_id === "string" && /^\d{1,20}$/.test(body.worker_run_id)
       ? body.worker_run_id : "";
-    if (!isUuid(runId) || !workerRunId) return json(400, { error: "Thông tin kết thúc worker không hợp lệ." });
+    if (!isUuid(runId) || !workerRunId || (workerResult !== "success" && workerResult !== "failure" && workerResult !== "cancelled")) return json(400, { error: "Thông tin kết thúc worker không hợp lệ." });
     const authorization = req.headers.get("Authorization") ?? "";
-    const oidcToken = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+    const oidcToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
     if (!oidcToken || !await isTrustedSelfHealWorker(oidcToken)) {
       return json(401, { error: "GitHub Actions OIDC identity không hợp lệ; từ chối finalize worker." });
     }
-    const { data: current, error: currentError } = await service.from("platform_self_heal_runs")
-      .select("details").eq("id", runId).maybeSingle();
-    if (currentError || !current) return json(404, { error: "Không tìm thấy yêu cầu bảo trì." });
-    const currentDetails = (current.details ?? {}) as Record<string, unknown>;
     const { data: finalized, error: finalizeError } = await service.from("platform_self_heal_runs")
-      .update({
-        status: workerResult,
-        details: {
-          ...currentDetails,
-          worker_finalized_at: new Date().toISOString(),
-          worker_final_result: workerResult,
-          worker_github_run_id: workerRunId,
-        },
-      })
+      .update({ status: workerResult })
       .eq("id", runId).in("status", ["queued", "dispatching", "running"])
       .select("id,status").maybeSingle();
     if (finalizeError) return json(500, { error: "Không ghi được kết quả cuối của worker." });

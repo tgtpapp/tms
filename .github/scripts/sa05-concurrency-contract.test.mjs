@@ -210,6 +210,10 @@ test("OpenCode issue-agent phải finalize module task bằng OIDC và CAS kể 
     "Edge Function phải có action module_task_finalize");
   assert.ok(edgeFunction.includes("isTrustedOpenCodeIssueAgentRun"),
     "finalizer phải xác minh OIDC của đúng issue-agent workflow");
+  assert.ok(edgeFunction.includes("!/^\\d+$/.test(workerRunId)"),
+    "finalizer phải chấp nhận run_id số của GitHub Actions");
+  assert.ok(edgeFunction.includes("authorization.match(/^Bearer\\s+(.+)$/i)"),
+    "finalizer phải đọc bearer OIDC token đúng cú pháp");
   assert.ok(edgeFunction.includes('githubRun.path !== `.github/workflows/${OPENCODE_WORKFLOW_FILE}`'),
     "finalizer phải xác minh đúng workflow path");
   assert.ok(edgeFunction.includes('.in("status", ["queued", "dispatching", "running"])'),

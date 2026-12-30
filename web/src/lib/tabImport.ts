@@ -393,8 +393,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
 /** Tóm tắt một dòng để báo trong khung chat / thông báo trên điện thoại */
 export function summarizeImport(r: TabImportResult): string {
   const d = r.ngay.split('-');
-  // Có lỗi thì phải nói chưa hoàn tất ngay từ đầu: không được báo cập nhật thành công
-  // khi dữ liệu thực tế chưa chắc đã ghi vào TMS.
+  // Phân biệt rõ lỗi snapshot toàn cục với lỗi riêng từng chuyến đã được cô lập.
   const parts = r.loi.length
     ? [r.partial_success
       ? `Đồng bộ lịch ngày ${d[2]}/${d[1]}/${d[0]} ĐÃ CẬP NHẬT MỘT PHẦN theo Vexere; chuyến lỗi giữ nguyên phân công cũ`

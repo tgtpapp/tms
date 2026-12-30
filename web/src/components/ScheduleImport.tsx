@@ -449,12 +449,14 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         }
 
         let tripId = r.trip?.id ?? null;
-        if (!tripId && r.reopen) { reopenIds.push(r.reopen.id); tripId = r.reopen.id; back++; }
+        let isReopen = false, isNew = false;
+        let newTrip: typeof newTrips[number] | null = null;
+        if (!tripId && r.reopen) { tripId = r.reopen.id; isReopen = true; }
         else if (!tripId) {
           tripId = crypto.randomUUID();
-          newTrips.push({ id: tripId, route_id: routeId, direction: r.route.dir, service_date: r.ngay, depart_time: r.gio, note: null });
-          nw++;
-        } else up++;
+          isNew = true;
+          newTrip = { id: tripId, route_id: routeId, direction: r.route.dir, service_date: r.ngay, depart_time: r.gio, note: null };
+        }
         const baseTrip = r.trip ?? r.reopen ?? null;
         const sourceDepartAt = new Date(`${r.ngay}T${r.gio}:00+07:00`);
         const durationMs = baseTrip ? Date.parse(baseTrip.arrive_at) - Date.parse(baseTrip.depart_at) : NaN;
@@ -467,6 +469,9 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             ? { depart_at: sourceDepartAt.toISOString(), arrive_at: new Date(sourceDepartAt.getTime() + durationMs).toISOString() }
             : {}),
           label });
+        if (isReopen) { reopenIds.push(tripId); back++; }
+        else if (isNew && newTrip) { newTrips.push(newTrip); nw++; }
+        else up++;
       } catch (e) {
         const m = errMsg(e);
         preflightN++;

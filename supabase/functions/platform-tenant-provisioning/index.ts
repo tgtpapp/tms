@@ -63,7 +63,8 @@ async function handle(req: Request): Promise<Response> {
     global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: context, error: contextError } = await userClient.rpc('my_account_context').single();
+  const { data: contextData, error: contextError } = await userClient.rpc('my_account_context').single();
+  const context = contextData as { user_id: string | null; is_platform_admin: boolean } | null;
   if (contextError || !context?.user_id) return json(401, { error: 'Phiên đăng nhập không hợp lệ' });
   if (!context.is_platform_admin) return json(403, { error: 'Chỉ Super Admin được kiểm tra cấp phát nhà xe' });
 

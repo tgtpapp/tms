@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import os
 import tempfile
 import unittest
@@ -58,6 +59,51 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             self.assertEqual(len(calls), 2)
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[0], calls[0])
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
+
+    def test_large_task_is_attached_as_file_not_passed_in_argv(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = Path(directory) / "task.md"
+            payload = "x" * (160 * 1024)
+            task.write_text(payload, encoding="utf-8")
+            calls, process = [], Mock()
+            process.returncode = 0
+            process.communicate.return_value = ("patch created", None)
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                return process
+
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+                with unittest.mock.patch.object(
+                    MODULE, "_workspace_fingerprint", side_effect=["base", "new"]
+                ):
+                    with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
+                        self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+
+            self.assertEqual(len(calls), 1)
+            command = calls[0]
+            self.assertIn("--file", command)
+            file_index = command.index("--file") + 1
+            self.assertEqual(command[file_index], str(task.resolve()))
+            self.assertNotIn(payload, command)
+            self.assertTrue(all(len(argument.encode("utf-8")) < 128 * 1024 for argument in command))
+
+    def test_oserror_logs_errno_and_strerror(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            output = io.StringIO()
+
+            def fail_to_spawn(command, **kwargs):
+                raise OSError(7, "Argument list too long")
+
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+                with unittest.mock.patch.object(MODULE, "_workspace_fingerprint", return_value="base"):
+                    with unittest.mock.patch("sys.stdout", output):
+                        with self.assertRaisesRegex(RuntimeError, "không tạo được"):
+                            MODULE.run_rotation(task, popen=fail_to_spawn)
+
+            self.assertIn("errno=7", output.getvalue())
+            self.assertIn("Argument list too long", output.getvalue())
 
     def test_default_model_timeout_preserves_reasonable_model_runtime(self):
         self.assertEqual(MODULE.DEFAULT_MODEL_TIMEOUT_SECONDS, 150)

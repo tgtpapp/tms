@@ -359,6 +359,12 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       if (it.lai && driver && !activeCrew.some((x) => (!x.role || x.role === 'lai_xe_1') && x.staff_id === driver.id)) {
         parityErrors.push(`${it.gio} ${it.tuyen}: sai tài xế sau khi ghi`);
       }
+      if (activeCrew.some((x) => x.role === 'lai_xe_2')) {
+        parityErrors.push(`${it.gio} ${it.tuyen}: TMS còn lái phụ cũ, không khớp snapshot Vexere`);
+      }
+      if (activeCrew.some((x) => x.role === 'phu_xe')) {
+        parityErrors.push(`${it.gio} ${it.tuyen}: TMS còn phụ xe cũ, không khớp snapshot Vexere`);
+      }
     }
     // "Chuyến thừa" chỉ là lỗi khi đồng bộ đầy đủ cả ngày (hôm nay / quá khứ):
     // VeXeRe là nguồn chuẩn cho toàn bộ ngày đó. Ngày tương lai (khong_huy) cố tình

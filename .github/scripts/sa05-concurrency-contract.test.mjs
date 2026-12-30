@@ -192,6 +192,6 @@ test("cron phải fail-closed khi không đọc được danh sách scan cần r
     "lỗi truy vấn scan resumable phải được kiểm tra");
   assert.match(cron, /if \(partialRunsError\) throw new Error/,
     "cron không được tiếp tục tạo scan mới khi không đọc được scan cũ");
-});
   assert.ok(cron.includes('.neq("details->>scan_paused", "true")'),
     "scan đã Pause không được chiếm 5 vị trí khiến scan khác bị đói");
+});

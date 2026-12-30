@@ -21,7 +21,6 @@ FREE_MODEL_PRIORITY = (
     "opencode/flint-v1.1-free",
     "opencode/iceman-free",
     "opencode/muse-ember-1.1-free",
-    "opencode/subq-savant-1.4-free",
     "opencode/nemotron-3.5-super-vl-free",
 )
 DEFAULT_MODEL_TIMEOUT_SECONDS = 150
@@ -90,6 +89,7 @@ def _is_non_retryable_provider_error(output: str) -> bool:
 def _safe_cli_output(output: str) -> str:
     output = re.sub(r"(?i)(authorization:\s*(?:bearer|basic)\s+)\S+", r"\1[REDACTED]", output)
     output = re.sub(r"(?i)((?:token|password|secret|api[_-]?key)\s*[=:]\s*)[^\s,;]+", r"\1[REDACTED]", output)
+    output = re.sub(r"oc_sk_[A-Za-z0-9_-]{16,}", "[REDACTED_OPENCODE_KEY]", output)
     output = re.sub(r"gh[pousr]_[A-Za-z0-9_]{20,}", "[REDACTED_GITHUB_TOKEN]", output)
     output = re.sub(r"sb_secret_[A-Za-z0-9_-]{10,}", "[REDACTED_SUPABASE_SECRET]", output)
     output = re.sub(r"sk-[A-Za-z0-9_-]{20,}", "[REDACTED_API_KEY]", output)
@@ -166,8 +166,8 @@ def run_rotation(task_file: Path, agent: str = "build",
                  model_timeout_seconds: int = DEFAULT_MODEL_TIMEOUT_SECONDS,
                  popen: Callable = subprocess.Popen,
                  require_changes: bool = True) -> int:
-    if not os.environ.get("TMS_OPENCODE_TOKEN", "").strip():
-        raise RuntimeError("Thiếu TMS_OPENCODE_TOKEN; không chuyển sang provider trả phí.")
+    if not (os.environ.get("OPENCODE_API_KEY", "").strip() or os.environ.get("TMS_OPENCODE_TOKEN", "").strip()):
+        raise RuntimeError("Thiếu OPENCODE_API_KEY hoặc TMS_OPENCODE_TOKEN; không chuyển sang provider trả phí.")
     if not task_file.is_file():
         raise FileNotFoundError(f"Không tìm thấy task file: {task_file}")
     if model_timeout_seconds < 30:
@@ -194,7 +194,7 @@ def run_rotation(task_file: Path, agent: str = "build",
             process = popen(
                 ["opencode", "run", "--standalone", "--agent", agent,
                  "--model", model, "--format", "json", task],
-                env={key: os.environ[key] for key in ("PATH", "HOME", "TMS_OPENCODE_TOKEN", "CI", "TERM", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "NO_COLOR") if key in os.environ}, start_new_session=True,
+                env={key: os.environ[key] for key in ("PATH", "HOME", "OPENCODE_API_KEY", "TMS_OPENCODE_TOKEN", "CI", "TERM", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "NO_COLOR") if key in os.environ}, start_new_session=True,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             )
             output, _ = process.communicate(timeout=model_timeout_seconds)

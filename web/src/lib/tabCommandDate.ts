@@ -57,6 +57,7 @@ export interface TabCmdResult {
   mo_lai?: number;
   huy?: string[];
   giu_ve?: string[];
+  canh_bao?: string[];       // lịch đã cập nhật nhưng có xung đột vận hành cần xử lý
   can_sua: string[];
   khong_khop: string[];
   loi: string[];
@@ -75,6 +76,7 @@ function chiTietKetQua(r: TabCmdResult): string[] {
   if (r.bo_sung) lines.push(`Đã điền xe / lái cho ${r.bo_sung} chuyến chưa xếp.`);
   if (r.cap_nhat) lines.push(`Đã cập nhật xe / lái theo Vexere cho ${r.cap_nhat} chuyến.`);
   if (r.doi_gio) lines.push(`Đã đổi giờ ${r.doi_gio} chuyến theo Vexere (giữ vé).`);
+  if (r.canh_bao?.length) lines.push(`Đã cập nhật lịch theo Vexere nhưng có cảnh báo vận hành: ${r.canh_bao.join('; ')}.`);
   if (r.huy?.length) lines.push(`Đã hủy mềm và ẩn ${r.huy.length} chuyến thiếu xe/lái hoặc không còn trên Vexere; vé và dữ liệu giao dịch vẫn được giữ: ${r.huy.join('; ')}.`);
   if (r.giu_ve?.length) lines.push(`${r.giu_ve.length} chuyến không còn trên Vexere nhưng đã có vé, giữ nguyên: ${r.giu_ve.join('; ')}.`);
   if (r.can_sua.length) lines.push(`Cần sửa tay (chưa thay đổi): ${r.can_sua.join('; ')}.`);

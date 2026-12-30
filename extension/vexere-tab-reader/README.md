@@ -20,8 +20,8 @@
 - Nếu phân trang không rõ, không chuyển trang được, dữ liệu lặp hoặc bị cắt, tiện ích báo lỗi và không gửi snapshot thiếu sang TMS.
 - Mỗi lượt đồng bộ gửi toàn bộ chuyến thuộc snapshot, kể cả dòng xe/lái trống và trạng thái hủy/mở lại. Backend xác minh tenant/ngày/tuyến/chiều; giải phóng phân công cũ trong batch trước khi áp trạng thái cuối, cô lập lỗi từng chuyến và tuyệt đối không gỡ phân công của chuyến khác ngoài snapshot.
 - Chuyến mới thiếu xe/lái vẫn được tạo; chuyến hiện hữu có phân công trống theo snapshot sẽ được cập nhật NULL. Chuyến hủy theo nguồn chỉ đổi trạng thái và vô hiệu hóa phân công, không xóa vé/ghế/giao dịch/phiếu gửi/lịch sử; không chặn vì chuyến đã xuất bến hoặc có vé.
-- Ghi lịch, hủy mềm và phân công nằm trong một transaction; lỗi giữa chừng rollback toàn bộ. Sau ghi, TMS đọc lại để đối chiếu.
-- Kết quả chỉ tính là cập nhật thành công khi RPC xác nhận và đối chiếu lại sau ghi đạt; có bất kỳ lỗi nào, khung chat và log máy văn phòng phải báo "CHƯA HOÀN TẤT" ngay từ đầu thay vì báo thêm mới/đổi chuyến thành công.
+- Toàn bộ snapshot ngày chạy trong một transaction. Lỗi cấu trúc, tenant, ngày hoặc danh tính chuyến làm rollback toàn bộ; lỗi phân công riêng của một chuyến trả `ok=false`, khôi phục phân công cũ của chính chuyến đó và không ngăn các chuyến hợp lệ khác. Nếu không thể khôi phục an toàn, giao dịch phải rollback thay vì báo thành công giả.
+- TMS đọc lại sau khi ghi. Chỉ báo hoàn tất khi RPC và đối chiếu sau ghi đều đạt; lỗi riêng từng chuyến phải báo **ĐÃ CẬP NHẬT MỘT PHẦN** và liệt kê chuyến chưa áp dụng, không gộp thành lỗi toàn ngày; lỗi snapshot/toàn cục phải báo **CHƯA HOÀN TẤT**.
 - TMS yêu cầu tối thiểu tiện ích 1.2.42. Bản 1.2.41 sửa đối soát chuyến thiếu phân công và thông báo khi mất phản hồi sau ghi; bản 1.2.42 sửa chuẩn hóa và xác minh ngày trước khi đọc lịch.
 
 ## Tải và cài đặt (dùng nội bộ, một lần cho mỗi máy văn phòng)
@@ -34,7 +34,7 @@
 4. Bấm biểu tượng tiện ích (ghim trên thanh công cụ nếu cần), nhập **mã nhà xe**, **số điện thoại hoặc email** và **mật khẩu** của tài khoản TMS, rồi bấm **Đăng nhập**.
 5. Giữ Chrome mở và tab Vexere ở trang **Điều hành xe**.
 
-Tài khoản đăng nhập phải có quyền **thêm chuyến** (trip.add) và **xem chuyến** (trip.view), cùng quyền xếp xe như khi nhập lịch trong TMS, giống khi nhập lịch trong TMS.
+Tài khoản đăng nhập phải có quyền **xem chuyến** (trip.view) và quyền điều hành/xếp xe (**order.add** hoặc **trip.edit**). Luồng Vexere không yêu cầu quyền thủ công **trip.add** để tạo chuyến nguồn; kiểm tra tenant và quyền điều hành vẫn được giữ.
 
 Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằng `key` trong `manifest.json`, trùng với `TAB_EXT_ID` trong `web/src/lib/tabBridge.ts`).
 

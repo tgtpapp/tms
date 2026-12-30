@@ -17,17 +17,42 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
         task.write_text("Fix the root cause", encoding="utf-8")
         return task
 
-    def test_exactly_eleven_unique_free_opencode_models(self):
+    def test_exactly_ten_unique_free_opencode_chat_models(self):
         models = MODULE.FREE_MODEL_PRIORITY
-        self.assertEqual(len(models), 11)
-        self.assertEqual(len(set(models)), 11)
+        self.assertEqual(len(models), 10)
+        self.assertEqual(len(set(models)), 10)
         self.assertEqual(models[0], "opencode/deepseek-v4.1-flash-free")
+        self.assertNotIn("opencode/subq-savant-1.4-free", models)
+        self.assertNotIn("opencode/jev-1.13-free", models)
         self.assertTrue(all(model.startswith("opencode/") for model in models))
         self.assertFalse(any(
             token in model.lower()
             for model in models
             for token in ("gemini", "claude", "gpt-")
         ))
+
+    def test_redacts_open_code_console_keys_from_cli_output(self):
+        output = MODULE._safe_cli_output("provider error oc_sk_1234567890abcdefghijklmnop")
+        self.assertNotIn("oc_sk_1234567890", output)
+        self.assertIn("[REDACTED_OPENCODE_KEY]", output)
+
+    def test_accepts_console_api_key_for_existing_rotation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            process = Mock()
+            process.returncode = 0
+            process.communicate.return_value = ("patch created", None)
+            captured = {}
+
+            def fake_popen(command, **kwargs):
+                captured.update(kwargs["env"])
+                return process
+
+            with unittest.mock.patch.dict(os.environ, {"OPENCODE_API_KEY": "oc_sk_test", "TMS_OPENCODE_TOKEN": ""}):
+                with unittest.mock.patch.object(MODULE, "_workspace_fingerprint", side_effect=["base", "new"]):
+                    with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
+                        self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+            self.assertEqual(captured["OPENCODE_API_KEY"], "oc_sk_test")
 
     def test_requires_key(self):
         with tempfile.TemporaryDirectory() as directory:

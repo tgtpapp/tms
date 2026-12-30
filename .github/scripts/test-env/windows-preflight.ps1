@@ -23,7 +23,8 @@ $build = 0
 $ramGb = [math]::Round(($cs.TotalPhysicalMemory / 1GB), 1)
 $is64 = [Environment]::Is64BitOperatingSystem
 
-Add-Check 'Windows version' ($is64 -and $build -ge 19045) ("$($os.Caption), build $build; Docker Desktop hiện yêu cầu Windows 10 22H2 build 19045 hoặc Windows 11 được hỗ trợ.") $true
+ $supportedWindows = if ($os.Caption -match 'Windows 11') { $build -ge 22631 } else { $build -ge 19045 }
+Add-Check 'Windows version' ($is64 -and $supportedWindows) ("$($os.Caption), build $build; yêu cầu Windows 10 22H2 build 19045+ hoặc Windows 11 23H2 build 22631+ cho Docker Desktop hiện hành.") $true
 Add-Check 'RAM' ($ramGb -ge 8) ("$ramGb GB RAM; 8 GB là mức tối thiểu Docker Desktop công bố, 16 GB trở lên phù hợp hơn cho Supabase local.") ($ramGb -lt 8)
 Add-Check 'CPU virtualization' ([bool]$cpu.VirtualizationFirmwareEnabled) ("VirtualizationFirmwareEnabled=$($cpu.VirtualizationFirmwareEnabled); cần bật Intel VT-x/AMD-V trong BIOS/UEFI.") $true
 

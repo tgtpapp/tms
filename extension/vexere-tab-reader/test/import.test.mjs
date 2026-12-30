@@ -334,6 +334,33 @@ const rowOf = (db, id) => {
   console.log('ok - F1: cập nhật giờ theo xe/lái duy nhất trước khi Hủy, giữ vé và departed_at');
 }
 
+// F2. Xung đột xe do snapshot Vexere được ghi đúng nguồn và trả cảnh báo, không rollback.
+{
+  const overlappingSource = [
+    'Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước',
+    '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
+    '08:00', '60H-194.06', 'Ghế ngồi 14 chỗ', 'Ngô Huỳnh Anh',
+    '21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
+  ].join('\n');
+  const db = makeDb({
+    trips: [
+      T('t_overlap_source', 'r1', 'di', '08:00', 'v1'),
+      T('t_overlap_other', 'r1', 'di', '09:00', 'v1'),
+    ],
+    crew: [
+      { trip_id: 't_overlap_source', staff_id: 's1', active: true },
+      { trip_id: 't_overlap_other', staff_id: 's2', active: true },
+    ],
+  });
+  const r = await importNewTrips(overlappingSource, db, '2026-12-05');
+  assert.equal(r.loi.length, 0, r.loi.join(' | '));
+  assert.equal(db.state.trips.find((x) => x.id === 't_overlap_source')?.vehicle_id, 'v1');
+  assert.equal(db.state.trips.find((x) => x.id === 't_overlap_other')?.vehicle_id, 'v1', 'không tự sửa chuyến khác để nhường xe');
+  assert.ok(r.canh_bao.some((x) => x.includes('Xe 60H-194.06 trùng giờ')), r.canh_bao.join(' | '));
+  assert.ok(summarizeImport(r).includes('CẢNH BÁO vận hành'));
+  console.log('ok - F2: giữ đúng phân công Vexere khi trùng xe và cảnh báo điều hành');
+}
+
 // F. Chuyến vắng khỏi snapshot không bị tự hủy dù tuyến khác có trạng thái Hủy rõ.
 {
   const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '2 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)', '08:00', '60H-194.06', 'Ghế ngồi 14 chỗ', 'Ngô Huỳnh Anh', '21% (3 vé: 3 ĐC, 0 T.t, 11 T)', '07:00', 'Hủy'].join('\n');

@@ -116,11 +116,19 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
     <defs>
       <linearGradient id={uid+'-face'} x1="0" y1="0" x2="1" y2="1">
         {p.mode === 'holo' || p.mode === 'iridescent' ? <>
-          <stop offset="0" stopColor={p.mode === 'holo' ? '#39f7ff' : '#57f5ed'}/>
-          <stop offset=".24" stopColor={p.mode === 'holo' ? '#4e7bff' : '#8a67ff'}/>
-          <stop offset=".48" stopColor={p.mode === 'holo' ? '#c25cff' : '#f05fc8'}/>
-          <stop offset=".72" stopColor={p.mode === 'holo' ? '#43e8df' : '#f4c36a'}/>
-          <stop offset="1" stopColor={p.mode === 'holo' ? '#2262d8' : '#55b7ff'}/>
+          {p.mode === 'iridescent' ? <>
+            <stop offset="0" stopColor="#202b3c"/>
+            <stop offset=".28" stopColor="#19dce5"/>
+            <stop offset=".52" stopColor="#3978ef"/>
+            <stop offset=".76" stopColor="#8060e9"/>
+            <stop offset="1" stopColor="#c65bd8"/>
+          </> : <>
+            <stop offset="0" stopColor="#39f7ff"/>
+            <stop offset=".24" stopColor="#4e7bff"/>
+            <stop offset=".48" stopColor="#c25cff"/>
+            <stop offset=".72" stopColor="#43e8df"/>
+            <stop offset="1" stopColor="#2262d8"/>
+          </>}
         </> : p.mode === 'chrome' ? <>
           <stop offset="0" stopColor="#ffffff"/><stop offset=".16" stopColor="#71849a"/>
           <stop offset=".3" stopColor="#f8fbff"/><stop offset=".52" stopColor="#9aabba"/>
@@ -138,7 +146,7 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
       </linearGradient>
       <linearGradient id={uid+'-side'} x1="0" y1="0" x2="0" y2="1">
         {p.mode === 'realistic' ? <><stop offset="0" stopColor={p.mid}/><stop offset=".35" stopColor={p.side}/><stop offset="1" stopColor="#061e39"/></> : p.mode === 'chrome' ? <><stop offset="0" stopColor="#9aaabd"/><stop offset=".45" stopColor="#263b55"/><stop offset="1" stopColor="#dce6f1"/></> :
-         p.mode === 'holo' || p.mode === 'iridescent' ? <><stop offset="0" stopColor="#2c6ee9"/><stop offset=".5" stopColor="#7b36c9"/><stop offset="1" stopColor="#13b9c7"/></> :
+         p.mode === 'iridescent' ? <><stop offset="0" stopColor="#263345"/><stop offset=".5" stopColor="#4d4c9d"/><stop offset="1" stopColor="#176d83"/></> : p.mode === 'holo' ? <><stop offset="0" stopColor="#2c6ee9"/><stop offset=".5" stopColor="#7b36c9"/><stop offset="1" stopColor="#13b9c7"/></> :
          <><stop offset="0" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/></>}
       </linearGradient>
       <linearGradient id={uid+'-shine'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".98"/><stop offset=".45" stopColor="#fff" stopOpacity=".3"/><stop offset="1" stopColor="#fff" stopOpacity="0"/></linearGradient>

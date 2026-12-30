@@ -130,8 +130,8 @@ function parseVexere(txt) {
   const routeNames = Object.keys(hdr);
   const routes = routeNames.length;
   if (routes && !ngay) warn.push("Kh\xF4ng th\u1EA5y ng\xE0y trong n\u1ED9i dung d\xE1n: d\xF9ng ng\xE0y \u0111ang xem.");
-  const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho, xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai }));
-  return { kind: routes ? "vexere" : "", items, warn, routes, routeNames, ngay, nHuy: out.length - items.length };
+  const items = out.map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho, xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai, xacNhanHuy: x.huy }));
+  return { kind: routes ? "vexere" : "", items, warn, routes, routeNames, ngay, nHuy: out.filter((x) => x.huy).length };
 }
 
 // src/lib/routes.ts

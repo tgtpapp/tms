@@ -291,6 +291,7 @@ export function isSafeAutoApplyRow(
 ): boolean {
   // Vexere controls schedule fields even for ticketed/departed trips; the database
   // preserves ticket/shipment records and validates seat-layout compatibility.
-  return !!(row.trip && row.route?.id && row.ok && !row.same && !row.del && row.v && row.e);
+  if (row.del) return !!(row.trip && row.route?.id && row.ok && !row.same);
+  return !!(row.trip && row.route?.id && row.ok && !row.same && row.v && row.e);
 }
 

@@ -150,12 +150,34 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
          <><stop offset="0" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/></>}
       </linearGradient>
       <linearGradient id={uid+'-shine'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".98"/><stop offset=".45" stopColor="#fff" stopOpacity=".3"/><stop offset="1" stopColor="#fff" stopOpacity="0"/></linearGradient>
+      <radialGradient id={uid+'-titanium-glow'} cx="22%" cy="12%" r="92%">
+        <stop offset="0" stopColor="#bffcff" stopOpacity=".68"/>
+        <stop offset=".32" stopColor="#31cfe5" stopOpacity=".2"/>
+        <stop offset=".68" stopColor="#7964ec" stopOpacity=".13"/>
+        <stop offset="1" stopColor="#17283d" stopOpacity=".04"/>
+      </radialGradient>
+      <linearGradient id={uid+'-metal-ribbon'} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#ffffff" stopOpacity="0"/>
+        <stop offset=".38" stopColor="#d8ffff" stopOpacity=".72"/>
+        <stop offset=".52" stopColor="#ffffff" stopOpacity=".18"/>
+        <stop offset=".7" stopColor="#8d83ff" stopOpacity=".28"/>
+        <stop offset="1" stopColor="#ffffff" stopOpacity="0"/>
+      </linearGradient>
+      <clipPath id={uid+'-silhouette'}><path d={shape.body}/></clipPath>
     </defs>
     {/* Extruded sidewall: offset silhouette plus a dark lower bevel. */}
     <path d={shape.body} transform="translate(0 2.15)" fill={p.side} stroke={p.edge} strokeWidth="1.25" strokeLinejoin="round"/>
     <path d={shape.body} transform="translate(0 1.05)" fill={`url(#${uid}-side)`} stroke={p.edge} strokeWidth=".75" strokeLinejoin="round"/>
     {/* Main sculpted face with material-specific gradient. */}
     <path d={shape.body} fill={`url(#${uid}-face)`} fillOpacity={faceOpacity} stroke={p.edge} strokeWidth={p.mode==='chrome'?'1.35':p.mode==='ceramic'?'1.15':'1'} strokeLinejoin="round"/>
+    {p.mode === 'iridescent' && <g clipPath={`url(#${uid}-silhouette)`}>
+      <path d={shape.body} fill={`url(#${uid}-titanium-glow)`}/>
+      <path d="M-3 7 Q5 -1 13 4 T28 1 L28 7 Q15 12 7 9 T-3 13Z" fill={`url(#${uid}-metal-ribbon)`} opacity=".72"/>
+      <path d="M-2 18 Q8 12 15 17 T27 13" fill="none" stroke="#8dfaff" strokeWidth=".48" strokeOpacity=".52"/>
+    </g>}
+    {p.mode === 'chrome' && <path d="M3 6 Q11 2 20 5" fill="none" stroke="#fff" strokeWidth=".65" strokeOpacity=".82" strokeLinecap="round"/>}
+    {p.mode === 'ceramic' && <path d="M5 6 Q10 3 15 5" fill="none" stroke="#fff" strokeWidth="1.05" strokeOpacity=".74" strokeLinecap="round"/>}
+    {p.mode === 'clay' && <path d="M5 7 Q9 4 13 6" fill="none" stroke="#fff3cf" strokeWidth="1.35" strokeOpacity=".55" strokeLinecap="round"/>}
     {/* Broad specular reflection and fine rim light. */}
     <path d={shape.body} fill="none" stroke={`url(#${uid}-shine)`} strokeWidth="1.5" strokeLinejoin="round" transform="translate(-.35 -.4)"/>
     {p.mode === 'realistic' && <>

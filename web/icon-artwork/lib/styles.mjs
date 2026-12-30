@@ -249,7 +249,7 @@ ${inkLayers(g, { color: '#8a7052', width: 1.4, light: '#fffbf2', lightWidth: 0.6
     bg: '#2a3442',
     dark: true,
     render: (g) => `<defs>
-${linear('face', [[0, '#e3ecfb'], [0.18, '#8b9ab8'], [0.38, '#4a566b'], [0.58, '#b2c2dc'], [0.8, '#414c5c'], [1, '#8e9cb4']], 'x1="0" y1="0" x2="0.6" y2="1"')}
+${linear('face', [[0, '#b8c7da'], [0.18, '#5d6b81'], [0.38, '#222a34'], [0.58, '#8e9fb6'], [0.8, '#1e2630'], [1, '#4c5a6e']], 'x1="0" y1="0" x2="0.6" y2="1"')}
 ${linear('rain', [[0, '#4ff0ff', 0.55], [0.26, '#5f8bff', 0.5], [0.5, '#c46bff', 0.5], [0.74, '#ff6fae', 0.45], [1, '#63ffd6', 0.55]])}
 ${linear('streak', [[0, '#ffffff', 0.45], [1, '#ffffff', 0]])}
 </defs>
@@ -257,7 +257,7 @@ ${linear('streak', [[0, '#ffffff', 0.45], [1, '#ffffff', 0]])}
 ${shadowLayer({ dy: 1.3, color: '#0d1620', opacity: 0.4 })}
 ${sil('#1d262f', 'translate(0 1.2)')}
 ${sil('url(#face)')}
-${inside(`<rect x="-6" y="-6" width="36" height="36" fill="url(#rain)" opacity=".78"/><polygon points="-6,19 30,-3 30,2 -6,24" fill="url(#streak)" opacity=".8"/>
+${inside(`<rect x="-6" y="-6" width="36" height="36" fill="url(#rain)" opacity=".5"/><polygon points="-6,19 30,-3 30,2 -6,24" fill="url(#streak)" opacity=".8"/>
 <path d="M-6 2.5h36M-6 6h36M-6 9.5h36M-6 13h36M-6 16.5h36M-6 20h36M-6 23.5h36" stroke="#ffffff" stroke-opacity=".1" stroke-width=".5" fill="none"/>
 <path d="M-6 4.2h36M-6 7.7h36M-6 11.2h36M-6 14.7h36M-6 18.2h36M-6 21.7h36" stroke="#0f1a24" stroke-opacity=".14" stroke-width=".45" fill="none"/>`)}
 ${bevel(g, { light: '#ffffff', lightW: 0.9, lightOp: 0.8, dark: '#26313c', darkW: 0.9, darkOp: 0.5 })}

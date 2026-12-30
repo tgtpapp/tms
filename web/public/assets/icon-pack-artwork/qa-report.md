@@ -15,7 +15,7 @@
 | png-alpha-area | info | toàn bộ ảnh PNG có ≥ 20% pixel trong suốt (kênh alpha thật) |
 | keyline-bounds | info | không icon nào bị cắt ở mép khung 24; lề nhỏ nhất 0.37 đơn vị (tính cả nét và bóng đổ) |
 | optical-size | info | khung mực nhỏ nhất 4.5 đơn vị, lớn nhất 22.5 đơn vị (thang 24) |
-| style-separation | warn | khoảng cách màu trung bình giữa 2 bộ gần nhau nhất: 35/441 |
+| style-separation | warn | khoảng cách màu trung bình giữa 2 bộ gần nhau nhất: 38/441 |
 | coverage | info | 10 bộ × 64 glyph = 640 file SVG gốc + 3200 ảnh PNG |
 
 ## Chỉ số từng bộ
@@ -30,26 +30,26 @@
 | 06 · AI Holographic | holo | rgb(161, 124, 198) | 32.7% | 0.362 | 17.61 × 19.64 |
 | 07 · AI Liquid Glass | liquid | rgb(184, 219, 240) | 8.7% | 0.3 | 17.36 × 19.51 |
 | 08 · AI Sculpted Ceramic | ceramic | rgb(201, 185, 164) | 33.7% | 0.368 | 17.36 × 19.57 |
-| 09 · AI Iridescent Titanium | titanium | rgb(112, 111, 138) | 33% | 0.363 | 17.61 × 19.7 |
+| 09 · AI Iridescent Titanium | titanium | rgb(100, 103, 123) | 33% | 0.363 | 17.61 × 19.7 |
 | 10 · AI Soft Clay 3D | clay | rgb(246, 168, 93) | 30.1% | 0.345 | 18.19 × 19.98 |
 
 ## Khoảng cách màu giữa các bộ (thang 0…441)
 
 | Bộ A | Bộ B | Khoảng cách |
 | --- | --- | --- |
-| ai-chrome-3d | ai-iridescent-titanium | 35 |
 | ai-outline | ai-solid | 38 |
 | ai-glassy-pastel | ai-liquid-glass | 40 |
+| ai-chrome-3d | ai-iridescent-titanium | 54 |
 | ai-chrome-3d | ai-holographic | 60 |
-| ai-3d-realistic | ai-iridescent-titanium | 73 |
+| ai-3d-realistic | ai-iridescent-titanium | 69 |
 | ai-solid | ai-3d-realistic | 78 |
-| ai-holographic | ai-iridescent-titanium | 79 |
 | ai-holographic | ai-sculpted-ceramic | 80 |
 | ai-liquid-glass | ai-sculpted-ceramic | 85 |
 | ai-chrome-3d | ai-sculpted-ceramic | 86 |
 | ai-sculpted-ceramic | ai-soft-clay-3d | 86 |
 | ai-3d-realistic | ai-chrome-3d | 92 |
 | ai-glassy-pastel | ai-sculpted-ceramic | 92 |
+| ai-holographic | ai-iridescent-titanium | 99 |
 | ai-outline | ai-3d-realistic | 100 |
 
 ## Icon có khung mực nhỏ nhất (cần soi kỹ ở 20–24 px)

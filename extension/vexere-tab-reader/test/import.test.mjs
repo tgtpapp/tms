@@ -179,6 +179,25 @@ const rowOf = (db, id) => {
   console.log('ok - T: đổi giờ theo khóa xe/lái duy nhất, giữ vé và lịch sử xuất bến');
 }
 
+// T1. Cùng xe/lái xuất hiện ở nhiều chuyến trong ngày: không ghép đổi giờ.
+{
+  const changedTime = [
+    '05/12/2026', 'Biên Hòa - Vũng Tàu', 'Chọn loại xe',
+    '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
+    '06:00', '60H-194.06', 'Ngô Huỳnh Anh', 'Ghế ngồi 14 chỗ',
+    '21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
+  ].join('\n');
+  const db = makeDb({
+    trips: [T('t_time1', 'r1', 'di', '08:00', 'v1'), T('t_time2', 'r1', 'di', '09:00', 'v1')],
+    crew: [{ trip_id: 't_time1', staff_id: 's1' }, { trip_id: 't_time2', staff_id: 's1' }],
+  });
+  await assert.rejects(() => importNewTrips(changedTime, db, '2026-12-05'), /khớp 2 chuyến TMS/i);
+  assert.equal(callsOf(db, 'sync_vexere_day').length, 0);
+  assert.equal(db.state.trips[0].depart_at, '2026-12-05T08:00:00+07:00');
+  assert.equal(db.state.trips[1].depart_at, '2026-12-05T09:00:00+07:00');
+  console.log('ok - T1: nhiều ứng viên xe/lái thì BLOCKED, không ghép giờ');
+}
+
 // T2. Chuyến Hủy có vé đổi giờ và được Vexere mở lại: nhận diện bằng phân công lịch sử duy nhất.
 {
   const activeAgain = [

@@ -113,16 +113,132 @@ begin
     raise exception 'Dòng phân công Vexere nằm ngoài phạm vi tuyến/chiều đã xác minh' using errcode = 'P0002';
   end if;
 
+  -- Validate source payload shape before checking authorization scope. Missing or invalid
+  -- route/direction/time is a malformed request (22023), not an out-of-scope trip (P0002).
   if exists (
     select 1
     from jsonb_array_elements(v_adds) e
     where nullif(e ->> 'route_id', '') is null
-       or nullif(e ->> 'direction', '') is null
-       or not exists (
-         select 1 from jsonb_array_elements(p_scope) s
-         where (s ->> 'route_id')::uuid = (e ->> 'route_id')::uuid
-           and s ->> 'direction' = e ->> 'direction'
-       )
+       or (e ->> 'route_id') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+
+  if exists (
+    select 1
+    from unnest(v_reopen) x(id)
+    where not exists (
+      select 1
+      from public.trips t
+      where t.id = x.id and t.tenant_id = v_tid and t.service_date = p_service_date
+        and exists (
+          select 1 from jsonb_array_elements(p_scope) s
+          where (s ->> 'route_id')::uuid = t.route_id
+            and s ->> 'direction' = t.direction
+        )
+    )
+  ) then
+    raise exception 'Chuyến mở lại nằm ngoài phạm vi tuyến/chiều Vexere đã xác minh' using errcode = 'P0002';
+  end if;
+
+  if exists (
+    select 1
+    from unnest(v_cancel) x(id)
+    where not exists (
+      select 1
+      from public.trips t
+      where t.id = x.id and t.tenant_id = v_tid and t.service_date = p_service_date
+        and exists (
+          select 1 from jsonb_array_elements(p_scope) s
+          where (s ->> 'route_id')::uuid = t.route_id
+            and s ->> 'direction' = t.direction
+        )
+    )
+  ) then
+    raise exception 'Chuyến hủy nằm ngoài phạm vi tuyến/chiều Vexere đã xác minh' using errcode = 'P0002';
+  end if;
+
+  v_result := public.sync_vexere_day(
+    p_service_date, v_reopen, v_adds, v_rows, v_cancel
+  );
+  return v_result;
+end;
+$function$;
+
+revoke all on function public.sync_vexere_day_scoped(date, uuid[], jsonb, jsonb, uuid[], jsonb)
+  from public, anon;
+grant execute on function public.sync_vexere_day_scoped(date, uuid[], jsonb, jsonb, uuid[], jsonb)
+  to authenticated, service_role;
+
+comment on function public.sync_vexere_day_scoped(date, uuid[], jsonb, jsonb, uuid[], jsonb) is
+  'Authenticated Vexere sync entry point. Validates the exact tenant route+direction snapshot scope before invoking the internal atomic day-sync function.';
+
+notify pgrst, 'reload schema';
+
+       or coalesce(e ->> 'direction', '') not in ('di', 've')
+       or nullif(e ->> 'depart_time', '') is null
+       or (e ->> 'depart_time') !~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?
+
+  if exists (
+    select 1
+    from unnest(v_reopen) x(id)
+    where not exists (
+      select 1
+      from public.trips t
+      where t.id = x.id and t.tenant_id = v_tid and t.service_date = p_service_date
+        and exists (
+          select 1 from jsonb_array_elements(p_scope) s
+          where (s ->> 'route_id')::uuid = t.route_id
+            and s ->> 'direction' = t.direction
+        )
+    )
+  ) then
+    raise exception 'Chuyến mở lại nằm ngoài phạm vi tuyến/chiều Vexere đã xác minh' using errcode = 'P0002';
+  end if;
+
+  if exists (
+    select 1
+    from unnest(v_cancel) x(id)
+    where not exists (
+      select 1
+      from public.trips t
+      where t.id = x.id and t.tenant_id = v_tid and t.service_date = p_service_date
+        and exists (
+          select 1 from jsonb_array_elements(p_scope) s
+          where (s ->> 'route_id')::uuid = t.route_id
+            and s ->> 'direction' = t.direction
+        )
+    )
+  ) then
+    raise exception 'Chuyến hủy nằm ngoài phạm vi tuyến/chiều Vexere đã xác minh' using errcode = 'P0002';
+  end if;
+
+  v_result := public.sync_vexere_day(
+    p_service_date, v_reopen, v_adds, v_rows, v_cancel
+  );
+  return v_result;
+end;
+$function$;
+
+revoke all on function public.sync_vexere_day_scoped(date, uuid[], jsonb, jsonb, uuid[], jsonb)
+  from public, anon;
+grant execute on function public.sync_vexere_day_scoped(date, uuid[], jsonb, jsonb, uuid[], jsonb)
+  to authenticated, service_role;
+
+comment on function public.sync_vexere_day_scoped(date, uuid[], jsonb, jsonb, uuid[], jsonb) is
+  'Authenticated Vexere sync entry point. Validates the exact tenant route+direction snapshot scope before invoking the internal atomic day-sync function.';
+
+notify pgrst, 'reload schema';
+
+  ) then
+    raise exception 'Payload chuyến mới thiếu tuyến/chiều/giờ hợp lệ' using errcode = '22023';
+  end if;
+
+  if exists (
+    select 1
+    from jsonb_array_elements(v_adds) e
+    where not exists (
+      select 1 from jsonb_array_elements(p_scope) s
+      where (s ->> 'route_id')::uuid = (e ->> 'route_id')::uuid
+        and s ->> 'direction' = e ->> 'direction'
+    )
   ) then
     raise exception 'Chuyến mới Vexere nằm ngoài phạm vi tuyến/chiều đã xác minh' using errcode = 'P0002';
   end if;

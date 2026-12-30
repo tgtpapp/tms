@@ -175,7 +175,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       && t.route_id === route.id && t.direction === route.dir && !matched.has(t.id)
       && ((!!v && t.vehicle_id === v.id) || (!!e && lai1(t.id) === e.id)));
     if (mo) {
-      if (assignmentMatches.some((t) => t.id !== mo.id)) {
+      if (sameAssignment.some((t) => t.id !== mo.id)) {
         throw new Error(`${label}: giờ khớp một chuyến nhưng xe/lái lại khớp chuyến khác; định danh mơ hồ, dừng toàn bộ ngày.`);
       }
       matched.add(mo.id);

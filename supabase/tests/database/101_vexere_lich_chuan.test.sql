@@ -68,6 +68,18 @@ select lives_ok(format('select public.import_schedule(%L, %L)',
     jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T6'),
       'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'))), 'lịch Vexere'),
   'Xếp chuyến 06:00 (X1 + Lái Một)');
+select lives_ok($$ insert into public.shipments
+  (tenant_id, code, trip_id, service_date, to_stop_id, description, fee, fee_payer)
+  values (
+    (select v from t.ids where k = 'A'),
+    'VEXERE-SHIP-T6',
+    (select v from t.ids where k = 'T6'),
+    (select service_date from public.trips where id = (select v from t.ids where k = 'T6')),
+    (select id from public.stops where tenant_id = (select v from t.ids where k = 'A') and code = 'VT'),
+    'Kiện hàng kiểm thử đồng bộ Vexere',
+    1000,
+    'nguoi_gui'
+  ) $$, 'Tạo phiếu gửi gắn với chuyến để kiểm tra bảo toàn');
 reset role;
 -- chuyến đã xuất bến (như máy chủ tự ghi khi tới giờ)
 update public.trips set departed_at = depart_at + interval '5 minutes' where id = (select v from t.ids where k = 'T6');
@@ -1082,6 +1094,11 @@ select is((select status from public.trips where id = (select v from t.ids where
 select is((select count(*)::int from public.seat_inventory
            where trip_id = (select v from t.ids where k = 'T6') and status = 'giu' and seat_label = 'A1'),
   1, 'Manual atomic RPC không xóa vé/ghế khi Hủy');
+
+select is((select trip_id from public.shipments where code = 'VEXERE-SHIP-T6'),
+  (select v from t.ids where k = 'T6'), 'Đổi giờ/Hủy chuyến không xóa hoặc chuyển phiếu gửi sang chuyến khác');
+select is((select status from public.shipments where code = 'VEXERE-SHIP-T6'),
+  'nhan'::text, 'Đổi giờ/Hủy chuyến không đổi trạng thái phiếu gửi');
 
 select * from finish();
 rollback;

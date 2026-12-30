@@ -299,6 +299,7 @@ declare
   v_res jsonb;
   v_scope uuid[];
   v_driver2 uuid;
+  v_assistant uuid;
 begin
   if v_tid is null or not app.can_issue_order() then
     raise exception 'Không có quyền xếp xe' using errcode = '42501';
@@ -404,19 +405,21 @@ begin
       end if;
 
       if current_setting('app.vexere_authoritative_sync', true) = 'on' then
-        v_driver2 := case when x.driver1 is null then null else v_old.d2 end;
+        -- Vexere owns driver1. Retain secondary crew unless they duplicate the
+        -- source driver or another retained role; retire only conflicting roles.
+        v_driver2 := case
+          when x.driver1 is null or x.driver1 = v_old.d2 then null
+          else v_old.d2
+        end;
+        v_assistant := case
+          when x.driver1 = v_old.px or v_driver2 = v_old.px then null
+          else v_old.px
+        end;
         if x.vehicle_id is not null and not exists (
           select 1 from public.vehicles v
           where v.id = x.vehicle_id and v.tenant_id = v_tid
         ) then
           raise exception 'Không tìm thấy xe trong nhà xe này' using errcode = 'P0002';
-        end if;
-        if x.driver1 is null and v_driver2 is not null then
-          raise exception 'Chọn lái xe 1 trước lái xe 2' using errcode = '22023';
-        end if;
-        if (x.driver1 is not null and (x.driver1 = v_driver2 or x.driver1 = v_old.px))
-           or (v_driver2 is not null and v_driver2 = v_old.px) then
-          raise exception 'Một người không thể giữ 2 vai trò trên cùng chuyến' using errcode = '22023';
         end if;
         update public.trips
         set vehicle_id = x.vehicle_id,
@@ -431,7 +434,7 @@ begin
           and (
             (c.role = 'lai_xe_1' and c.staff_id is distinct from x.driver1)
             or (c.role = 'lai_xe_2' and c.staff_id is distinct from v_driver2)
-            or (c.role = 'phu_xe' and c.staff_id is distinct from v_old.px)
+            or (c.role = 'phu_xe' and c.staff_id is distinct from v_assistant)
           );
 
         insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
@@ -441,7 +444,7 @@ begin
         cross join (values
           ('lai_xe_1'::text, x.driver1),
           ('lai_xe_2'::text, v_driver2),
-          ('phu_xe'::text, v_old.px)
+          ('phu_xe'::text, v_assistant)
         ) as a(role, staff_id)
         where t.tenant_id = v_tid and t.id = x.trip_id and a.staff_id is not null
           and not exists (

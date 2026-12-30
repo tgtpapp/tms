@@ -228,3 +228,81 @@ Tài liệu này **không xác nhận** đã provision domain/Pages cho từng n
 4. Bảo vệ dữ liệu tenant, thông tin cá nhân, chứng từ và bí mật hệ thống.
 5. Đánh giá chi phí, độ trễ, độ tin cậy, khả năng thay provider và mức độ phụ thuộc nhà cung cấp.
 6. Chỉ triển khai khi có yêu cầu/phê duyệt riêng và tiêu chí nghiệm thu rõ ràng.
+
+
+## 11. Yêu cầu trọng yếu: cấp phát nhà xe hoàn chỉnh, sẵn sàng sử dụng TMS
+
+> **Yêu cầu đã được Chủ đầu tư xác nhận:** Chức năng cấp phát/khởi tạo nhà xe trong Super Admin phải được thiết kế sâu và đầy đủ. Sau khi SA thiết lập xong một nhà xe, nhà xe đó phải có thể đăng nhập và sử dụng đầy đủ các chức năng TMS được phép theo mô hình sản phẩm, gói dịch vụ và quyền người dùng. Không được coi việc chỉ tạo tenant hoặc tạo tài khoản chủ nhà xe là hoàn tất cấp phát.
+
+### 11.1 Định nghĩa “thiết lập xong”
+
+Một tenant chỉ được đánh dấu **READY / SẴN SÀNG SỬ DỤNG** khi tất cả bước bắt buộc đã hoàn tất và được kiểm tra:
+
+1. **Tenant identity:** tạo tenant ID duy nhất, mã doanh nghiệp, tên, trạng thái, timezone/locale và thông tin cấu hình cơ bản; bảo đảm không trùng hoặc ghi đè tenant khác.
+2. **Subscription và entitlement:** gán gói dịch vụ/giấy phép; xác định rõ module, tính năng và giới hạn được sử dụng. Phải có danh mục quyền cấp phát làm nguồn chuẩn, không dựa vào điều kiện rải rác ở frontend.
+3. **Module/TMS capability provisioning:** đồng bộ entitlement với toàn bộ danh mục chức năng TMS hiện hành. Các chức năng tiêu chuẩn thuộc gói đã chọn phải sẵn sàng; chức năng add-on hoặc bị giới hạn phải có lý do và trạng thái rõ ràng. Không được âm thầm bỏ sót module.
+4. **Owner/admin bootstrap:** tạo hoặc liên kết tài khoản chủ nhà xe, gán đúng tenant và vai trò quản trị tenant; gửi/kích hoạt quy trình đăng nhập an toàn, không lưu mật khẩu mặc định hoặc lộ token.
+5. **Role and permission bootstrap:** tạo bộ vai trò/quyền mặc định phù hợp; bảo đảm chủ nhà xe có thể quản lý người dùng nội bộ nhưng không có quyền Super Admin.
+6. **Database and tenant isolation:** bảo đảm các bản ghi/cấu hình nền tảng cần thiết tồn tại; kiểm tra RLS/RBAC và mọi truy vấn tenant-scoped. Không tạo dữ liệu mẫu giả trong Production.
+7. **Application configuration:** thiết lập cấu hình mặc định cần thiết để TMS chạy được, gồm tenant context, feature flags/entitlements, các tham số nghiệp vụ bắt buộc và cấu hình tích hợp tùy chọn.
+8. **Domain and access:** cấu hình hostname/domain nếu quy trình sản phẩm yêu cầu; xác minh mapping domain → tenant, TLS/route và luồng đăng nhập. Nếu dùng domain chung thì phải xác minh tenant resolution tương ứng.
+9. **Storage and supporting services:** chuẩn bị quyền/vùng lưu trữ và các dịch vụ dùng chung cần thiết theo thiết kế; kiểm tra quyền truy cập, quota và đường dẫn theo tenant.
+10. **Operational readiness:** chạy health/readiness checks cho các thành phần bắt buộc; kiểm tra migration/schema compatibility, RPC/Edge Functions và các dependency cần cho chức năng TMS.
+11. **Audit and observability:** ghi nhận ai khởi tạo, tenant nào, gói/quyền nào, bước nào thành công/thất bại, thời gian và correlation ID; không ghi secret.
+12. **User-facing verification:** thực hiện kiểm tra đăng nhập bằng tài khoản tenant và mở/đọc được các khu vực TMS thuộc entitlement; không chỉ dựa vào việc RPC tạo tenant trả về success.
+
+### 11.2 Phân biệt đầy đủ chức năng và quyền sử dụng
+
+- Mục tiêu là nhà xe được sử dụng **đầy đủ chức năng TMS thuộc phạm vi gói/quyền đã cấp**, không có nghĩa mọi tenant được miễn phí hoặc tự động có mọi add-on thương mại.
+- Cần lập một **TMS capability/module catalog** từ module registry và route/permission thực tế trong code. Danh mục này phải là nguồn chuẩn để SA cấp phát, kiểm tra độ bao phủ và phát hiện module bị thiếu.
+- Phân loại mỗi capability thành: CORE (nền tảng bắt buộc), INCLUDED (đã bao gồm trong gói), OPTIONAL ADD-ON (cần cấp riêng), RESTRICTED (bị giới hạn theo chính sách), INTERNAL SA (chỉ dành cho quản trị/vận hành nền tảng).
+- Không được nhầm quyền truy cập module với vai trò người dùng: tenant có entitlement cho một module không đồng nghĩa mọi nhân viên trong tenant đều có quyền thực hiện mọi thao tác trong module đó.
+- Các năng lực AI cấp theo tenant theo quyết định riêng; tenant chỉ nhìn thấy/sử dụng AI đã được cấp và đáp ứng điều kiện kết nối, quota, bảo mật. AI phát triển phần mềm là năng lực nội bộ SA theo thiết kế mặc định; không đưa vào gói TMS tenant nếu chưa có quyết định riêng.
+- Chức năng Super Admin, công cụ nội bộ, secret/provider administration và thao tác cross-tenant tuyệt đối không được cấp cho tenant.
+
+### 11.3 Quy trình cấp phát đề xuất
+
+`DRAFT → VALIDATING → PROVISIONING → VERIFYING → READY`
+
+Nhánh lỗi:
+
+`PROVISIONING/VERIFYING → FAILED → RETRY hoặc ROLLBACK`
+
+- Provisioning phải **idempotent**: retry không tạo trùng tenant, user, role, subscription, domain mapping hoặc dữ liệu khởi tạo.
+- Mỗi bước phải có trạng thái riêng, thời gian, kết quả, lỗi có thể xử lý và khả năng retry có kiểm soát.
+- Không đánh dấu READY khi một bước bắt buộc chưa hoàn tất, khi entitlement chưa đồng bộ với TMS hoặc khi tenant owner không thể đăng nhập.
+- Nếu cấp phát một phần thất bại, hệ thống phải giữ trạng thái PARTIAL/FAILED rõ ràng; không để tenant xuất hiện như đã sẵn sàng.
+- Rollback chỉ được xóa/hoàn tác tài nguyên do chính lần provisioning tạo ra; không xóa nhầm dữ liệu hoặc tài nguyên đã tồn tại trước đó.
+- Các thao tác tạo tài khoản, cấp quyền, đổi gói, mở/tắt AI và domain phải có audit trail.
+
+### 11.4 Ma trận kiểm thử bắt buộc
+
+| Nhóm kiểm thử | Điều kiện PASS |
+|---|---|
+| Tenant bootstrap | Tenant và cấu hình cơ bản được tạo duy nhất, đúng trạng thái |
+| Catalog coverage | Tất cả module/capability hiện hành được phân loại và có quyết định entitlement |
+| Entitlement enforcement | Module được cấp truy cập được; module không được cấp bị chặn cả UI lẫn backend |
+| Role separation | Owner/admin tenant không có quyền SA; nhân viên bị giới hạn đúng vai trò |
+| Tenant isolation | Tenant A không đọc/ghi dữ liệu Tenant B qua UI, RPC, API, Storage hoặc background job |
+| Login and onboarding | Owner đăng nhập được, vào đúng tenant và hoàn thành bước thiết lập ban đầu |
+| Core workflows | Các luồng nghiệp vụ cốt lõi của từng module thuộc gói chạy được, không chỉ mở được màn hình |
+| Dependency readiness | RPC, Edge Functions, schema, storage và dịch vụ bắt buộc hoạt động |
+| Retry/idempotency | Chạy lại provisioning không phát sinh bản ghi/tài nguyên trùng |
+| Failure/rollback | Lỗi giữa chừng được báo đúng, retry/rollback an toàn |
+| Audit/observability | Có lịch sử từng bước, không lộ bí mật |
+| Regression | Provision tenant mới không làm ảnh hưởng tenant đang hoạt động |
+
+### 11.5 Tiêu chí nghiệm thu cấp phát
+
+- [ ] Có một quy trình cấp phát tập trung trong SA, không phải chuỗi thao tác thủ công rời rạc.
+- [ ] Có catalog đối chiếu 100% module/capability TMS hiện hành với entitlement và trạng thái cấp phát.
+- [ ] Nhà xe mới sau khi đạt READY đăng nhập được và sử dụng được mọi chức năng thuộc phạm vi đã cấp.
+- [ ] Không có module thuộc gói bị thiếu quyền, thiếu cấu hình hoặc lỗi dependency.
+- [ ] UI và backend enforcement nhất quán; không thể vượt quyền bằng cách gọi trực tiếp API/RPC.
+- [ ] Tenant isolation được kiểm thử bằng ít nhất hai tenant độc lập.
+- [ ] Retry, xử lý lỗi giữa chừng và rollback an toàn.
+- [ ] Có audit log và readiness evidence cho từng lần cấp phát.
+- [ ] Không tuyên bố hoàn tất chỉ vì tenant row hoặc owner account đã được tạo.
+- [ ] Chỉ đưa trạng thái READY sau khi kiểm thử thực tế bằng tài khoản tenant đạt PASS.
+
+**Lưu ý triển khai:** Mục này là yêu cầu kiến trúc và tiêu chí nghiệm thu đã được xác nhận; không phải tuyên bố rằng toàn bộ provisioning flow đã tồn tại hoặc đã hoạt động trong Production. Trước khi code, phải kiểm kê module/route/permission/RPC/schema hiện tại, đối chiếu với catalog và thiết kế tương thích để không tạo hệ thống cấp quyền thứ hai hoặc phá vỡ tenant hiện hữu.

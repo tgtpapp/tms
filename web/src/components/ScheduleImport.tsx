@@ -313,7 +313,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
   }
 
   async function apply(automaticRows?: Row[]): Promise<boolean> {
-    if (rows.some((r) => r.blocked)) { toast('error', 'Snapshot có trạng thái Hủy không ghép được với chuyến TMS duy nhất; dừng toàn bộ ngày để tránh hủy nhầm.'); return false; }
+    if (rows.some((r) => r.blocked || (!r.ok && r.tone === 'bad'))) { toast('error', 'Snapshot có dòng lỗi hoặc định danh/xếp lịch mơ hồ; dừng toàn bộ ngày, không ghi một phần. Hãy sửa dữ liệu nguồn hoặc ánh xạ rồi đồng bộ lại.'); return false; }
     if (!base || loadError || tripLoading) { toast('error', loadError ?? 'Đang tải dữ liệu đối chiếu TMS; vui lòng chờ trước khi nhập lịch'); return false; }
     if (P?.warn.length) { toast('error', `Dữ liệu nguồn có cảnh báo, chưa cho phép ghi: ${P.warn.join(' · ')}`); return false; }
     const sel = automaticRows ?? rows.filter((r, i) => pick.has(i) && r.ok && !r.same);
@@ -479,7 +479,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length || !isSafeAutoApplyDate(P.ngay, day)) return;
     // Vexere là nguồn chuẩn: cho phép cập nhật cả chuyến có vé/hàng và chuyến đã xuất bến.
     // Backend bảo toàn dữ liệu vé/giao dịch và kiểm tra tương thích sơ đồ ghế.
-    if (rows.some((r) => r.blocked)) return;
+    if (rows.some((r) => r.blocked || (!r.ok && r.tone === 'bad'))) return;
     const matched = rows.filter((r) => isSafeAutoApplyRow(r));
     setAutoApplyEnabled(false);
     if (!matched.length) return;

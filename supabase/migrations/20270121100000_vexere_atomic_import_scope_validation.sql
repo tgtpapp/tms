@@ -12,6 +12,20 @@ begin$old$;
 begin$new$;
   v_anchor text := $anchor$  -- Insert master data inside this transaction. Any later error rolls all of it back.$anchor$;
   v_validation text := $validation$  if current_setting('app.vexere_auto_apply', true) = 'on' then
+    if (select count(*) from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)))
+         <> (select count(distinct nullif(e ->> 'trip_id', '')) from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) e)
+       or cardinality(coalesce(p_reopen_ids, '{}'::uuid[]))
+         <> (select count(distinct r.id) from unnest(coalesce(p_reopen_ids, '{}'::uuid[])) r(id))
+       or cardinality(coalesce(p_cancel_ids, '{}'::uuid[]))
+         <> (select count(distinct c.id) from unnest(coalesce(p_cancel_ids, '{}'::uuid[])) c(id))
+       or coalesce(p_reopen_ids, '{}'::uuid[]) && coalesce(p_cancel_ids, '{}'::uuid[])
+       or exists (
+         select 1 from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) e
+         where (e ->> 'trip_id')::uuid = any(coalesce(p_cancel_ids, '{}'::uuid[]))
+       ) then
+      raise exception 'Snapshot Vexere có trip_id trùng hoặc một chuyến vừa xếp vừa hủy'
+        using errcode = '22023';
+    end if;
     -- Vexere may create trips, but must map to existing tenant-owned route/vehicle/staff
     -- masters. It may not create or mutate master data through this RPC.
     if jsonb_array_length(coalesce(p_new_routes, '[]'::jsonb)) > 0

@@ -39,7 +39,7 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
     },
     async rpc(fn, args) {
       calls.push({ fn, args });
-      if (fn !== 'sync_vexere_day') throw new Error('không mong đợi RPC: ' + fn);
+      if (fn !== 'sync_vexere_day_scoped') throw new Error('không mong đợi RPC: ' + fn);
       const oldTrips = trips.map((trip) => ({ ...trip }));
       const oldCrew = crew.map((member) => ({ ...member }));
       try {
@@ -110,7 +110,7 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
 }
 const callsOf = (db, fn) => db.calls.filter((c) => c.fn === fn);
 const rowOf = (db, id) => {
-  const call = callsOf(db, 'sync_vexere_day')[0];
+  const call = callsOf(db, 'sync_vexere_day_scoped')[0];
   if (!call) return undefined;
   const row = call.args.p_rows.find((r) => r.trip_id === id);
   if (row) return { trip_id: row.trip_id, vehicle_id: row.vehicle_id, driver1: row.driver1 };
@@ -123,10 +123,10 @@ const rowOf = (db, id) => {
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
   const r = await importNewTrips(TEXT, db, '2026-12-05');
   assert.deepEqual(rowOf(db, 't6'), { trip_id: 't6', vehicle_id: 'v1', driver1: 's1' });
-  assert.equal(callsOf(db, 'sync_vexere_day').length, 1, 'toàn bộ thao tác ngày đi qua đúng một RPC');
+  assert.equal(callsOf(db, 'sync_vexere_day_scoped').length, 1, 'toàn bộ thao tác ngày đi qua đúng một RPC');
   assert.equal(db.selectCalls.filter((x) => x.table === 'trip_crew').length, 2, 'tổ lái chỉ được đọc 1 lần đầu và 1 lần read-back, không N+1');
-  assert.equal(callsOf(db, 'sync_vexere_day')[0].args.p_scope, undefined, 'không gỡ phân công khỏi chuyến khác/ngày khác');
-  assert.equal(callsOf(db, 'sync_vexere_day')[0].args.p_rows.length, 1, 'gửi cả chuyến đã khớp, không chỉ chuyến có thay đổi');
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0].args.p_scope, [{ route_id: 'r1', direction: 'di' }, { route_id: 'r1', direction: 've' }], 'gửi đúng phạm vi tuyến/chiều đã đọc từ snapshot');
+  assert.equal(callsOf(db, 'sync_vexere_day_scoped')[0].args.p_rows.length, 1, 'gửi cả chuyến đã khớp, không chỉ chuyến có thay đổi');
   assert.equal(r.bo_sung, 1); assert.equal(r.cap_nhat, 0); assert.equal(r.moi, 2);
   assert.deepEqual(rowOf(db, 'new-07:00'), { trip_id: 'new-07:00', vehicle_id: 'v2', driver1: 's2' });
   assert.equal(r.loi.length, 0, r.loi.join(' | '));
@@ -192,7 +192,7 @@ const rowOf = (db, id) => {
 {
   const db = makeDb({ trips: [T('t_h', 'r1', 'di', '07:00', null, 'huy', 'Không có trong lịch Vexere (tự hủy khi đọc lịch: không có xe, lái, chưa bán vé)')] });
   const r = await importNewTrips(ONE_07, db, '2026-12-05');
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_reopen_ids, ['t_h']);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0]?.args.p_reopen_ids, ['t_h']);
   assert.deepEqual(rowOf(db, 't_h'), { trip_id: 't_h', vehicle_id: 'v2', driver1: 's2' });
   assert.equal(r.mo_lai, 1);
   console.log('ok - E: mở lại chuyến đã hủy tự động khi Vexere có lại');
@@ -202,7 +202,7 @@ const rowOf = (db, id) => {
 {
   const db = makeDb({ trips: [T('t_c', 'r1', 'di', '07:00', null, 'huy', 'Không có tài xế trên lịch Vexere')] });
   await importNewTrips(ONE_07, db, '2026-12-05');
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_reopen_ids, ['t_c']);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0]?.args.p_reopen_ids, ['t_c']);
   console.log('ok - E2: mở lại chuyến hủy bằng lý do bản cũ');
 }
 
@@ -210,7 +210,7 @@ const rowOf = (db, id) => {
 {
   const db = makeDb({ trips: [{ ...T('t_h', 'r1', 'di', '07:00', null, 'huy'), departed_at: '2026-12-05T07:05:00+07:00' }] });
   const r = await importNewTrips(ONE_07, db, '2026-12-05');
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_reopen_ids, ['t_h']);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0]?.args.p_reopen_ids, ['t_h']);
   assert.equal(db.state.trips[0].status, 'mo');
   assert.equal(db.state.trips[0].departed_at, '2026-12-05T07:05:00+07:00');
   assert.equal(r.loi.length, 0);
@@ -227,7 +227,7 @@ const rowOf = (db, id) => {
   ].join('\n');
   const db = makeDb({ trips: [T('t_cancel_after_summary', 'r1', 'di', '06:00', 'v1')] });
   const r = await importNewTrips(cancelledAfterSummary, db, '2026-12-05');
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t_cancel_after_summary']);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0]?.args.p_cancel_ids, ['t_cancel_after_summary']);
   assert.equal(db.state.trips[0].status, 'huy');
   assert.equal(r.huy.length, 1);
   console.log('ok - F0: nhận trạng thái Hủy xuất hiện sau thống kê vé');
@@ -244,7 +244,7 @@ const rowOf = (db, id) => {
   const db = makeDb({ trips: [T('t_future_cancel', 'r1', 'di', '06:00', 'v1')] });
   const future = new Date(Date.now() + 86400000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
   const result = await importNewTrips(cancelled, db, future, { huyChuyenCon: false });
-  assert.deepEqual(callsOf(db,'sync_vexere_day')[0]?.args.p_cancel_ids, ['t_future_cancel']);
+  assert.deepEqual(callsOf(db,'sync_vexere_day_scoped')[0]?.args.p_cancel_ids, ['t_future_cancel']);
   assert.equal(db.state.trips[0].status,'huy');
   assert.equal(result.huy.length,1);
   console.log('ok - F0-Future: áp dụng trạng thái Hủy tường minh cho ngày tương lai');
@@ -255,7 +255,7 @@ const rowOf = (db, id) => {
   const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '2 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)', '08:00', '60H-194.06', 'Ghế ngồi 14 chỗ', 'Ngô Huỳnh Anh', '21% (3 vé: 3 ĐC, 0 T.t, 11 T)', '07:00', 'Hủy'].join('\n');
   const db = makeDb({ trips: [T('t_x', 'r1', 'di', '11:00', 'v9'), T('t_y', 'r2', 'di', '09:30', null), T('t_match', 'r1', 'di', '08:00', 'v1')] });
   const r = await importNewTrips(cancelled, db, '2026-12-05');
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t_x']);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0]?.args.p_cancel_ids, ['t_x']);
   assert.equal(r.huy.length, 1);
   console.log('ok - F: chỉ hủy chuyến dư thuộc tuyến đã xác minh');
 }
@@ -268,7 +268,7 @@ const rowOf = (db, id) => {
     trips: [T('t_di', 'r1', 'di', '06:00', 'v1'), T('t_ve', 'r1', 've', '09:00', 'v9')],
   });
   const r = await importNewTrips(TEXT, db, '2026-12-05');
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0]?.args.p_cancel_ids, []);
   assert.equal(db.state.trips.find((t) => t.id === 't_ve')?.status, 'mo');
   assert.equal(r.loi.length, 0, r.loi.join(' | '));
   console.log('ok - F2: không hủy nhầm chiều ngược lại');
@@ -286,7 +286,7 @@ const rowOf = (db, id) => {
 {
   const db = makeDb({ trips: [] });
   const r = await importNewTrips(TEXT, db, '2026-12-06', { huyChuyenCon: false });
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0]?.args.p_cancel_ids, []);
   assert.equal(r.huy.length, 0);
   assert.equal(r.khong_huy, true);
   assert.equal(r.moi, 3, 'vẫn thêm chuyến mới của ngày được đọc');
@@ -303,7 +303,7 @@ const rowOf = (db, id) => {
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v9') , T('t_later', 'r1', 'di', '09:00', 'v9')], crew: [{trip_id:'t6',staff_id:'s1'}] });
   const ngayTuongLai = new Date(Date.now() + 86400000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
   const r = await importNewTrips(unassigned, db, ngayTuongLai, { huyChuyenCon: true });
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0]?.args.p_cancel_ids, []);
   assert.deepEqual(rowOf(db,'t6'), {trip_id:'t6',vehicle_id:null,driver1:null});
   assert.equal(db.state.trips.find((t) => t.id === 't6')?.status, 'mo');
   assert.equal(db.state.trips.find((t) => t.id === 't_later')?.status, 'mo', 'không hủy chuyến vắng khỏi snapshot ngày tương lai');
@@ -325,7 +325,7 @@ const rowOf = (db, id) => {
   });
   const ngayTuongLai = new Date(Date.now() + 86400000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
   const r = await importNewTrips(unassigned, db, ngayTuongLai, { huyChuyenCon: true });
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, []);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0]?.args.p_cancel_ids, []);
   assert.equal(db.state.trips[0].status, 'mo');
   assert.equal(db.state.trips[0].vehicle_id, null, 'xe cũ được gỡ theo NULL nguồn');
   assert.deepEqual(db.state.crew, [], 'lái cũ được gỡ theo NULL nguồn');
@@ -379,7 +379,7 @@ console.log('Hoàn tất nhóm kiểm thử import cơ bản.');
   const cancelled = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)', '06:00', 'Đã hủy'].join('\n');
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
   const r = await importNewTrips(cancelled, db, '2026-12-05');
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t6']);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0]?.args.p_cancel_ids, ['t6']);
   assert.equal(r.huy.length, 1);
   console.log('ok - R: lịch toàn chuyến hủy vẫn được đồng bộ');
 }
@@ -409,7 +409,7 @@ console.log('Hoàn tất nhóm kiểm thử import cơ bản.');
   const cancelledHidden = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)'].join('\n');
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
   const r = await importNewTrips(cancelledHidden, db, '2026-12-05');
-  assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_cancel_ids, ['t6']);
+  assert.deepEqual(callsOf(db, 'sync_vexere_day_scoped')[0]?.args.p_cancel_ids, ['t6']);
   assert.equal(r.huy.length, 1);
   console.log('ok - R2: xử lý chuyến hủy bị Vexere ẩn khỏi bảng');
 }
@@ -419,7 +419,7 @@ console.log('Hoàn tất nhóm kiểm thử import cơ bản.');
 {
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v9')], failImportSchedule: true });
   const r = await importNewTrips(TEXT, db, '2026-12-05');
-  assert.equal(callsOf(db, 'sync_vexere_day').length, 1);
+  assert.equal(callsOf(db, 'sync_vexere_day_scoped').length, 1);
   assert.ok(r.loi.length > 0);
   assert.equal(r.moi, 0, 'thao tác tạo chuyến không được tính thành công khi transaction rollback');
   assert.equal(db.state.trips.length, 1, 'transaction lỗi phải giữ nguyên danh sách chuyến ban đầu');
@@ -519,7 +519,7 @@ AUTO`;
   const missingDriver = ['Biên Hòa - Vũng Tàu','Ghế ngồi 14 chỗ','-','Ẩn các chuyến trước','1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)','06:00','60H-194.06','Ghế ngồi 14 chỗ','Chưa xếp lái','0% (0 vé: 0 ĐC, 0 T.t, 15 T)'].join('\n');
   const db = makeDb({ trips: [] });
   const r = await importNewTrips(missingDriver, db, '2026-12-05');
-  const args = callsOf(db,'sync_vexere_day')[0]?.args;
+  const args = callsOf(db,'sync_vexere_day_scoped')[0]?.args;
   assert.equal(db.state.trips.length,1);
   assert.equal(args?.p_adds.length,1);
   assert.equal(args?.p_adds[0].vehicle_id,'v1');
@@ -534,7 +534,7 @@ AUTO`;
 {
   const db = makeDb({ trips: [T('t6','r1','di','06:00','v1'),T('t7','r1','di','07:00','v2'),T('t8','r1','di','08:00','v8')], crew: [{trip_id:'t6',staff_id:'s1'},{trip_id:'t7',staff_id:'s2'},{trip_id:'t8',staff_id:'s8'}] });
   const r = await importNewTrips(TEXT, db, '2026-12-05');
-  const rows = callsOf(db,'sync_vexere_day')[0].args.p_rows;
+  const rows = callsOf(db,'sync_vexere_day_scoped')[0].args.p_rows;
   assert.deepEqual(rows.map((x)=>x.trip_id).sort(),['t6','t7','t8']);
   assert.equal(r.loi.length,0,r.loi.join(' | '));
   console.log('ok - H8: gửi toàn bộ batch để giải phóng rồi áp phân công cuối');
@@ -574,7 +574,7 @@ AUTO`;
     '07:00','60F-004.39','Ghế ngồi 14 chỗ','VŨ TIẾN HÙNG','0% (0 vé: 0 ĐC, 0 T.t, 15 T)'].join('\n');
   const db = makeDb({ trips: [T('t6','r1','di','06:00','v1')], crew: [{trip_id:'t6',staff_id:'s1'}] });
   const result = await importNewTrips(snapshot, db, '2026-12-05');
-  const args = callsOf(db, 'sync_vexere_day')[0].args;
+  const args = callsOf(db, 'sync_vexere_day_scoped')[0].args;
   assert.deepEqual(args.p_cancel_ids, []);
   assert.equal(args.p_rows.length, 1);
   assert.equal(args.p_rows[0].driver1, null);

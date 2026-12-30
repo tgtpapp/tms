@@ -453,6 +453,16 @@ chạy `doctor` trước, sau đó `status/plan`, `bootstrap`, `start/health` n�
 tier cần database/browser, rồi `test --tier <tier>`; lưu report/log và không
 dùng Production credentials hoặc dữ liệu Production.
 
+## 14.2. Không ngắt quãng và khôi phục công việc
+
+- Khi task đã rõ, agent phải tiếp tục toàn bộ chu trình sửa–kiểm thử–xác minh; không dừng sau một thao tác nhỏ để gửi báo cáo tiến độ hoặc chờ người dùng nhắc tiếp.
+- Không hỏi lại có tiếp tục không đối với bước kỹ thuật thông thường trong phạm vi. Chỉ báo cáo khi hoàn tất, gặp blocker khách quan, cần phê duyệt an toàn bắt buộc hoặc chạm giới hạn vận hành thực tế.
+- Khi CI/test đang chờ, tiếp tục các việc độc lập an toàn; khi thất bại, đọc log đúng SHA, sửa root cause và chạy lại kiểm tra bị ảnh hưởng. FAIL còn sửa được không phải điều kiện kết thúc.
+- Trước khi timeout/quota/gián đoạn, lưu checkpoint gồm task ID, scope, read-set, branch/SHA, file đã sửa, giả thuyết đã thử, log/test/CI, bước hiện tại và bước tiếp theo. Khi resume phải tiếp tục từ checkpoint, không làm lại mù hoặc tạo task trùng.
+- Chỉ kết thúc ở PASS có bằng chứng, BLOCKED có bằng chứng, ranh giới xác nhận an toàn bắt buộc hoặc giới hạn tài nguyên thực tế. Không được báo PASS giả.
+- Giới hạn ChatGPT/API/GitHub Actions không thể bị vô hiệu hóa bằng tài liệu repo. Không được tuyên bố chạy nền sau khi lượt ChatGPT đã kết thúc; muốn tự chạy tiếp phải có worker/scheduler bền vững được triển khai và cấp quyền.
+- Worker TMS phải có task state bền vững, resume, retry/backoff, deduplication, loop detection và emergency stop. Retry có giới hạn cấu hình; chạm giới hạn thì checkpoint và báo đúng trạng thái.
+
 ## 14. Vòng lặp sửa lỗi A→Z — bắt buộc
 
 Đây là quy trình sửa lỗi chuẩn của TMS, áp dụng cho người vận hành, OpenCode, AI worker và Self-Healing. **Không được dừng ở việc chỉ liệt kê lỗi.**

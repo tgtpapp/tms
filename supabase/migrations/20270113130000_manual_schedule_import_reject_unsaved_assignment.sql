@@ -26,6 +26,7 @@ declare
   v_t record;
   v_res jsonb;
   v_scope uuid[];
+  v_source_vexere boolean := lower(coalesce(p_src, '')) like '%vexere%';
 begin
   if v_tid is null or not app.can_issue_order() then raise exception 'Không có quyền xếp xe' using errcode = '42501'; end if;
   if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 500 then raise exception 'Dữ liệu không hợp lệ' using errcode = '22023'; end if;
@@ -85,11 +86,20 @@ begin
             and tstzrange(t.depart_at, t.arrive_at) && tstzrange(v_t.depart_at, v_t.arrive_at);
         end if;
       end if;
-      v_res := public.assign_trip(x.trip_id, x.vehicle_id, x.driver1, case when x.driver1 is null then null else v_old.d2 end, v_old.px, null);
+      v_res := public.assign_trip(
+        x.trip_id, x.vehicle_id, x.driver1,
+        case when v_source_vexere or x.driver1 is null then null else v_old.d2 end,
+        case when v_source_vexere then null else v_old.px end,
+        null
+      );
       if not coalesce((v_res ->> 'saved')::boolean, false) then
-        v_res := public.assign_trip(x.trip_id, x.vehicle_id, x.driver1, case when x.driver1 is null then null else v_old.d2 end, v_old.px,
-                                    left(format('Nhập từ %s: %s', coalesce(nullif(trim(p_src), ''), 'lịch dán'),
-                                                (select string_agg(w, '; ') from jsonb_array_elements_text(v_res -> 'warnings') w)), 500));
+        v_res := public.assign_trip(
+          x.trip_id, x.vehicle_id, x.driver1,
+          case when v_source_vexere or x.driver1 is null then null else v_old.d2 end,
+          case when v_source_vexere then null else v_old.px end,
+          left(format('Nhập từ %s: %s', coalesce(nullif(trim(p_src), ''), 'lịch dán'),
+                      (select string_agg(w, '; ') from jsonb_array_elements_text(v_res -> 'warnings') w)), 500)
+        );
       end if;
       -- assign_trip may return saved=false without raising. Never convert that
       -- result into ok=true: the atomic wrapper must see the failure and rollback.

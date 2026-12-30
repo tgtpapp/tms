@@ -401,6 +401,15 @@ select throws_ok(format(
 
 select ok(position('public.import_schedule(v_all_rows, ''Tab Vexere'', ''{}''::uuid[])' in pg_catalog.pg_get_functiondef('public.sync_vexere_day(date, uuid[], jsonb, jsonb, uuid[])'::regprocedure)) > 0,
   'RPC atomic Tab Vexere truyền scope rỗng để không gỡ phân công chuyến ngoài batch');
+select ok(
+  position('app.vexere_authoritative_sync' in pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure
+  )) > 0
+  and position('app.vexere_assignment_warnings' in pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure
+  )) > 0,
+  'RPC nhập lịch giao diện áp dụng nguồn Vexere và trả cảnh báo xung đột thay vì chặn lịch'
+);
 
 
 -- ---------------------------------------------------------------- 8) Reopen/cancel ID arrays use explicit unnest output-column aliases.

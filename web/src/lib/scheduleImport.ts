@@ -2,7 +2,7 @@
 // Chỉ đọc chữ có sẵn, không đoán. Kết quả là danh sách { ngày, tuyến, giờ, biển số, lái xe }.
 
 export interface ImportItem { ngay: string; tuyen: string; gio: string; bks: string; lai: string; cho: number; xacNhanChuaXe?: boolean; xacNhanChuaLai?: boolean }
-export interface Parsed { kind: 'vexere' | 'list' | 'grid' | ''; items: ImportItem[]; warn: string[]; routes: number; routeNames: string[]; ngay: string; nHuy: number }
+export interface Parsed { kind: 'vexere' | 'list' | 'grid' | ''; items: ImportItem[]; cancelledItems?: ImportItem[]; warn: string[]; routes: number; routeNames: string[]; ngay: string; nHuy: number }
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** bỏ dấu, viết thường, gọn khoảng trắng */
@@ -53,9 +53,9 @@ export function classifyDuplicateRows(keys: readonly string[], fingerprints: rea
   return { repeats, conflicts };
 }
 
-/** Ô lái trống chỉ được coi là lệnh hủy khi snapshot Vexere xác nhận rõ trạng thái chưa xếp lái. */
+/** Trường lái trống trong snapshot Vexere là NULL nguồn; không giữ lái TMS cũ. */
 export function isExplicitVexereUnassignedDriver(source: string, item: Pick<ImportItem, 'lai' | 'xacNhanChuaLai'>): boolean {
-  return source === 'lịch Vexere' && !item.lai.trim() && item.xacNhanChuaLai === true;
+  return source === 'lịch Vexere' && !item.lai.trim();
 }
 
 /** NGUYỄN QUANG DUY → Nguyễn Quang Duy */
@@ -265,8 +265,10 @@ export function parseVexere(txt: string): Parsed {
   const routeNames = Object.keys(hdr);
   const routes = routeNames.length;
   if (routes && !ngay) warn.push('Không thấy ngày trong nội dung dán: dùng ngày đang xem.');
-  const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho, xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai }));
-  return { kind: routes ? 'vexere' : '', items, warn, routes, routeNames, ngay, nHuy: out.length - items.length };
+  const toItem = (x: Cur): ImportItem => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho, xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai });
+  const items = out.filter((x) => !x.huy).map(toItem);
+  const cancelledItems = out.filter((x) => x.huy).map(toItem);
+  return { kind: routes ? 'vexere' : '', items, cancelledItems, warn, routes, routeNames, ngay, nHuy: cancelledItems.length };
 }
 
 /** File mẫu CSV (mở bằng Excel được) */
@@ -279,13 +281,14 @@ export function isSafeAutoApplyDate(sourceDate: string, targetDate: string): boo
   return !!sourceDate && sourceDate === targetDate;
 }
 
-/** Fail-closed gate: only complete changed rows matched to one active trip can be auto-applied. */
+/** Auto-apply Vexere only when source row maps to one exact TMS trip/route; TMS trip state is not a blocker. */
 export function isSafeAutoApplyRow(
-  row: { trip: { id: string; departed_at: string | null } | null; route: { id: string | null } | null;
-    ok: boolean; same: boolean; del?: boolean; v: unknown; e: unknown },
-  busyTripIds: ReadonlySet<string>,
+  row: { trip: { id: string; departed_at: string | null } | null; reopen?: { id: string; departed_at: string | null } | null; create?: boolean;
+    route: { id: string | null } | null; ok: boolean; same: boolean; del?: boolean; v: unknown; e: unknown },
+  _busyTripIds: ReadonlySet<string>,
 ): boolean {
-  return !!(row.trip && row.route?.id && row.ok && !row.same && !row.del && row.v && row.e
-    && !row.trip.departed_at && !busyTripIds.has(row.trip.id));
+  // Vexere is authoritative even for departed trips and trips with tickets/shipments.
+  // Those records remain untouched; this gate only checks exact identity and source mapping.
+  return !!((row.trip || row.reopen || row.create) && row.route?.id && row.ok && !row.same);
 }
 

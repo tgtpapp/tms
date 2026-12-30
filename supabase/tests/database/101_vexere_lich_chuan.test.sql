@@ -111,7 +111,7 @@ insert into t.ids select 'T7', id from public.trips where service_date = app.loc
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
--- (a0) Scope rỗng tường minh từ Tab Vexere KHÔNG được tự suy ra tuyến / gỡ xe ngoài lô.
+-- (a0) Scope rỗng không gỡ phân công chuyến ngoài batch; Vexere vẫn được ghi.
 select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
     public.import_schedule(jsonb_build_array(jsonb_build_object(
       'trip_id', (select v from t.ids where k = 'T16'),
@@ -119,9 +119,16 @@ select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
       'depart_at', (app.local_today() + 3 + time '08:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
       'arrive_at', (app.local_today() + 3 + time '11:00')::timestamp at time zone 'Asia/Ho_Chi_Minh')),
       'Tab Vexere', '{}'::uuid[])) e),
-  false, 'Scope rỗng: không tự gỡ xe đang phân công ngoài batch');
+  true, 'Scope rỗng: vẫn áp dụng xe/giờ theo Vexere dù có xung đột ngoài batch');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')),
   (select v from t.ids where k = 'X2'), 'Scope rỗng giữ nguyên xe của chuyến ngoài batch');
+select ok(exists (
+  select 1 from public.vexere_assignment_conflicts
+  where tenant_id = (select v from t.ids where k = 'A')
+    and source_trip_id = (select v from t.ids where k = 'T16')
+    and conflicting_trip_id = (select v from t.ids where k = 'T7')
+    and conflict_type = 'vehicle'
+), 'Ghi audit xung đột xe mà không gỡ phân công ngoài batch');
 -- (a) KHÔNG gửi p_scope: Vexere dời T16 sang 08:00–11:00 và gán X2 (X2 đang ở T7 chồng giờ) ⇒ dòng báo lỗi
 select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
     public.import_schedule(jsonb_build_array(jsonb_build_object(
@@ -403,60 +410,73 @@ select is((select status from public.trips where id = (select v from t.ids where
 -- ---------------------------------------------------------------- 9) Full reconciliation: soft-cancel thiếu phân công giữ nguyên vé và giao dịch.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select throws_ok(format(
+select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3,
   '{}'::uuid[],
   '[]'::jsonb,
   '[]'::jsonb,
   array[(select v from t.ids where k = 'T16')]::uuid[]
-), '23514', null, 'DB từ chối hủy mềm chuyến còn vé hiệu lực');
+), 'Vexere được hủy chuyến có vé theo trạng thái nguồn');
 reset role;
 select is((select status from public.trips where id = (select v from t.ids where k = 'T16')),
-  'mo', 'Chuyến còn vé được giữ ở trạng thái mở');
+  'huy', 'Trạng thái chuyến cập nhật theo Vexere dù còn vé');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
-  (select v from t.ids where k = 'X1'), 'Chuyến còn vé giữ nguyên xe đã phân công');
+  null::uuid, 'Phân công cũ được gỡ theo trạng thái nguồn');
 select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
-  1, 'Vé giữ chỗ được bảo toàn khi từ chối hủy mềm');
+  1, 'Vé giữ chỗ được bảo toàn nguyên trạng khi chuyến chuyển trạng thái hủy');
 
--- Xung đột xe phải chỉ rõ T16 (đã đổi sang X1 ở phần kiểm tra vé/sơ đồ ghế) khi tạo chuyến 09:00 trong cùng ngày.
-create temp table vexere_conflict_capture (sqlstate text, message text) on commit drop;
-do $vexere_conflict$
-declare
-  v_state text;
-  v_message text;
-begin
-  begin
-    perform public.sync_vexere_day(
-      app.local_today() + 3,
-      '{}'::uuid[],
-      jsonb_build_array(jsonb_build_object(
-        'route_id', (select v from t.ids where k = 'R'),
-        'direction', 'di', 'depart_time', '09:00',
-        'vehicle_id', (select v from t.ids where k = 'X1'),
-        'driver1', (select v from t.ids where k = 'D1')
-      )),
-      '[]'::jsonb,
-      '{}'::uuid[]
-    );
-    insert into pg_temp.vexere_conflict_capture values ('00000', 'RPC returned without conflict');
-  exception when others then
-    get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
-    insert into pg_temp.vexere_conflict_capture values (v_state, v_message);
-  end;
-end;
-$vexere_conflict$;
-select is((select sqlstate from pg_temp.vexere_conflict_capture limit 1),
-  '23514', 'DB chặn phân công xe có thời gian chồng lấn');
-select ok((select message like format('%%Xe bị trùng giờ với chuyến %s%%', (select v from t.ids where k = 'T16'))
-  from pg_temp.vexere_conflict_capture limit 1),
-  'Lỗi xếp xe nêu đúng trip_id đang giữ xe bị trùng giờ');
+-- Vexere là nguồn chuẩn: xe/lái trùng lịch phải được ghi nhận thành cảnh báo,
+-- không được chặn chuyến nguồn hoặc rollback cả ngày.
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di', 'depart_time', '09:00',
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', (select v from t.ids where k = 'D2')
+  )),
+  '[]'::jsonb,
+  '{}'::uuid[]
+), 'Vexere vẫn đồng bộ chuyến mới dù xe/lái trùng lịch; xung đột không rollback ngày');
+
+insert into t.ids
+select 'T_VEXERE_CONFLICT', id
+from public.trips
+where tenant_id = (select v from t.ids where k = 'A')
+  and route_id = (select v from t.ids where k = 'R')
+  and service_date = app.local_today() + 3
+  and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '09:00'
+on conflict (k) do update set v = excluded.v;
+
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T_VEXERE_CONFLICT')),
+  (select v from t.ids where k = 'X1'), 'Lưu xe đúng theo nguồn Vexere dù xe đang có chuyến chồng giờ');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T_VEXERE_CONFLICT') and role = 'lai_xe_1'),
+  (select v from t.ids where k = 'D2'), 'Lưu lái xe đúng theo nguồn Vexere dù lái đang có chuyến chồng giờ');
+select ok(exists (
+  select 1 from public.vexere_assignment_conflicts
+  where tenant_id = (select v from t.ids where k = 'A')
+    and source_trip_id = (select v from t.ids where k = 'T_VEXERE_CONFLICT')
+    and conflicting_trip_id = (select v from t.ids where k = 'T6')
+    and conflict_type = 'driver'
+    and resolved_at is null
+), 'Ghi nhận riêng cảnh báo lái xe trùng với T6');
+select ok(exists (
+  select 1 from public.vexere_assignment_conflicts
+  where tenant_id = (select v from t.ids where k = 'A')
+    and source_trip_id = (select v from t.ids where k = 'T_VEXERE_CONFLICT')
+    and conflicting_trip_id = (select v from t.ids where k = 'T6')
+    and conflict_type = 'driver'
+    and resolved_at is null
+), 'Ghi nhận riêng cảnh báo lái xe trùng với T6');
 select is((select count(*)::int from public.trips
   where tenant_id = (select v from t.ids where k = 'A')
     and route_id = (select v from t.ids where k = 'R')
     and service_date = app.local_today() + 3
     and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '09:00'),
-  0, 'Xung đột phân công phải rollback chuyến mới trong cùng RPC');
+  1, 'Chuyến nguồn Vexere được lưu chính xác một lần dù có xung đột');
 
 -- Chuyến mới có giờ nhưng thiếu tài xế: tạo và ẩn trong cùng RPC, không để chuyến mở thiếu phân công.
 select lives_ok(format(
@@ -817,11 +837,11 @@ select ok(
   'Người dùng xác thực được gọi RPC auto-apply'
 );
 select ok(
-  exists (select 1 from pg_catalog.pg_trigger
-          where tgrelid = 'public.trips'::regclass
-            and tgname = 'trips_guard_vexere_auto_assignment'
-            and not tgisinternal),
-  'Cập nhật xe có trigger bảo vệ auto-apply ở database'
+  not exists (select 1 from pg_catalog.pg_trigger
+              where tgrelid = 'public.trips'::regclass
+                and tgname = 'trips_guard_vexere_auto_assignment'
+                and not tgisinternal),
+  'Không còn trigger TMS chặn auto-apply Vexere vì vé/phiếu gửi/đã xuất bến'
 );
 select ok(
   position('app.vexere_auto_apply' in pg_catalog.pg_get_functiondef(

@@ -1104,7 +1104,7 @@ select ok(exists (
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select throws_ok($select public.import_schedule_atomic_auto(
+select throws_ok($test$select public.import_schedule_atomic_auto(
   jsonb_build_array(jsonb_build_object(
     'trip_id', (select v from t.ids where k = 'T16'),
     'route_id', (select v from t.ids where k = 'R'),
@@ -1112,7 +1112,7 @@ select throws_ok($select public.import_schedule_atomic_auto(
     'vehicle_id', (select v from t.ids where k = 'X1'),
     'driver1', (select v from t.ids where k = 'D1')
   )),
-  'lịch Vexere', '{}'::uuid[], '{}'::uuid[], '{}'::uuid[], null,
+  'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[], '{}'::uuid[], '{}'::uuid[], null,
   '[]'::jsonb, '[]'::jsonb, '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
     'id', '88888888-8888-8888-8888-888888888881'::uuid,
@@ -1122,9 +1122,9 @@ select throws_ok($select public.import_schedule_atomic_auto(
     'depart_time', '19:00',
     'note', null
   ))
-)$, '22023', 'Snapshot Vexere phải thuộc đúng một ngày dịch vụ đã xác minh',
+)$test$, '22023', 'Snapshot Vexere phải thuộc đúng một ngày dịch vụ đã xác minh',
   'Vexere auto import rejects mixed service dates before any write');
-select throws_ok($select public.import_schedule_atomic_auto(
+select throws_ok($test$select public.import_schedule_atomic_auto(
   jsonb_build_array(jsonb_build_object(
     'trip_id', (select v from t.ids where k = 'T16'),
     'route_id', (select v from t.ids where k = 'R'),
@@ -1132,9 +1132,9 @@ select throws_ok($select public.import_schedule_atomic_auto(
     'vehicle_id', (select v from t.ids where k = 'X1'),
     'driver1', (select v from t.ids where k = 'D1')
   )),
-  'lịch Vexere', '{}'::uuid[], '{}'::uuid[], '{}'::uuid[], null,
+  'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[], '{}'::uuid[], '{}'::uuid[], null,
   '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb
-)$, 'P0002', 'Dòng Vexere không khớp chính xác tenant/ngày/tuyến/chiều của chuyến TMS',
+)$test$, 'P0002', 'Dòng Vexere không khớp chính xác tenant/ngày/tuyến/chiều của chuyến TMS',
   'Vexere auto import rejects a trip whose route direction does not match its source identity');
 reset role;
 

@@ -242,7 +242,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       if (mo) {
         explicitCancelled.add(mo.id);
         matched.add(mo.id);
-      } else if (!huyMatches[0]) out.can_sua.push(`${label}: Vexere ghi Hủy nhưng TMS không có chuyến trùng giờ; cần mã chuyến ổn định, không ghép gần nhất`);
+      } else if (!huyMatches[0]) throw new Error(`${label}: Vexere ghi Hủy nhưng TMS không có chuyến trùng giờ; cần mã chuyến ổn định. Dừng toàn bộ ngày, không ghép gần nhất.`);
       continue;
     }
     const hasVehicle = !!it.bks.trim();

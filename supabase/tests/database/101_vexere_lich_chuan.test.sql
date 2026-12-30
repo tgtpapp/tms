@@ -62,7 +62,8 @@ reset role;
 -- the production seat-layout guard with a label absent from the configured layout.
 insert into public.vehicle_type_seats (tenant_id, vehicle_type_id, label, deck, row_no, col_no, kind)
 select tenant_id, id, 'TST01', 1, 1, 1, 'ghe'
-from public.vehicle_types where code = 'G29';
+from public.vehicle_types where code = 'G29'
+on conflict do nothing;
 
 insert into t.ids select 'T6', id from public.trips
  where route_id = (select v from t.ids where k = 'R') and service_date = app.local_today() + 3

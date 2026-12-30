@@ -307,7 +307,8 @@
       "app": "super-admin",
       "paths": [
         "web/src/screens/SuperAdminTenants.tsx",
-        "supabase/functions/platform-tenant-provisioning/**"
+        "supabase/functions/platform-tenant-provisioning/**",
+        "supabase/tests/unit/tenant_permission_coverage.test.ts"
       ]
     },
     {

@@ -1020,5 +1020,12 @@ select ok(exists (
     and details -> 'missing_seat_labels' ? 'A1'
 ), 'Ghi cảnh báo sai khác sơ đồ ghế, không chặn đồng bộ');
 
+
+select ok(
+  position('delete from public.trip_crew' in lower(pg_catalog.pg_get_functiondef('public.reopen_trip(uuid)'::regprocedure))) = 0
+  and position('set active = false' in lower(pg_catalog.pg_get_functiondef('public.reopen_trip(uuid)'::regprocedure))) > 0,
+  'Mở lại chuyến chỉ vô hiệu hóa phân công cũ, không xóa vật lý lịch sử tổ lái'
+);
+
 select * from finish();
 rollback;

@@ -396,7 +396,8 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         const durationMs = Date.parse(r.trip.arrive_at) - Date.parse(r.trip.depart_at);
         const timeChanged = hhmm(r.trip.depart_at) !== r.gio;
         if (timeChanged && (!Number.isFinite(sourceDepartAt.getTime()) || !Number.isFinite(durationMs) || durationMs <= 0)) {
-          throw new Error(`${label}: không xác định được thời lượng chuyến bị Hủy để cập nhật lịch an toàn`);
+          errs.push(`${label}: không xác định được thời lượng chuyến bị Hủy để cập nhật lịch an toàn; dừng toàn bộ ngày`);
+          continue;
         }
         const currentDriver = crew.find((x) => x.trip_id === r.trip!.id && x.role === 'lai_xe_1' && x.active)?.staff_id ?? null;
         plan.push({ trip_id: r.trip.id, route_id: r.route?.id ?? r.trip.route_id,

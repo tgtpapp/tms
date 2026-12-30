@@ -33,6 +33,7 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
       created_at: new Date().toISOString(),
     }),
   }));
+  const provisioningRequests: Array<{ type: 'tenant' | 'owner'; body: Record<string, unknown> }> = [];
   await page.route('**/rest/v1/**', async (route) => {
     const url = route.request().url();
     if (url.includes('/rpc/my_account_context')) {
@@ -44,6 +45,10 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
         }),
       });
     }
+    if (url.includes('/rpc/platform_create_tenant')) {
+      provisioningRequests.push({ type: 'tenant', body: route.request().postDataJSON() as Record<string, unknown> });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify('00000000-0000-4000-8000-000000000099') });
+    }
     await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
   });
   await page.route('**/functions/v1/**', async (route) => {
@@ -52,6 +57,13 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
       return route.fulfill({
         status: 200, contentType: 'application/json',
         body: JSON.stringify({ session: { access_token: token, refresh_token: 'preview-refresh-token' } }),
+      });
+    }
+    if (url.includes('/admin-users')) {
+      provisioningRequests.push({ type: 'owner', body: route.request().postDataJSON() as Record<string, unknown> });
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ user_id: '00000000-0000-4000-8000-000000000098', owner_pending_verification: true }),
       });
     }
     await route.fulfill({
@@ -104,6 +116,27 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
   await page.getByRole('button', { name: 'Quản lý doanh nghiệp', exact: true }).click();
   await expect(page.locator('.sa-page-heading h1')).toHaveText('Quản lý doanh nghiệp');
   await expect(page.getByRole('heading', { name: 'Danh sách doanh nghiệp', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Cấp phát nhà xe/ }).click();
+  await expect(page.getByRole('heading', { name: 'Cấp phát nhà xe mới', exact: true })).toBeVisible();
+  await page.getByLabel('Mã nhà xe').fill('tenant-preview');
+  await page.getByLabel('Tên nhà xe', { exact: true }).fill('Nhà xe kiểm thử');
+  await page.getByLabel('Họ tên Chủ nhà xe').fill('Chủ kiểm thử');
+  await page.getByLabel('Số điện thoại Chủ nhà xe').fill('0901234567');
+  await page.getByLabel('Mật khẩu ban đầu').fill('SecureOwner!2026');
+  await page.getByRole('button', { name: 'Cấp phát nhà xe & tài khoản Chủ', exact: true }).click();
+  await expect.poll(() => provisioningRequests.filter((x) => x.type === 'tenant').length).toBe(1);
+  await expect.poll(() => provisioningRequests.filter((x) => x.type === 'owner').length).toBe(1);
+  expect(provisioningRequests.find((x) => x.type === 'tenant')?.body).toMatchObject({
+    p_code: 'tenant-preview',
+    p_name: 'Nhà xe kiểm thử',
+    p_plan: 'trial',
+  });
+  expect(provisioningRequests.find((x) => x.type === 'owner')?.body).toMatchObject({
+    action: 'create_tenant_owner',
+    tenant_id: '00000000-0000-4000-8000-000000000099',
+    phone: '0901234567',
+    full_name: 'Chủ kiểm thử',
+  });
   await page.getByRole('button', { name: 'Tài khoản Super Admin', exact: true }).click();
   await expect(page.locator('.sa-page-heading h1')).toHaveText('Tài khoản Super Admin');
   await page.getByRole('button', { name: 'Nhật ký kiểm toán', exact: true }).click();

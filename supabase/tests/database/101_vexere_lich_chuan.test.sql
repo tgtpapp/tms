@@ -468,44 +468,36 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
   1, 'Vé giữ chỗ vẫn nguyên vẹn sau khi mở lại');
 
--- Xung đột xe phải chỉ rõ T16 (đã đổi sang X1 ở phần kiểm tra vé/sơ đồ ghế) khi tạo chuyến 09:00 trong cùng ngày.
-create temp table vexere_conflict_capture (sqlstate text, message text) on commit drop;
-do $vexere_conflict$
-declare
-  v_state text;
-  v_message text;
-begin
-  begin
-    perform public.sync_vexere_day(
-      app.local_today() + 3,
-      '{}'::uuid[],
-      jsonb_build_array(jsonb_build_object(
-        'route_id', (select v from t.ids where k = 'R'),
-        'direction', 'di', 'depart_time', '09:00',
-        'vehicle_id', (select v from t.ids where k = 'X1'),
-        'driver1', (select v from t.ids where k = 'D1')
-      )),
-      '[]'::jsonb,
-      '{}'::uuid[]
-    );
-    insert into pg_temp.vexere_conflict_capture values ('00000', 'RPC returned without conflict');
-  exception when others then
-    get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
-    insert into pg_temp.vexere_conflict_capture values (v_state, v_message);
-  end;
-end;
-$vexere_conflict$;
-select is((select sqlstate from pg_temp.vexere_conflict_capture limit 1),
-  '23514', 'DB chặn phân công xe có thời gian chồng lấn');
-select ok((select message like format('%%Xe bị trùng giờ với chuyến %s%%', (select v from t.ids where k = 'T16'))
-  from pg_temp.vexere_conflict_capture limit 1),
-  'Lỗi xếp xe nêu đúng trip_id đang giữ xe bị trùng giờ');
+-- Vexere là nguồn lịch chuẩn: xung đột xe/lái không được chặn hoặc làm lùi lịch nguồn.
+-- TMS phải ghi chuyến mới, giữ nguyên chuyến đang dùng tài nguyên và trả cảnh báo vận hành.
+create temp table vexere_conflict_capture (result jsonb) on commit drop;
+insert into pg_temp.vexere_conflict_capture
+select public.sync_vexere_day(
+  app.local_today() + 3,
+  '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di', 'depart_time', '09:00',
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', (select v from t.ids where k = 'D1')
+  )),
+  '[]'::jsonb,
+  '{}'::uuid[]
+);
+select ok(
+  exists (
+    select 1 from pg_temp.vexere_conflict_capture c,
+      jsonb_array_elements(c.result -> 'assignment_results') r
+    where coalesce(jsonb_array_length(r -> 'warnings'), 0) > 0
+  ),
+  'Vexere vẫn cập nhật lịch và trả cảnh báo khi xe/lái bị trùng giờ'
+);
 select is((select count(*)::int from public.trips
   where tenant_id = (select v from t.ids where k = 'A')
     and route_id = (select v from t.ids where k = 'R')
     and service_date = app.local_today() + 3
     and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '09:00'),
-  0, 'Xung đột phân công phải rollback chuyến mới trong cùng RPC');
+  1, 'Xung đột không làm rollback chuyến nguồn Vexere');
 
 -- Chuyến mới có giờ nhưng thiếu tài xế: tạo và ẩn trong cùng RPC, không để chuyến mở thiếu phân công.
 select lives_ok(format(
@@ -616,30 +608,30 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D1'), 'Rollback giữa batch giữ lái cũ T21');
 
--- T21 ở ngoài batch. Không được gỡ xe hoặc lái của T21 để xếp T20.
+-- Vexere có quyền cập nhật đúng xe/lái nguồn, không tự gỡ phân công của chuyến ngoài batch.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select throws_ok(format(
+select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'),
     'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D2'))), '{}'::uuid[]
-), '23514', null, 'Không dùng xe đang được phân công ngoài batch');
-select throws_ok(format(
+), 'Vexere vẫn cập nhật xe dù xe đang trùng giờ ngoài batch');
+select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'),
     'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D1'))), '{}'::uuid[]
-), '23514', null, 'Không dùng tài xế đang được phân công ngoài batch');
+), 'Vexere vẫn cập nhật lái dù lái đang trùng giờ ngoài batch');
 reset role;
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
-  (select v from t.ids where k = 'X1'), 'Chuyến ngoài batch vẫn giữ xe sau hai xung đột');
+  (select v from t.ids where k = 'X1'), 'Chuyến ngoài batch không bị sửa để nhường xe');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
-  (select v from t.ids where k = 'D1'), 'Chuyến ngoài batch vẫn giữ lái sau hai xung đột');
+  (select v from t.ids where k = 'D1'), 'Chuyến ngoài batch không bị sửa để nhường lái');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T20')),
-  (select v from t.ids where k = 'X2'), 'Chuyến trong batch giữ xe sau hai xung đột');
+  (select v from t.ids where k = 'X2'), 'Chuyến trong batch theo đúng xe cuối cùng từ Vexere');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
-  (select v from t.ids where k = 'D2'), 'Chuyến trong batch giữ lái sau hai xung đột');
+  (select v from t.ids where k = 'D1'), 'Chuyến trong batch theo đúng lái cuối cùng từ Vexere');
 
 -- Hoán đổi riêng xe, sau đó hoán đổi riêng lái: mỗi thao tác giữ nguyên
 -- phân công còn lại và được kiểm tra bằng cách đọc lại dữ liệu đã ghi.

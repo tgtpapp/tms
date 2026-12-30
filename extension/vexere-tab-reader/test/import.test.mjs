@@ -180,7 +180,7 @@ const rowOf = (db, id) => {
   const ONE = TEXT.split('\n').slice(0, 12).join('\n').replace('3 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)', '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)').replace('06:00', '06:30');
   const db = makeDb({ trips: [{ ...T('t6', 'r1', 'di', '06:00', 'v9'), departed_at: '2026-12-05T06:05:00+07:00' }] });
   const r = await importNewTrips(ONE, db, '2026-12-05');
-  assert.ok(callsOf(db, 'sync_vexere_day')[0].args.p_rows.find((x) => x.trip_id === 't6')?.depart_at?.includes('06:30'));
+  assert.ok(db.state.trips[0].depart_at.includes('06:30'), 'giờ chuyến đã xuất bến phải cập nhật theo snapshot Vexere');
   assert.equal(db.state.trips[0].departed_at, '2026-12-05T06:05:00+07:00');
   assert.equal(r.loi.length, 0);
   console.log('ok - N: cập nhật giờ chuyến đã xuất bến, giữ nguyên lịch sử');

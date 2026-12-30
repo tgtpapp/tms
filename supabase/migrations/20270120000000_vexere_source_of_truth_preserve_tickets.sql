@@ -89,7 +89,7 @@ begin
     );
 
   update public.trips
-  set edit_unlocked_at = now(), edit_unlocked_by = auth.uid()
+  set edit_unlocked_at = now()
   where tenant_id = v_tid and id = any(v_unlock_ids);
 
   -- Assign/update only schedule fields. import_schedule keeps all ticket,
@@ -131,7 +131,7 @@ begin
         and t.departed_at is not null and t.edit_unlocked_at is null
     ) then
       update public.trips
-      set edit_unlocked_at = now(), edit_unlocked_by = auth.uid()
+      set edit_unlocked_at = now()
       where id = v_trip_id and tenant_id = v_tid;
       v_unlock_ids := array_append(v_unlock_ids, v_trip_id);
     end if;
@@ -148,7 +148,7 @@ begin
 
   -- Restore the exact locked state that existed before this sync.
   update public.trips
-  set edit_unlocked_at = null, edit_unlocked_by = null
+  set edit_unlocked_at = null
   where tenant_id = v_tid and id = any(v_unlock_ids)
     and departed_at is not null;
 
@@ -429,7 +429,7 @@ begin
     );
 
   update public.trips
-  set edit_unlocked_at = now(), edit_unlocked_by = auth.uid()
+  set edit_unlocked_at = now()
   where tenant_id = v_tid and id = any(v_unlock_ids);
 
   -- import_schedule có cơ chế bắt lỗi từng dòng và trả ok=false.
@@ -478,7 +478,7 @@ begin
   end loop;
 
   update public.trips
-  set edit_unlocked_at = null, edit_unlocked_by = null
+  set edit_unlocked_at = null
   where tenant_id = v_tid and id = any(v_unlock_ids)
     and departed_at is not null;
 

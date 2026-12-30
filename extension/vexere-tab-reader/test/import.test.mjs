@@ -159,7 +159,7 @@ const rowOf = (db, id) => {
   const changedTime = [
     '05/12/2026', 'Biên Hòa - Vũng Tàu', 'Chọn loại xe',
     '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
-    '06:00', '60H-194.06', 'Ngô Huỳnh Anh', 'Ghế ngồi 14 chỗ',
+    '09:00', '60H-194.06', 'Ngô Huỳnh Anh', 'Ghế ngồi 14 chỗ',
     '21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
   ].join('\n');
   const db = makeDb({
@@ -169,8 +169,8 @@ const rowOf = (db, id) => {
   });
   const r = await importNewTrips(changedTime, db, '2026-12-05');
   const row = rowOf(db, 't_time');
-  assert.equal(row.depart_at, '2026-12-04T23:00:00.000Z');
-  assert.equal(row.arrive_at, '2026-12-05T01:00:00.000Z');
+  assert.equal(row.depart_at, '2026-12-05T02:00:00.000Z');
+  assert.equal(row.arrive_at, '2026-12-05T04:00:00.000Z');
   assert.equal(db.state.trips[0].departed_at, '2026-12-05T08:05:00+07:00');
   assert.equal(db.state.trips[0].status, 'mo');
   assert.equal(r.doi_gio, 1);
@@ -184,7 +184,7 @@ const rowOf = (db, id) => {
   const changedTime = [
     '05/12/2026', 'Biên Hòa - Vũng Tàu', 'Chọn loại xe',
     '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
-    '06:00', '60H-194.06', 'Ngô Huỳnh Anh', 'Ghế ngồi 14 chỗ',
+    '09:00', '60H-194.06', 'Ngô Huỳnh Anh', 'Ghế ngồi 14 chỗ',
     '21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
   ].join('\n');
   const db = makeDb({
@@ -203,7 +203,7 @@ const rowOf = (db, id) => {
   const activeAgain = [
     '05/12/2026', 'Biên Hòa - Vũng Tàu', 'Chọn loại xe',
     '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)',
-    '06:00', '60H-194.06', 'Ngô Huỳnh Anh', 'Ghế ngồi 14 chỗ',
+    '09:00', '60H-194.06', 'Ngô Huỳnh Anh', 'Ghế ngồi 14 chỗ',
     '21% (3 vé: 3 ĐC, 0 T.t, 11 T)',
   ].join('\n');
   const db = makeDb({
@@ -214,8 +214,8 @@ const rowOf = (db, id) => {
   const r = await importNewTrips(activeAgain, db, '2026-12-05');
   assert.deepEqual(callsOf(db, 'sync_vexere_day')[0]?.args.p_reopen_ids, ['t_reopen_time']);
   const row = rowOf(db, 't_reopen_time');
-  assert.equal(row.depart_at, '2026-12-04T23:00:00.000Z');
-  assert.equal(row.arrive_at, '2026-12-05T01:00:00.000Z');
+  assert.equal(row.depart_at, '2026-12-05T02:00:00.000Z');
+  assert.equal(row.arrive_at, '2026-12-05T04:00:00.000Z');
   assert.equal(db.state.trips[0].status, 'mo');
   assert.equal(db.state.trips[0].departed_at, '2026-12-05T08:05:00+07:00');
   assert.equal(r.mo_lai, 1);

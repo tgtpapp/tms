@@ -22,7 +22,7 @@ test("worker phải chốt trạng thái run khi workflow kết thúc kể cả 
   const finalizeStart = edgeFunction.indexOf('if (action === "worker_finalize") {');
   const finalizeEnd = edgeFunction.indexOf('if (action === "cron") {', finalizeStart);
   const finalize = edgeFunction.slice(finalizeStart, finalizeEnd);
-  assert.match(finalize, /actions\\/runs\\/\\$\{workerRunId\}/,
+  assert.ok(finalize.includes("https://api.github.com/repos/${REPO}/actions/runs/${workerRunId}"),
     "finalize phải xác minh metadata của GitHub run ID");
   assert.match(finalize, /display_title.*endsWith/,
     "finalize phải ràng buộc display_title với run_id SA05");

@@ -36,6 +36,17 @@ begin
   -- giữ lịch cũ để trả lại nếu dòng nào không xếp được
   create temp table if not exists nhap_lich_cu (trip_id uuid, vehicle_id uuid, d1 uuid, d2 uuid, px uuid, depart_at timestamptz, arrive_at timestamptz) on commit drop;
   delete from nhap_lich_cu where true;   -- PostgREST bật safeupdate: DELETE phải có WHERE
+  -- Snapshot every active crew row with its exact range before batch staging.
+  -- A failed source row must restore the precise prior assignment, not infer
+  -- secondary-driver/attendant ranges from the trip's depart/arrive timestamps.
+  create temp table if not exists nhap_lich_cu_crew (
+    tenant_id uuid, trip_id uuid, role text, staff_id uuid, during tstzrange, active boolean
+  ) on commit drop;
+  delete from nhap_lich_cu_crew where true;
+  insert into nhap_lich_cu_crew (tenant_id, trip_id, role, staff_id, during, active)
+  select c.tenant_id, c.trip_id, c.role, c.staff_id, c.during, c.active
+  from public.trip_crew c
+  where c.tenant_id = v_tid and c.trip_id = any(v_ids) and c.active;
   insert into nhap_lich_cu (trip_id, vehicle_id, d1, d2, px, depart_at, arrive_at)
   select t.id, t.vehicle_id,
          (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_1' and c.active),
@@ -114,35 +125,18 @@ begin
                depart_at = v_old.depart_at,
                arrive_at = v_old.arrive_at
          where tenant_id = v_tid and id = x.trip_id;
-        -- A failed row must restore the complete pre-import schedule, including
-        -- the time range of every still-active crew role, not only the primary driver.
-        update public.trip_crew
-           set during = tstzrange(v_old.depart_at, v_old.arrive_at, '[)')
-         where tenant_id = v_tid and trip_id = x.trip_id and active;
         -- The nested exception block rolls back all assign_trip() writes.
-        -- Only the primary role was deactivated before entering the per-row block;
-        -- restore the prior active snapshot without cycling every role through
-        -- inactive (which would create false history entries).
+        -- Restore the exact pre-import active crew snapshot, including each
+        -- role's original staff member and tstzrange; do not synthesize ranges
+        -- from the trip timestamps or touch already-inactive history rows.
         insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-        select v_tid, x.trip_id, 'lai_xe_1', v_old.d1,
-               tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), true
-        where v_old.d1 is not null
+        select s.tenant_id, s.trip_id, s.role, s.staff_id, s.during, s.active
+        from nhap_lich_cu_crew s
+        where s.tenant_id = v_tid and s.trip_id = x.trip_id
         on conflict (tenant_id, trip_id, role) do update
-          set staff_id = excluded.staff_id, during = excluded.during, active = true;
-
-        insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-        select v_tid, x.trip_id, 'lai_xe_2', v_old.d2,
-               tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), true
-        where v_old.d2 is not null
-        on conflict (tenant_id, trip_id, role) do update
-          set staff_id = excluded.staff_id, during = excluded.during, active = true;
-
-        insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
-        select v_tid, x.trip_id, 'phu_xe', v_old.px,
-               tstzrange(v_old.depart_at, v_old.arrive_at, '[)'), true
-        where v_old.px is not null
-        on conflict (tenant_id, trip_id, role) do update
-          set staff_id = excluded.staff_id, during = excluded.during, active = true;
+          set staff_id = excluded.staff_id,
+              during = excluded.during,
+              active = excluded.active;
       end;
     end;
   end loop;

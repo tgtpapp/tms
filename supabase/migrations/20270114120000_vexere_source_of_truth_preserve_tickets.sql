@@ -249,7 +249,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $vexere_guard$
 declare
   v_conflict_trip_id uuid;
   v_conflict_route_name text;
@@ -319,7 +319,7 @@ begin
 
   return new;
 end;
-$;
+$vexere_guard$;
 
 revoke execute on function app.vexere_import_assignment_conflict_guard() from public, anon, authenticated;
 
@@ -330,7 +330,7 @@ returns jsonb
 language sql
 security definer
 set search_path = ''
-as $
+as $vexere_warnings$
   select coalesce(jsonb_agg(jsonb_build_object('trip_id', q.trip_id, 'warnings', q.warnings)), '[]'::jsonb)
   from (
     select t.id as trip_id,
@@ -358,7 +358,7 @@ as $
     group by t.id
     having count(c.message) > 0
   ) q;
-$;
+$vexere_warnings$;
 revoke execute on function app.vexere_assignment_warnings(jsonb, uuid) from public, anon, authenticated;
 
 

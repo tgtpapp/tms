@@ -214,13 +214,9 @@ begin
     from public.vehicles
     where id = new.vehicle_id and tenant_id = new.tenant_id;
 
-    -- Validate booked/held seats even when the previous trip has no vehicle_type_id.
-    -- A missing layout on the new vehicle remains backward-compatible; when a layout
-    -- exists, every live seat label must be present before changing the assignment.
-    if v_type is not null and exists (
-      select 1 from public.vehicle_type_seats v
-      where v.tenant_id = new.tenant_id and v.vehicle_type_id = v_type
-    ) and exists (
+    -- Validate every live ticket seat even when the previous trip has no vehicle_type_id.
+    -- A missing/unknown layout on the new vehicle cannot prove compatibility, so fail closed.
+    if exists (
       select 1
       from public.seat_inventory s
       where s.tenant_id = new.tenant_id

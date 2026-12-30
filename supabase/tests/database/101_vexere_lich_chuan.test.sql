@@ -715,13 +715,19 @@ select is((select staff_id from public.trip_crew where trip_id = (select v from 
 -- pre-import crew roles, not just the primary driver.
 insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
 select (select v from t.ids where k = 'A'), (select v from t.ids where k = 'T21'), v.role, v.staff_id,
-       tstzrange(t.depart_at, t.arrive_at, '[)'), true
+       case when v.role = 'lai_xe_2'
+            then tstzrange(t.depart_at + interval '10 minutes', t.arrive_at - interval '10 minutes', '[)')
+            else tstzrange(t.depart_at + interval '5 minutes', t.arrive_at - interval '5 minutes', '[)')
+       end, true
 from public.trips t
 cross join (values
   ('lai_xe_2'::text, (select v from t.ids where k = 'D3')),
   ('phu_xe'::text, (select v from t.ids where k = 'P1'))
 ) as v(role, staff_id)
 where t.id = (select v from t.ids where k = 'T21');
+create table t.failed_trip_crew_snapshot as
+select role, staff_id, during from public.trip_crew
+where trip_id = (select v from t.ids where k = 'T21') and active;
 
 -- Capture the exact pre-import ranges/times. The route duration is data-driven;
 -- assertions must compare to the original snapshot, not hard-coded clock values.
@@ -796,6 +802,12 @@ select is((select staff_id from public.trip_crew where trip_id = (select v from 
   (select v from t.ids where k = 'D3'), 'T21 lỗi phải khôi phục cả lái phụ cũ');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'phu_xe' and active),
   (select v from t.ids where k = 'P1'), 'T21 lỗi phải khôi phục cả phụ xe cũ');
+select is((select during from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_2' and active),
+  (select during from t.failed_trip_crew_snapshot where role = 'lai_xe_2'),
+  'T21 lỗi khôi phục chính xác khung giờ lái phụ đã có');
+select is((select during from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'phu_xe' and active),
+  (select during from t.failed_trip_crew_snapshot where role = 'phu_xe'),
+  'T21 lỗi khôi phục chính xác khung giờ phụ xe đã có');
 select ok(not exists (select 1 from public.trip_crew_history
   where tenant_id = (select v from t.ids where k = 'A')
     and trip_id = (select v from t.ids where k = 'T21')

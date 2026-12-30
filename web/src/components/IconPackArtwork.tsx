@@ -65,6 +65,7 @@ const EXTRA_ICON_SHAPES = {
   'thumb-down': { body: 'M17 13.2V4h2.4A1.6 1.6 0 0 1 21 5.6v6a1.6 1.6 0 0 1-1.6 1.6H17z', detail: ['M17 13.2l-4.1 7a1.75 1.75 0 0 1-3.2-1.8l.8-4.4H5a2 2 0 0 1-2-2.4l1.3-5.6a2 2 0 0 1 2-1.6H17'] },
   mic: { body: 'M12 15a3.5 3.5 0 0 0 3.5-3.5V6a3.5 3.5 0 0 0-7 0v5.5A3.5 3.5 0 0 0 12 15z', detail: ['M18 11.5a6 6 0 0 1-12 0','M12 17.5V21'] },
   'arrow-up': { body: 'M11 10h2v10h-2z', detail: ['M6 11l6-6 6 6'] },
+  wallet: { body: 'M3 6.5A2.5 2.5 0 0 1 5.5 4H20v16H5.5A2.5 2.5 0 0 1 3 17.5z', detail: ['M3 8h17','M15 12h2.5v3H15z'] },
   headset: { body: 'M4 13V11a8 8 0 0 1 16 0v2', detail: ['M4 12h3v7H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2z','M20 12h-3v7h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2z'] },
 };
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);

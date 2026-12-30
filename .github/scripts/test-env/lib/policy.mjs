@@ -53,7 +53,7 @@ export const POLICY_SOURCES = Object.freeze([
 const REQUIRED_MARKERS = Object.freeze({
   'CLAUDE.md': [
     '## 0.', '## 1.', '## 2.', '## 3.', '## 4.', '## 5.', '## 6.',
-    '## 7A.', '## 12.', '## 15.', '## 19.', '## 20.', '## 20.7.', '## 21.', '## 22.', '## 23.'
+    '## 7A.', '## 12.', '## 15.', '## 19.', '## 20.', '## 20.7.', '## 20.8.', '## 21.', '## 22.', '## 23.'
   ],
   'AGENTS.md': ['CLAUDE.md', 'docs/MODULE-REGISTRY.md', 'Mandatory read-before-work and TEST gate', 'Do not guess'],
   'docs/MODULE-REGISTRY.md': ['M01', 'M10', 'SA11'],

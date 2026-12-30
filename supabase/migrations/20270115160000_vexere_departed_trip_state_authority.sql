@@ -387,7 +387,7 @@ begin
         (tenant_id, trip_id, role, staff_id, during, was_active, recorded_by, change_source)
       values
         (old.tenant_id, old.trip_id, old.role, old.staff_id, old.during, old.active,
-         auth.uid(), case when current_setting('app.nhap_lich', true) = 'on' then 'schedule_import' else 'dispatch' end);
+         auth.uid(), case when current_setting('app.vexere_auto_apply', true) = 'on' then 'vexere' when current_setting('app.nhap_lich', true) = 'on' then 'schedule_import' else 'dispatch' end);
     end if;
     return old;
   end if;
@@ -401,7 +401,7 @@ begin
       (tenant_id, trip_id, role, staff_id, during, was_active, recorded_by, change_source)
     values
       (old.tenant_id, old.trip_id, old.role, old.staff_id, old.during, old.active,
-       auth.uid(), case when current_setting('app.nhap_lich', true) = 'on' then 'schedule_import' else 'dispatch' end);
+       auth.uid(), case when current_setting('app.vexere_auto_apply', true) = 'on' then 'vexere' when current_setting('app.nhap_lich', true) = 'on' then 'schedule_import' else 'dispatch' end);
   end if;
   return new;
 end;

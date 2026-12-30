@@ -160,17 +160,21 @@ async function persistCancelledCheckpoint(
   runId: string,
   commitSha: string,
   depth: ScanDepth,
-) {
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!/^[0-9a-f]{40}$/i.test(commitSha)) return { ok: false, reason: "missing_commit_sha" };
+  const { data: existing, error: readError } = await service.from("platform_self_heal_scan_checkpoints")
+    .select("planned_files,processed_paths,failed_paths,findings").eq("run_id", runId).maybeSingle();
+  if (readError) return { ok: false, reason: "checkpoint_read_failed" };
   try {
-    if (!/^[0-9a-f]{40}$/i.test(commitSha)) return;
-    const { data: existing } = await service.from("platform_self_heal_scan_checkpoints")
-      .select("planned_files,processed_paths,failed_paths,findings").eq("run_id", runId).maybeSingle();
     await persistScanCheckpoint(
       service, runId, commitSha, depth, "cancelled",
       existing?.planned_files ?? 0, existing?.processed_paths ?? [],
       existing?.failed_paths ?? [], existing?.findings ?? [], "cancelled_by_admin",
     );
-  } catch { /* best-effort */ }
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "checkpoint_write_failed" };
+  }
 }
 
 async function runRepositoryScan(depth: ScanDepth, ctx: ScanContext) {
@@ -2006,8 +2010,7 @@ async function handleRequest(req: Request) {
     const cancelDepth: ScanDepth = cancelDetails.scan_depth === "deep" ? "deep" : "quick";
     const storedScan = (cancelDetails.scan ?? cancelDetails.scan_progress) as { commit_sha?: unknown } | undefined;
     const cancelCommitSha = typeof storedScan?.commit_sha === "string" ? storedScan.commit_sha : "";
-    await persistCancelledCheckpoint(service, runId, cancelCommitSha, cancelDepth);
-    const { error: cancelWriteError } = await service.from("platform_self_heal_runs").update({
+    const { data: cancelled, error: cancelWriteError } = await service.from("platform_self_heal_runs").update({
       status: "cancelled",
       details: {
         ...cancelDetails,
@@ -2016,9 +2019,22 @@ async function handleRequest(req: Request) {
         scan_updated_at: new Date().toISOString(), scan_finished_at: new Date().toISOString(),
         cancel_reason: "scan_cancel", cancel_message: "Lượt quét đã bị hủy bởi Super Admin.",
       },
-    }).eq("id", runId);
+    }).eq("id", runId).in("status", ["queued", "dispatching", "running"]).select("id,status").maybeSingle();
     if (cancelWriteError) return json(500, { error: "Không ghi được trạng thái hủy lượt quét; hãy thử lại." });
-    return json(200, { status: "cancelled", scan_state: "cancelled", run_id: runId });
+    if (!cancelled) {
+      const { data: latest, error: latestError } = await service.from("platform_self_heal_runs")
+        .select("status").eq("id", runId).maybeSingle();
+      if (latestError || !latest) return json(502, { error: "Không xác minh được trạng thái cuối của lượt quét." });
+      if (latest.status === "cancelled") return json(200, { status: "cancelled", scan_state: "cancelled", run_id: runId });
+      return json(409, { error: "Lượt quét đã kết thúc trước khi yêu cầu hủy được ghi nhận.", status: latest.status });
+    }
+    const checkpoint = await persistCancelledCheckpoint(service, runId, cancelCommitSha, cancelDepth);
+    if (!checkpoint.ok) {
+      return json(502, { status: cancelled.status, scan_state: "cancelled", run_id: runId,
+        checkpoint_persisted: false, checkpoint_error: checkpoint.reason,
+        error: "Lượt quét đã được hủy trong DB nhưng chưa lưu được checkpoint hủy; cần kiểm tra/đối soát checkpoint." });
+    }
+    return json(200, { status: cancelled.status, scan_state: "cancelled", run_id: runId, checkpoint_persisted: true });
   }
 
   const { data: run, error: runError } = await service

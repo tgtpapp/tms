@@ -582,8 +582,9 @@ AUTO`;
   assert.equal(args.p_adds[0].depart_time, '07:00');
   assert.equal(result.loi.length, 0, result.loi.join(' | '));
   assert.equal(result.can_sua.length, 0);
-  assert.deepEqual(db.state.crew, []);
-  console.log('ok - H11: gỡ lái cũ theo nguồn và vẫn thêm chuyến mới');
+  assert.deepEqual(db.state.crew.filter((member) => member.trip_id === 't6'), [], 'phải gỡ lái cũ khỏi chuyến 06:00 không có lái theo Vexere');
+  assert.deepEqual(db.state.crew.filter((member) => member.trip_id === 'new-07:00'), [{ trip_id: 'new-07:00', staff_id: 's2', role: 'lai_xe_1' }], 'phải giữ lái Vexere của chuyến mới 07:00');
+  console.log('ok - H11: gỡ lái cũ nhưng giữ phân công của chuyến mới');
 }
 
 // H12. Mất phản hồi sau commit không được báo rằng giao dịch đã rollback.

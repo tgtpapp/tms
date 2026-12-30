@@ -41,24 +41,10 @@ select is(
   public.platform_self_heal_slot_release_all('emergency_stop_after_claims') > 0,
   true, 'Release-all thu hồi slot khi Stop');
 
--- ---------------------------------------------------- Sweep TTL + nhả slot chết
-reset role;
-update public.platform_self_heal_settings set stop_requested = false where id = true;
-set local role service_role;
-select is(
-  public.platform_self_heal_slot_claim('opencode', 'task-scope-backdated', 1::smallint),
-  'claimed', 'Claim lại sau khi tắt stop');
-reset role;
-update public.platform_self_heal_slots
-  set claimed_at = now() - interval '2 hours'
-  where released_at is null;
-set local role service_role;
-select is(
-  public.platform_self_heal_slot_sweep(75) >= 1,
-  true, 'Sweep TTL nhả slot đã chết (quá 75 phút)');
-select is(
-  public.platform_self_heal_slot_claim('opencode', 'task-scope-after-sweep', 1::smallint),
-  'claimed', 'Sau sweep, scope có thể claim lại (crash không chặn vĩnh viễn)');
+-- ---------------------------------------------------- Blind TTL sweep removed
+select ok(
+  to_regprocedure('public.platform_self_heal_slot_sweep(integer)') is null,
+  'Không còn RPC TTL-only có thể nhả slot khi GitHub worker vẫn active');
 
 -- --------------------------------------------- Kind branch độc lập hạn mức riêng
 select is(public.platform_self_heal_slot_claim('branch', 'ai/branch-1', 2::smallint), 'claimed', 'Branch claim 1/2');

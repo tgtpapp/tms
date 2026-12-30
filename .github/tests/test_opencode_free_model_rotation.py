@@ -92,6 +92,28 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                         MODULE.run_rotation(task, popen=fake_popen)
             self.assertEqual(len(calls), len(MODULE.FREE_MODEL_PRIORITY))
 
+    def test_exit_zero_quota_envelope_continues_rotation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            calls, processes = [], [Mock(), Mock()]
+            processes[0].returncode = 0
+            processes[0].communicate.return_value = ('{"error":"429 quota exceeded"}', None)
+            processes[1].returncode = 0
+            processes[1].communicate.return_value = ("patch created", None)
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                return processes[len(calls) - 1]
+
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+                with unittest.mock.patch.object(
+                    MODULE, "_workspace_fingerprint", side_effect=["base", "base", "new"]
+                ):
+                    with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
+                        self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+            self.assertEqual(len(calls), 2)
+            self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
+
     def test_authentication_error_stops_without_trying_other_models(self):
         with tempfile.TemporaryDirectory() as directory:
             task = self.task_file(directory)

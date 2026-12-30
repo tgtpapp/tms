@@ -718,19 +718,28 @@ select ok(
   'Người dùng đã xác thực được gọi RPC nhập lịch nguyên tử'
 );
 select ok(
-  position('public.import_schedule(p_rows, p_src, coalesce(p_scope' in
+  position('public.import_schedule(' in
+    pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)) > 0
+  and position('app.vexere_authoritative_sync' in
     pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)) > 0,
-  'RPC nguyên tử gọi đúng overload import_schedule ba tham số'
+  'RPC nguyên tử gọi đúng overload import_schedule và bật context nguồn Vexere trong transaction'
 );
 select ok(
-  position('public.reopen_trip(v_trip_id)' in
-    pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)) > 0
+  position('perform public.reopen_trip(v_trip_id)' in lower(
+    pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)
+  )) = 0
+  and position('set status = ''mo''' in lower(
+    pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)
+  )) > 0
+  and position('set active = false' in lower(
+    pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)
+  )) > 0
   and position('set status = ''huy''' in lower(
     pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)
   )) > 0
   and position('public.cancel_trip(' in
     pg_catalog.pg_get_functiondef('public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure)) = 0,
-  'Khôi phục và hủy mềm trong cùng RPC, không gọi hàm hủy vốn từ chối chuyến có vé'
+  'Mở lại/hủy mềm trong cùng RPC, giữ lịch sử tổ lái và không gọi hàm hủy cũ'
 );
 
 -- ---------------------------------------------------------------- 12) M03 manual import creates master data + trips in the same transaction.

@@ -254,7 +254,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     const sameAssignment = trips.filter((t) => t.status === "mo" && t.route_id === route.id && t.direction === route.dir && !matched.has(t.id) && !!v && !!e && t.vehicle_id === v.id && lai1(t.id) === e.id);
     const assignmentMatches = sameAssignment.length ? sameAssignment : trips.filter((t) => t.status === "mo" && t.route_id === route.id && t.direction === route.dir && !matched.has(t.id) && ((!!v && t.vehicle_id === v.id) || (!!e && lai1(t.id) === e.id)));
     if (mo) {
-      if (assignmentMatches.some((t) => t.id !== mo.id)) throw new Error(`${label}: giờ khớp một chuyến nhưng xe/lái lại khớp chuyến khác; định danh mơ hồ, dừng toàn bộ ngày.`);
+      if (sameAssignment.some((t) => t.id !== mo.id)) throw new Error(`${label}: giờ khớp một chuyến nhưng xe/lái lại khớp chuyến khác; định danh mơ hồ, dừng toàn bộ ngày.`);
       matched.add(mo.id);
       hits.push({ trip: mo, veh: v?.id ?? null, drv: e?.id ?? null, time: it.gio, label });
       continue;

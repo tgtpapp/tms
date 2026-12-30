@@ -13,6 +13,7 @@
 - Trước khi áp dụng snapshot, gỡ phân công xe/lái/phụ xe cũ của các chuyến thuộc batch; sau đó áp dụng phân công mới đúng như snapshot. Với thay đổi giữa nhiều chuyến, xử lý theo hai pha (clear assignments for batch → apply source assignments) để không phụ thuộc thứ tự dòng.
 - Áp dụng cho chuyến mới, chuyến qua giờ/đổi giờ, chuyến tăng cường, chuyến hủy, chuyến mở lại và các chuyến đổi xe/lái. Nếu Vexere hủy chuyến hoặc bỏ phân công, TMS phản ánh đúng trạng thái/phân công nguồn nhưng giữ bản ghi và lịch sử.
 - Xung đột trùng xe/lái/chồng giờ chỉ là cảnh báo/audit; không được làm fail một dòng hoặc rollback lịch hợp lệ từ Vexere. Không tự gỡ phân công của chuyến khác ngoài quyết định có trong snapshot Vexere.
+- PostgreSQL không được giữ exclusion constraint vô điều kiện chặn phân công trùng giờ từ Vexere. Thay bằng trigger có advisory lock: điều phối thủ công vẫn bị chặn khi chồng giờ; giao dịch `sync_vexere_day` đã xác minh được ghi đúng nguồn và tạo cảnh báo, không gỡ chuyến khác.
 - Giải phóng phân công tạm thời để hoán đổi batch không phải thay đổi nghiệp vụ và không được tạo lịch sử loại bỏ giả. Chỉ ghi lịch sử phân công cũ khi dòng mới đã áp dụng thành công; dòng thất bại phải phục hồi nguyên trạng mà không thêm sự kiện lịch sử sai.
 - Chỉ snapshot không xác minh được, định danh mơ hồ, sai định dạng hoặc vi phạm tenant/security boundary mới được chặn. Không dùng kiểm tra xung đột điều hành để giả dạng lỗi dữ liệu.
 - Vé, ghế, hành khách, thanh toán, công nợ, phiếu gửi, ledger và lịch sử phải được bảo toàn tuyệt đối.

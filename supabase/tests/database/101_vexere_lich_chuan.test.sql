@@ -1138,7 +1138,9 @@ select throws_ok($test$select public.import_schedule_atomic_auto(
     'route_id', (select v from t.ids where k = 'R'),
     'direction', 'di',
     'vehicle_id', (select v from t.ids where k = 'X1'),
-    'driver1', (select v from t.ids where k = 'D1')
+    'driver1', (select v from t.ids where k = 'D1'),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T16'))
   ), jsonb_build_object(
     'trip_id', '88888888-8888-8888-8888-888888888881'::uuid,
     'route_id', (select v from t.ids where k = 'R'),
@@ -1164,7 +1166,9 @@ select throws_ok($test$select public.import_schedule_atomic_auto(
     'route_id', (select v from t.ids where k = 'R'),
     'direction', 've',
     'vehicle_id', (select v from t.ids where k = 'X1'),
-    'driver1', (select v from t.ids where k = 'D1')
+    'driver1', (select v from t.ids where k = 'D1'),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T16'))
   )),
   'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[], '{}'::uuid[], '{}'::uuid[], null,
   '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb

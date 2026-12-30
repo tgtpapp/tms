@@ -465,3 +465,23 @@ NOT RUN, không được báo PASS giả.
 - **FAIL:** còn lỗi có thể sửa trong phạm vi được cấp; phải tiếp tục vòng lặp.
 
 Hợp đồng máy đọc được nằm tại .github/scripts/test-env/lib/policy.mjs (REPAIR_LOOP). doctor phải hiển thị chu trình và quy tắc; kiểm thử policy phải thất bại nếu hợp đồng hoặc tài liệu vòng lặp bị thiếu.
+
+
+---
+
+## 13. Máy kiểm thử Windows tại văn phòng (D:\\TMS)
+
+Máy Windows chỉ có thể làm self-hosted runner khi đang bật và runner service đang online. Khi máy tắt, GitHub không thể khởi động Docker/Supabase trên máy đó; job nhắm tới runner này sẽ chờ cho tới khi runner online hoặc hết timeout. Vì vậy workflow Ubuntu-hosted hiện tại vẫn là đường chạy dự phòng độc lập.
+
+Trước khi cài runner hoặc chạy full-stack, mở PowerShell và chạy kiểm tra chỉ đọc:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\\.github\\scripts\\test-env\\windows-preflight.ps1
+```
+
+Script chỉ kiểm tra Windows build, RAM, ảo hóa, Node, Git/Bash, Docker daemon, WSL và các công cụ Supabase/Deno/psql. Script không cài phần mềm, không bật Windows Features, không thay đổi dịch vụ, không đọc secret và không đụng dữ liệu.
+
+Điều kiện Docker Desktop hiện hành: Windows 10 22H2 build 19045+ hoặc Windows 11 23H2 build 22631+, WSL 2.1.5+ (nếu dùng WSL 2 backend), CPU 64-bit có SLAT, bật ảo hóa firmware và tối thiểu 8 GB RAM. Với Supabase local, nên có RAM dư hơn mức tối thiểu. Windows 10 build 18363 (1909) không đạt điều kiện này; không đăng ký làm full-stack runner trước khi nâng cấp hệ điều hành và kiểm tra lại.
+
+**Không tự động chuyển workflow hiện tại sang self-hosted.** Chỉ bổ sung runner sau khi preflight PASS trên máy thật và chủ đầu tư xác nhận máy có thể bật đủ thời gian cần thiết. GitHub-hosted Ubuntu vẫn giữ nguyên cho DB/E2E và làm fallback khi máy văn phòng tắt.

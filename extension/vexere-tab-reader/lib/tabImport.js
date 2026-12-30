@@ -172,7 +172,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   if (tuyChon.requireDateMatch && P.ngay !== today && tuyChon.verifiedDate !== today) throw new Error(`Kh\xF4ng x\xE1c minh \u0111\u01B0\u1EE3c ng\xE0y tr\xEAn snapshot VeXeRe; ng\xE0y y\xEAu c\u1EA7u ${today}. D\u1EEBng tr\u01B0\u1EDBc khi ghi TMS.`);
   const ngay = P.ngay || today;
   if (P.ngay && P.ngay !== today) throw new Error(`Ng\xE0y Vexere ${P.ngay} kh\xF4ng kh\u1EDBp ng\xE0y y\xEAu c\u1EA7u ${today}.`);
-  const out = { ngay, khong_huy: true, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
+  const out = { ngay, khong_huy: true, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], canh_bao: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
   const [routes, trips, vehicles, staff] = await Promise.all([
     db.select("routes", "id, name, name_ve", { is_active: true }),
@@ -410,6 +410,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       if (!assigned.ok) throw new Error(`RPC tr\u1EA3 v\u1EC1 d\xF2ng x\u1EBFp xe/l\xE1i l\u1ED7i: ${assigned.error ?? assigned.trip_id}`);
       const p = rows.find((a) => a.trip_id === assigned.trip_id);
       const planRow = plan.find((a) => a.trip_id === assigned.trip_id);
+      if (assigned.warnings?.length) out.canh_bao.push(`${planRow?.label ?? assigned.trip_id}: ${assigned.warnings.join('; ')}`);
       if (planRow?.timeChanged) out.doi_gio++;
       if (p?.kind === "hit" && planRow) {
         if (planRow.overwrite) out.cap_nhat++;

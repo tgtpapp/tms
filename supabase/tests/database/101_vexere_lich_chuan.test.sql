@@ -1348,9 +1348,11 @@ select throws_ok($test$select public.sync_vexere_day_scoped(
     'driver1', (select v from t.ids where k = 'D1'),
     'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T21')),
     'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T21'))
-  )), '{}'::uuid[], current_setting('app.test_vexere_scope')::jsonb
-)$test$, 'P0002', 'Danh tính chuyến Vexere không khớp tenant/ngày/tuyến/chiều/giờ TMS',
-  'Extension sync RPC rejects a trip whose source direction differs from the stored trip');
+  )), '{}'::uuid[], jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'), 'direction', 'di'
+  ))
+)$test$, 'P0002', 'Dòng phân công Vexere nằm ngoài phạm vi tuyến/chiều đã xác minh',
+  'Scoped sync RPC rejects a trip outside the exact source route-direction snapshot');
 reset role;
 update public.routes set is_active = false where id = (select v from t.ids where k = 'R');
 set local role authenticated;

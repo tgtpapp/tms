@@ -1044,5 +1044,33 @@ select is((select count(*)::int from public.seat_inventory
            where trip_id = (select v from t.ids where k = 'T6') and status = 'giu' and seat_label = 'A1'),
   1, 'Soft-cancel không xóa vé giữ chỗ hoặc đổi nhãn ghế');
 
+-- ---------------------------------------------------------------- 17) Manual import RPC cũng cho phép áp lịch nguồn rồi Hủy tường minh trong một transaction.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format('select public.reopen_trip(%L::uuid)',
+  (select v from t.ids where k = 'T6')), 'Mở lại chuyến để kiểm tra manual atomic RPC');
+select lives_ok(format(
+  'select public.import_schedule_atomic(%L::jsonb, %L, %L::uuid[], %L::uuid[], %L::uuid[], %L)',
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T6'),
+    'vehicle_id', null,
+    'driver1', null,
+    'depart_at', '2026-12-05T10:00:00+07:00',
+    'arrive_at', '2026-12-05T12:00:00+07:00',
+    'cancel_after_assignment', true
+  )),
+  'Vexere',
+  '{}'::uuid[],
+  '{}'::uuid[],
+  array[(select v from t.ids where k = 'T6')]::uuid[],
+  'Hủy theo Vexere'
+), 'Manual atomic RPC áp lịch trước rồi Hủy mềm');
+reset role;
+select is((select status from public.trips where id = (select v from t.ids where k = 'T6')),
+  'huy'::text, 'Manual atomic RPC giữ trạng thái Hủy nguồn');
+select is((select count(*)::int from public.seat_inventory
+           where trip_id = (select v from t.ids where k = 'T6') and status = 'giu' and seat_label = 'A1'),
+  1, 'Manual atomic RPC không xóa vé/ghế khi Hủy');
+
 select * from finish();
 rollback;

@@ -115,7 +115,7 @@ set request.jwt.claims = '{"sub":"$OWNER_ID","role":"authenticated"}';
 select public.import_schedule_atomic_auto(
   '[{"trip_id":"$TRIP_ID","route_id":"$ROUTE_ID","direction":"di","vehicle_id":"$VEHICLE_NEW","driver1":null}]'::jsonb,
   'Vexere concurrent race test',
-  '{}'::uuid[],
+  array['$ROUTE_ID'::uuid],
   '{}'::uuid[], '{}'::uuid[], null,
   '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb
 );

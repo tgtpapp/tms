@@ -204,9 +204,8 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   };
   const findEmp = (n) => {
     if (!n) return null;
-    const c = staff.filter((s) => norm(s.full_name) === norm(n));
-    const drivers = c.filter((s) => s.position === "lai_xe");
-    return drivers.length === 1 ? drivers[0] : null;
+    const matches = staff.filter((s) => norm(s.full_name) === norm(n));
+    return matches.length === 1 ? matches[0] : null;
   };
   const lai1 = (tripId) => crew.find((c) => c.trip_id === tripId)?.staff_id ?? null;
   const routeName = (routeId, d) => dirName(routes.find((x) => x.id === routeId), d);

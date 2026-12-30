@@ -897,6 +897,9 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
         if (candidates.length >= maxConcurrentBranches) break;
       }
     }
+    if (page === 5 && branches.length === 100 && candidates.length < maxConcurrentBranches) {
+      return json(502, { error: "Danh sách nhánh vượt giới hạn quét an toàn 500 nhánh; từ chối kết luận không có CI lỗi (fail-closed)." });
+    }
     if (branches.length < 100) break;
   }
 

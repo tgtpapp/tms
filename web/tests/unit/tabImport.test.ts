@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchesVexereCrewSnapshot } from '../../src/lib/tabImport.ts';
+import { matchesVexereCrewSnapshot } from '../../src/lib/vexereCrewParity.ts';
 
 test('Vexere không phân công lái: phải xóa toàn bộ tổ lái cũ', () => {
   assert.equal(matchesVexereCrewSnapshot([], null), true);

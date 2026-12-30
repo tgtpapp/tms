@@ -49,13 +49,14 @@ begin
   delete from nhap_lich_cu where true;   -- PostgREST bật safeupdate: DELETE phải có WHERE
   insert into nhap_lich_cu
   select t.id, t.vehicle_id,
-         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_1'),
-         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_2'),
-         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'phu_xe')
+         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_1' and c.active),
+         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_2' and c.active),
+         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'phu_xe' and c.active)
   from public.trips t where t.tenant_id = v_tid and t.id = any(v_ids);
   -- làm trống xe + lái xe 1 của cả lô trước (đổi tài giữa các chuyến không bị chồng giờ)
   update public.trips set vehicle_id = null where tenant_id = v_tid and id = any(v_ids) and vehicle_id is not null;
-  delete from public.trip_crew where tenant_id = v_tid and trip_id = any(v_ids) and role = 'lai_xe_1';
+  update public.trip_crew set active = false
+   where tenant_id = v_tid and trip_id = any(v_ids) and role = 'lai_xe_1' and active;
   for x in select (e ->> 'trip_id')::uuid trip_id, nullif(e ->> 'vehicle_id', '')::uuid vehicle_id, nullif(e ->> 'driver1', '')::uuid driver1,
                    nullif(e ->> 'depart_at', '')::timestamptz depart_at, nullif(e ->> 'arrive_at', '')::timestamptz arrive_at
            from jsonb_array_elements(p_rows) e loop
@@ -76,8 +77,9 @@ begin
             and tstzrange(depart_at, arrive_at) && tstzrange(v_t.depart_at, v_t.arrive_at);
         end if;
         if x.driver1 is not null then
-          delete from public.trip_crew c using public.trips t
-          where c.tenant_id = v_tid and c.role = 'lai_xe_1' and c.staff_id = x.driver1
+          update public.trip_crew c set active = false
+          from public.trips t
+          where c.tenant_id = v_tid and c.role = 'lai_xe_1' and c.staff_id = x.driver1 and c.active
             and t.tenant_id = c.tenant_id and t.id = c.trip_id
             and t.status = 'mo' and t.departed_at is null and t.id <> all(v_ids) and t.route_id = any(v_scope)
             and tstzrange(t.depart_at, t.arrive_at) && tstzrange(v_t.depart_at, v_t.arrive_at);
@@ -101,9 +103,11 @@ begin
       -- trả lại lịch cũ của chuyến này (nếu được)
       begin
         update public.trips set vehicle_id = v_old.vehicle_id where tenant_id = v_tid and id = x.trip_id;
-        insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during)
-        select v_tid, t.id, 'lai_xe_1', v_old.d1, tstzrange(t.depart_at, t.arrive_at) from public.trips t
-        where v_old.d1 is not null and t.tenant_id = v_tid and t.id = x.trip_id;
+        insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
+        select v_tid, t.id, 'lai_xe_1', v_old.d1, tstzrange(t.depart_at, t.arrive_at), true from public.trips t
+        where v_old.d1 is not null and t.tenant_id = v_tid and t.id = x.trip_id
+        on conflict (tenant_id, trip_id, role) do update
+          set staff_id = excluded.staff_id, during = excluded.during, active = true;
       exception when others then null;
       end;
     end;

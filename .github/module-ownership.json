@@ -54,7 +54,9 @@
         "web/src/lib/kmImport.ts",
         "supabase/tests/database/05_loai_xe_so_do_ghe.test.sql",
         "supabase/tests/database/06_xe_giay_to.test.sql",
-        "supabase/tests/database/24_ly_lich_phuong_tien.test.sql"
+        "supabase/tests/database/24_ly_lich_phuong_tien.test.sql",
+        "supabase/migrations/20270113130000_manual_schedule_import_reject_unsaved_assignment.sql",
+        "supabase/migrations/20270115160000_vexere_departed_trip_state_authority.sql"
       ]
     },
     {
@@ -760,7 +762,9 @@
         "supabase/tests/database/15_nhap_du_lieu_cu.test.sql",
         "supabase/tests/database/48_chuyen_du_lieu_cu.test.sql",
         "web/tests/unit/tabImport.test.ts",
-        "web/src/lib/vexereCrewParity.ts"
+        "web/src/lib/vexereCrewParity.ts",
+        "supabase/migrations/20270113130000_manual_schedule_import_reject_unsaved_assignment.sql",
+        "supabase/migrations/20270115160000_vexere_departed_trip_state_authority.sql"
       ]
     },
     {

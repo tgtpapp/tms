@@ -555,7 +555,22 @@ select is((select staff_id from public.trip_crew where trip_id = (select v from 
   (select v from t.ids where k = 'D2'), 'T20 nhận lái D2 sau khi giải phóng toàn batch');
 select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'T20')
   and role in ('lai_xe_2', 'phu_xe') and active), 0,
-  'Vexere không gửi lái phụ/phụ xe: gỡ phân công cũ nhưng giữ lịch sử');
+  'Vexere không gửi lái phụ/phụ xe: gỡ phân công đang hoạt động');
+select ok(exists (select 1 from public.trip_crew_history
+  where tenant_id = (select v from t.ids where k = 'A')
+    and trip_id = (select v from t.ids where k = 'T20')
+    and role = 'lai_xe_1' and staff_id = (select v from t.ids where k = 'D1')),
+  'Lịch sử lái chính cũ được lưu khi Vexere thay tài');
+select ok(exists (select 1 from public.trip_crew_history
+  where tenant_id = (select v from t.ids where k = 'A')
+    and trip_id = (select v from t.ids where k = 'T20')
+    and role = 'lai_xe_2' and staff_id = (select v from t.ids where k = 'D3')),
+  'Lịch sử lái phụ được lưu khi Vexere không còn gửi vai trò này');
+select ok(exists (select 1 from public.trip_crew_history
+  where tenant_id = (select v from t.ids where k = 'A')
+    and trip_id = (select v from t.ids where k = 'T20')
+    and role = 'phu_xe' and staff_id = (select v from t.ids where k = 'P1')),
+  'Lịch sử phụ xe được lưu khi Vexere không còn gửi vai trò này');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
   (select v from t.ids where k = 'X1'), 'T21 nhận xe X1 sau khi giải phóng toàn batch');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
@@ -602,30 +617,46 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D1'), 'Rollback giữa batch giữ lái cũ T21');
 
--- T21 ở ngoài batch. Không được gỡ xe hoặc lái của T21 để xếp T20.
+-- T21 ngoài batch giữ nguyên phân công. Vexere vẫn được áp dụng T20;
+-- xung đột được ghi nhận, không được chặn snapshot hoặc tự gỡ T21.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select throws_ok(format(
+select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'),
     'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D2'))), '{}'::uuid[]
-), '23514', null, 'Không dùng xe đang được phân công ngoài batch');
-select throws_ok(format(
+), 'Vexere vẫn gán xe đang được chuyến ngoài batch sử dụng');
+reset role;
+select ok(exists (select 1 from public.vexere_assignment_conflicts
+  where tenant_id = (select v from t.ids where k = 'A')
+    and source_trip_id = (select v from t.ids where k = 'T20')
+    and conflicting_trip_id = (select v from t.ids where k = 'T21')
+    and conflict_type = 'vehicle' and resolved_at is null),
+  'Xung đột xe được ghi cảnh báo, không sửa chuyến ngoài batch');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'),
     'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D1'))), '{}'::uuid[]
-), '23514', null, 'Không dùng tài xế đang được phân công ngoài batch');
+), 'Vexere vẫn gán lái đang được chuyến ngoài batch sử dụng');
 reset role;
+select ok(exists (select 1 from public.vexere_assignment_conflicts
+  where tenant_id = (select v from t.ids where k = 'A')
+    and source_trip_id = (select v from t.ids where k = 'T20')
+    and conflicting_trip_id = (select v from t.ids where k = 'T21')
+    and conflict_type = 'driver' and resolved_at is null),
+  'Xung đột lái được ghi cảnh báo, không sửa chuyến ngoài batch');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
-  (select v from t.ids where k = 'X1'), 'Chuyến ngoài batch vẫn giữ xe sau hai xung đột');
+  (select v from t.ids where k = 'X1'), 'Chuyến ngoài batch giữ nguyên xe sau xung đột');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
-  (select v from t.ids where k = 'D1'), 'Chuyến ngoài batch vẫn giữ lái sau hai xung đột');
+  (select v from t.ids where k = 'D1'), 'Chuyến ngoài batch giữ nguyên lái sau xung đột');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T20')),
-  (select v from t.ids where k = 'X2'), 'Chuyến trong batch giữ xe sau hai xung đột');
+  (select v from t.ids where k = 'X2'), 'Chuyến trong batch nhận xe Vexere mới nhất');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
-  (select v from t.ids where k = 'D2'), 'Chuyến trong batch giữ lái sau hai xung đột');
+  (select v from t.ids where k = 'D1'), 'Chuyến trong batch nhận lái Vexere mới nhất');
 
 -- Hoán đổi riêng xe, sau đó hoán đổi riêng lái: mỗi thao tác giữ nguyên
 -- phân công còn lại và được kiểm tra bằng cách đọc lại dữ liệu đã ghi.

@@ -36,6 +36,8 @@ test("GitHub workflow pagination không được tạo bằng chứng thiếu ru
     "kết quả phân trang không đầy đủ không được dùng để giải phóng slot do không thấy run");
   assert.match(sweep, /typeof payload\.total_count !== "number"/,
     "thiếu total_count ở trang cuối đầy cũng phải fail-closed");
+  assert.ok(sweep.includes("payload.total_count !== opencodeRuns.length + pageRuns.length"),
+    "số lượng trả về phải khớp total_count chính xác");
   assert.match(sweep, /if \(!githubReadable\) return/,
     "không được sweep slot khi thiếu bằng chứng GitHub");
   assert.doesNotMatch(sweep, /platform_self_heal_slot_sweep/,

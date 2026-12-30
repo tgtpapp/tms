@@ -518,6 +518,18 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             }
           }
         }
+        if (reopenIds.length) {
+          const reopened = await supabase.from('trips').select('id, status').in('id', reopenIds);
+          if (reopened.error) throw new Error('Không đọc xác nhận được trạng thái mở lại chuyến: ' + reopened.error.message);
+          const reopenedIds = new Set((reopened.data ?? []).filter((t) => t.status === 'mo').map((t) => t.id));
+          if (reopenIds.some((id) => !reopenedIds.has(id))) throw new Error('TMS chưa xác nhận đầy đủ các chuyến mở lại theo Vexere');
+        }
+        if (newTrips.length) {
+          const created = await supabase.from('trips').select('id, status').in('id', newTrips.map((t) => t.id));
+          if (created.error) throw new Error('Không đọc xác nhận được chuyến mới Vexere: ' + created.error.message);
+          const createdIds = new Set((created.data ?? []).filter((t) => t.status === 'mo').map((t) => t.id));
+          if (newTrips.some((t) => !createdIds.has(t.id))) throw new Error('TMS chưa xác nhận đầy đủ các chuyến mới theo Vexere');
+        }
         if (cancelIds.length) {
           const cancelled = await supabase.from('trips').select('id, status').in('id', cancelIds);
           if (cancelled.error) throw new Error('Không đọc xác nhận được trạng thái hủy chuyến: ' + cancelled.error.message);

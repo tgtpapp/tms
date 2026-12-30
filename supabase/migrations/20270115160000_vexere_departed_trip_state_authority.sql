@@ -77,6 +77,7 @@ begin
       vehicle_id uuid, driver1 uuid, note text
     )
     where a.route_id is null
+       or a.direction is null
        or a.direction not in ('di', 've')
        or nullif(trim(a.depart_time), '') is null
   ) then
@@ -238,7 +239,7 @@ begin
       raise exception 'Tuyến nguồn Vexere không thuộc nhà xe hiện tại' using errcode = 'P0002';
     end if;
     v_min := app.route_minutes(v_tid, x.route_id);
-    if v_min <= 0 then
+    if coalesce(v_min, 0) <= 0 then
       raise exception 'Tuyến Vexere chưa có thời lượng cấu hình để tạo giờ đến' using errcode = '22023';
     end if;
     v_tz := app.tenant_tz(v_tid);

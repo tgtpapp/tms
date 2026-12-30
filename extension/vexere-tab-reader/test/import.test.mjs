@@ -380,11 +380,10 @@ console.log('Hoàn tất nhóm kiểm thử import cơ bản.');
 {
   const cancelledHidden = ['Biên Hòa - Vũng Tàu', 'Ghế ngồi 14 chỗ', '-', 'Ẩn các chuyến trước', '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)'].join('\n');
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', null)] });
-  const r = await importNewTrips(cancelledHidden, db, '2026-12-05');
+  await assert.rejects(() => importNewTrips(cancelledHidden, db, '2026-12-05'), /chỉ đọc được 0 dòng Hủy/i);
   assert.equal(callsOf(db, 'sync_vexere_day').length, 0);
   assert.equal(db.state.trips[0].status, 'mo');
-  assert.equal(r.huy.length, 0);
-  console.log('ok - R2: không suy đoán ID của chuyến Hủy bị ẩn');
+  console.log('ok - R2: Huy bị ẩn không định danh được thì chặn toàn bộ snapshot');
 }
 
 // U. Ghi lịch/xếp xe lỗi: không hủy chuyến cũ vì snapshot chưa được áp dụng đầy đủ.

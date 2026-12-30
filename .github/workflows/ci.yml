@@ -93,9 +93,11 @@ jobs:
             # Tag/release runs have no event.before baseline; classify the tagged
             # commit against its parent instead of failing closed unconditionally.
             base="$(git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)"
-          elif [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref }}" != "refs/heads/main" ]; then
+          elif [ "${{ github.event_name }}" != "push" ]; then
             base=""
           else
+            # Mọi branch push đều có event.before; dùng baseline của chính nhánh đó.
+            # Nhánh mới/force-created có zero SHA sẽ fail-closed bên dưới nếu không có parent hợp lệ.
             base="${{ github.event.before }}"
           fi
           # A missing manual baseline may use the previous commit; an explicitly supplied

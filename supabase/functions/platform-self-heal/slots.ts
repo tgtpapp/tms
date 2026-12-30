@@ -11,8 +11,8 @@ import { OPENCODE_RUN_TITLE_PREFIX, type WorkflowRunLite } from "./opencode-task
 export type SlotKind = "opencode" | "branch";
 export type SlotClaimOutcome = "claimed" | "duplicate" | "at_capacity" | "stopped" | "unavailable";
 
-// TTL phải lớn hơn timeout workflow lớn nhất (worker tự sửa 45 phút, OpenCode 55 phút)
-// để một slot "chết" không bao giờ thuộc về run còn chạy thật.
+// TTL chỉ là fallback sau khi GitHub đã đọc đầy đủ và xác nhận không còn worker active;
+// concurrency group có thể giữ workflow queued lâu hơn timeout job.
 export const SLOT_TTL_MINUTES = 75;
 // Độ trễ chấp nhận được giữa lúc claim và khi GitHub hiển thị run tương ứng.
 export const SLOT_NO_RUN_GRACE_MINUTES = 15;

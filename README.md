@@ -79,6 +79,7 @@ Quy tắc đang áp dụng: chu kỳ mặc định của app là 10.000 km / 3 t
 | `supabase/migrations/` | Cấu trúc database, chỉ thêm mới (`YYYYMMDDHHMMSS_mo_ta.sql`) |
 | `supabase/functions/` | Edge Functions (xem bảng bên dưới) |
 | `supabase/tests/` | Kiểm thử database (pgTAP), đơn vị (Deno), đầu-cuối |
+| `web/public/assets/icon-pack-artwork/` | Bộ icon AI: 50 ảnh gốc 1024 px + 640 SVG gốc + 3200 PNG (xem [bên dưới](#bộ-icon-ai-10-phong-cách)) |
 | `docs/` | Tài liệu thiết kế và lộ trình |
 | `scripts/` | Cập nhật giá dầu, chẩn đoán AI |
 | `tools/may-ca-nhan/` | Bộ chạy hệ thống dự phòng trên máy Windows |
@@ -163,6 +164,69 @@ Nhánh phụ chỉ chạy kiểm tra, không đưa lên bản chạy thật.
 | `tep` | Tệp của nhà xe (ảnh giấy tờ, chữ ký, logo…) |
 | `youtube` | Tìm video cho mục Giải trí |
 | `zalo` | Kết nối Zalo OA, gửi tin ZNS |
+
+## Bộ icon AI (10 phong cách)
+
+Toàn bộ artwork nằm trong repo, không phụ thuộc dịch vụ ngoài.
+
+### Ảnh gốc 1024 px — 10 thư mục × 5 icon
+
+`web/public/assets/icon-pack-artwork/original/<mã-bộ>/` chứa đúng 5 tệp PNG 1024×1024, RGBA, nền trong suốt:
+
+| Tệp | Ý nghĩa | Glyph trong code |
+| --- | --- | --- |
+| `home.png` | Trang chủ | `home` |
+| `ticket.png` | Vé | `ticket` |
+| `bus.png` | Xe khách | `bus` |
+| `analytics.png` | Báo cáo | `chart` |
+| `settings.png` | Cài đặt | `settings` |
+
+Mười thư mục: `ai-outline`, `ai-solid`, `ai-3d-realistic`, `ai-glassy-pastel`, `ai-chrome-3d`,
+`ai-holographic`, `ai-liquid-glass`, `ai-sculpted-ceramic`, `ai-iridescent-titanium`, `ai-soft-clay-3d`.
+
+### Tệp vector và bản raster theo cỡ
+
+| Đường dẫn | Nội dung |
+| --- | --- |
+| `svg/<bộ>/<glyph>.svg` | 640 tệp SVG gốc, lưới 24×24, nền trong suốt (nguồn của mọi bản raster) |
+| `png/{24,48,64,128,256}/<bộ>/<glyph>.png` | 3200 ảnh PNG xuất từ SVG |
+| `original/<bộ>/{home,ticket,bus,analytics,settings}.png` | 50 ảnh gốc 1024 px (bàn giao chính thức) |
+| `contact-sheets/<bộ>.png` | Bảng 8×8 của 64 glyph trong một bộ |
+| `manifest.json` | Đường dẫn, dung lượng, sha256, số đo của từng tệp (3840 + 50) |
+| `qa-report.json` / `qa-report.md` | 8 phép đo kỹ thuật, không tự kết luận đạt |
+| `review/index.html` | Trang rà soát mở trực tiếp bằng trình duyệt |
+| `tms-icon-artwork-v1.zip` | Gói bàn giao đầy đủ |
+
+### Cách dùng trong giao diện
+
+```tsx
+import { PreviewIcon } from './components/IconPackArtwork';
+
+<PreviewIcon pack="ai-chrome-3d" name="bus" size={24} />   // → original/ai-chrome-3d/bus.png
+<PreviewIcon pack="ai-chrome-3d" name="settings" size={96} /> // → original/ai-chrome-3d/settings.png
+```
+
+- Mỗi icon AI là **một tệp PNG riêng**, tải trực tiếp — không cắt từ ảnh sprite tổng hợp,
+  không dựng SVG thay artwork:
+  - 5 icon chính → `original/<bộ>/{home,ticket,bus,analytics,settings}.png` (1024 px);
+  - 59 glyph nghiệp vụ còn lại → `png/128/<bộ>/<glyph>.png`.
+- `PreviewIcon` trả `null` khi bộ hoặc glyph không tồn tại.
+- Đường dẫn do `web/src/lib/iconArtworkCatalog.ts` (tệp sinh tự động) cung cấp, gồm
+  `iconArtworkOriginalSrc()`, `iconArtworkPngSrc()`, `iconArtworkFileSrc()`, `ICON_ARTWORK_CORE`.
+- `node web/scripts/check-icons.mjs` chặn mọi thay đổi quay lại dùng sprite hoặc dùng SVG runtime.
+- Đổi bộ cho tài khoản: màn hình **Cài đặt → 10 bộ icon AI**; lựa chọn lưu theo tài khoản.
+- Mọi icon điều hướng đi qua `AppIcon`/`MenuIcon` nên đổi bộ là đổi toàn ứng dụng.
+
+### Dựng lại artwork
+
+```bash
+cd web/icon-artwork
+npm install
+node build.mjs        # SVG + PNG + 50 ảnh gốc + bảng kiểm định + manifest + báo cáo + zip
+```
+
+Chi tiết pipeline và 10 chất liệu: [`web/icon-artwork/README.md`](web/icon-artwork/README.md),
+tiêu chí nghiệm thu: [`docs/AI_ICON_ARTWORK_ACCEPTANCE.md`](docs/AI_ICON_ARTWORK_ACCEPTANCE.md).
 
 ## Bảo mật và khóa bí mật
 

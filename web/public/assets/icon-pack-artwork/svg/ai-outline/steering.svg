@@ -5,6 +5,11 @@
 <path d="M2.9 12a9.1 9.1 0 1 0 18.2 0a9.1 9.1 0 1 0 -18.2 0ZM4.75 12a7.25 7.25 0 1 0 14.5 0a7.25 7.25 0 1 0 -14.5 0Z" fill="#fff" fill-rule="evenodd"/><circle cx="12" cy="12" r="2.5" fill="#fff"/><line x1="12" y1="11.4" x2="12" y2="6.4" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/><line x1="9.8" y1="12.9" x2="6.9" y2="13.6" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/><line x1="14.2" y1="12.9" x2="17.1" y2="13.6" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/>
 
 
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<path d="M2.9 12a9.1 9.1 0 1 0 18.2 0a9.1 9.1 0 1 0 -18.2 0ZM4.75 12a7.25 7.25 0 1 0 14.5 0a7.25 7.25 0 1 0 -14.5 0Z" fill="#000" fill-rule="evenodd"/><circle cx="12" cy="12" r="2.5" fill="#000"/><line x1="12" y1="11.4" x2="12" y2="6.4" stroke="#000" stroke-width="1.9" stroke-linecap="round"/><line x1="9.8" y1="12.9" x2="6.9" y2="13.6" stroke="#000" stroke-width="1.9" stroke-linecap="round"/><line x1="14.2" y1="12.9" x2="17.1" y2="13.6" stroke="#000" stroke-width="1.9" stroke-linecap="round"/>
+
+
 </mask></defs>
 <g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
 <g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.1" fill="none" stroke="#0f62fe" stroke-width="1.9"/><circle cx="12" cy="12" r="7.25" fill="none" stroke="#0f62fe" stroke-width="1.9"/><circle cx="12" cy="12" r="2.5" fill="none" stroke="#0f62fe" stroke-width="1.9"/><line x1="12" y1="11.4" x2="12" y2="6.4" fill="none" stroke="#0f62fe" stroke-width="1.9"/><line x1="9.8" y1="12.9" x2="6.9" y2="13.6" fill="none" stroke="#0f62fe" stroke-width="1.9"/><line x1="14.2" y1="12.9" x2="17.1" y2="13.6" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g>

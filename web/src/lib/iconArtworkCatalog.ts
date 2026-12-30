@@ -156,3 +156,89 @@ export type IconArtworkPackId = typeof ICON_ARTWORK_PACK_IDS[number];
 export type IconArtworkGlyph = typeof ICON_ARTWORK_GLYPHS[number];
 export const ICON_ARTWORK_SET: ReadonlySet<string> = new Set(ICON_ARTWORK_GLYPHS);
 export const iconArtworkSrc = (pack: string, glyph: string): string => `${ICON_ARTWORK_BASE}/${pack}/${glyph}.svg`;
+
+/** Ảnh gốc 1024 px (nền trong suốt) của 5 biểu tượng cốt lõi, đặt trong public/assets/icon-pack-artwork/original. */
+export const ICON_ARTWORK_ORIGINAL_BASE = '/assets/icon-pack-artwork/original';
+export const ICON_ARTWORK_CORE: ReadonlyArray<{ glyph: string; file: string; label: string }> = [{"glyph":"home","file":"home","label":"Home"},{"glyph":"ticket","file":"ticket","label":"Ticket"},{"glyph":"bus","file":"bus","label":"Bus"},{"glyph":"chart","file":"analytics","label":"Analytics"},{"glyph":"settings","file":"settings","label":"Settings"}];
+export const ICON_ARTWORK_ORIGINALS: Readonly<Record<string, Record<string, string>>> = {
+  "ai-outline": {
+    "home": "ai-outline/home.png",
+    "ticket": "ai-outline/ticket.png",
+    "bus": "ai-outline/bus.png",
+    "chart": "ai-outline/analytics.png",
+    "settings": "ai-outline/settings.png"
+  },
+  "ai-solid": {
+    "home": "ai-solid/home.png",
+    "ticket": "ai-solid/ticket.png",
+    "bus": "ai-solid/bus.png",
+    "chart": "ai-solid/analytics.png",
+    "settings": "ai-solid/settings.png"
+  },
+  "ai-3d-realistic": {
+    "home": "ai-3d-realistic/home.png",
+    "ticket": "ai-3d-realistic/ticket.png",
+    "bus": "ai-3d-realistic/bus.png",
+    "chart": "ai-3d-realistic/analytics.png",
+    "settings": "ai-3d-realistic/settings.png"
+  },
+  "ai-glassy-pastel": {
+    "home": "ai-glassy-pastel/home.png",
+    "ticket": "ai-glassy-pastel/ticket.png",
+    "bus": "ai-glassy-pastel/bus.png",
+    "chart": "ai-glassy-pastel/analytics.png",
+    "settings": "ai-glassy-pastel/settings.png"
+  },
+  "ai-chrome-3d": {
+    "home": "ai-chrome-3d/home.png",
+    "ticket": "ai-chrome-3d/ticket.png",
+    "bus": "ai-chrome-3d/bus.png",
+    "chart": "ai-chrome-3d/analytics.png",
+    "settings": "ai-chrome-3d/settings.png"
+  },
+  "ai-holographic": {
+    "home": "ai-holographic/home.png",
+    "ticket": "ai-holographic/ticket.png",
+    "bus": "ai-holographic/bus.png",
+    "chart": "ai-holographic/analytics.png",
+    "settings": "ai-holographic/settings.png"
+  },
+  "ai-liquid-glass": {
+    "home": "ai-liquid-glass/home.png",
+    "ticket": "ai-liquid-glass/ticket.png",
+    "bus": "ai-liquid-glass/bus.png",
+    "chart": "ai-liquid-glass/analytics.png",
+    "settings": "ai-liquid-glass/settings.png"
+  },
+  "ai-sculpted-ceramic": {
+    "home": "ai-sculpted-ceramic/home.png",
+    "ticket": "ai-sculpted-ceramic/ticket.png",
+    "bus": "ai-sculpted-ceramic/bus.png",
+    "chart": "ai-sculpted-ceramic/analytics.png",
+    "settings": "ai-sculpted-ceramic/settings.png"
+  },
+  "ai-iridescent-titanium": {
+    "home": "ai-iridescent-titanium/home.png",
+    "ticket": "ai-iridescent-titanium/ticket.png",
+    "bus": "ai-iridescent-titanium/bus.png",
+    "chart": "ai-iridescent-titanium/analytics.png",
+    "settings": "ai-iridescent-titanium/settings.png"
+  },
+  "ai-soft-clay-3d": {
+    "home": "ai-soft-clay-3d/home.png",
+    "ticket": "ai-soft-clay-3d/ticket.png",
+    "bus": "ai-soft-clay-3d/bus.png",
+    "chart": "ai-soft-clay-3d/analytics.png",
+    "settings": "ai-soft-clay-3d/settings.png"
+  }
+};
+export const iconArtworkOriginalSrc = (pack: string, glyph: string): string | null => {
+  const file = ICON_ARTWORK_ORIGINALS[pack]?.[glyph];
+  return file ? `${ICON_ARTWORK_ORIGINAL_BASE}/${file}` : null;
+};
+
+/** Ảnh PNG raster (nền trong suốt) cho các glyph còn lại — giao diện không dùng SVG. */
+export const ICON_ARTWORK_PNG_BASE = '/assets/icon-pack-artwork/png';
+export const ICON_ARTWORK_RUNTIME_PNG_SIZE = 128;
+export const iconArtworkPngSrc = (pack: string, glyph: string, size: number = ICON_ARTWORK_RUNTIME_PNG_SIZE): string =>
+  `${ICON_ARTWORK_PNG_BASE}/${size}/${pack}/${glyph}.png`;

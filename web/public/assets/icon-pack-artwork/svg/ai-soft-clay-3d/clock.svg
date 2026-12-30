@@ -5,6 +5,11 @@
 <path d="M2.8 12a9.2 9.2 0 1 0 18.4 0a9.2 9.2 0 1 0 -18.4 0ZM4.6 12a7.4 7.4 0 1 0 14.8 0a7.4 7.4 0 1 0 -14.8 0Z" fill="#fff" fill-rule="evenodd"/>
 
 
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<path d="M2.8 12a9.2 9.2 0 1 0 18.4 0a9.2 9.2 0 1 0 -18.4 0ZM4.6 12a7.4 7.4 0 1 0 14.8 0a7.4 7.4 0 1 0 -14.8 0Z" fill="#000" fill-rule="evenodd"/>
+
+
 </mask></defs>
 <defs>
 <linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffeeb4"/><stop offset="0.28" stop-color="#ffc978"/><stop offset="0.66" stop-color="#fb9a4c"/><stop offset="1" stop-color="#e8742f"/></linearGradient>
@@ -12,7 +17,7 @@
 <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c2551d" stop-opacity="0"/><stop offset="1" stop-color="#b74911" stop-opacity="0.5"/></linearGradient>
 </defs>
 <g>
-<g opacity="0.054"><path d="M-6 -6H30V30H-6Z" fill="#a45214" mask="url(#sil)" transform="translate(12 13.5) scale(1.07) translate(-12 -12)"/></g><g opacity="0.082"><path d="M-6 -6H30V30H-6Z" fill="#a45214" mask="url(#sil)" transform="translate(12 13.35) scale(1.03) translate(-12 -12)"/></g><g opacity="0.136"><path d="M-6 -6H30V30H-6Z" fill="#a45214" mask="url(#sil)" transform="translate(12 13.25) scale(1) translate(-12 -12)"/></g>
+<g opacity="0.054"><g mask="url(#out)"><g transform="translate(12 13.5) scale(1.07) translate(-12 -12)"><path d="M2.8 12a9.2 9.2 0 1 0 18.4 0a9.2 9.2 0 1 0 -18.4 0ZM4.6 12a7.4 7.4 0 1 0 14.8 0a7.4 7.4 0 1 0 -14.8 0Z" fill="#a45214" fill-rule="evenodd"/></g></g></g><g opacity="0.082"><g mask="url(#out)"><g transform="translate(12 13.35) scale(1.03) translate(-12 -12)"><path d="M2.8 12a9.2 9.2 0 1 0 18.4 0a9.2 9.2 0 1 0 -18.4 0ZM4.6 12a7.4 7.4 0 1 0 14.8 0a7.4 7.4 0 1 0 -14.8 0Z" fill="#a45214" fill-rule="evenodd"/></g></g></g><g opacity="0.136"><g mask="url(#out)"><g transform="translate(12 13.25) scale(1) translate(-12 -12)"><path d="M2.8 12a9.2 9.2 0 1 0 18.4 0a9.2 9.2 0 1 0 -18.4 0ZM4.6 12a7.4 7.4 0 1 0 14.8 0a7.4 7.4 0 1 0 -14.8 0Z" fill="#a45214" fill-rule="evenodd"/></g></g></g>
 <path d="M-6 -6H30V30H-6Z" fill="url(#face)" mask="url(#sil)" transform="translate(12 12) scale(1.05) translate(-12 -12)"/>
 <g mask="url(#sil)"><g transform="translate(12 12) scale(1.05) translate(-12 -12)"><ellipse cx="8.4" cy="6.2" rx="7.4" ry="3.4" fill="url(#gloss)" opacity="0.92" transform="rotate(-32 8.4 6.2)"/><ellipse cx="14.2" cy="20.4" rx="7.4" ry="3.2" fill="url(#shade)" opacity="0.95" transform="rotate(-14 14.2 20.4)"/></g></g>
 <path d="M12 7.2v5l3.4 2" fill="none" stroke="#fff4e0" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(-0.32 -0.38)" opacity=".85"/><path d="M12 7.2v5l3.4 2" fill="none" stroke="#d0641f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>

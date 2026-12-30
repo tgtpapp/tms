@@ -4,7 +4,10 @@
 
 Bộ artwork nằm trong repo tại `web/public/assets/icon-pack-artwork/`:
 
-- **640 tệp SVG gốc** — `svg/<bộ>/<glyph>.svg`, lưới 24×24, nền trong suốt, mỗi tệp là hình vector thật.
+- **50 ảnh gốc 1024×1024 PNG, RGBA, nền trong suốt** — `original/<bộ>/{home,ticket,bus,analytics,settings}.png`,
+  đúng 10 thư mục × 5 tệp. Đây là các tệp bàn giao chính thức, mỗi tệp là một ảnh độc lập
+  (không cắt từ ảnh sprite `investor-reference.png`).
+- **640 tệp SVG gốc** — `svg/<bộ>/<glyph>.svg`, lưới 24×24, nền trong suốt; là nguồn vector để xuất raster.
 - **3200 ảnh PNG** — `png/24|48|64|128|256/<bộ>/<glyph>.png`, xuất từ chính các SVG trên bằng resvg.
 - **10 bảng kiểm định** — `contact-sheets/<bộ>.png` (8×8, cả 64 glyph của một bộ) và bảng 10 bộ × 5 glyph cốt lõi.
 - **Trang rà soát** — `review/index.html`, mở trực tiếp bằng trình duyệt, có lọc theo bộ/glyph và xem ở mọi cỡ.
@@ -24,7 +27,9 @@ Mã nguồn sinh artwork: `web/icon-artwork/` (`lib/glyphs.mjs` = hình học 64
 
 - Giữ nguyên 10 ID và thứ tự bộ icon AI đã chốt; không tự đổi bộ mặc định `material-rounded`.
 - Không tự chọn hoặc áp dụng pack vào tài khoản người dùng.
-- Bản xem trước và icon trong ứng dụng dùng **cùng một tệp nguồn**: `PreviewIcon` render `<img src="/assets/icon-pack-artwork/svg/<bộ>/<glyph>.svg">`.
+- Bản xem trước và icon trong ứng dụng dùng **cùng một tệp nguồn**: `PreviewIcon` render `<img>` trỏ trực tiếp
+  tới tệp PNG riêng của từng icon — 5 icon chính dùng `original/<bộ>/<tên>.png` (1024 px),
+  59 glyph còn lại dùng `png/128/<bộ>/<glyph>.png`. Không cắt sprite, không dựng SVG thay artwork.
 - Màn hình cài đặt cho phép rà soát đủ 64 glyph của bộ đang chọn, không chỉ 5 icon minh hoạ.
 
 ## Mười bộ và cách dựng riêng
@@ -44,7 +49,9 @@ Mã nguồn sinh artwork: `web/icon-artwork/` (`lib/glyphs.mjs` = hình học 64
 
 `scripts/check-icons.mjs` xác minh trên **tệp thật**, không chỉ trên mã nguồn:
 
-- Manifest khai báo đủ 640 SVG + 3200 PNG; từng tệp tồn tại và khớp `sha256`.
+- Manifest khai báo đủ 50 ảnh gốc 1024 px + 640 SVG + 3200 PNG; từng tệp tồn tại và khớp `sha256`.
+- 50 ảnh gốc: đúng 1024×1024, RGBA (colorType 6), 4 góc alpha = 0, tỷ lệ trong suốt ≥ 20%.
+- `IconPackArtwork.tsx` không được tham chiếu `iconArtworkSrc` (SVG) và phải dùng `iconArtworkOriginalSrc()`/`iconArtworkPngSrc()`.
 - Mỗi SVG có `viewBox="0 0 24 24"`, không có nền đặc, mọi khối phủ toàn khung đều đi qua mask silhouette.
 - Danh mục trong `src/lib/iconArtworkCatalog.ts` khớp manifest (10 bộ, 64 glyph, đúng thứ tự).
 - `qa-report.json` có đủ 640 icon và không còn phép kiểm mức `error`.

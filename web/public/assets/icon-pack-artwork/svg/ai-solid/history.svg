@@ -5,6 +5,11 @@
 <path d="M4.94 8.84A8 8 0 1 1 5.87 17.74" stroke="#fff" stroke-width="2.1" stroke-linecap="round" fill="none"/><line x1="5.02" y1="8.89" x2="4.2" y2="5.59" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><line x1="5.02" y1="8.89" x2="8.22" y2="7.73" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
 
 
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<path d="M4.94 8.84A8 8 0 1 1 5.87 17.74" stroke="#000" stroke-width="2.1" stroke-linecap="round" fill="none"/><line x1="5.02" y1="8.89" x2="4.2" y2="5.59" stroke="#000" stroke-width="2.2" stroke-linecap="round"/><line x1="5.02" y1="8.89" x2="8.22" y2="7.73" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>
+
+
 </mask></defs>
 <g>
 <path d="M-6 -6H30V30H-6Z" fill="#2563eb" mask="url(#sil)"/>

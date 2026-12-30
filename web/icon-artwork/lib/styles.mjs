@@ -14,6 +14,15 @@ ${partsByRole(glyph, ['cut']).map((p) => fillPrim(p.p, '#000')).join('')}
 ${partsByRole(glyph, ['top']).map((p) => fillPrim(p.p, '#fff')).join('')}
 </mask>`;
 
+/** Mask nghịch: trắng ở mọi nơi TRỪ silhouette (lỗ khoét vẫn tính là ngoài) —
+ *  dùng cho bóng đổ để bóng không lọt qua lỗ khoét thành mảng đen. */
+export const outsideMaskDefs = (glyph) => `<mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+${partsByRole(glyph, ['mass', 'top']).map((p) => fillPrim(p.p, '#000')).join('')}
+${partsByRole(glyph, ['cut']).map((p) => fillPrim(p.p, '#fff')).join('')}
+${partsByRole(glyph, ['top']).map((p) => fillPrim(p.p, '#000')).join('')}
+</mask>`;
+
 const sil = (fill, transform = '') =>
   `<path d="M-6 -6H30V30H-6Z" fill="${fill}" mask="url(#sil)"${transform ? ` transform="${transform}"` : ''}/>`;
 
@@ -44,16 +53,17 @@ const linear = (id, stops, coords = 'x1="0" y1="0" x2="1" y2="1"') =>
 
 /** Bóng đổ mềm dựng bằng nhiều lớp silhouette phóng nhẹ — thuần hình học,
  *  không dùng filter nên mọi trình rasterize (resvg, Chrome, Safari) cho cùng kết quả. */
-const shadowLayer = ({ dy = 1.2, spread = 1.06, color = '#0b2a4a', opacity = 0.28 } = {}) => {
+const shadowLayer = (glyph, { dy = 1.2, spread = 1.06, color = '#0b2a4a', opacity = 0.28 } = {}) => {
   const d = Math.min(dy, 1.25);
   const rings = [
     [1 + (spread - 1) * 1.1, opacity * 0.16, d * 1.2],
     [1 + (spread - 1) * 0.55, opacity * 0.24, d * 1.08],
     [1, opacity * 0.4, d],
   ];
+  const body = partsByRole(glyph, ['mass', 'top']).map((p) => fillPrim(p.p, color)).join('');
   return rings
     .map(([scale, op, offset]) =>
-      `<g opacity="${op.toFixed(3)}"><path d="M-6 -6H30V30H-6Z" fill="${color}" mask="url(#sil)" transform="translate(12 ${num(12 + offset)}) scale(${num(scale)}) translate(-12 -12)"/></g>`)
+      `<g opacity="${op.toFixed(3)}"><g mask="url(#out)"><g transform="translate(12 ${num(12 + offset)}) scale(${num(scale)}) translate(-12 -12)">${body}</g></g></g>`)
     .join('');
 };
 
@@ -117,7 +127,7 @@ ${linear('side', [[0, '#0d6ba8'], [1, '#053f6b']], 'x1="0" y1="0" x2="0" y2="1"'
 ${linear('gloss', [[0, '#ffffff', 0.55], [0.55, '#ffffff', 0.16], [1, '#ffffff', 0]])}
 </defs>
 <g>
-${shadowLayer({ dy: 0.9, color: '#06304f', opacity: 0.3 })}
+${shadowLayer(g, { dy: 0.9, color: '#06304f', opacity: 0.3 })}
 ${sil('#053152', 'translate(0 1.3)')}
 ${sil('url(#side)', 'translate(0 0.65)')}
 ${sil('url(#face)')}
@@ -141,7 +151,7 @@ ${linear('gloss', [[0, '#ffffff', 0.95], [0.55, '#ffffff', 0.2], [1, '#ffffff', 
 ${linear('caustic', [[0, '#7fe0ff', 0], [0.5, '#7fe0ff', 0.5], [1, '#8b6bff', 0.4]], 'x1="0" y1="1" x2="0.6" y2="0"')}
 </defs>
 <g>
-${shadowLayer({ dy: 1, color: '#7f6ec4', opacity: 0.2 })}
+${shadowLayer(g, { dy: 1, color: '#7f6ec4', opacity: 0.2 })}
 ${sil('url(#face)')}
 ${inside(`<rect x="-6" y="-6" width="36" height="36" fill="url(#refr)" opacity=".55"/>`)}
 ${inside(`${ellipse(8.2, 6.2, 7, 3.1, 'url(#gloss)', 0.95, -32)}${ellipse(15, 18.4, 6, 2.5, 'url(#caustic)', 0.8, -18)}`)}
@@ -163,7 +173,7 @@ ${linear('side', [[0, '#9aafc1'], [1, '#3d4f60']], 'x1="0" y1="0" x2="0" y2="1"'
 ${linear('streak', [[0, '#ffffff', 0.8], [1, '#ffffff', 0]])}
 </defs>
 <g>
-${shadowLayer({ dy: 1.2, color: '#131f2a', opacity: 0.35 })}
+${shadowLayer(g, { dy: 1.2, color: '#131f2a', opacity: 0.35 })}
 ${sil('#1a2733', 'translate(0 1.2)')}
 ${sil('url(#side)', 'translate(0 0.6)')}
 ${sil('url(#face)')}
@@ -187,7 +197,7 @@ ${linear('prism', [[0, '#00f0ff'], [0.5, '#ff5ecd'], [1, '#00f0ff']])}
 ${linear('sheen', [[0, '#ffffff', 0], [0.5, '#ffffff', 0.5], [1, '#ffffff', 0]])}
 </defs>
 <g>
-${shadowLayer({ dy: 1.2, color: '#3f6bff', opacity: 0.45 })}
+${shadowLayer(g, { dy: 1.2, color: '#3f6bff', opacity: 0.45 })}
 ${sil('#080d28', 'translate(0 1.2)')}
 ${sil('url(#face)')}
 ${inside(`<polygon points="-6,1 -2,-6 2,-6 -2,1" fill="url(#sheen)" opacity=".75"/><polygon points="9,-6 12,-6 5,30 2,30" fill="#ffffff" opacity=".2"/><polygon points="18,-6 20,-6 13,30 11,30" fill="#ffffff" opacity=".15"/><polygon points="24,-6 30,-6 23,22 21,22" fill="#ffffff" opacity=".1"/>`)}
@@ -211,7 +221,7 @@ ${linear('inner', [[0, '#094b83', 0], [1, '#053254', 0.55]], 'x1="0" y1="0" x2="
 ${linear('caustic', [[0, '#d6fbff', 0.9], [1, '#d6fbff', 0]])}
 </defs>
 <g>
-${shadowLayer({ dy: 1.4, color: '#0f5f96', opacity: 0.26 })}
+${shadowLayer(g, { dy: 1.4, color: '#0f5f96', opacity: 0.26 })}
 ${sil('url(#face)')}
 ${inside(`${ellipse(8.4, 6, 6.8, 3, 'url(#gloss)', 0.95, -32)}${ellipse(9.4, 20, 8.2, 3.2, 'url(#inner)', 0.95, -8)}${ellipse(15, 18, 5.4, 2.4, 'url(#caustic)', 0.85, -16)}`)}
 ${inside(strokeOf(g, ['mass'], '#ffffff', 4, ' stroke-opacity=".55"'))}
@@ -231,7 +241,7 @@ ${linear('face', [[0, '#fffefb'], [0.38, '#f7ecdd'], [0.74, '#e9d8c1'], [1, '#d2
 ${linear('gloss', [[0, '#ffffff', 0.85], [1, '#ffffff', 0]])}
 </defs>
 <g>
-${shadowLayer({ dy: 1.5, color: '#6b5138', opacity: 0.28 })}
+${shadowLayer(g, { dy: 1.5, color: '#6b5138', opacity: 0.28 })}
 ${sil('#a68e72', 'translate(0 1.4)')}
 ${sil('url(#face)')}
 ${inside(`${ellipse(8.4, 6.4, 7, 3, 'url(#gloss)', 0.7, -30)}${ellipse(15.6, 18.4, 5.6, 2.6, '#9a8064', 0.14, -18)}`)}
@@ -254,7 +264,7 @@ ${linear('rain', [[0, '#4ff0ff', 0.55], [0.26, '#5f8bff', 0.5], [0.5, '#c46bff',
 ${linear('streak', [[0, '#ffffff', 0.45], [1, '#ffffff', 0]])}
 </defs>
 <g>
-${shadowLayer({ dy: 1.3, color: '#0d1620', opacity: 0.4 })}
+${shadowLayer(g, { dy: 1.3, color: '#0d1620', opacity: 0.4 })}
 ${sil('#1d262f', 'translate(0 1.2)')}
 ${sil('url(#face)')}
 ${inside(`<rect x="-6" y="-6" width="36" height="36" fill="url(#rain)" opacity=".5"/><polygon points="-6,19 30,-3 30,2 -6,24" fill="url(#streak)" opacity=".8"/>
@@ -278,7 +288,7 @@ ${linear('gloss', [[0, '#ffffff', 0.85], [0.48, '#ffffff', 0.2], [1, '#ffffff', 
 ${linear('shade', [[0, '#c2551d', 0], [1, '#b74911', 0.5]], 'x1="0" y1="0" x2="0" y2="1"')}
 </defs>
 <g>
-${shadowLayer({ dy: 1.4, color: '#a45214', opacity: 0.34 })}
+${shadowLayer(g, { dy: 1.4, color: '#a45214', opacity: 0.34 })}
 ${sil('url(#face)', 'translate(12 12) scale(1.05) translate(-12 -12)')}
 ${inside(`${ellipse(8.4, 6.2, 7.4, 3.4, 'url(#gloss)', 0.92, -32)}${ellipse(14.2, 20.4, 7.4, 3.2, 'url(#shade)', 0.95, -14)}`, 'translate(12 12) scale(1.05) translate(-12 -12)')}
 ${inkLayers(g, { color: '#d0641f', width: 1.7, light: '#fff4e0', lightWidth: 0.9, opacity: 0.92 })}
@@ -296,7 +306,7 @@ export function renderIcon(packId, glyphName, glyph) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="${esc(label)}" data-glyph="${glyphName}" data-pack="${packId}" data-mode="${style.mode}" data-grid="24">
 <title>${esc(label)}</title>
 <desc>Bộ ${esc(style.name)} · glyph ${glyphName} · lưới 24×24 · nền trong suốt · ${esc(style.en)}</desc>
-<defs>${maskDefs(glyph)}</defs>
+<defs>${maskDefs(glyph)}${outsideMaskDefs(glyph)}</defs>
 ${style.render(glyph)}
 </svg>
 `;

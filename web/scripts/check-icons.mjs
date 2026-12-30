@@ -92,6 +92,30 @@ for (const [key, meta] of pngEntries) {
   try { buffer = readFileSync(join(ARTWORK_DIR, meta.path)); } catch { broken.push(`${key}: thiếu tệp ${meta.path}`); continue; }
   if (hashOf(buffer) !== meta.sha256) broken.push(`${key}: sha256 lệch`);
 }
+// 50 ảnh gốc 1024 px (10 bộ × Home/Ticket/Bus/Analytics/Settings), nền trong suốt.
+const originalItems = artworkManifest.originals?.items ?? [];
+if (originalItems.length !== 50) broken.push(`manifest khai báo ${originalItems.length}/50 ảnh gốc`);
+const expectedCore = ['home', 'ticket', 'bus', 'analytics', 'settings'];
+for (const packId of artworkManifest.packs.map((pack) => pack.id)) {
+  const filesInPack = originalItems.filter((item) => item.pack === packId).map((item) => item.file);
+  const missingCore = expectedCore.filter((name) => !filesInPack.includes(`${name}.png`));
+  if (missingCore.length) broken.push(`${packId}: thiếu ảnh gốc ${missingCore.join(', ')}`);
+}
+for (const item of originalItems) {
+  let buffer;
+  try { buffer = readFileSync(join(ARTWORK_DIR, item.path)); } catch {
+    broken.push(`${item.path}: thiếu tệp ảnh gốc`);
+    continue;
+  }
+  if (hashOf(buffer) !== item.sha256) broken.push(`${item.path}: sha256 lệch`);
+  const width = buffer.readUInt32BE(16);
+  const height = buffer.readUInt32BE(20);
+  const colorType = buffer[25];
+  if (width !== 1024 || height !== 1024) broken.push(`${item.path}: kích thước ${width}×${height} ≠ 1024×1024`);
+  if (colorType !== 6) broken.push(`${item.path}: không phải RGBA (colorType ${colorType})`);
+  if (item.corners.some((alpha) => alpha !== 0)) broken.push(`${item.path}: góc không trong suốt`);
+}
+
 if (broken.length) {
   console.error('Artwork files incomplete or corrupt:');
   for (const line of broken.slice(0, 12)) console.error(' -', line);
@@ -119,8 +143,30 @@ for (const rel of ['qa-report.md', 'contact-sheets', 'review/index.html', 'tms-i
 
 // Renderer phải lấy đúng tệp đã sinh (không vẽ lại, không dùng ảnh sprite tham chiếu).
 const artworkSource = readFileSync('src/components/IconPackArtwork.tsx', 'utf8');
-if (!artworkSource.includes('iconArtworkSrc')) {
-  console.error('IconPackArtwork.tsx must render the generated artwork files through iconArtworkSrc().');
+// Renderer phải tải file PNG riêng cho từng icon — không cắt sprite, không dùng SVG thay artwork.
+if (!artworkSource.includes('iconArtworkOriginalSrc') || !artworkSource.includes('iconArtworkPngSrc')) {
+  console.error('IconPackArtwork.tsx must load per-icon PNG files through iconArtworkOriginalSrc()/iconArtworkPngSrc().');
+  process.exit(1);
+}
+if (artworkSource.includes('iconArtworkSrc')) {
+  console.error('IconPackArtwork.tsx must not render AI artwork from SVG at runtime.');
+  process.exit(1);
+}
+const runtimePngSize = Number(catalog.match(/ICON_ARTWORK_RUNTIME_PNG_SIZE = (\d+)/)?.[1] ?? 0);
+if (!runtimePngSize) {
+  console.error('iconArtworkCatalog.ts is missing ICON_ARTWORK_RUNTIME_PNG_SIZE.');
+  process.exit(1);
+}
+const runtimeMissing = [];
+for (const packId of catalogPacks) {
+  for (const glyph of catalogGlyphs) {
+    try { readFileSync(join(ARTWORK_DIR, 'png', String(runtimePngSize), packId, `${glyph}.png`)); } catch {
+      runtimeMissing.push(`png/${runtimePngSize}/${packId}/${glyph}.png`);
+    }
+  }
+}
+if (runtimeMissing.length) {
+  console.error(`Thiếu ${runtimeMissing.length} ảnh PNG runtime (${runtimePngSize} px):`, runtimeMissing.slice(0, 8).join(', '));
   process.exit(1);
 }
 const spriteUsers = [];
@@ -169,4 +215,4 @@ if (missingAiKeys.length || missingAiShapes.length || legacyRendered.length || m
   if (legacyRendered.length) console.error('Legacy rendered font icons remain:', legacyRendered.join(', '));
   process.exit(1);
 }
-console.log(`Icons OK: ${mapped.size} Material Symbols mappings, ${aiMap.size} AI mappings, ${catalogGlyphs.length} artwork glyphs × ${catalogPacks.length} packs, ${menuIcons.size} navigation icons, ${appIconNames.size} app-wide AppIcon usages, ${used.size} legacy aliases.`);
+console.log(`Icons OK: ${mapped.size} Material Symbols mappings, ${aiMap.size} AI mappings, ${catalogGlyphs.length} artwork glyphs × ${catalogPacks.length} packs, ${originalItems.length} ảnh gốc 1024 px, ${catalogGlyphs.length * catalogPacks.length} ảnh PNG ${runtimePngSize} px, ${menuIcons.size} navigation icons, ${appIconNames.size} app-wide AppIcon usages, ${used.size} legacy aliases.`);

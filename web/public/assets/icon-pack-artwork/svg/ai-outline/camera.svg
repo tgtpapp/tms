@@ -5,6 +5,11 @@
 <rect x="2.6" y="6.9" width="18.8" height="13.3" rx="2.9" fill="#fff"/><rect x="8.6" y="3.4" width="6.8" height="3.5" rx="1.4" fill="#fff"/><circle cx="12" cy="13.5" r="2.3" fill="#fff"/>
 <circle cx="12" cy="13.5" r="4.4" fill="#000"/><circle cx="18.5" cy="10" r="0.9" fill="#000"/>
 <circle cx="12" cy="13.5" r="2.3" fill="#fff"/>
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<rect x="2.6" y="6.9" width="18.8" height="13.3" rx="2.9" fill="#000"/><rect x="8.6" y="3.4" width="6.8" height="3.5" rx="1.4" fill="#000"/><circle cx="12" cy="13.5" r="2.3" fill="#000"/>
+<circle cx="12" cy="13.5" r="4.4" fill="#fff"/><circle cx="18.5" cy="10" r="0.9" fill="#fff"/>
+<circle cx="12" cy="13.5" r="2.3" fill="#000"/>
 </mask></defs>
 <g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
 <g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.6" y="6.9" width="18.8" height="13.3" rx="2.9" fill="none" stroke="#0f62fe" stroke-width="1.9"/><rect x="8.6" y="3.4" width="6.8" height="3.5" rx="1.4" fill="none" stroke="#0f62fe" stroke-width="1.9"/><circle cx="12" cy="13.5" r="2.3" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g><circle cx="12" cy="13.5" r="4.4" fill="none" stroke="#0f62fe" stroke-width="1.9"/><circle cx="18.5" cy="10" r="0.9" fill="#0f62fe"/>

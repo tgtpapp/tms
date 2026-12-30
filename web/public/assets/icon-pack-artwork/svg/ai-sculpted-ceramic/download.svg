@@ -5,13 +5,18 @@
 <line x1="12" y1="3.3" x2="12" y2="14.9" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><line x1="12" y1="17.4" x2="7.3" y2="12.6" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><line x1="12" y1="17.4" x2="16.7" y2="12.6" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><rect x="4" y="19.2" width="16" height="2.4" rx="1.2" fill="#fff"/>
 
 
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<line x1="12" y1="3.3" x2="12" y2="14.9" stroke="#000" stroke-width="2.4" stroke-linecap="round"/><line x1="12" y1="17.4" x2="7.3" y2="12.6" stroke="#000" stroke-width="2.4" stroke-linecap="round"/><line x1="12" y1="17.4" x2="16.7" y2="12.6" stroke="#000" stroke-width="2.4" stroke-linecap="round"/><rect x="4" y="19.2" width="16" height="2.4" rx="1.2" fill="#000"/>
+
+
 </mask></defs>
 <defs>
 <linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffefb"/><stop offset="0.38" stop-color="#f7ecdd"/><stop offset="0.74" stop-color="#e9d8c1"/><stop offset="1" stop-color="#d2bda2"/></linearGradient>
 <linearGradient id="gloss" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
 </defs>
 <g>
-<g opacity="0.045"><path d="M-6 -6H30V30H-6Z" fill="#6b5138" mask="url(#sil)" transform="translate(12 13.5) scale(1.07) translate(-12 -12)"/></g><g opacity="0.067"><path d="M-6 -6H30V30H-6Z" fill="#6b5138" mask="url(#sil)" transform="translate(12 13.35) scale(1.03) translate(-12 -12)"/></g><g opacity="0.112"><path d="M-6 -6H30V30H-6Z" fill="#6b5138" mask="url(#sil)" transform="translate(12 13.25) scale(1) translate(-12 -12)"/></g>
+<g opacity="0.045"><g mask="url(#out)"><g transform="translate(12 13.5) scale(1.07) translate(-12 -12)"><line x1="12" y1="3.3" x2="12" y2="14.9" stroke="#6b5138" stroke-width="2.4" stroke-linecap="round"/><line x1="12" y1="17.4" x2="7.3" y2="12.6" stroke="#6b5138" stroke-width="2.4" stroke-linecap="round"/><line x1="12" y1="17.4" x2="16.7" y2="12.6" stroke="#6b5138" stroke-width="2.4" stroke-linecap="round"/><rect x="4" y="19.2" width="16" height="2.4" rx="1.2" fill="#6b5138"/></g></g></g><g opacity="0.067"><g mask="url(#out)"><g transform="translate(12 13.35) scale(1.03) translate(-12 -12)"><line x1="12" y1="3.3" x2="12" y2="14.9" stroke="#6b5138" stroke-width="2.4" stroke-linecap="round"/><line x1="12" y1="17.4" x2="7.3" y2="12.6" stroke="#6b5138" stroke-width="2.4" stroke-linecap="round"/><line x1="12" y1="17.4" x2="16.7" y2="12.6" stroke="#6b5138" stroke-width="2.4" stroke-linecap="round"/><rect x="4" y="19.2" width="16" height="2.4" rx="1.2" fill="#6b5138"/></g></g></g><g opacity="0.112"><g mask="url(#out)"><g transform="translate(12 13.25) scale(1) translate(-12 -12)"><line x1="12" y1="3.3" x2="12" y2="14.9" stroke="#6b5138" stroke-width="2.4" stroke-linecap="round"/><line x1="12" y1="17.4" x2="7.3" y2="12.6" stroke="#6b5138" stroke-width="2.4" stroke-linecap="round"/><line x1="12" y1="17.4" x2="16.7" y2="12.6" stroke="#6b5138" stroke-width="2.4" stroke-linecap="round"/><rect x="4" y="19.2" width="16" height="2.4" rx="1.2" fill="#6b5138"/></g></g></g>
 <path d="M-6 -6H30V30H-6Z" fill="#a68e72" mask="url(#sil)" transform="translate(0 1.4)"/>
 <path d="M-6 -6H30V30H-6Z" fill="url(#face)" mask="url(#sil)"/>
 <g mask="url(#sil)"><ellipse cx="8.4" cy="6.4" rx="7" ry="3" fill="url(#gloss)" opacity="0.7" transform="rotate(-30 8.4 6.4)"/><ellipse cx="15.6" cy="18.4" rx="5.6" ry="2.6" fill="#9a8064" opacity="0.14" transform="rotate(-18 15.6 18.4)"/></g>

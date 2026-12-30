@@ -16,7 +16,8 @@
 | keyline-bounds | info | không icon nào bị cắt ở mép khung 24; lề nhỏ nhất 0.37 đơn vị (tính cả nét và bóng đổ) |
 | optical-size | info | khung mực nhỏ nhất 4.5 đơn vị, lớn nhất 22.5 đơn vị (thang 24) |
 | style-separation | warn | khoảng cách màu trung bình giữa 2 bộ gần nhau nhất: 38/441 |
-| coverage | info | 10 bộ × 64 glyph = 640 file SVG gốc + 3200 ảnh PNG |
+| original-files | info | 50/50 ảnh gốc 1024×1024 RGBA (Home, Ticket, Bus, Analytics, Settings) · cả 4 góc alpha = 0, nền trong suốt |
+| coverage | info | 10 bộ × 64 glyph = 640 file SVG gốc + 3200 ảnh PNG + 50 ảnh gốc 1024 px |
 
 ## Chỉ số từng bộ
 
@@ -24,33 +25,33 @@
 | --- | --- | --- | --- | --- | --- |
 | 01 · AI Outline | outline | rgb(15, 98, 254) | 21.6% | 0.261 | 18.46 × 19.36 |
 | 02 · AI Solid | solid | rgb(47, 106, 236) | 27.4% | 0.301 | 17.34 × 18.17 |
-| 03 · AI 3D Realistic | realistic | rgb(42, 115, 159) | 33.5% | 0.364 | 17.49 × 19.47 |
-| 04 · AI Glassy Pastel | glass | rgb(220, 207, 251) | 2.9% | 0.276 | 17.34 × 19.17 |
-| 05 · AI Chrome 3D | chrome | rgb(130, 139, 149) | 33.1% | 0.362 | 17.5 × 19.57 |
-| 06 · AI Holographic | holo | rgb(161, 124, 198) | 32.7% | 0.362 | 17.61 × 19.64 |
-| 07 · AI Liquid Glass | liquid | rgb(184, 219, 240) | 8.7% | 0.3 | 17.36 × 19.51 |
-| 08 · AI Sculpted Ceramic | ceramic | rgb(201, 185, 164) | 33.7% | 0.368 | 17.36 × 19.57 |
-| 09 · AI Iridescent Titanium | titanium | rgb(100, 103, 123) | 33% | 0.363 | 17.61 × 19.7 |
-| 10 · AI Soft Clay 3D | clay | rgb(246, 168, 93) | 30.1% | 0.345 | 18.19 × 19.98 |
+| 03 · AI 3D Realistic | realistic | rgb(41, 114, 158) | 33.5% | 0.367 | 17.49 × 19.47 |
+| 04 · AI Glassy Pastel | glass | rgb(221, 209, 251) | 2.6% | 0.272 | 17.34 × 19.17 |
+| 05 · AI Chrome 3D | chrome | rgb(129, 138, 148) | 33.1% | 0.366 | 17.5 × 19.57 |
+| 06 · AI Holographic | holo | rgb(160, 124, 199) | 32.7% | 0.366 | 17.61 × 19.64 |
+| 07 · AI Liquid Glass | liquid | rgb(185, 220, 240) | 8.4% | 0.299 | 17.36 × 19.51 |
+| 08 · AI Sculpted Ceramic | ceramic | rgb(200, 184, 163) | 33.7% | 0.371 | 17.36 × 19.57 |
+| 09 · AI Iridescent Titanium | titanium | rgb(99, 102, 123) | 33% | 0.367 | 17.61 × 19.7 |
+| 10 · AI Soft Clay 3D | clay | rgb(245, 167, 93) | 30.1% | 0.347 | 18.19 × 19.98 |
 
 ## Khoảng cách màu giữa các bộ (thang 0…441)
 
 | Bộ A | Bộ B | Khoảng cách |
 | --- | --- | --- |
 | ai-outline | ai-solid | 38 |
-| ai-glassy-pastel | ai-liquid-glass | 40 |
-| ai-chrome-3d | ai-iridescent-titanium | 54 |
-| ai-chrome-3d | ai-holographic | 60 |
+| ai-glassy-pastel | ai-liquid-glass | 39 |
+| ai-chrome-3d | ai-iridescent-titanium | 53 |
+| ai-chrome-3d | ai-holographic | 61 |
 | ai-3d-realistic | ai-iridescent-titanium | 69 |
-| ai-solid | ai-3d-realistic | 78 |
-| ai-holographic | ai-sculpted-ceramic | 80 |
-| ai-liquid-glass | ai-sculpted-ceramic | 85 |
+| ai-solid | ai-3d-realistic | 79 |
+| ai-holographic | ai-sculpted-ceramic | 81 |
+| ai-sculpted-ceramic | ai-soft-clay-3d | 85 |
 | ai-chrome-3d | ai-sculpted-ceramic | 86 |
-| ai-sculpted-ceramic | ai-soft-clay-3d | 86 |
+| ai-liquid-glass | ai-sculpted-ceramic | 86 |
 | ai-3d-realistic | ai-chrome-3d | 92 |
-| ai-glassy-pastel | ai-sculpted-ceramic | 92 |
-| ai-holographic | ai-iridescent-titanium | 99 |
-| ai-outline | ai-3d-realistic | 100 |
+| ai-glassy-pastel | ai-sculpted-ceramic | 94 |
+| ai-holographic | ai-iridescent-titanium | 100 |
+| ai-outline | ai-3d-realistic | 101 |
 
 ## Icon có khung mực nhỏ nhất (cần soi kỹ ở 20–24 px)
 

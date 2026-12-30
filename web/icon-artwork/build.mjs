@@ -22,6 +22,17 @@ const withZip = !args.has('--no-zip');
 const SVG_SIZES = [24, 48, 64, 128, 256];
 const COMMITTED_PNG_SIZE = 64;
 
+// 5 biểu tượng cốt lõi của mỗi bộ — xuất thành ảnh gốc 1024 px, nền trong suốt, để đưa vào repo.
+// `file` là tên tệp theo yêu cầu bàn giao (Analytics = glyph chart).
+const ORIGINAL_SIZE = 1024;
+const CORE_ICONS = [
+  { glyph: 'home', file: 'home', label: 'Home' },
+  { glyph: 'ticket', file: 'ticket', label: 'Ticket' },
+  { glyph: 'bus', file: 'bus', label: 'Bus' },
+  { glyph: 'chart', file: 'analytics', label: 'Analytics' },
+  { glyph: 'settings', file: 'settings', label: 'Settings' },
+];
+
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 const mean = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
@@ -98,11 +109,12 @@ function inspectSvg(svg) {
 
 // ── dựng cây thư mục ──────────────────────────────────────────────────────
 if (args.has('--clean')) rmSync(OUT, { recursive: true, force: true });
-for (const dir of ['svg', 'png', `png/${COMMITTED_PNG_SIZE}`, 'contact-sheets', 'review']) {
+for (const dir of ['svg', 'png', `png/${COMMITTED_PNG_SIZE}`, 'contact-sheets', 'review', 'original']) {
   mkdirSync(join(OUT, dir), { recursive: true });
 }
 
-const files = { svg: {}, png: {} };
+const files = { svg: {}, png: {}, original: {} };
+const originals = [];
 const icons = [];
 const packColor = {};
 const started = Date.now();
@@ -150,6 +162,34 @@ for (const packId of STYLE_IDS) {
       entry.measure = m;
       packColor[packId] = packColor[packId] ?? [];
       if (m.meanColor) packColor[packId].push(m.meanColor);
+    }
+    if (canPng && CORE_ICONS.some((core) => core.glyph === name)) {
+      const core = CORE_ICONS.find((item) => item.glyph === name);
+      const rel = `original/${packId}/${core.file}.png`;
+      const abs = join(OUT, rel);
+      mkdirSync(dirname(abs), { recursive: true });
+      const big = renderPng(svg, ORIGINAL_SIZE);
+      writeFileSync(abs, big);
+      const bigMeasure = measure(big);
+      const record = {
+        pack: packId,
+        packName: style.name,
+        glyph: name,
+        file: `${core.file}.png`,
+        label: core.label,
+        path: rel,
+        bytes: big.length,
+        sha256: sha256(big),
+        width: ORIGINAL_SIZE,
+        height: ORIGINAL_SIZE,
+        corners: bigMeasure.corners,
+        transparentRatio: bigMeasure.transparentRatio,
+        bbox: bigMeasure.bbox,
+      };
+      originals.push(record);
+      files.original[`${packId}/${core.file}`] = {
+        path: rel, bytes: big.length, sha256: record.sha256, width: ORIGINAL_SIZE, height: ORIGINAL_SIZE,
+      };
     }
     icons.push(entry);
     written++;
@@ -234,6 +274,7 @@ const manifest = {
   })),
   glyphs: GLYPH_NAMES.map((name) => ({ name, label: GLYPHS[name].label })),
   files,
+  originals: { count: originals.length, size: ORIGINAL_SIZE, items: originals },
   styleSeparation: { pairs, minDistance: Math.min(...pairs.map((p) => p.distance ?? 999)) },
 };
 writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2));
@@ -282,7 +323,18 @@ if (canPng) {
     detail: `khoảng cách màu trung bình giữa 2 bộ gần nhau nhất: ${manifest.styleSeparation.minDistance}/441`,
   });
 }
-checks.push({ id: 'coverage', level: 'info', detail: `${STYLE_IDS.length} bộ × ${GLYPH_NAMES.length} glyph = ${icons.length} file SVG gốc + ${canPng ? icons.length * SVG_SIZES.length : 0} ảnh PNG` });
+if (canPng) {
+  const expected = STYLE_IDS.length * CORE_ICONS.length;
+  const missing = STYLE_IDS.flatMap((id) => CORE_ICONS.filter((core) => !existsSync(join(OUT, 'original', id, `${core.file}.png`))).map((core) => `${id}/${core.file}.png`));
+  const dirty = originals.filter((item) => item.corners.some((a) => a !== 0) || item.transparentRatio < 0.2);
+  checks.push({
+    id: 'original-files',
+    level: missing.length || dirty.length || originals.length !== expected ? 'error' : 'info',
+    detail: `${originals.length}/${expected} ảnh gốc ${ORIGINAL_SIZE}×${ORIGINAL_SIZE} RGBA (${CORE_ICONS.map((c) => c.label).join(', ')})${missing.length ? ` · thiếu: ${missing.slice(0, 6).join(', ')}` : ''}${dirty.length ? ` · ${dirty.length} ảnh còn góc/nền đục` : ' · cả 4 góc alpha = 0, nền trong suốt'}`,
+  });
+}
+
+checks.push({ id: 'coverage', level: 'info', detail: `${STYLE_IDS.length} bộ × ${GLYPH_NAMES.length} glyph = ${icons.length} file SVG gốc + ${canPng ? icons.length * SVG_SIZES.length : 0} ảnh PNG + ${originals.length} ảnh gốc ${ORIGINAL_SIZE} px` });
 
 const worstBbox = [...icons].filter((i) => i.measure).sort((a, b) => a.measure.bbox.w - b.measure.bbox.w).slice(0, 5)
   .map((i) => ({ icon: `${i.pack}/${i.glyph}`, bbox: i.measure.bbox }));
@@ -365,6 +417,25 @@ export type IconArtworkPackId = typeof ICON_ARTWORK_PACK_IDS[number];
 export type IconArtworkGlyph = typeof ICON_ARTWORK_GLYPHS[number];
 export const ICON_ARTWORK_SET: ReadonlySet<string> = new Set(ICON_ARTWORK_GLYPHS);
 export const iconArtworkSrc = (pack: string, glyph: string): string => \`\${ICON_ARTWORK_BASE}/\${pack}/\${glyph}.svg\`;
+
+/** Ảnh gốc 1024 px (nền trong suốt) của 5 biểu tượng cốt lõi, đặt trong public/assets/icon-pack-artwork/original. */
+export const ICON_ARTWORK_ORIGINAL_BASE = '/assets/icon-pack-artwork/original';
+export const ICON_ARTWORK_CORE: ReadonlyArray<{ glyph: string; file: string; label: string }> = ${JSON.stringify(CORE_ICONS)};
+export const ICON_ARTWORK_ORIGINALS: Readonly<Record<string, Record<string, string>>> = ${JSON.stringify(
+  Object.fromEntries(STYLE_IDS.map((id) => [id, Object.fromEntries(CORE_ICONS.map((core) => [core.glyph, `${id}/${core.file}.png`]))])),
+  null,
+  2,
+)};
+export const iconArtworkOriginalSrc = (pack: string, glyph: string): string | null => {
+  const file = ICON_ARTWORK_ORIGINALS[pack]?.[glyph];
+  return file ? \`\${ICON_ARTWORK_ORIGINAL_BASE}/\${file}\` : null;
+};
+
+/** Ảnh PNG raster (nền trong suốt) cho các glyph còn lại — giao diện không dùng SVG. */
+export const ICON_ARTWORK_PNG_BASE = '/assets/icon-pack-artwork/png';
+export const ICON_ARTWORK_RUNTIME_PNG_SIZE = 128;
+export const iconArtworkPngSrc = (pack: string, glyph: string, size: number = ICON_ARTWORK_RUNTIME_PNG_SIZE): string =>
+  \`\${ICON_ARTWORK_PNG_BASE}/\${size}/\${pack}/\${glyph}.png\`;
 `;
 writeFileSync(join(HERE, '..', 'src', 'lib', 'iconArtworkCatalog.ts'), catalog);
 
@@ -397,13 +468,32 @@ Lưới thiết kế 24×24, vùng sống 2…22, nền trong suốt thật (alp
 
 | Đường dẫn | Nội dung |
 | --- | --- |
-| \`svg/<bộ>/<glyph>.svg\` | 640 tệp SVG gốc — đây là file nguồn, không phải ảnh chụp |
-| \`png/24|48|64|128|256/<bộ>/<glyph>.png\` | 3200 ảnh PNG xuất từ chính các tệp SVG trên bằng resvg |
+| \`original/<bộ>/{home,ticket,bus,analytics,settings}.png\` | **50 ảnh gốc 1024×1024, RGBA, nền trong suốt** — bàn giao chính thức |
+| \`svg/<bộ>/<glyph>.svg\` | 640 tệp SVG gốc — nguồn vector của mọi bản raster |
+| \`png/{24,48,64,128,256}/<bộ>/<glyph>.png\` | 3200 ảnh PNG xuất từ SVG bằng resvg · bộ **128 px** là nguồn hiển thị runtime cho 59 glyph còn lại |
 | \`contact-sheets/<bộ>.png\` | Bảng 8×8 của cả 64 glyph trong một bộ (nền caro để thấy vùng trong suốt) |
 | \`review/index.html\` | Trang rà soát: lọc theo bộ/glyph, phóng to, xem cạnh nhau |
 | \`manifest.json\` | Danh mục máy đọc được: 10 bộ, 64 glyph, đường dẫn + dung lượng + sha256 của từng tệp |
 | \`qa-report.json / qa-report.md\` | Kết quả đo của 7 phép kiểm (cấu trúc, alpha, keyline, cỡ quang học, độ tách bộ, độ phủ) |
 | \`tms-icon-artwork-v1.zip\` | Gói bàn giao: SVG + PNG 64 px + bảng kiểm định + báo cáo + trang rà soát |
+
+## Năm icon chính của mỗi bộ
+
+| Tệp | Nghĩa | Glyph |
+| --- | --- | --- |
+| \`home.png\` | Trang chủ | \`home\` |
+| \`ticket.png\` | Vé | \`ticket\` |
+| \`bus.png\` | Xe khách | \`bus\` |
+| \`analytics.png\` | Báo cáo | \`chart\` |
+| \`settings.png\` | Cài đặt | \`settings\` |
+
+Dùng trong mã nguồn — mỗi icon là một tệp PNG riêng, không cắt sprite, không dùng SVG runtime:
+
+\`\`\`tsx
+import { PreviewIcon } from '../components/IconPackArtwork';
+<PreviewIcon pack="ai-soft-clay-3d" name="home" size={96} />   // → original/ai-soft-clay-3d/home.png (1024 px)
+<PreviewIcon pack="ai-soft-clay-3d" name="bell" size={24} />   // → png/128/ai-soft-clay-3d/bell.png
+\`\`\`
 
 ## Mười bộ
 
@@ -427,6 +517,33 @@ ${STYLE_IDS.map((id, i) => `${String(i + 1).padStart(2, '0')}. **${STYLES[id].na
 `;
 writeFileSync(join(OUT, 'README.md'), readme);
 
+// ── README riêng cho thư mục ảnh gốc ─────────────────────────────────────
+const originalReadme = `# Ảnh gốc 1024 px — 10 bộ × 5 icon
+
+Mỗi thư mục là một bộ icon, chứa đúng 5 tệp PNG **1024×1024, RGBA, nền trong suốt**
+(4 pixel góc alpha = 0). Đây là các tệp bàn giao chính thức và là nguồn hiển thị ở kích thước
+lớn trong ứng dụng (từ 64 px trở lên); dưới 64 px giao diện dùng SVG cho nhẹ và sắc nét.
+
+| Tệp | Nghĩa | Glyph trong code |
+| --- | --- | --- |
+| home.png | Trang chủ | home |
+| ticket.png | Vé | ticket |
+| bus.png | Xe khách | bus |
+| analytics.png | Báo cáo | chart |
+| settings.png | Cài đặt | settings |
+
+## Danh sách 50 tệp
+
+${STYLE_IDS.map((id) => `### ${STYLES[id].name} — ${STYLES[id].vi}
+${CORE_ICONS.map((core) => `- ${id}/${core.file}.png — ${core.label} (glyph ${core.glyph})`).join('\n')}`).join('\n\n')}
+
+## Kiểm tra
+
+    cd web/icon-artwork && node build.mjs     # dựng lại từ lib/glyphs.mjs + lib/styles.mjs
+    cd web && node scripts/check-icons.mjs    # xác minh 50 tệp: tồn tại, sha256, 1024×1024, RGBA, góc trong suốt
+`;
+writeFileSync(join(OUT, 'original', 'README.md'), originalReadme);
+
 // ── gói zip ──────────────────────────────────────────────────────────────
 if (withZip && canPng) {
   const zipList = ['README.md', 'manifest.json', 'qa-report.md', 'qa-report.json', 'review/index.html', 'review/data.json'];
@@ -436,6 +553,8 @@ if (withZip && canPng) {
     }
   }
   for (const file of readdirSync(join(OUT, 'contact-sheets'))) zipList.push(`contact-sheets/${file}`);
+  for (const item of originals) zipList.push(item.path);
+  zipList.push('original/README.md');
   const zip = buildZip(OUT, zipList);
   writeFileSync(join(OUT, 'tms-icon-artwork-v1.zip'), zip);
 }

@@ -20,7 +20,8 @@ Kết quả ghi vào `web/public/assets/icon-pack-artwork/`:
 | --- | --- |
 | `svg/<bộ>/<icon>.svg` | 640 tệp gốc, `viewBox="0 0 24 24"`, không có phần tử nền |
 | `png/64/<bộ>/<icon>.png` | 640 ảnh RGBA 64 px — bằng chứng alpha cho từng icon (commit cùng repo) |
-| `png/{24,48,128,256}/…` | 2560 ảnh raster theo cỡ, sinh từ cùng SVG (commit cùng repo) |
+| `png/{24,48,128,256}/…` | 2560 ảnh raster theo cỡ (commit cùng repo); bộ 128 px là nguồn hiển thị cho các glyph không có ảnh gốc |
+| `original/<bộ>/{home,ticket,bus,analytics,settings}.png` | **50 ảnh gốc 1024×1024 RGBA, nền trong suốt** — bàn giao chính thức, mỗi icon một tệp |
 | `contact-sheets/<bộ>.png` | Bảng 64 icon của một bộ, nền trong suốt |
 | `contact-sheets/_board-10-styles-x-5-core.png` | Bảng 10 phong cách × 5 glyph cốt lõi |
 | `manifest.json` | Danh mục bộ/glyph, đường dẫn, dung lượng, sha256 của cả 3840 tệp |
@@ -42,3 +43,5 @@ Kết quả ghi vào `web/public/assets/icon-pack-artwork/`:
 2. Mọi lớp màu đều nằm trong mask silhouette nên nền ngoài icon luôn alpha = 0.
 3. Hình học dùng chung nên 10 bộ đồng bộ về tỷ lệ, khung mực và vị trí quang học.
 4. Báo cáo QA chỉ nêu số đo; không tự kết luận sản phẩm đạt nghiệm thu.
+5. Giao diện tải **từng tệp PNG riêng** (`original/` cho 5 icon chính, `png/128/` cho glyph còn lại);
+   không cắt từ ảnh sprite tổng hợp và không dùng SVG thay artwork AI ở runtime.

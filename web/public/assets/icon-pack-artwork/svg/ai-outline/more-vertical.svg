@@ -5,6 +5,11 @@
 <circle cx="12" cy="5.3" r="1.95" fill="#fff"/><circle cx="12" cy="12" r="1.95" fill="#fff"/><circle cx="12" cy="18.7" r="1.95" fill="#fff"/>
 
 
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<circle cx="12" cy="5.3" r="1.95" fill="#000"/><circle cx="12" cy="12" r="1.95" fill="#000"/><circle cx="12" cy="18.7" r="1.95" fill="#000"/>
+
+
 </mask></defs>
 <g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
 <g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5.3" r="1.95" fill="none" stroke="#0f62fe" stroke-width="1.9"/><circle cx="12" cy="12" r="1.95" fill="none" stroke="#0f62fe" stroke-width="1.9"/><circle cx="12" cy="18.7" r="1.95" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g>

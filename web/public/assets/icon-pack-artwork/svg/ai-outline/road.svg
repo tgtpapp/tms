@@ -5,6 +5,11 @@
 <path d="M3.4 21.4L7.4 21.4L10.2 4.2L8.6 4.2Z" fill="#fff" stroke="#fff" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M16.6 21.4L20.6 21.4L15.4 4.2L13.8 4.2Z" fill="#fff" stroke="#fff" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/><line x1="12" y1="5.6" x2="12" y2="7.8" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><line x1="12" y1="10.2" x2="12" y2="12.8" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><line x1="12" y1="15.4" x2="12" y2="18.2" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
 
 
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<path d="M3.4 21.4L7.4 21.4L10.2 4.2L8.6 4.2Z" fill="#000" stroke="#000" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M16.6 21.4L20.6 21.4L15.4 4.2L13.8 4.2Z" fill="#000" stroke="#000" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"/><line x1="12" y1="5.6" x2="12" y2="7.8" stroke="#000" stroke-width="1.6" stroke-linecap="round"/><line x1="12" y1="10.2" x2="12" y2="12.8" stroke="#000" stroke-width="1.7" stroke-linecap="round"/><line x1="12" y1="15.4" x2="12" y2="18.2" stroke="#000" stroke-width="1.8" stroke-linecap="round"/>
+
+
 </mask></defs>
 <g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
 <g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 21.4L7.4 21.4L10.2 4.2L8.6 4.2Z" fill="none" stroke="#0f62fe" stroke-width="1.9"/><path d="M16.6 21.4L20.6 21.4L15.4 4.2L13.8 4.2Z" fill="none" stroke="#0f62fe" stroke-width="1.9"/><line x1="12" y1="5.6" x2="12" y2="7.8" fill="none" stroke="#0f62fe" stroke-width="1.9"/><line x1="12" y1="10.2" x2="12" y2="12.8" fill="none" stroke="#0f62fe" stroke-width="1.9"/><line x1="12" y1="15.4" x2="12" y2="18.2" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g>

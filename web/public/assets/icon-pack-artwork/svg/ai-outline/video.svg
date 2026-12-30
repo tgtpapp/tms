@@ -5,6 +5,11 @@
 <rect x="2.7" y="6.4" width="12.5" height="11.2" rx="2.6" fill="#fff"/><path d="M15.6 10.7L20.6 7.3L20.6 16.7L15.6 13.3Z" fill="#fff" stroke="#fff" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
 
 
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<rect x="2.7" y="6.4" width="12.5" height="11.2" rx="2.6" fill="#000"/><path d="M15.6 10.7L20.6 7.3L20.6 16.7L15.6 13.3Z" fill="#000" stroke="#000" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/>
+
+
 </mask></defs>
 <g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
 <g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.7" y="6.4" width="12.5" height="11.2" rx="2.6" fill="none" stroke="#0f62fe" stroke-width="1.9"/><path d="M15.6 10.7L20.6 7.3L20.6 16.7L15.6 13.3Z" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g>

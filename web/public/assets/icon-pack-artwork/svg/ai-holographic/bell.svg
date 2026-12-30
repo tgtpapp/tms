@@ -5,6 +5,11 @@
 <path d="M12 2.7a6.5 6.5 0 0 0-6.5 6.5c0 6.7-2.6 8.5-2.6 8.5h18.2s-2.6-1.8-2.6-8.5A6.5 6.5 0 0 0 12 2.7z" fill="#fff" stroke="#fff" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><circle cx="12" cy="20.1" r="1.8" fill="#fff"/>
 
 
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<path d="M12 2.7a6.5 6.5 0 0 0-6.5 6.5c0 6.7-2.6 8.5-2.6 8.5h18.2s-2.6-1.8-2.6-8.5A6.5 6.5 0 0 0 12 2.7z" fill="#000" stroke="#000" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><circle cx="12" cy="20.1" r="1.8" fill="#000"/>
+
+
 </mask></defs>
 <defs>
 <linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2ff2ff"/><stop offset="0.19" stop-color="#3d7bff"/><stop offset="0.39" stop-color="#8a45ff"/><stop offset="0.57" stop-color="#ff5ecd"/><stop offset="0.74" stop-color="#37ffd0"/><stop offset="0.88" stop-color="#1f6bff"/><stop offset="1" stop-color="#c04bff"/></linearGradient>
@@ -12,7 +17,7 @@
 <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.5"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
 </defs>
 <g>
-<g opacity="0.072"><path d="M-6 -6H30V30H-6Z" fill="#3f6bff" mask="url(#sil)" transform="translate(12 13.44) scale(1.07) translate(-12 -12)"/></g><g opacity="0.108"><path d="M-6 -6H30V30H-6Z" fill="#3f6bff" mask="url(#sil)" transform="translate(12 13.3) scale(1.03) translate(-12 -12)"/></g><g opacity="0.180"><path d="M-6 -6H30V30H-6Z" fill="#3f6bff" mask="url(#sil)" transform="translate(12 13.2) scale(1) translate(-12 -12)"/></g>
+<g opacity="0.072"><g mask="url(#out)"><g transform="translate(12 13.44) scale(1.07) translate(-12 -12)"><path d="M12 2.7a6.5 6.5 0 0 0-6.5 6.5c0 6.7-2.6 8.5-2.6 8.5h18.2s-2.6-1.8-2.6-8.5A6.5 6.5 0 0 0 12 2.7z" fill="#3f6bff" stroke="#3f6bff" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><circle cx="12" cy="20.1" r="1.8" fill="#3f6bff"/></g></g></g><g opacity="0.108"><g mask="url(#out)"><g transform="translate(12 13.3) scale(1.03) translate(-12 -12)"><path d="M12 2.7a6.5 6.5 0 0 0-6.5 6.5c0 6.7-2.6 8.5-2.6 8.5h18.2s-2.6-1.8-2.6-8.5A6.5 6.5 0 0 0 12 2.7z" fill="#3f6bff" stroke="#3f6bff" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><circle cx="12" cy="20.1" r="1.8" fill="#3f6bff"/></g></g></g><g opacity="0.180"><g mask="url(#out)"><g transform="translate(12 13.2) scale(1) translate(-12 -12)"><path d="M12 2.7a6.5 6.5 0 0 0-6.5 6.5c0 6.7-2.6 8.5-2.6 8.5h18.2s-2.6-1.8-2.6-8.5A6.5 6.5 0 0 0 12 2.7z" fill="#3f6bff" stroke="#3f6bff" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/><circle cx="12" cy="20.1" r="1.8" fill="#3f6bff"/></g></g></g>
 <path d="M-6 -6H30V30H-6Z" fill="#080d28" mask="url(#sil)" transform="translate(0 1.2)"/>
 <path d="M-6 -6H30V30H-6Z" fill="url(#face)" mask="url(#sil)"/>
 <g mask="url(#sil)"><polygon points="-6,1 -2,-6 2,-6 -2,1" fill="url(#sheen)" opacity=".75"/><polygon points="9,-6 12,-6 5,30 2,30" fill="#ffffff" opacity=".2"/><polygon points="18,-6 20,-6 13,30 11,30" fill="#ffffff" opacity=".15"/><polygon points="24,-6 30,-6 23,22 21,22" fill="#ffffff" opacity=".1"/></g>

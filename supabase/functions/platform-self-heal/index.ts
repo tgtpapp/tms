@@ -1731,7 +1731,7 @@ async function handleRequest(req: Request) {
 
     const moduleCode = typeof details.module_code === "string" ? details.module_code : "";
     const prompt = typeof details.prompt === "string" ? details.prompt : "";
-    let slotReleasePending = false;
+    let slotReleasePending = true;
     if (moduleCode && prompt) {
       const scope = await normalizeOpenCodeTaskScope(moduleCode, prompt);
       const { error: releaseError } = await service.rpc("platform_self_heal_slot_release", {

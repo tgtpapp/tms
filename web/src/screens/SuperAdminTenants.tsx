@@ -10,12 +10,14 @@ import { useToast } from '../lib/toast';
 import {
   createTenantOwner,
   createPlatformTenant,
+  getTenantProvisioningStatus,
   setTenantSubscription,
   configureTenantGemini,
   disconnectTenantGemini,
   getProviderSecretStatus,
   listInfrastructure,
   type ProviderSecretStatus,
+  type TenantProvisioningStatus,
   type TenantRow,
 } from '../lib/superAdmin';
 import { formatPlatformError, platformDateTimeInput, platformDateTimeToIso, platformScopeLabel, platformStatusLabel } from '../lib/platformLocale';
@@ -34,6 +36,8 @@ export function SuperAdminTenants() {
   const toast = useToast();
   const [tenants, setTenants] = useState<TenantRow[]>([]);
   const [providers, setProviders] = useState<Array<{ id: string; name: string }>>([]);
+  const [provisioningStatus, setProvisioningStatus] = useState<Record<string, TenantProvisioningStatus>>({});
+  const [checkingProvisioning, setCheckingProvisioning] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ code: '', name: '', legalName: '', taxCode: '', plan: 'trial' as 'trial' | 'basic' | 'premium', trialDays: '14', ownerName: '', ownerPhone: '', ownerPassword: '' });
   const [planTarget, setPlanTarget] = useState<TenantRow | null>(null);
@@ -146,6 +150,24 @@ export function SuperAdminTenants() {
       toast('error', formatPlatformError(e2));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function checkProvisioning(t: TenantRow) {
+    setCheckingProvisioning(t.id);
+    try {
+      const status = await getTenantProvisioningStatus(t.id);
+      setProvisioningStatus((current) => ({ ...current, [t.id]: status }));
+      if (status.ready) {
+        toast('ok', `Nhà xe ${t.name} đạt READY: ${status.catalog.permission_count} quyền thuộc ${status.catalog.module_count} nhóm chức năng.`);
+      } else {
+        const missing = status.checks.filter((check) => !check.passed).map((check) => check.label).join(', ');
+        toast('error', `Nhà xe ${t.name} chưa sẵn sàng: ${missing}`);
+      }
+    } catch (error) {
+      toast('error', 'Không kiểm tra được cấp phát nhà xe: ' + formatPlatformError(error));
+    } finally {
+      setCheckingProvisioning(null);
     }
   }
 
@@ -325,6 +347,9 @@ export function SuperAdminTenants() {
               </div>
               <div className="actions" style={{ gap: 6 }}>
                 <button className="btn small" onClick={() => openPlanEditor(t)}>Gói dịch vụ</button>
+                <button className="btn small" onClick={() => void checkProvisioning(t)} disabled={checkingProvisioning === t.id}>
+                  {checkingProvisioning === t.id ? 'Đang kiểm tra…' : 'Kiểm tra sẵn sàng'}
+                </button>
                 <button className="btn small" onClick={() => { setAiTarget(t); setAiForm({ apiKey: '', model: t.gemini_model || 'gemini-3.5-flash-lite' }); }}>Cấu hình Gemini</button>
                 {t.gemini_connected && <button className="btn small danger" onClick={() => setDisconnectTarget(t)}>Ngắt Gemini</button>}
                 <button
@@ -352,6 +377,20 @@ export function SuperAdminTenants() {
                 ))}
               </div>
             </div>
+            {provisioningStatus[t.id] && (
+              <div className="muted small" style={{ marginTop: 8, padding: 10, border: '1px solid var(--border)', borderRadius: 8 }}>
+                <b>{provisioningStatus[t.id].ready ? 'READY · Đủ điều kiện sử dụng TMS' : 'BLOCKED · Chưa đủ điều kiện sử dụng TMS'}</b>
+                {' · '}{provisioningStatus[t.id].catalog.permission_count} quyền / {provisioningStatus[t.id].catalog.module_count} nhóm chức năng
+                <span className="muted"> · Kiểm tra lúc {new Date(provisioningStatus[t.id].checked_at).toLocaleString('vi-VN')}</span>
+                <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+                  {provisioningStatus[t.id].checks.map((check) => (
+                    <li key={check.code}>
+                      <b>{check.passed ? 'PASS' : 'CHƯA ĐẠT'}</b> · {check.label}: {check.detail}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {providers.map((provider) => {
               const status = checkResult(t, provider.id);
               const error = checkError(t, provider.id);

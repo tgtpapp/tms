@@ -15,7 +15,7 @@ import {
   type FanpageStatus, type PendingInbox,
 } from '../lib/messenger';
 import {
-  docTrangThaiMay, gopKetQuaNhieuNgay, hintTuCau, isLamMoiRequest, isVexereTabRequest, mayKhongTrucText, ngayTiepTheo, runTabCommand,
+  docTrangThaiMay, gopKetQuaNhieuNgay, hintTuCau, isLamMoiRequest, isVexereTabRequest, mayKhongTrucText, ngayTiepTheo, runTabCommand, SO_NGAY_TIEP_THEO,
   TAB_LAM_MOI_TIMEOUT_TEXT, TAB_TIMEOUT_TEXT, tabCmdResultText, tabCmdStatusText,
   type TabCmdKind, type TabCmdResult, type TrangThaiMay,
 } from '../lib/tabCommand';
@@ -373,7 +373,7 @@ export function AiChatDock({ screenKey, screenLabel, tenantName, tenantId, liveE
         const cacNgay: TabCmdResult[] = [];
         const loiNgay: string[] = [];
         let loiDau: string | null = null;
-        const danhSachNgay = ngayTiepTheo(2);
+        const danhSachNgay = ngayTiepTheo(SO_NGAY_TIEP_THEO);
         for (const [i, d] of danhSachNgay.entries()) {
           if (i > 0) patch(slot, (m) => ({ ...m, text: `Đã đọc xong ngày ${danhSachNgay[0]?.slice(8)}/${danhSachNgay[0]?.slice(5, 7)}, đang đọc ngày ${d.slice(8)}/${d.slice(5, 7)}…` }));
           const rr = await runTabCommand(`vexere ngay:${d}`, onStatusTab, onLateTab, loai);

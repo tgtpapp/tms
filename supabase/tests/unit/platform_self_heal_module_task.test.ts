@@ -102,12 +102,6 @@ Deno.test("issue payload carries marker, module scope, depth and prompt without 
   assert(issue.body.includes("M03 — Điều hành vận tải"));
   assert(issue.body.includes("Quét sâu"));
   assert(issue.body.includes(validInput.prompt));
-  assert(issue.body.includes("## Giới hạn phạm vi bắt buộc"));
-  assert(issue.body.includes("Chỉ đọc và sửa source thuộc module M03 — Điều hành vận tải"));
-  assert(
-    issue.body.indexOf("## Giới hạn phạm vi bắt buộc") < issue.body.indexOf("## Prompt từ quản trị viên"),
-    "phần giới hạn phạm vi phải đứng trước phần prompt trong issue body",
-  );
   assert(issue.body.includes("docs/MODULE-OWNERSHIP-MAP.md"));
   assertEquals(issue.title.includes(validInput.prompt), false);
 

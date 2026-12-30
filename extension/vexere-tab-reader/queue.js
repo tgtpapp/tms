@@ -204,7 +204,7 @@ const NOT_FOUND = 'Không nhận ra lịch Vexere';
 /** Kết quả khi Vexere chưa xếp lịch cho ngày tương lai: bỏ qua, không phải lỗi */
 function chuaCoLich(ngay) {
   return { ngay, chua_co_lich: true, khong_huy: true, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0,
-    can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
+    can_sua: [], canh_bao: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
 }
 
 /** Thử lần lượt các tab Vexere (mới dùng gần nhất trước); tab nào có lịch thì nhập. */
@@ -275,6 +275,8 @@ async function handle(s, cmd) {
       ? `Lệnh xong: Vexere chưa có lịch ngày ${result.ngay}, bỏ qua.`
       : result.loi?.length
         ? `Lệnh xong nhưng CHƯA HOÀN TẤT (không tính là đã cập nhật): ${result.loi.length} lỗi — ${result.loi[0]}`
+        : result.canh_bao?.length
+        ? `Lệnh xong: đã cập nhật lịch Vexere; có ${result.canh_bao.length} cảnh báo vận hành — ${result.canh_bao[0]}`
         : `Lệnh xong: thêm ${result.moi} chuyến, bỏ qua ${result.da_co} chuyến đã có, cần sửa tay ${result.can_sua.length}.`);
   } catch (e) {
     const ver = globalThis.chrome?.runtime?.getManifest?.()?.version ?? '?';

@@ -116,3 +116,4 @@ end; $$;
 
 revoke all on function public.platform_self_heal_runs_reconcile_stale(integer, integer, uuid[], bigint[]) from public, anon, authenticated;
 grant execute on function public.platform_self_heal_runs_reconcile_stale(integer, integer, uuid[], bigint[]) to service_role;
+notify pgrst, 'reload schema';

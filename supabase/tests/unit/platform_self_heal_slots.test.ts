@@ -375,6 +375,8 @@ Deno.test("slot sweep: run with invalid created_at does not win over dated run (
       { id: 2, display_title: "TMS AI Code Agent · 42", status: "completed", conclusion: "failure", created_at: "2027-01-15T09:55:00Z" },
     ],
     activeBranchNames: new Set<string>(),
+    opencodeRunsReadable: true,
+    branchRunsReadable: true,
     nowMs: now,
   });
   assertEquals(decisions, [{ kind: "opencode", scope: "s-42", reason: "run_failure" }]);

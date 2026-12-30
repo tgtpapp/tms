@@ -1016,6 +1016,7 @@ Rà lại các workflow PR-CI repair, main self-heal, multi-branch worker, OpenC
 - **PR #718 — repair settings fail-closed:** nếu không đọc được cấu hình Super Admin, không được rơi về mặc định permissive `source_ci`; đồng thời danh sách nhánh bị cắt ở giới hạn 500 không được kết luận sai là không có CI lỗi.
 - **PR #719 — slot TTL cần bằng chứng GitHub:** workflow có thể ở trạng thái queued do concurrency group lâu hơn timeout job. Vì vậy TTL 75 phút không đủ chứng minh worker đã chết. Slot chỉ được nhả khi GitHub đã đọc đầy đủ và không còn worker tương ứng; GitHub unreadable/truncated hoặc thiếu Issue identity thì giữ slot. Gỡ RPC SQL TTL-only `platform_self_heal_slot_sweep` vì RPC không có bằng chứng GitHub.
 - **PR #720 — module task Issue identity trước dispatch:** luồng giao task theo module trước đây ghi `issue_number` vào run/slot sau khi GitHub nhận dispatch. Nay ghi và xác minh identity trước dispatch; nếu DB không lưu được thì đóng Issue, nhả slot và không khởi chạy workflow. Terminal write dùng CAS để không ghi đè `cancelled`.
+- **PR #721 — status evidence fail-closed:** lỗi đọc run/checkpoint không còn bị hiểu thành 404 hoặc không có tiến độ; worker status phải kiểm tra `total_count` và không kết luận thiếu run khi pagination bị cắt.
 
 ### 43.3 Điểm cần lưu ý khi nghiệm thu
 - PR #719 xếp trên #710 để giữ pagination fail-closed. Các PR #714–#718 độc lập theo base đã ghi trên từng PR; chưa merge.

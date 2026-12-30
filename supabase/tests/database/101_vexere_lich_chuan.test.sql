@@ -913,12 +913,23 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","r
 select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   (select service_date from public.trips where id = (select v from t.ids where k = 'T6')),
-  '{}'::uuid[], '[]'::jsonb, '[]'::jsonb,
+  '{}'::uuid[], '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T6'),
+    'vehicle_id', (select vehicle_id from public.trips where id = (select v from t.ids where k = 'T6')),
+    'driver1', (select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T6') and role = 'lai_xe_1' and active),
+    'depart_at', (select depart_at + interval '15 minutes' from public.trips where id = (select v from t.ids where k = 'T6')),
+    'arrive_at', (select arrive_at + interval '15 minutes' from public.trips where id = (select v from t.ids where k = 'T6')),
+    'cancel_after_assignment', true
+  )),
   array[(select v from t.ids where k = 'T6')]::uuid[]
-), 'Vexere hủy chuyến đã xuất bến có vé mà không xóa vé');
+), 'Vexere cập nhật giờ rồi hủy chuyến đã xuất bến có vé trong cùng transaction');
 reset role;
 select is((select status from public.trips where id = (select v from t.ids where k = 'T6')),
   'huy', 'Trạng thái chuyến theo Vexere được cập nhật thành hủy');
+select is((select depart_at from public.trips where id = (select v from t.ids where k = 'T6')),
+  (select depart_at + interval '15 minutes' from t.departure_before b join public.trips t on t.id = b.trip_id where b.trip_id = (select v from t.ids where k = 'T6')),
+  'Giờ lịch được cập nhật theo Vexere trước khi hủy chuyến');
 select is((select count(*)::int from public.seat_inventory
            where trip_id = (select v from t.ids where k = 'T6') and status = 'giu' and seat_label = 'A1'),
   1, 'Vé giữ chỗ và nhãn ghế còn nguyên sau khi Vexere hủy');

@@ -33,7 +33,7 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
       created_at: new Date().toISOString(),
     }),
   }));
-  const provisioningRequests: Array<{ type: 'tenant' | 'owner'; body: Record<string, unknown> }> = [];
+  const provisioningRequests: Array<{ type: 'tenant' | 'owner' | 'readiness'; body: Record<string, unknown> }> = [];
   await page.route('**/rest/v1/**', async (route) => {
     const url = route.request().url();
     if (url.includes('/rpc/my_account_context')) {

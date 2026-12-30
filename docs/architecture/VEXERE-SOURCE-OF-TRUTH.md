@@ -13,7 +13,7 @@
 - "Chưa xếp xe" / "Chưa xếp lái" là trạng thái phân công, không phải Hủy: gỡ đúng trường xe/lái thiếu, giữ chuyến hoạt động. Chỉ trạng thái **Hủy** tường minh mới hủy chuyến; dòng vắng snapshot hoặc ô trống không xác nhận không được suy diễn.
 - Hủy/mở lại là cập nhật trạng thái chuyến, không xóa bản ghi.
 - Không ghép theo giờ gần nhất. Nếu giờ thay đổi, chỉ được nhận diện lại bằng khóa tuyến/ngày + xe/lái nguồn khi tổ hợp đó khớp duy nhất một chuyến (ưu tiên cặp xe+lái; nếu một trường thay đổi thì trường còn lại phải duy nhất). Nếu không xác định duy nhất, BLOCKED toàn bộ đồng bộ ngày. Nếu header báo Hủy nhưng dòng Hủy bị ẩn/không đọc được, snapshot không hợp lệ và cũng BLOCKED toàn bộ ngày.
-- Xung đột định danh, phân công hoặc sơ đồ ghế làm không thể bảo toàn vé/ghế phải BLOCKED và rollback toàn bộ đồng bộ của ngày/tenant; không ghi một phần, không ghép gần nhất và không âm thầm bỏ qua.
+- Xung đột định danh không duy nhất hoặc sơ đồ xe mới không thể bảo toàn vé/ghế phải BLOCKED và rollback toàn bộ đồng bộ ngày/tenant. Xung đột trùng giờ xe/lái không chặn lịch nguồn: ghi theo Vexere, không sửa chuyến khác để nhường tài nguyên và trả cảnh báo rõ ràng cho điều hành.
 - Đồng bộ cần idempotent, có audit, nguyên tử theo ngày/tenant và bảo đảm tenant isolation.
 
 ## Kiểm thử nghiệm thu bắt buộc

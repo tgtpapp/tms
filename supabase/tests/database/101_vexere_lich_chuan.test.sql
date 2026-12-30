@@ -606,6 +606,17 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
   (select v from t.ids where k = 'X1'), 'T21 nhận xe X1 sau khi giải phóng toàn batch');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D1'), 'T21 nhận lái D1 sau khi giải phóng toàn batch');
+-- Seed legacy/manual secondary roles so a failed Vexere row must restore all
+-- pre-import crew roles, not just the primary driver.
+insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
+select (select v from t.ids where k = 'A'), (select v from t.ids where k = 'T21'), v.role, v.staff_id,
+       tstzrange(t.depart_at, t.arrive_at, '[)'), true
+from public.trips t
+cross join (values
+  ('lai_xe_2'::text, (select v from t.ids where k = 'D3')),
+  ('phu_xe'::text, (select v from t.ids where k = 'P1'))
+) as v(role, staff_id)
+where t.id = (select v from t.ids where k = 'T21');
 
 -- Dòng thứ hai lỗi nghiệp vụ: chỉ T21 bị giữ nguyên, T20 hợp lệ vẫn cập nhật.
 -- Snapshot identity và kết quả từng dòng vẫn phải đầy đủ, không được rollback toàn bộ ngày.
@@ -635,6 +646,10 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
   (select v from t.ids where k = 'X1'), 'T21 lỗi giữ nguyên xe cũ');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D1'), 'T21 lỗi giữ nguyên lái cũ');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_2' and active),
+  (select v from t.ids where k = 'D3'), 'T21 lỗi phải khôi phục cả lái phụ cũ');
+select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'phu_xe' and active),
+  (select v from t.ids where k = 'P1'), 'T21 lỗi phải khôi phục cả phụ xe cũ');
 select is(to_char((select depart_at from public.trips where id = (select v from t.ids where k = 'T21')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
   '22:00', 'T21 lỗi phải khôi phục giờ xuất bến cũ, không giữ giờ Vexere dở dang');
 select is(to_char((select arrive_at from public.trips where id = (select v from t.ids where k = 'T21')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),

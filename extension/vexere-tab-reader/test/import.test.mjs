@@ -30,7 +30,7 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
       if (table === 'staff_members') return STAFF;
       if (table === 'trip_crew') {
         const tripIds = Array.isArray(eq.trip_id) ? new Set(eq.trip_id) : null;
-        return crew.filter((member) => !eq.trip_id || (tripIds ? tripIds.has(member.trip_id) : member.trip_id === eq.trip_id)).map((member) => ({ ...member }));
+        return crew.filter((member) => member.active !== false && (!eq.trip_id || (tripIds ? tripIds.has(member.trip_id) : member.trip_id === eq.trip_id))).map((member) => ({ ...member }));
       }
       if (table === 'seat_inventory') return (tickets[eq.trip_id] ?? []).map((status) => ({ status }));
       return [];
@@ -49,7 +49,6 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
           for (let i = crew.length - 1; i >= 0; i--) if (crew[i].trip_id === id) crew.splice(i, 1);
         }
         const created = [];
-        const createdUnassigned = [];
         const addRows = [];
         for (const add of args.p_adds) {
           const id = `new-${add.depart_time}`;
@@ -61,17 +60,16 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
             vehicle_id: null, status: 'mo', departed_at: null,
           });
           created.push(id);
-          if (add.vehicle_id && add.driver1) addRows.push({ trip_id: id, vehicle_id: add.vehicle_id, driver1: add.driver1 });
-          else createdUnassigned.push(id);
+          if (add.vehicle_id || add.driver1) addRows.push({ trip_id: id, vehicle_id: add.vehicle_id, driver1: add.driver1 });
         }
         const allRows = [...args.p_rows, ...addRows];
         if (failImportSchedule && allRows.length) throw new Error('lỗi mô phỏng xếp xe/lái; transaction rollback');
         for (const row of allRows) {
           const trip = trips.find((t) => t.id === row.trip_id);
-          if ((tickets[row.trip_id] ?? []).some((status) => ['giu','dat','da_tt'].includes(status)) && trip?.vehicle_id !== (row.vehicle_id ?? null)) throw new Error('Không đổi xe khi chuyến đang có vé giữ/chờ/đã thanh toán');
+          if (row.vehicle_id && (tickets[row.trip_id] ?? []).some((status) => ['giu','dat','da_tt'].includes(status)) && trip?.vehicle_id !== row.vehicle_id) throw new Error('Xe mới không tương thích sơ đồ ghế của vé đang có');
         }
         // Full batch: giải phóng phân công cũ của mọi chuyến trong lô trước khi áp trạng thái cuối.
-        for (const id of [...allRows.map((row) => row.trip_id), ...args.p_cancel_ids, ...createdUnassigned]) {
+        for (const id of allRows.map((row) => row.trip_id)) {
           const trip = trips.find((t) => t.id === id);
           if (trip) trip.vehicle_id = null;
           for (let i = crew.length - 1; i >= 0; i--) if (crew[i].trip_id === id) crew.splice(i, 1);
@@ -85,13 +83,13 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
           if (row.driver1) crew.push({ trip_id: row.trip_id, staff_id: row.driver1 });
           assignment_results.push({ trip_id: row.trip_id, ok: true });
         }
-        const cancelledIds = [...args.p_cancel_ids, ...createdUnassigned];
+        const cancelledIds = [...args.p_cancel_ids];
         for (const id of cancelledIds) {
           const trip = trips.find((t) => t.id === id);
           if (!trip) throw new Error('không tìm thấy chuyến hủy');
           trip.status = 'huy';
-          trip.vehicle_id = null;
-          trip.cancel_reason = 'Không có trong lịch Vexere (thiếu xe hoặc lái; đồng bộ nguồn chuẩn)';
+          trip.cancel_reason = 'Cập nhật trạng thái theo Vexere';
+          for (const member of crew.filter((x) => x.trip_id === id)) member.active = false;
         }
         return {
           service_date: args.p_service_date,

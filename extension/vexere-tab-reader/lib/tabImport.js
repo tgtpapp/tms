@@ -150,7 +150,7 @@ function dirName(r, d) {
 }
 
 // src/lib/tabImport.ts
-var HUY_TU_VEXERE = "Kh\xF4ng c\xF3 trong l\u1ECBch Vexere (thi\u1EBFu xe ho\u1EB7c l\xE1i; \u0111\u1ED3ng b\u1ED9 ngu\u1ED3n chu\u1EA9n)";
+var HUY_TU_VEXERE = "Không có trong lịch Vexere (đồng bộ trạng thái nguồn)";
 var HUY_TU_VEXERE_CU = "Kh\xF4ng c\xF3 t\xE0i x\u1EBF tr\xEAn l\u1ECBch Vexere";
 var isHuyTuVexere = (t) => {
   const lyDo = t.cancel_reason ?? "";

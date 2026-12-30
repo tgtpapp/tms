@@ -191,8 +191,8 @@ test("module task phải lưu Issue identity vào run và slot trước workflow
   const runLink = dispatch.indexOf("update({ details: { ...baseDetails, ...issueExtra");
   const slotLink = dispatch.indexOf("update({ issue_number: issueNumber })");
   const workflowDispatch = dispatch.indexOf("actions/workflows/${OPENCODE_WORKFLOW_FILE}/dispatches");
-  assert.ok(runLink >= 0 && slotLink > runLink && workflowDispatch > slotLink,
-    "Issue identity của run và slot phải được lưu trước khi dispatch workflow");
+  assert.ok(slotLink >= 0 && runLink > slotLink && workflowDispatch > runLink,
+    "Issue identity của slot và run phải được lưu trước khi dispatch workflow");
   assert.ok(dispatch.includes("linkRunError") && dispatch.includes("linkSlotError"),
     "lỗi ghi liên kết phải chặn dispatch");
   assert.ok(dispatch.includes("!linkedRun") && dispatch.includes("!linkedSlot"),

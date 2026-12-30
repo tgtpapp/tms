@@ -492,6 +492,10 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
       .map(workerRun => /^Self-heal (.+) · \d+$/.exec(workerRun.display_title ?? "")?.[1])
       .filter((branch): branch is string => Boolean(branch)));
     const githubReadable = opencodeRunsReadable && activeWorkerRuns !== null;
+    // Never fall back to a blind SQL TTL sweep: queued workflows can wait behind
+    // GitHub concurrency groups longer than job timeout. Preserve slots if evidence
+    // is incomplete and make the cron tick visibly fail-closed.
+    if (!githubReadable) return { released: 0, error: "github_state_unreadable_slots_preserved" };
 
     const decisions = decideSlotReleases({
       slots: slots.map(slot => ({
@@ -501,9 +505,8 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
         issue_number: slot.issue_number,
         claimed_at: slot.claimed_at,
       })),
-      // Không đọc được GitHub → không đưa quyết định dựa trên run; chỉ TTL sweep còn hiệu lực.
-      opencodeRuns: githubReadable ? opencodeRuns : [],
-      activeBranchNames: githubReadable ? activeBranchNames : new Set([...slots.filter(s => s.kind === "branch").map(s => s.scope)]),
+      opencodeRuns,
+      activeBranchNames,
       opencodeRunsReadable,
       nowMs: Date.now(),
     });
@@ -512,11 +515,9 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
       const { error: releaseError } = await service.rpc("platform_self_heal_slot_release", {
         p_kind: decision.kind, p_scope: decision.scope, p_reason: decision.reason,
       });
-      if (!releaseError) released++;
+      if (releaseError) return { released, error: "slot_release_failed" };
+      released++;
     }
-    const { data: ttlReleased, error: ttlError } = await service.rpc("platform_self_heal_slot_sweep", { p_ttl_minutes: SLOT_TTL_MINUTES });
-    if (!ttlError) released += Number(ttlReleased ?? 0);
-    return { released };
   } catch {
     return { released: 0, error: "sweep_exception" };
   }

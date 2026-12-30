@@ -1202,6 +1202,16 @@ select ok(
   ))) = 0,
   'Manual Vexere atomic RPC không gọi hàm mở lại cũ có thao tác DELETE lịch sử tổ lái'
 );
+select ok(
+  position('case' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure
+  ))) > 0
+  and position('then ''{}''::uuid[]' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule_atomic(jsonb,text,uuid[],uuid[],uuid[],text)'::regprocedure
+  ))) > 0,
+  'RPC Vexere không dọn phân công của chuyến ngoài batch khi xe/lái bị trùng giờ'
+);
+
 
 select is(current_setting('app.vexere_auto_apply', true), 'off',
   'Cờ bỏ qua xung đột chỉ tồn tại trong RPC Vexere và được reset sau giao dịch');

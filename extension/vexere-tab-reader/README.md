@@ -18,7 +18,7 @@
 - Đọc tuần tự các trang lịch hoặc phần được mở rộng bằng nút "Xem thêm/Tải thêm".
 - Chỉ hoàn tất khi xác minh đã tới trang cuối, đúng ngày và chế độ tất cả tuyến.
 - Nếu phân trang không rõ, không chuyển trang được, dữ liệu lặp hoặc bị cắt, tiện ích báo lỗi và không gửi snapshot thiếu sang TMS.
-- Mỗi lượt đồng bộ gửi toàn bộ chuyến có phân công trong snapshot; backend giải phóng phân công cũ của cả lô rồi mới áp trạng thái cuối, tránh xung đột giả khi đổi xe/lái giữa các chuyến.
+- Mỗi lượt đồng bộ gửi các chuyến cần áp dụng trong snapshot và xử lý nguyên tử theo tenant/ngày. Backend chỉ cập nhật chuyến nguồn, không tự gỡ xe/lái của chuyến khác để nhường tài nguyên; lịch sử tổ lái cũ được giữ bằng bản ghi inactive, không DELETE rồi tạo lại.
 - "Chưa xếp xe" hoặc "Chưa xếp lái" không phải lệnh Hủy. Gửi đúng phân công xe/lái từ Vexere, kể cả giá trị null để gỡ phân công cũ; giữ nguyên trạng thái chuyến, vé, ghế và lịch sử. Chỉ trạng thái Hủy tường minh mới được hủy mềm; hủy/mở lại không xóa vé hay giao dịch.
 - Nếu header Vexere báo có chuyến Hủy nhưng các dòng Hủy bị ẩn/không đọc được, snapshot bị coi là thiếu dữ liệu và toàn bộ đồng bộ ngày bị BLOCKED. Phải hiển thị đầy đủ dòng Hủy hoặc cung cấp mã chuyến ổn định; không đoán chuyến theo giờ gần nhất.
 - Nếu giờ khởi hành thay đổi, tiện ích chỉ ghép lại chuyến cũ bằng tổ hợp tuyến/ngày + xe/lái khi xác định duy nhất một chuyến; nếu xe/lái đều thay đổi hoặc có nhiều ứng viên, BLOCKED toàn bộ ngày, không tự ghép theo giờ gần nhất.

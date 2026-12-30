@@ -384,7 +384,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return false; }
 
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
-    const plan: { trip_id: string; route_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; label: string }[] = [];
+    const plan: { trip_id: string; route_id: string; direction: Dir; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; label: string }[] = [];
     const newRoutes: { id: string; code: string; name: string }[] = [];
     const newVehicles: { id: string; plate: string; vehicle_type_id: string }[] = [];
     const newStaff: { id: string; full_name: string; position: 'lai_xe'; joined_on: string; note: string }[] = [];
@@ -445,7 +445,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         const baseTrip = r.trip ?? r.reopen ?? null;
         const sourceDepartAt = new Date(`${r.ngay}T${r.gio}:00+07:00`);
         const durationMs = baseTrip ? Date.parse(baseTrip.arrive_at) - Date.parse(baseTrip.depart_at) : NaN;
-        plan.push({ trip_id: tripId, route_id: routeId, vehicle_id: vehId, driver1: empId,
+        plan.push({ trip_id: tripId, route_id: routeId, direction: r.route.dir, vehicle_id: vehId, driver1: empId,
           ...(baseTrip && Number.isFinite(sourceDepartAt.getTime()) && Number.isFinite(durationMs) && durationMs > 0
             ? { depart_at: sourceDepartAt.toISOString(), arrive_at: new Date(sourceDepartAt.getTime() + durationMs).toISOString() }
             : {}),
@@ -460,7 +460,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       setBusy(`Đang ghi nguyên tử ${plan.length} phân công, ${newTrips.length} chuyến mới và danh mục…`);
       try {
         const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>(src === 'lịch Vexere' ? 'import_schedule_atomic_auto' : 'import_schedule_atomic_full',
-          { p_rows: plan.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, vehicle_id, driver1, depart_at, arrive_at })),
+          { p_rows: plan.map(({ trip_id, route_id, direction, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, route_id, direction, vehicle_id, driver1, depart_at, arrive_at })),
             p_src: src,
             // Chỉ cho phép dọn phân công chồng giờ trong các tuyến thực sự có trong snapshot đã dán.
             p_scope: src === 'lịch Vexere' ? [] : [...new Set(plan.map(({ route_id }) => route_id).filter(Boolean))],

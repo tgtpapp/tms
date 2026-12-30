@@ -827,6 +827,13 @@ begin
   ) then
     raise exception 'Dòng vừa cập nhật lịch vừa Hủy phải có cờ cancel_after_assignment hợp lệ' using errcode = '22023';
   end if;
+  -- Stable fingerprint for this exact tenant/day snapshot; audit rows record its prefix.
+  v_snapshot_fingerprint := md5(
+    p_service_date::text || '|' || v_adds::text || '|' || v_rows::text ||
+    '|' || v_reopen::text || '|' || v_cancel::text
+  );
+  perform set_config('app.vexere_snapshot_fingerprint', v_snapshot_fingerprint, true);
+
   -- Mở lại chuyến trong cùng transaction; lỗi ở bất kỳ chuyến nào sẽ rollback toàn bộ.
   foreach v_trip_id in array v_reopen loop
     select (t.departed_at is not null and t.edit_unlocked_at is null)
@@ -872,6 +879,9 @@ begin
     v_trip_id := public.add_extra_trip(
       x.route_id, x.direction, p_service_date, x.depart_time::time, x.note
     );
+    update public.trips
+    set assign_note = left(format('Đồng bộ nguồn Vexere · snapshot:%s', left(v_snapshot_fingerprint, 12)), 500)
+    where tenant_id = v_tid and id = v_trip_id;
     v_created := array_append(v_created, v_trip_id);
     if x.vehicle_id is not null or x.driver1 is not null then
       v_new_rows := v_new_rows || jsonb_build_array(jsonb_build_object(
@@ -921,11 +931,6 @@ begin
   -- Bắt buộc kiểm tra kết quả rồi raise exception để rollback cả những dòng đã ghi trước đó.
   if jsonb_array_length(v_all_rows) > 0 then
     perform set_config('app.vexere_authoritative_sync', 'on', true);
-    v_snapshot_fingerprint := md5(
-      p_service_date::text || '|' || v_adds::text || '|' || v_rows::text ||
-      '|' || v_reopen::text || '|' || v_cancel::text
-    );
-    perform set_config('app.vexere_snapshot_fingerprint', v_snapshot_fingerprint, true);
     v_assignment_result := public.import_schedule(v_all_rows, 'Tab Vexere', '{}'::uuid[]);
     if v_assignment_result is null or jsonb_typeof(v_assignment_result) is distinct from 'array' then
       raise exception 'RPC nhập phân công trả về dữ liệu không hợp lệ; rollback toàn bộ ngày' using errcode = '23514';

@@ -493,3 +493,115 @@ $assign$;
 
 revoke execute on function public.assign_trip(uuid, uuid, uuid, uuid, uuid, text) from public, anon, authenticated;
 grant execute on function public.assign_trip(uuid, uuid, uuid, uuid, uuid, text) to authenticated;
+
+
+-- Vexere vehicle authority wins over legacy seat-layout guards.
+-- Preserve ticket/seat rows exactly as they are and report incompatible labels as warnings.
+alter table public.vexere_assignment_conflicts
+  drop constraint if exists vexere_assignment_conflicts_conflict_type_check;
+alter table public.vexere_assignment_conflicts
+  add constraint vexere_assignment_conflicts_conflict_type_check
+  check (conflict_type in ('vehicle', 'driver', 'seat_layout'));
+
+create or replace function app.check_trip_type_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $seat_guard$
+declare
+  v_type uuid;
+  v_missing_labels jsonb := '[]'::jsonb;
+begin
+  if new.vehicle_id is distinct from old.vehicle_id
+     and current_setting('app.vexere_auto_apply', true) = 'on' then
+    if new.vehicle_id is null then
+      update public.vexere_assignment_conflicts
+         set resolved_at = now(), last_seen_at = now()
+       where tenant_id = new.tenant_id
+         and source_trip_id = new.id
+         and conflict_type = 'seat_layout'
+         and resolved_at is null;
+      new.vehicle_type_id := null;
+      return new;
+    end if;
+
+    select v.vehicle_type_id into v_type
+    from public.vehicles v
+    where v.id = new.vehicle_id and v.tenant_id = new.tenant_id;
+
+    select coalesce(jsonb_agg(s.seat_label order by s.seat_label), '[]'::jsonb)
+      into v_missing_labels
+    from public.seat_inventory s
+    where s.tenant_id = new.tenant_id
+      and s.trip_id = new.id
+      and s.status in ('giu', 'dat', 'coc', 'giu_cho', 'da_tt')
+      and not exists (
+        select 1 from public.vehicle_type_seats vts
+        where vts.tenant_id = s.tenant_id
+          and vts.vehicle_type_id = v_type
+          and vts.label = s.seat_label
+      );
+
+    if jsonb_array_length(v_missing_labels) > 0 then
+      insert into public.vexere_assignment_conflicts (
+        tenant_id, service_date, source_trip_id, conflicting_trip_id,
+        conflict_type, vehicle_id, overlap_during, details
+      )
+      values (
+        new.tenant_id, new.service_date, new.id, new.id,
+        'seat_layout', new.vehicle_id, tstzrange(new.depart_at, new.arrive_at, '[)'),
+        jsonb_build_object(
+          'source', 'Vexere',
+          'warning', 'seat_layout_mismatch',
+          'missing_seat_labels', v_missing_labels,
+          'message', 'Xe theo Vexere được áp dụng; vé/ghế hiện hữu được giữ nguyên để đối chiếu thủ công.'
+        )
+      )
+      on conflict (tenant_id, source_trip_id, conflicting_trip_id, conflict_type)
+      do update set last_seen_at = now(), resolved_at = null,
+                    service_date = excluded.service_date,
+                    vehicle_id = excluded.vehicle_id,
+                    overlap_during = excluded.overlap_during,
+                    details = excluded.details;
+    else
+      update public.vexere_assignment_conflicts
+         set resolved_at = now(), last_seen_at = now()
+       where tenant_id = new.tenant_id
+         and source_trip_id = new.id
+         and conflict_type = 'seat_layout'
+         and resolved_at is null;
+    end if;
+
+    new.vehicle_type_id := v_type;
+    return new;
+  end if;
+
+  -- Manual dispatch keeps its existing protection: reject incompatible seat layouts.
+  if new.vehicle_id is distinct from old.vehicle_id and new.vehicle_id is not null then
+    select vehicle_type_id into v_type
+    from public.vehicles
+    where id = new.vehicle_id and tenant_id = new.tenant_id;
+    if new.vehicle_type_id is null then
+      new.vehicle_type_id := v_type;
+    elsif v_type <> new.vehicle_type_id then
+      if exists (
+        select 1 from public.seat_inventory s
+        where s.tenant_id = new.tenant_id and s.trip_id = new.id
+          and s.status in ('giu', 'dat', 'coc', 'giu_cho', 'da_tt')
+          and not exists (
+            select 1 from public.vehicle_type_seats v
+            where v.tenant_id = s.tenant_id
+              and v.vehicle_type_id = v_type
+              and v.label = s.seat_label
+          )
+      ) then
+        raise exception 'Xe khác loại sơ đồ ghế: có vé đã bán ở ghế không có trên xe mới'
+          using errcode = '22023';
+      end if;
+      new.vehicle_type_id := v_type;
+    end if;
+  end if;
+  return new;
+end;
+$seat_guard$;

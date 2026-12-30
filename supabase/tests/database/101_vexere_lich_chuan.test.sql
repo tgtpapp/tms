@@ -1136,6 +1136,33 @@ select throws_ok($test$select public.import_schedule_atomic_auto(
   '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb
 )$test$, 'P0002', 'Dòng Vexere không khớp chính xác tenant/ngày/tuyến/chiều của chuyến TMS',
   'Vexere auto import rejects a trip whose route direction does not match its source identity');
+select lives_ok($test$select public.import_schedule_atomic_auto(
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', '88888888-8888-8888-8888-888888888882'::uuid,
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di',
+    'vehicle_id', null,
+    'driver1', null
+  )),
+  'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[],
+  '{}'::uuid[], '{}'::uuid[], null,
+  '[]'::jsonb, '[]'::jsonb, '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888882'::uuid,
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di',
+    'service_date', app.local_today() + 3,
+    'depart_time', '21:30',
+    'note', null
+  ))
+)$test$, 'Vexere tạo chuyến mới dù xe và lái đều trống');
+select is((select status from public.trips where id = '88888888-8888-8888-8888-888888888882'::uuid),
+  'mo', 'Chuyến mới thiếu xe/lái qua auto RPC vẫn giữ trạng thái mở');
+select is((select vehicle_id from public.trips where id = '88888888-8888-8888-8888-888888888882'::uuid),
+  null::uuid, 'Chuyến mới thiếu xe giữ NULL nguồn');
+select is((select count(*)::int from public.trip_crew
+  where trip_id = '88888888-8888-8888-8888-888888888882'::uuid and active),
+  0, 'Chuyến mới thiếu lái không tự sinh phân công');
 reset role;
 
 

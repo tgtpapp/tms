@@ -281,6 +281,20 @@ select throws_ok(format(
   '{}'::uuid[]
 ), '22023', null, 'RPC từ chối hai chuyến mới trùng tuyến/chiều/ngày/giờ trong payload');
 
+-- Null direction must fail closed before any trip is inserted.
+select throws_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', null, 'depart_time', '23:00', 'vehicle_id', null, 'driver1', null
+  )),
+  '[]'::jsonb,
+  '{}'::uuid[]
+), '22023', 'Payload chuyến mới thiếu tuyến/chiều/giờ hợp lệ',
+  'RPC từ chối chuyến tăng cường thiếu chiều đi/về ngay tại bước xác thực');
+
 -- ---------------------------------------------------------------- 6) Đồng bộ VeXeRe được cập nhật xe/lái cho chuyến đã xuất bến, giữ nguyên trạng thái lịch sử.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';

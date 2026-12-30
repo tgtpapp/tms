@@ -410,7 +410,8 @@ jobs:
           for attempt in 1 2 3; do
             cat > "$RUNNER_TEMP/repair-task.md" <<'PROMPT'
           Bạn là TMS autonomous self-healing coding agent.
-          Đọc toàn bộ CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md, docs/engineering/EVOLUTION-MEMORY.md và docs/engineering/SELF-HEAL-ERROR-TAXONOMY-100.md trước khi sửa.
+          Trước mọi thao tác task-specific, đọc toàn văn theo thứ tự: CLAUDE.md, AGENTS.md, docs/MODULE-REGISTRY.md + hướng dẫn module, docs/TEST_ENVIRONMENT.md, docs/engineering/EVOLUTION-MEMORY.md và docs/engineering/SELF-HEAL-ERROR-TAXONOMY-100.md. Ghi nhận read-set, app/module scope và tier TEST dự kiến trước source edit đầu tiên.
+          Quick checks chỉ là preflight. Không báo sửa thành công/đã nghiệm thu khi CI chưa chạy hoặc chưa PASS trên đúng SHA của Draft PR; workflow phải giữ trạng thái candidate cho đến khi CI xác nhận.
           Phân loại lỗi bằng một mã SH phù hợp hoặc UNCLASSIFIED; ghi severity P0-P3, bằng chứng, app/module scope, root cause và confidence. Không đoán khi thiếu bằng chứng.
           Đọc log CI, artifact/trace trích xuất, sau đó lần theo source, callers/callees và luồng dữ liệu để tìm nguyên nhân gốc. Không chỉ sửa dòng báo lỗi đầu tiên.
           Tự chủ sửa tất cả lỗi code, giao diện, logic, test, API, Edge Function, RLS/RBAC và cách ly tenant có bằng chứng liên quan. Không xin duyệt vì số file nhiều, vì lỗi bảo mật, hay vì cần thêm kiểm thử. Có thể sửa nhiều file và bổ sung test cần thiết.

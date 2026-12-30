@@ -42,7 +42,6 @@ declare
   v_new_rows jsonb := '[]'::jsonb;
   v_created uuid[] := '{}'::uuid[];
   v_assignment_result jsonb := '[]'::jsonb;
-  v_errors text;
   v_cancelled_count integer := 0;
   x record;
   v_trip_id uuid;
@@ -263,40 +262,39 @@ begin
      where tenant_id = v_tid and trip_id = any(v_cancel) and active;
   end if;
 
-  -- import_schedule có cơ chế bắt lỗi từng dòng và trả ok=false.
-  -- Bắt buộc kiểm tra kết quả rồi raise exception để rollback cả những dòng đã ghi trước đó.
+  -- Lỗi nghiệp vụ của một dòng được trả riêng; các dòng hợp lệ vẫn được áp dụng.
+  -- Chỉ payload sai cấu trúc, sai tenant/ngày/identity hoặc kết quả RPC không toàn vẹn
+  -- mới chặn toàn bộ snapshot. Xung đột xe/lái chỉ là cảnh báo.
   if jsonb_array_length(v_all_rows) > 0 then
-    -- Mảng rỗng giữ nguyên mọi chuyến ngoài batch. Xung đột với chuyến ngoài batch
-    -- chỉ được ghi cảnh báo; phân công Vexere vẫn được áp dụng nguyên trạng.
     v_assignment_result := public.import_schedule(v_all_rows, 'Tab Vexere', '{}'::uuid[]);
     if v_assignment_result is null or jsonb_typeof(v_assignment_result) is distinct from 'array' then
       raise exception 'RPC nhập phân công trả về dữ liệu không hợp lệ; rollback toàn bộ ngày' using errcode = '23514';
     end if;
-    select string_agg(
-      coalesce(e ->> 'error', 'lỗi không xác định') || ' (trip_id=' || coalesce(e ->> 'trip_id', '?') || ')',
-      '; '
-    )
-    into v_errors
-    from jsonb_array_elements(v_assignment_result) e
-    where coalesce((e ->> 'ok')::boolean, false) is not true;
 
-    if v_errors is not null then
-      raise exception 'Xếp xe/lái thất bại; rollback toàn bộ ngày: %', v_errors using errcode = '23514';
+    if jsonb_array_length(v_assignment_result) <> jsonb_array_length(v_all_rows)
+       or (select count(distinct e ->> 'trip_id') from jsonb_array_elements(v_assignment_result) e)
+          <> jsonb_array_length(v_all_rows)
+       or exists (
+         select 1
+         from jsonb_array_elements(v_all_rows) expected
+         where not exists (
+           select 1 from jsonb_array_elements(v_assignment_result) actual
+           where actual ->> 'trip_id' = expected ->> 'trip_id'
+         )
+       ) then
+      raise exception 'Kết quả xếp xe/lái không khớp đầy đủ danh tính chuyến trong snapshot; rollback toàn bộ ngày'
+        using errcode = '23514';
     end if;
 
-    if jsonb_array_length(v_assignment_result) <> jsonb_array_length(v_all_rows) then
-      raise exception 'Kết quả xếp xe/lái không đủ số dòng; rollback toàn bộ ngày' using errcode = '23514';
-    end if;
-
-    -- Snapshot Vexere hiện chỉ cung cấp xe và lái chính. import_schedule cũ
-    -- giữ lại lái phụ/phụ xe TMS; vô hiệu hóa các vai trò không có trong snapshot
-    -- sau khi ghi thành công, không xóa lịch sử phân công.
+    -- Chỉ vô hiệu hóa vai trò nội bộ trên những chuyến đã áp dụng thành công.
+    -- Chuyến lỗi giữ nguyên phân công cũ để không bị sửa dở dang.
     update public.trip_crew
        set active = false
      where tenant_id = v_tid
        and trip_id in (
-         select a.trip_id
-         from jsonb_to_recordset(v_all_rows) as a(trip_id uuid)
+         select (e ->> 'trip_id')::uuid
+         from jsonb_array_elements(v_assignment_result) e
+         where coalesce((e ->> 'ok')::boolean, false)
        )
        and role in ('lai_xe_2', 'phu_xe')
        and active;
@@ -330,7 +328,11 @@ begin
     'reopened_trip_ids', to_jsonb(v_reopen),
     'cancelled_trip_ids', to_jsonb(v_cancel),
     'assignment_results', v_assignment_result,
-    'atomic', true
+    'atomic', false,
+    'partial_success', exists (
+      select 1 from jsonb_array_elements(v_assignment_result) e
+      where coalesce((e ->> 'ok')::boolean, false) is not true
+    )
   );
 end;
 $function$;

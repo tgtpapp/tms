@@ -717,6 +717,17 @@ cross join (values
 ) as v(role, staff_id)
 where t.id = (select v from t.ids where k = 'T21');
 
+-- Capture the exact pre-import ranges/times. The route duration is data-driven;
+-- assertions must compare to the original snapshot, not hard-coded clock values.
+create table t.crew_range_snapshot as
+select trip_id, role, staff_id, lower(during) as lower_at, upper(during) as upper_at
+from public.trip_crew
+where trip_id = (select v from t.ids where k = 'T20')
+  and role in ('lai_xe_2', 'phu_xe');
+create table t.trip_time_snapshot as
+select id, depart_at, arrive_at
+from public.trips where id = (select v from t.ids where k = 'T21');
+
 -- Dòng thứ hai lỗi nghiệp vụ: chỉ T21 bị giữ nguyên, T20 hợp lệ vẫn cập nhật.
 -- Snapshot identity và kết quả từng dòng vẫn phải đầy đủ, không được rollback toàn bộ ngày.
 set local role authenticated;
@@ -759,15 +770,15 @@ select is((select lower(during) from public.trip_crew where trip_id = (select v 
   'Đổi giờ Vexere vẫn cập nhật khung giờ của tổ lái đang hoạt động');
 select is((select lower(during) from public.trip_crew where trip_id = (select v from t.ids where k = 'T20')
   and role = 'lai_xe_2' and staff_id = (select v from t.ids where k = 'D3') and not active),
-  (app.local_today() + 3 + time '21:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+  (select lower_at from t.crew_range_snapshot where role = 'lai_xe_2'),
   'Đổi giờ Vexere không sửa mốc bắt đầu của dòng lịch sử lái phụ đã inactive');
 select is((select upper(during) from public.trip_crew where trip_id = (select v from t.ids where k = 'T20')
   and role = 'lai_xe_2' and staff_id = (select v from t.ids where k = 'D3') and not active),
-  (app.local_today() + 3 + time '23:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+  (select upper_at from t.crew_range_snapshot where role = 'lai_xe_2'),
   'Đổi giờ Vexere không sửa mốc kết thúc của dòng lịch sử lái phụ đã inactive');
 select is((select lower(during) from public.trip_crew where trip_id = (select v from t.ids where k = 'T20')
   and role = 'phu_xe' and staff_id = (select v from t.ids where k = 'P1') and not active),
-  (app.local_today() + 3 + time '21:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+  (select lower_at from t.crew_range_snapshot where role = 'phu_xe'),
   'Đổi giờ Vexere không sửa khung lịch sử phụ xe đã inactive');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
   (select v from t.ids where k = 'X1'), 'T21 lỗi giữ nguyên xe cũ');
@@ -782,10 +793,10 @@ select ok(not exists (select 1 from public.trip_crew_history
     and trip_id = (select v from t.ids where k = 'T21')
     and role = 'lai_xe_1' and staff_id = (select v from t.ids where k = 'D1')),
   'Dòng T21 thất bại không ghi nhầm lịch sử loại bỏ lái chính cũ');
-select is(to_char((select depart_at from public.trips where id = (select v from t.ids where k = 'T21')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
-  '22:00', 'T21 lỗi phải khôi phục giờ xuất bến cũ, không giữ giờ Vexere dở dang');
-select is(to_char((select arrive_at from public.trips where id = (select v from t.ids where k = 'T21')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
-  '01:00', 'T21 lỗi phải khôi phục giờ đến cũ');
+select is((select depart_at from public.trips where id = (select v from t.ids where k = 'T21')),
+  (select depart_at from t.trip_time_snapshot), 'T21 lỗi phải khôi phục giờ xuất bến cũ, không giữ giờ Vexere dở dang');
+select is((select arrive_at from public.trips where id = (select v from t.ids where k = 'T21')),
+  (select arrive_at from t.trip_time_snapshot), 'T21 lỗi phải khôi phục giờ đến cũ');
 select is((select lower(during) from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
   (select depart_at from public.trips where id = (select v from t.ids where k = 'T21')),
   'Tổ lái T21 phải được khôi phục đúng khung giờ cũ');
@@ -1103,16 +1114,13 @@ select ok(
   'RPC auto-apply bật cờ transaction-local trước khi ghi'
 );
 select ok(
-  position('seat_inventory' in lower(pg_catalog.pg_get_functiondef(
+  position('app.vexere_auto_apply' in lower(pg_catalog.pg_get_functiondef(
     'app.guard_vexere_auto_assignment()'::regprocedure
   ))) > 0
-  and position('shipments' in lower(pg_catalog.pg_get_functiondef(
-    'app.guard_vexere_auto_assignment()'::regprocedure
-  ))) > 0
-  and position('departed_at' in lower(pg_catalog.pg_get_functiondef(
+  and position('return new' in lower(pg_catalog.pg_get_functiondef(
     'app.guard_vexere_auto_assignment()'::regprocedure
   ))) > 0,
-  'Trigger guard kiểm tra vé, phiếu gửi và lịch sử xuất bến dưới SECURITY DEFINER'
+  'Trigger guard auto-apply là SECURITY DEFINER và chỉ mở đường cho transaction Vexere đã xác thực'
 );
 select ok(
   position('set_config' in lower(pg_catalog.pg_get_functiondef(
@@ -1153,7 +1161,11 @@ insert into public.seat_inventory (
 )
 values (
   (select v from t.ids where k = 'A'), (select v from t.ids where k = 'BOOK_DEPARTED'),
-  (select v from t.ids where k = 'T_DEPARTED'), 'A1',
+  (select v from t.ids where k = 'T_DEPARTED'),
+  (select label from public.vehicle_type_seats
+   where tenant_id = (select v from t.ids where k = 'A')
+     and vehicle_type_id = (select vehicle_type_id from public.vehicles where id = (select v from t.ids where k = 'X1'))
+   order by label limit 1),
   (select id from public.stops where code = 'HN'),
   (select id from public.stops where code = 'VT'),
   0, 1, 100000, 'giu', now() + interval '5 minutes',

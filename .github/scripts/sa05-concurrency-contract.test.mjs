@@ -182,3 +182,14 @@ test("Deep Scan tự tiếp tục: lease chống quét trùng, vòng lặp resum
   assert.match(selfHealing, /action:'scan_cancel'/, "UI phải gọi được Cancel thật");
   assert.match(selfHealing, /force_fresh:opts\?\.forceFresh===true/, "Rescan phải ép quét tươi không adopt checkpoint cũ");
 });
+
+
+test("scanAndDispatch không được dùng source_ci mặc định khi đọc settings lỗi", () => {
+  const start = edgeFunction.indexOf("async function scanAndDispatch(");
+  const end = edgeFunction.indexOf("async function", start + 20);
+  const scan = edgeFunction.slice(start, end);
+  assert.match(scan, /cfgError/,
+    "phải kiểm tra lỗi truy vấn cấu hình repair");
+  assert.match(scan, /if \(cfgError \|\| !cfg\) return json\(503/,
+    "không được dispatch khi cấu hình không đọc được hoặc thiếu");
+});

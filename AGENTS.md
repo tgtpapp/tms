@@ -32,6 +32,17 @@ After a code/config/test change, local quick checks are provisional only. Run th
 - Keep changes scoped to the assigned task. Avoid unrelated refactors, duplicate branches, and duplicate pull requests.
 - Do not use Gemini for coding, code editing, PR review, or code verification workflows. This restriction does not apply to Gemini features inside the running TMS application; follow `CLAUDE.md` for runtime AI behavior.
 
+## Continuous execution — mandatory
+
+- Once a clear task is accepted, keep executing the full safe workflow. Do not stop after a small patch, one file, one test, or a progress note.
+- Do not ask the owner to say “continue” for ordinary in-scope engineering steps. Do not send fragmented progress reports while useful work remains; report only at completion, a genuine blocker, a mandatory safety approval point, or a platform/resource limit.
+- On test/CI failure, inspect the exact run and commit, repair the root cause, and rerun affected checks. While independent jobs are pending, continue safe independent work and return to the pending jobs.
+- Persist a resumable checkpoint: task/scope, read-set, branch and SHA, changed files, attempted hypotheses, test/CI evidence, current step and next step. Resume from that checkpoint after interruption; do not restart blindly or duplicate work.
+- Stop only at verified PASS, a genuine external blocker, a mandatory safety approval boundary, or an actual platform/configured resource limit. A FAIL that remains fixable in scope means continue.
+- Platform limits cannot be overridden by repository instructions. Never claim background execution after a ChatGPT turn ends. If a turn is cut off, preserve the exact continuation point and resume when execution is available.
+- TMS agents should use durable task state, bounded retry/backoff, deduplication, loop detection and emergency stop. Reaching a configured limit means checkpoint + explicit status, not false success.
+- This section supplements, and must not weaken, CLAUDE.md section 20.9 or any security, ownership, TEST/CI and Production guard.
+
 ## Fast delivery across the entire TMS ecosystem
 
 Áp dụng cho mọi module và mọi loại thay đổi: Super Admin, Điều hành, AI Center, nhân sự, lịch xe, vé, tài chính, tích hợp trình duyệt và các ứng dụng liên quan.

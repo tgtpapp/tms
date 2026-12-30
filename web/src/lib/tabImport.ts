@@ -1,10 +1,10 @@
 // Đồng bộ lịch từ bảng Vexere đọc được trên tab (dùng chung cho chat trên web và tiện ích trên máy văn phòng).
 // VeXeRe là nguồn lịch chuẩn; chỉ áp dụng khi định danh và dữ liệu đã được xác minh đầy đủ:
 //  - chuyến mới trên Vexere: thêm; nếu chuyến đã hủy tự động khớp lại thì mở lại;
-//  - chuyến đang mở khớp chính xác tuyến / chiều / giờ: cập nhật xe / lái khi ánh xạ duy nhất; xung đột vé thì dừng;
-//  - nếu giờ lệch nhưng không có mã chuyến ổn định: dừng, không đoán chuyến đổi giờ hay chuyến mới;
-//  - nếu xe / lái bị trùng giờ với bất kỳ chuyến nào khác (kể cả trong lô): báo lỗi, không tự gỡ phân công;
-//  - chuyến dư chỉ hủy sau preflight; nếu có vé hoặc đã xuất bến thì dừng toàn bộ ngày.
+//  - mọi chuyến khớp duy nhất tuyến / chiều / giờ: áp dụng xe/lái từ Vexere, kể cả có vé/hàng/xuất bến;
+//  - chỉ hủy/mở lại khi snapshot có chỉ thị Vexere rõ ràng; không suy diễn từ dòng bị thiếu;
+//  - nếu giờ lệch mà không có ID chuyến ổn định: BLOCKED dòng mơ hồ, không ghép gần nhất;
+//  - xung đột xe/lái/ghế: áp dụng phần xác định được, báo rõ phần BLOCKED; không sửa/xóa vé và giao dịch.
 // Không tạo tuyến / xe / lái mới. Mọi thao tác ghi của một ngày đi qua duy nhất RPC sync_vexere_day để rollback nguyên ngày khi có lỗi.
 // File này không dùng DOM hay supabase-js nên tiện ích đóng gói lại được: npm run build:ext (xem extension/vexere-tab-reader/README.md).
 
@@ -233,31 +233,19 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     }
   }
 
-  // VeXeRe là nguồn chuẩn. Chỉ chuyến hiện rõ cả xe và lái đều trống mới vào nhánh hủy mềm;
-  // chuyến chỉ thiếu một phân công được giữ nguyên để kiểm tra thủ công.
-  // Chuyến hủy có vé hoặc đã xuất bến không tự mở lại; chỉ mở lại khi an toàn.
+  // Vexere là nguồn chuẩn. Chỉ dòng có chỉ thị trạng thái rõ ràng mới được đổi trạng thái;
+  // tuyệt đối không suy diễn hủy từ việc thiếu dòng trong snapshot.
   const protectedAssignmentKeys = new Set<string>();
   for (const t of trips) {
     if (partialUnassignedTrips.has(t.id)) protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
   }
   const missingCandidates = trips.filter((t) =>
-    t.status === 'mo' && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id)
-      && !partialUnassignedTrips.has(t.id)
-      && (huyChuyenCon || explicitUnassigned.has(t.id)));
+    t.status === 'mo' && explicitUnassigned.has(t.id) && !matched.has(t.id));
   const missing: Trip[] = [];
   for (const t of missingCandidates) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
-    // Chỉ suy ra hủy từ việc vắng snapshot khi không có chỉ thị Vexere rõ ràng.
-    // Nếu Vexere đánh dấu rõ "Chưa xếp lái", trạng thái nguồn được ưu tiên kể cả khi
-    // chuyến đã xuất bến/có vé; bản ghi vé, phiếu gửi và lịch sử vẫn được giữ nguyên.
-    if (!explicitUnassigned.has(t.id)) {
-      if (t.departed_at) { out.can_sua.push(`${label} (vắng snapshot nhưng đã xuất bến; không suy đoán hủy)`); protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`); continue; }
-      if (await coVe(t.id)) {
-        out.giu_ve.push(`${label} (vắng snapshot nhưng còn vé; không suy đoán hủy)`);
-        protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
-        continue;
-      }
-    }
+    // Đây là chỉ thị rõ ràng từ Vexere; cập nhật trạng thái kể cả chuyến có vé/hàng/xuất bến.
+    // Backend giữ nguyên vé, ghế, thanh toán, phiếu gửi và lịch sử.
     missing.push(t);
   }
 

@@ -759,6 +759,8 @@ select is((
     '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb
   )->1->>'ok'
 )::boolean, false, 'Lỗi T21 được trả riêng thay vì rollback T20');
+select is(current_setting('app.vexere_auto_apply', true), 'off',
+  'RPC auto-apply khôi phục cờ transaction trước khi trả kết quả');
 reset role;
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T20')),
   (select v from t.ids where k = 'X3'), 'T20 hợp lệ vẫn nhận xe Vexere');

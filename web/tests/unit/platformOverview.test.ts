@@ -293,7 +293,11 @@ test('buildOverview: capacity giữ gauge thật (database/storage LIVE) + ngư�
 });
 
 test('buildOverview: backup từ telemetry neon thật; restore/runtime UNAVAILABLE, không PASS giả', () => {
-  const data = buildOverview(baseSources(), { dbLimitMb: 512, fileLimitMb: 1024 });
+  const data = buildOverview(
+    baseSources(),
+    { dbLimitMb: 512, fileLimitMb: 1024 },
+    Date.parse('2026-12-29T10:00:00.000Z'),
+  );
   const backup = data.health.find((h) => h.id === 'backup-restore')!;
   assert.equal(backup.level, 'HEALTHY');
   assert.equal(data.security.restoreTest.level, 'UNKNOWN');

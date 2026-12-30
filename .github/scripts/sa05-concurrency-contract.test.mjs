@@ -182,3 +182,16 @@ test("Deep Scan tự tiếp tục: lease chống quét trùng, vòng lặp resum
   assert.match(selfHealing, /action:'scan_cancel'/, "UI phải gọi được Cancel thật");
   assert.match(selfHealing, /force_fresh:opts\?\.forceFresh===true/, "Rescan phải ép quét tươi không adopt checkpoint cũ");
 });
+
+
+test("worker status finalization propagates DB errors and cannot overwrite terminal states", () => {
+  const statusStart = edgeFunction.indexOf('if (action === "status") {');
+  const statusEnd = edgeFunction.indexOf('if (action === "scan") {', statusStart);
+  const statusBlock = edgeFunction.slice(statusStart, statusEnd);
+  assert.match(statusBlock, /\.in\("status", \["queued", "dispatching", "running"\]\)/,
+    "worker status update chỉ được chốt run còn hoạt động");
+  assert.match(statusBlock, /if \(finalizeError\)/,
+    "lỗi ghi DB phải trả lỗi, không được giả vờ chốt thành công");
+  assert.match(statusBlock, /terminal_state_preserved: true/,
+    "nếu run đã terminal bởi luồng khác thì phải giữ nguyên trạng thái đó");
+});

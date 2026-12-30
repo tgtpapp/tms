@@ -6,6 +6,19 @@ declare
   v_anchor text := $anchor$  if (select count(*) from jsonb_array_elements(v_rows))$anchor$;
   v_validation text := $validation$  if exists (
     select 1
+    from unnest(v_reopen) r(id)
+    where not exists (
+      select 1
+      from jsonb_array_elements(v_rows) e
+      where (e ->> 'trip_id')::uuid = r.id
+    )
+  ) then
+    raise exception 'Mọi chuyến mở lại theo Vexere phải có dòng snapshot đầy đủ, kể cả xe/lái NULL'
+      using errcode = '22023';
+  end if;
+
+  if exists (
+    select 1
     from jsonb_array_elements(v_rows) e
     where nullif(e ->> 'route_id', '') is null
        or nullif(e ->> 'direction', '') is null

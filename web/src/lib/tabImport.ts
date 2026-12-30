@@ -164,8 +164,11 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
         // Trường phân công trống trên dòng Hủy không xóa dấu vết phân công đã có.
         cancelledRows.push({ trip: mo, veh: v?.id ?? mo.vehicle_id, drv: e?.id ?? lai1(mo.id), time: it.gio, label });
       } else if (huyMatches[0]) {
-        if (hhmm(huyMatches[0].depart_at) !== it.gio) {
-          throw new Error(`${label}: chuyến đã Hủy nhưng giờ nguồn thay đổi; cần mã chuyến Vexere ổn định để cập nhật đúng lịch sử.`);
+        const currentDriver = lai1(huyMatches[0].id);
+        if (hhmm(huyMatches[0].depart_at) !== it.gio
+          || (!!v && v.id !== huyMatches[0].vehicle_id)
+          || (!!e && e.id !== currentDriver)) {
+          throw new Error(`${label}: chuyến đã Hủy trong TMS nhưng giờ/xe/lái khác snapshot Vexere; cần Vexere mở lại hoặc mã chuyến ổn định để đồng bộ đúng. Dừng toàn bộ ngày, không bỏ qua xung đột.`);
         }
         matched.add(huyMatches[0].id);
       } else {

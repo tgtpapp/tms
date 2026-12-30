@@ -2542,7 +2542,7 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
     const onIcon = on?.querySelector<HTMLElement>('.tms-menu-icon');
     const nav = document.querySelector<HTMLElement>('.side-nav');
     // Chỉ đo mục THẬT SỰ hiển thị (mục "Quét QR" bị ẩn trên máy tính bằng display:none).
-    const label = [...document.querySelectorAll<HTMLElement>('.side-link > span')]
+    const label = [...document.querySelectorAll<HTMLElement>('.side-link > span:not(.tms-menu-icon)')]
       .find((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== 'none');
     const cs = (el: Element | null | undefined) => (el ? getComputedStyle(el) : null);
     return {

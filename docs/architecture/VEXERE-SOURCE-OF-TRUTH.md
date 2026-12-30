@@ -16,6 +16,7 @@
 - PostgreSQL không được giữ exclusion constraint vô điều kiện chặn phân công trùng giờ từ Vexere. Chính sách điều hành hiện tại đã bỏ khóa chồng giờ cho cả thao tác thủ công; đồng bộ Vexere phải tiếp tục ghi cảnh báo/audit theo nguồn và tuyệt đối không tự gỡ phân công của chuyến khác.
 - Giải phóng phân công tạm thời để hoán đổi batch không phải thay đổi nghiệp vụ và không được tạo lịch sử loại bỏ giả. Chỉ ghi lịch sử phân công cũ khi dòng mới đã áp dụng thành công; dòng thất bại phải phục hồi nguyên trạng mà không thêm sự kiện lịch sử sai.
 - Chỉ snapshot không xác minh được, định danh mơ hồ, sai định dạng hoặc vi phạm tenant/security boundary mới được chặn. Không dùng kiểm tra xung đột điều hành để giả dạng lỗi dữ liệu.
+- Lỗi phân công riêng của một chuyến phải được cô lập: hoàn nguyên xe/giờ/toàn bộ vai trò tổ lái cũ của chính chuyến đó, không ghi lịch sử giả, rồi tiếp tục các chuyến hợp lệ khác. Chỉ lỗi snapshot/toàn cục hoặc không thể phục hồi an toàn mới rollback toàn bộ transaction.
 - Vé, ghế, hành khách, thanh toán, công nợ, phiếu gửi, ledger và lịch sử phải được bảo toàn tuyệt đối.
 
 **Golden acceptance:** Sau mỗi snapshot hợp lệ, dữ liệu chuyến/giờ/xe/lái/phụ xe/trạng thái ở TMS khớp chính xác Vexere; bao gồm chuyến mới, chuyến tăng cường, chuyến qua giờ, hủy và mở lại. Kết quả không phụ thuộc dữ liệu phân công cũ hoặc thứ tự các dòng trong snapshot.
@@ -43,7 +44,7 @@
 5. Phiếu gửi hàng gắn với chuyến.
 6. Snapshot lặp lại không tạo trùng hoặc thay đổi ngoài ý muốn.
 7. Snapshot thiếu ID, trùng chuyến, đổi giờ hoặc xung đột xe/lái.
-8. Rollback toàn batch khi có lỗi dữ liệu thực sự.
+8. Lỗi snapshot/toàn cục (cấu trúc, tenant, ngày, danh tính hoặc kết quả RPC không toàn vẹn) phải rollback toàn batch; lỗi phân công riêng từng chuyến phải giữ nguyên snapshot cũ của chuyến lỗi và tiếp tục các chuyến hợp lệ. Nếu không thể khôi phục một dòng an toàn thì rollback toàn batch.
 9. Tenant A không thể cập nhật dữ liệu Tenant B.
 10. Đối chiếu trước/sau toàn bộ vé, ghế, thanh toán, công nợ, ledger, phiếu gửi và audit.
 

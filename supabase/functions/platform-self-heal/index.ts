@@ -503,10 +503,12 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
       const { error: releaseError } = await service.rpc("platform_self_heal_slot_release", {
         p_kind: decision.kind, p_scope: decision.scope, p_reason: decision.reason,
       });
-      if (!releaseError) released++;
+      if (releaseError) return { released, error: "slot_release_failed" };
+      released++;
     }
     const { data: ttlReleased, error: ttlError } = await service.rpc("platform_self_heal_slot_sweep", { p_ttl_minutes: SLOT_TTL_MINUTES });
-    if (!ttlError) released += Number(ttlReleased ?? 0);
+    if (ttlError) return { released, error: "slot_ttl_sweep_failed" };
+    released += Number(ttlReleased ?? 0);
     return { released };
   } catch {
     return { released: 0, error: "sweep_exception" };
@@ -1665,7 +1667,8 @@ async function handleRequest(req: Request) {
 
     // Dọn slot chạy ở MỌI tick (trước các nhánh return theo lịch) để slot không bị kẹt
     // khi worker thất bại/hủy/kết thúc, và để Stop khẩn cấp được phản ánh tức thời.
-    await sweepSelfHealSlots(service);
+    const slotSweep = await sweepSelfHealSlots(service);
+    if (slotSweep.error) throw new Error(`Không dọn được slot SA05: ${slotSweep.error}`);
     const { data: settings, error: settingsError } = await service
       .from("platform_self_heal_settings")
       .select("enabled,stop_requested,schedule_mode,start_time,end_time,weekdays,date_from,date_to,selected_dates")

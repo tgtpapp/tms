@@ -2473,7 +2473,7 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
     animation: none;
   }
   /* Nhãn menu: không bị cắt khi mở rộng */
-  html[data-ui='premium'][data-experience='premium'] .side-link > span {
+  html[data-ui='premium'][data-experience='premium'] .side-link > span:not(.tms-menu-icon) {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

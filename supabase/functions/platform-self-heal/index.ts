@@ -516,7 +516,8 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
       released++;
     }
     const { data: ttlReleased, error: ttlError } = await service.rpc("platform_self_heal_slot_sweep", { p_ttl_minutes: SLOT_TTL_MINUTES });
-    if (!ttlError) released += Number(ttlReleased ?? 0);
+    if (ttlError) return { released, error: "ttl_sweep_failed" };
+    released += Number(ttlReleased ?? 0);
     return { released };
   } catch {
     return { released: 0, error: "sweep_exception" };
@@ -1664,18 +1665,21 @@ async function handleRequest(req: Request) {
     }
     // Bằng chứng Edge Function đã được đánh thức (cron health = staleness của mốc này;
     // nếu pg_net không wake được function thì last_tick_at sẽ stale → unhealthy).
-    await service.rpc("platform_self_heal_cron_heartbeat_record", { p_result: "ticked" });
+    const { error: heartbeatStartError } = await service.rpc("platform_self_heal_cron_heartbeat_record", { p_result: "ticked" });
+    if (heartbeatStartError) return json(500, { error: "Không ghi được heartbeat bắt đầu cron; từ chối báo cron khỏe." });
 
     // Mọi lỗi sau mốc heartbeat phải được ghi lại thành `error:...` — nếu không,
     // evaluateCronHealth sẽ báo xanh giả trong khi tick thực chất đang hỏng (§30).
     try {
     // Đối soát run tồn đọng chạy ở MỌI tick (idempotent): run pending quá hạn hoặc
     // running mất tim đập worker → `failure` kèm bằng chứng; không bao giờ tự đặt success.
-    const { data: reconciled } = await service.rpc("platform_self_heal_runs_reconcile_stale");
+    const { data: reconciled, error: reconcileError } = await service.rpc("platform_self_heal_runs_reconcile_stale");
+    if (reconcileError) throw new Error("Không đối soát được run SA05 tồn đọng.");
 
     // Dọn slot chạy ở MỌI tick (trước các nhánh return theo lịch) để slot không bị kẹt
     // khi worker thất bại/hủy/kết thúc, và để Stop khẩn cấp được phản ánh tức thời.
-    await sweepSelfHealSlots(service);
+    const sweepResult = await sweepSelfHealSlots(service);
+    if (sweepResult.error) throw new Error(`Không dọn được slot SA05: ${sweepResult.error}.`);
     const { data: settings, error: settingsError } = await service
       .from("platform_self_heal_settings")
       .select("enabled,stop_requested,schedule_mode,start_time,end_time,weekdays,date_from,date_to,selected_dates")

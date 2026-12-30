@@ -55,8 +55,14 @@ insert into t.ids select 'R', id from public.routes where code = 'HN-VT';
 -- Hai chuyến trong ngày: 06:00 và 16:00
 -- (dòng 'Chủ B' đã được tách xuống phần cách ly nhà xe)
 select lives_ok($$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '06:00', null) $$, 'Chuyến 06:00');
-select lives_ok($$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '16:00', null) $$, 'Chuyến 16:00');
+select lives_ok($ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '16:00', null) $, 'Chuyến 16:00');
 reset role;
+
+-- Give the G29 test vehicle a real sellable seat; the test must not bypass
+-- the production seat-layout guard with a label absent from the configured layout.
+insert into public.vehicle_type_seats (tenant_id, vehicle_type_id, label, deck, row_no, col_no, kind)
+select tenant_id, id, 'A1', 1, 1, 1, 'ghe'
+from public.vehicle_types where code = 'G29';
 
 insert into t.ids select 'T6', id from public.trips
  where route_id = (select v from t.ids where k = 'R') and service_date = app.local_today() + 3

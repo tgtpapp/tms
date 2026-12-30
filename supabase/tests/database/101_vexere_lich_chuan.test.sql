@@ -34,6 +34,14 @@ select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-
 -- Dữ liệu nền của nhà xe A
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select ok(
+  not has_function_privilege('authenticated', 'public.sync_vexere_day(date,uuid[],jsonb,jsonb,uuid[])', 'EXECUTE'),
+  'RPC đồng bộ Vexere cũ không còn quyền gọi trực tiếp'
+);
+select ok(
+  has_function_privilege('authenticated', 'public.sync_vexere_day_scoped(date,uuid[],jsonb,jsonb,uuid[],jsonb)', 'EXECUTE'),
+  'Người dùng xác thực chỉ gọi RPC đồng bộ Vexere có kiểm tra phạm vi'
+);
 select lives_ok($$ insert into public.stops (code, name, kind) values ('HN', 'BX Hố Nai', 'ben_xe'), ('VT', 'BX Vũng Tàu', 'ben_xe') $$, 'Điểm dừng');
 select lives_ok($$ insert into public.routes (code, name, distance_km) values ('HN-VT', 'Hố Nai – Vũng Tàu', 110) $$, 'Tuyến');
 select lives_ok($test$ insert into public.vehicle_types (code, name, reg_seats, reg_berths) values ('G29', 'Ghế 29', 29, 0), ('G16', 'Ghế 16', 16, 0) $test$, 'Hai loại xe');

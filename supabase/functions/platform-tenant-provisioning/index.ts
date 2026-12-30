@@ -1,6 +1,7 @@
 // Edge Function: kiểm tra tenant đã được cấp phát đầy đủ và sẵn sàng vận hành TMS.
 // Chỉ trả metadata và số lượng tổng hợp; không trả dữ liệu nhân sự, secrets hay dữ liệu nghiệp vụ.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { hasExactPermissionCoverage } from './permission-coverage.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -113,14 +114,10 @@ async function handle(req: Request): Promise<Response> {
     const permissionCatalog = new Set(permissions.map((permission) => permission.code));
     const ownerPermissionCodes = new Set(rolePermissions.filter((row) => row.role_id === ownerRole?.id).map((row) => row.permission_code));
     const adminPermissionCodes = new Set(rolePermissions.filter((row) => row.role_id === adminRole?.id).map((row) => row.permission_code));
-    const hasExactPermissionCoverage = (assigned: Set<string>): boolean =>
-      assigned.size === permissionCatalog.size &&
-      [...permissionCatalog].every((code) => assigned.has(code)) &&
-      [...assigned].every((code) => permissionCatalog.has(code));
     const ownerPermissionCount = [...ownerPermissionCodes].filter((code) => permissionCatalog.has(code)).length;
     const adminPermissionCount = [...adminPermissionCodes].filter((code) => permissionCatalog.has(code)).length;
-    const ownerPermissionCoverage = hasExactPermissionCoverage(ownerPermissionCodes);
-    const adminPermissionCoverage = hasExactPermissionCoverage(adminPermissionCodes);
+    const ownerPermissionCoverage = hasExactPermissionCoverage(permissionCatalog, ownerPermissionCodes);
+    const adminPermissionCoverage = hasExactPermissionCoverage(permissionCatalog, adminPermissionCodes);
 
     const ownerLinksResult = ownerRole
       ? await admin.from('user_roles').select('user_id').eq('tenant_id', tenantId).eq('role_id', ownerRole.id)

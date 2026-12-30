@@ -393,6 +393,12 @@ begin
 
       if current_setting('app.vexere_authoritative_sync', true) = 'on' then
         v_driver2 := case when x.driver1 is null then null else v_old.d2 end;
+        if x.vehicle_id is not null and not exists (
+          select 1 from public.vehicles v
+          where v.id = x.vehicle_id and v.tenant_id = v_tid
+        ) then
+          raise exception 'Không tìm thấy xe trong nhà xe này' using errcode = 'P0002';
+        end if;
         update public.trips
         set vehicle_id = x.vehicle_id,
             assign_note = nullif(trim(format('Đồng bộ nguồn %s', coalesce(nullif(trim(p_src), ''), 'Vexere'))), ''),

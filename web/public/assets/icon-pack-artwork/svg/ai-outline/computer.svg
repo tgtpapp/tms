@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Máy tính — 01 · AI Outline" data-glyph="computer" data-pack="ai-outline" data-mode="outline" data-grid="24">
+<title>Máy tính — 01 · AI Outline</title>
+<desc>Bộ 01 · AI Outline · glyph computer · lưới 24×24 · nền trong suốt · Single-weight blue line art, no fill, no shadow.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="2.6" y="4.1" width="18.8" height="13.1" rx="2.6" fill="#fff"/><rect x="6.6" y="17.2" width="10.8" height="2.3" rx="1.1" fill="#fff"/><rect x="4.5" y="19.5" width="15" height="2.1" rx="1" fill="#fff"/>
+<rect x="4.8" y="6.2" width="14.4" height="8.9" rx="1" fill="#000"/>
+
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<rect x="2.6" y="4.1" width="18.8" height="13.1" rx="2.6" fill="#000"/><rect x="6.6" y="17.2" width="10.8" height="2.3" rx="1.1" fill="#000"/><rect x="4.5" y="19.5" width="15" height="2.1" rx="1" fill="#000"/>
+<rect x="4.8" y="6.2" width="14.4" height="8.9" rx="1" fill="#fff"/>
+
+</mask></defs>
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.6" y="4.1" width="18.8" height="13.1" rx="2.6" fill="none" stroke="#0f62fe" stroke-width="1.9"/><rect x="6.6" y="17.2" width="10.8" height="2.3" rx="1.1" fill="none" stroke="#0f62fe" stroke-width="1.9"/><rect x="4.5" y="19.5" width="15" height="2.1" rx="1" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g><rect x="4.8" y="6.2" width="14.4" height="8.9" rx="1" fill="none" stroke="#0f62fe" stroke-width="1.9"/>
+
+</g>
+</svg>

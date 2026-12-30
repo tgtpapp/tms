@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Tuyến — 02 · AI Solid" data-glyph="route" data-pack="ai-solid" data-mode="solid" data-grid="24">
+<title>Tuyến — 02 · AI Solid</title>
+<desc>Bộ 02 · AI Solid · glyph route · lưới 24×24 · nền trong suốt · Flat single-blue silhouette with transparent knockouts.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<path d="M3.3 6a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0ZM4.55 6a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0Z" fill="#fff" fill-rule="evenodd"/><path d="M15.5 18a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0ZM16.75 18a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0Z" fill="#fff" fill-rule="evenodd"/>
+
+
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<path d="M3.3 6a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0ZM4.55 6a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0Z" fill="#000" fill-rule="evenodd"/><path d="M15.5 18a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0ZM16.75 18a1.35 1.35 0 1 0 2.7 0a1.35 1.35 0 1 0 -2.7 0Z" fill="#000" fill-rule="evenodd"/>
+
+
+</mask></defs>
+<g>
+<path d="M-6 -6H30V30H-6Z" fill="#2563eb" mask="url(#sil)"/>
+<path d="M8.5 7.9c3.3 0 5.3 2.5 5.3 5.1 0 2.4 1.6 4 4.3 4.2" fill="none" stroke="#dbeafe" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
+</g>
+</svg>

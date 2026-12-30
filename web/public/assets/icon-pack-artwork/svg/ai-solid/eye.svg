@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Xem — 02 · AI Solid" data-glyph="eye" data-pack="ai-solid" data-mode="solid" data-grid="24">
+<title>Xem — 02 · AI Solid</title>
+<desc>Bộ 02 · AI Solid · glyph eye · lưới 24×24 · nền trong suốt · Flat single-blue silhouette with transparent knockouts.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<path d="M12 5.2c5.2 0 9.2 4.2 10 6.4-.8 2.2-4.8 6.4-10 6.4S2.8 13.8 2 11.6C2.8 9.4 6.8 5.2 12 5.2z" fill="#fff"/><circle cx="12" cy="11.6" r="1.95" fill="#fff"/>
+<circle cx="12" cy="11.6" r="3.85" fill="#000"/>
+<circle cx="12" cy="11.6" r="1.95" fill="#fff"/>
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<path d="M12 5.2c5.2 0 9.2 4.2 10 6.4-.8 2.2-4.8 6.4-10 6.4S2.8 13.8 2 11.6C2.8 9.4 6.8 5.2 12 5.2z" fill="#000"/><circle cx="12" cy="11.6" r="1.95" fill="#000"/>
+<circle cx="12" cy="11.6" r="3.85" fill="#fff"/>
+<circle cx="12" cy="11.6" r="1.95" fill="#000"/>
+</mask></defs>
+<g>
+<path d="M-6 -6H30V30H-6Z" fill="#2563eb" mask="url(#sil)"/>
+
+</g>
+</svg>

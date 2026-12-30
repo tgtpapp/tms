@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Dừng — 01 · AI Outline" data-glyph="stop" data-pack="ai-outline" data-mode="outline" data-grid="24">
+<title>Dừng — 01 · AI Outline</title>
+<desc>Bộ 01 · AI Outline · glyph stop · lưới 24×24 · nền trong suốt · Single-weight blue line art, no fill, no shadow.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<circle cx="12" cy="12" r="9.4" fill="#fff"/>
+<rect x="7.9" y="7.9" width="8.2" height="8.2" rx="1.6" fill="#000"/>
+
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<circle cx="12" cy="12" r="9.4" fill="#000"/>
+<rect x="7.9" y="7.9" width="8.2" height="8.2" rx="1.6" fill="#fff"/>
+
+</mask></defs>
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.4" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g><rect x="7.9" y="7.9" width="8.2" height="8.2" rx="1.6" fill="none" stroke="#0f62fe" stroke-width="1.9"/>
+
+</g>
+</svg>

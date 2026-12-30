@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Hỗ trợ — 01 · AI Outline" data-glyph="headset" data-pack="ai-outline" data-mode="outline" data-grid="24">
+<title>Hỗ trợ — 01 · AI Outline</title>
+<desc>Bộ 01 · AI Outline · glyph headset · lưới 24×24 · nền trong suốt · Single-weight blue line art, no fill, no shadow.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<path d="M4.1 12.68A7.9 7.9 0 1 1 19.9 12.68" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none"/><rect x="2.9" y="12.4" width="4.5" height="7.6" rx="2" fill="#fff"/><rect x="16.6" y="12.4" width="4.5" height="7.6" rx="2" fill="#fff"/>
+
+
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<path d="M4.1 12.68A7.9 7.9 0 1 1 19.9 12.68" stroke="#000" stroke-width="2.5" stroke-linecap="round" fill="none"/><rect x="2.9" y="12.4" width="4.5" height="7.6" rx="2" fill="#000"/><rect x="16.6" y="12.4" width="4.5" height="7.6" rx="2" fill="#000"/>
+
+
+</mask></defs>
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+<g fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.1 12.68A7.9 7.9 0 1 1 19.9 12.68" fill="none" stroke="#0f62fe" stroke-width="1.9"/><rect x="2.9" y="12.4" width="4.5" height="7.6" rx="2" fill="none" stroke="#0f62fe" stroke-width="1.9"/><rect x="16.6" y="12.4" width="4.5" height="7.6" rx="2" fill="none" stroke="#0f62fe" stroke-width="1.9"/></g>
+<path d="M18.8 20v.6a2 2 0 0 1-2 2h-3.2" fill="none" stroke="#0f62fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>

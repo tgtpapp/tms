@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Khóa — 06 · AI Holographic" data-glyph="lock" data-pack="ai-holographic" data-mode="holo" data-grid="24">
+<title>Khóa — 06 · AI Holographic</title>
+<desc>Bộ 06 · AI Holographic · glyph lock · lưới 24×24 · nền trong suốt · Spectral colour-shift on dark base, prism rim, diagonal light bands.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="4.4" y="10.1" width="15.2" height="11.7" rx="2.6" fill="#fff"/><path d="M7.6 10.1A4.4 4.4 0 0 1 16.4 10.1" stroke="#fff" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+<circle cx="12" cy="15.1" r="1.7" fill="#000"/><line x1="12" y1="16" x2="12" y2="18.1" stroke="#000" stroke-width="1.5" stroke-linecap="round"/>
+
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<rect x="4.4" y="10.1" width="15.2" height="11.7" rx="2.6" fill="#000"/><path d="M7.6 10.1A4.4 4.4 0 0 1 16.4 10.1" stroke="#000" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+<circle cx="12" cy="15.1" r="1.7" fill="#fff"/><line x1="12" y1="16" x2="12" y2="18.1" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+
+</mask></defs>
+<defs>
+<linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2ff2ff"/><stop offset="0.19" stop-color="#3d7bff"/><stop offset="0.39" stop-color="#8a45ff"/><stop offset="0.57" stop-color="#ff5ecd"/><stop offset="0.74" stop-color="#37ffd0"/><stop offset="0.88" stop-color="#1f6bff"/><stop offset="1" stop-color="#c04bff"/></linearGradient>
+<linearGradient id="prism" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#00f0ff"/><stop offset="0.5" stop-color="#ff5ecd"/><stop offset="1" stop-color="#00f0ff"/></linearGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.5"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+</defs>
+<g>
+<g opacity="0.072"><g mask="url(#out)"><g transform="translate(12 13.44) scale(1.07) translate(-12 -12)"><rect x="4.4" y="10.1" width="15.2" height="11.7" rx="2.6" fill="#3f6bff"/><path d="M7.6 10.1A4.4 4.4 0 0 1 16.4 10.1" stroke="#3f6bff" stroke-width="2.5" stroke-linecap="round" fill="none"/></g></g></g><g opacity="0.108"><g mask="url(#out)"><g transform="translate(12 13.3) scale(1.03) translate(-12 -12)"><rect x="4.4" y="10.1" width="15.2" height="11.7" rx="2.6" fill="#3f6bff"/><path d="M7.6 10.1A4.4 4.4 0 0 1 16.4 10.1" stroke="#3f6bff" stroke-width="2.5" stroke-linecap="round" fill="none"/></g></g></g><g opacity="0.180"><g mask="url(#out)"><g transform="translate(12 13.2) scale(1) translate(-12 -12)"><rect x="4.4" y="10.1" width="15.2" height="11.7" rx="2.6" fill="#3f6bff"/><path d="M7.6 10.1A4.4 4.4 0 0 1 16.4 10.1" stroke="#3f6bff" stroke-width="2.5" stroke-linecap="round" fill="none"/></g></g></g>
+<path d="M-6 -6H30V30H-6Z" fill="#080d28" mask="url(#sil)" transform="translate(0 1.2)"/>
+<path d="M-6 -6H30V30H-6Z" fill="url(#face)" mask="url(#sil)"/>
+<g mask="url(#sil)"><polygon points="-6,1 -2,-6 2,-6 -2,1" fill="url(#sheen)" opacity=".75"/><polygon points="9,-6 12,-6 5,30 2,30" fill="#ffffff" opacity=".2"/><polygon points="18,-6 20,-6 13,30 11,30" fill="#ffffff" opacity=".15"/><polygon points="24,-6 30,-6 23,22 21,22" fill="#ffffff" opacity=".1"/></g>
+<g mask="url(#sil)"><g fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".3"><rect x="4.4" y="10.1" width="15.2" height="11.7" rx="2.6" fill="none" stroke="#ffffff" stroke-width="2.2"/><path d="M7.6 10.1A4.4 4.4 0 0 1 16.4 10.1" fill="none" stroke="#ffffff" stroke-width="2.2"/></g></g>
+<g mask="url(#sil)"><g fill="none" stroke="url(#prism)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.95"><rect x="4.4" y="10.1" width="15.2" height="11.7" rx="2.6" fill="none" stroke="url(#prism)" stroke-width="1.4"/><path d="M7.6 10.1A4.4 4.4 0 0 1 16.4 10.1" fill="none" stroke="url(#prism)" stroke-width="1.4"/></g></g>
+<g mask="url(#sil)"><g fill="none" stroke="#ffffff" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.75"><rect x="4.4" y="10.1" width="15.2" height="11.7" rx="2.6" fill="none" stroke="#ffffff" stroke-width="0.7"/><path d="M7.6 10.1A4.4 4.4 0 0 1 16.4 10.1" fill="none" stroke="#ffffff" stroke-width="0.7"/></g></g>
+
+</g>
+</svg>

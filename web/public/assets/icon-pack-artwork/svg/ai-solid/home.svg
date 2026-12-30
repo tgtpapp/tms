@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Trang chủ — 02 · AI Solid" data-glyph="home" data-pack="ai-solid" data-mode="solid" data-grid="24">
+<title>Trang chủ — 02 · AI Solid</title>
+<desc>Bộ 02 · AI Solid · glyph home · lưới 24×24 · nền trong suốt · Flat single-blue silhouette with transparent knockouts.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<path d="M12 2.9 21.3 10.6V21.2H14.4v-5.9H9.6v5.9H2.7V10.6z" fill="#fff" stroke="#fff" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="6.3" y="12.1" width="2.9" height="2.9" rx="0.55" fill="#000"/><rect x="14.8" y="12.1" width="2.9" height="2.9" rx="0.55" fill="#000"/>
+
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<path d="M12 2.9 21.3 10.6V21.2H14.4v-5.9H9.6v5.9H2.7V10.6z" fill="#000" stroke="#000" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="6.3" y="12.1" width="2.9" height="2.9" rx="0.55" fill="#fff"/><rect x="14.8" y="12.1" width="2.9" height="2.9" rx="0.55" fill="#fff"/>
+
+</mask></defs>
+<g>
+<path d="M-6 -6H30V30H-6Z" fill="#2563eb" mask="url(#sil)"/>
+
+</g>
+</svg>

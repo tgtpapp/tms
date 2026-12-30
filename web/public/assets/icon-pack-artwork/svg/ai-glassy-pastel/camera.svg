@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Camera — 04 · AI Glassy Pastel" data-glyph="camera" data-pack="ai-glassy-pastel" data-mode="glass" data-grid="24">
+<title>Camera — 04 · AI Glassy Pastel</title>
+<desc>Bộ 04 · AI Glassy Pastel · glyph camera · lưới 24×24 · nền trong suốt · Translucent pastel glass with refraction rim and dispersed light; true alpha.</desc>
+<defs><mask id="sil" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="2.6" y="6.9" width="18.8" height="13.3" rx="2.9" fill="#fff"/><rect x="8.6" y="3.4" width="6.8" height="3.5" rx="1.4" fill="#fff"/><circle cx="12" cy="13.5" r="2.3" fill="#fff"/>
+<circle cx="12" cy="13.5" r="4.4" fill="#000"/><circle cx="18.5" cy="10" r="0.9" fill="#000"/>
+<circle cx="12" cy="13.5" r="2.3" fill="#fff"/>
+</mask><mask id="out" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36" style="mask-type:luminance">
+<rect x="-6" y="-6" width="36" height="36" fill="#fff"/>
+<rect x="2.6" y="6.9" width="18.8" height="13.3" rx="2.9" fill="#000"/><rect x="8.6" y="3.4" width="6.8" height="3.5" rx="1.4" fill="#000"/><circle cx="12" cy="13.5" r="2.3" fill="#000"/>
+<circle cx="12" cy="13.5" r="4.4" fill="#fff"/><circle cx="18.5" cy="10" r="0.9" fill="#fff"/>
+<circle cx="12" cy="13.5" r="2.3" fill="#000"/>
+</mask></defs>
+<defs>
+<linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0fb" stop-opacity="0.86"/><stop offset="0.26" stop-color="#f0b6ee" stop-opacity="0.66"/><stop offset="0.58" stop-color="#c9b6ff" stop-opacity="0.62"/><stop offset="1" stop-color="#ff9ed0" stop-opacity="0.74"/></linearGradient>
+<linearGradient id="refr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8afff0" stop-opacity="0.85"/><stop offset="0.26" stop-color="#8afff0" stop-opacity="0"/><stop offset="0.66" stop-color="#c46bff" stop-opacity="0"/><stop offset="1" stop-color="#ff5fbf" stop-opacity="0.9"/></linearGradient>
+<linearGradient id="gloss" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/><stop offset="0.55" stop-color="#ffffff" stop-opacity="0.2"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+<linearGradient id="caustic" x1="0" y1="1" x2="0.6" y2="0"><stop offset="0" stop-color="#7fe0ff" stop-opacity="0"/><stop offset="0.5" stop-color="#7fe0ff" stop-opacity="0.5"/><stop offset="1" stop-color="#8b6bff" stop-opacity="0.4"/></linearGradient>
+</defs>
+<g>
+<g opacity="0.032"><g mask="url(#out)"><g transform="translate(12 13.2) scale(1.07) translate(-12 -12)"><rect x="2.6" y="6.9" width="18.8" height="13.3" rx="2.9" fill="#7f6ec4"/><rect x="8.6" y="3.4" width="6.8" height="3.5" rx="1.4" fill="#7f6ec4"/><circle cx="12" cy="13.5" r="2.3" fill="#7f6ec4"/></g></g></g><g opacity="0.048"><g mask="url(#out)"><g transform="translate(12 13.08) scale(1.03) translate(-12 -12)"><rect x="2.6" y="6.9" width="18.8" height="13.3" rx="2.9" fill="#7f6ec4"/><rect x="8.6" y="3.4" width="6.8" height="3.5" rx="1.4" fill="#7f6ec4"/><circle cx="12" cy="13.5" r="2.3" fill="#7f6ec4"/></g></g></g><g opacity="0.080"><g mask="url(#out)"><g transform="translate(12 13) scale(1) translate(-12 -12)"><rect x="2.6" y="6.9" width="18.8" height="13.3" rx="2.9" fill="#7f6ec4"/><rect x="8.6" y="3.4" width="6.8" height="3.5" rx="1.4" fill="#7f6ec4"/><circle cx="12" cy="13.5" r="2.3" fill="#7f6ec4"/></g></g></g>
+<path d="M-6 -6H30V30H-6Z" fill="url(#face)" mask="url(#sil)"/>
+<g mask="url(#sil)"><rect x="-6" y="-6" width="36" height="36" fill="url(#refr)" opacity=".55"/></g>
+<g mask="url(#sil)"><ellipse cx="8.2" cy="6.2" rx="7" ry="3.1" fill="url(#gloss)" opacity="0.95" transform="rotate(-32 8.2 6.2)"/><ellipse cx="15" cy="18.4" rx="6" ry="2.5" fill="url(#caustic)" opacity="0.8" transform="rotate(-18 15 18.4)"/></g>
+<g mask="url(#sil)"><g fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".75"><rect x="2.6" y="6.9" width="18.8" height="13.3" rx="2.9" fill="none" stroke="#ffffff" stroke-width="3.2"/><rect x="8.6" y="3.4" width="6.8" height="3.5" rx="1.4" fill="none" stroke="#ffffff" stroke-width="3.2"/></g></g>
+<g mask="url(#sil)"><g fill="none" stroke="#9d7dff" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.5"><rect x="2.6" y="6.9" width="18.8" height="13.3" rx="2.9" fill="none" stroke="#9d7dff" stroke-width="1"/><rect x="8.6" y="3.4" width="6.8" height="3.5" rx="1.4" fill="none" stroke="#9d7dff" stroke-width="1"/></g></g>
+
+</g>
+</svg>

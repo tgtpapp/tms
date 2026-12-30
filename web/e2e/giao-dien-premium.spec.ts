@@ -57,12 +57,12 @@ test.describe('Giao diện Premium Enterprise', () => {
     }
   });
 
-  test('sidebar dùng màu icon theo nghiệp vụ và giữ kích thước phù hợp trên mobile/tablet/desktop', async ({ page }) => {
+  test('sidebar icon không active giữ màu trung tính, active dùng màu nhấn; responsive mobile/tablet/desktop', async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => {
       const shell = document.createElement('div');
       shell.className = 'shell';
-      shell.innerHTML = '<aside class="sidebar"><nav class="side-nav"><button class="side-link" style="--ic:#22c55e" title="Bán vé"><span class="tms-menu-icon" aria-hidden="true">ticket</span><span>Bán vé</span></button></nav></aside>';
+      shell.innerHTML = '<aside class="sidebar"><nav class="side-nav"><button class="side-link" title="Bán vé"><span class="tms-menu-icon" aria-hidden="true">ticket</span><span>Bán vé</span></button><button class="side-link on" title="Chuyến xe"><span class="tms-menu-icon" aria-hidden="true">directions_bus</span><span>Chuyến xe</span></button></nav></aside>';
       document.body.append(shell);
     });
 
@@ -70,9 +70,17 @@ test.describe('Giao diện Premium Enterprise', () => {
       await page.locator('html').evaluate((el, value) => { (el as HTMLElement).dataset.experience = value; }, mode);
       for (const { w, h, ten } of SIZES.slice(0, 3)) {
         await page.setViewportSize({ width: w, height: h });
-        const icon = page.locator('.shell .side-link .tms-menu-icon');
-        await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(34, 197, 94)');
-        const minHeight = await page.locator('.shell .side-link').evaluate((el) => getComputedStyle(el).minHeight);
+        const idleIcon = page.locator('.shell .side-link:not(.on) .tms-menu-icon');
+        const activeIcon = page.locator('.shell .side-link.on .tms-menu-icon');
+        if (mode === 'premium') {
+          const tokens = await page.evaluate(() => ({
+            muted: getComputedStyle(document.documentElement).getPropertyValue('--muted').trim(),
+            primary: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(),
+          }));
+          await expect.poll(() => idleIcon.evaluate((el) => getComputedStyle(el).color)).toBe(tokens.muted);
+          await expect.poll(() => activeIcon.evaluate((el) => getComputedStyle(el).color)).toBe(tokens.primary);
+        }
+        const minHeight = await page.locator('.shell .side-link').first().evaluate((el) => getComputedStyle(el).minHeight);
         if (w <= 480) expect(minHeight, ten).toBe('50px');
         else if (w <= 899) expect(minHeight, ten).toBe('62px');
         else expect(minHeight, ten).toBe('42px');

@@ -48,6 +48,10 @@ test("GitHub workflow pagination không được tạo bằng chứng thiếu ru
     "OpenCode slot phải giữ khi GitHub unreadable");
   assert.ok(slotsModule.includes("input.activeBranchNames.has(slot.scope)"),
     "branch slot phải giữ khi GitHub vẫn thấy worker active");
+  assert.ok(sweep.includes("workerTitlesReadable") && sweep.includes("activeOpenCodeTitlesReadable"),
+    "mọi active worker phải map được branch/Issue identity; title không rõ thì fail-closed");
+  assert.match(sweep, /Self-heal \\(\.\+\\) · \[0-9a-f\]\{8\}/,
+    "worker run title phải parse UUID run_id, không phải số GitHub run id");
 });
 
 test("Emergency Stop hủy TẤT CẢ workflow SA05 (kể cả OpenCode) và trả bằng chứng thực trạng thái", () => {

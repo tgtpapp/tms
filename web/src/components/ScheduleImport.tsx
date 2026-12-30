@@ -194,7 +194,6 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         // Chỉ snapshot Vexere có nhãn xác nhận rõ "Chưa xếp lái" mới được xem là lệnh hủy.
         // Ô trống trong Excel/CSV không đồng nghĩa với yêu cầu hủy chuyến.
         const explicitUnassigned = isExplicitVexereUnassignedDriver(src, it);
-        const locked = !!trip?.departed_at;
         if (!explicitUnassigned) { r.st = 'Thiếu lái xe nhưng nguồn không xác nhận "Chưa xếp lái": không hủy chuyến'; r.tone = 'bad'; }
         else if (!trip) { r.st = 'Vexere xác nhận chưa xếp lái: không tạo chuyến'; r.tone = 'muted'; }
         else { r.ok = true; r.del = true; r.st = 'Vexere xác nhận hủy: cập nhật trạng thái chuyến, giữ nguyên vé / hàng / lịch sử'; r.tone = 'warn'; }

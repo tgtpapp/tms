@@ -452,9 +452,16 @@ select lives_ok(format(
   app.local_today() + 3,
   array[(select v from t.ids where k = 'T7')]::uuid[],
   '[]'::jsonb,
-  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T7'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T7')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T7')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T7')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T7')),
+    'vehicle_id', null, 'driver1', null
+  )),
   '{}'::uuid[]
-), 'RPC atomic mở lại chuyến bằng p_reopen_ids');
+), 'RPC atomic mở lại chuyến bằng p_reopen_ids và áp dụng dòng snapshot trống xe/lái');
 select is((select status from public.trips where id = (select v from t.ids where k = 'T7')),
   'mo', 'Chuyến được mở lại đúng trạng thái');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T7')),
@@ -1156,8 +1163,16 @@ select is((select count(*)::int from public.seat_inventory where trip_id = (sele
 select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, array[(select v from t.ids where k = 'T_DEPARTED')]::uuid[],
-  '[]'::jsonb, '[]'::jsonb, '{}'::uuid[]
-), 'Vexere mở lại chuyến đã xuất bến có vé hiệu lực');
+  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T_DEPARTED'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T_DEPARTED')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T_DEPARTED')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T_DEPARTED')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T_DEPARTED')),
+    'vehicle_id', null, 'driver1', null
+  )), '{}'::uuid[]
+), 'Vexere mở lại chuyến đã xuất bến có vé hiệu lực và xác nhận dòng nguồn');
 select is((select status from public.trips where id = (select v from t.ids where k = 'T_DEPARTED')),
   'mo', 'Chuyến đã xuất bến mở lại theo trạng thái nguồn');
 select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T_DEPARTED')),

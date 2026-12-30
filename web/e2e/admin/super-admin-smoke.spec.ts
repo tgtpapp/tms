@@ -86,7 +86,17 @@ test('renders the isolated SaaS workspace and remains usable on desktop, tablet 
           tenant_id: '00000000-0000-4000-8000-000000000099', tenant_code: 'tenant-preview',
           state: 'READY', ready: true, checked_at: new Date().toISOString(),
           catalog: { permission_count: 109, module_count: 28 },
-          checks: [{ code: 'owner_verified', label: 'Chủ nhà xe đã xác minh và nhận quyền', passed: true, detail: 'Đã có tài khoản Chủ đang hoạt động' }],
+          checks: [
+            { code: 'tenant_active', label: 'Nhà xe đang hoạt động', passed: true, detail: 'Tenant đang active' },
+            { code: 'subscription_valid', label: 'Gói dịch vụ còn hiệu lực', passed: true, detail: 'Gói trial còn hiệu lực' },
+            { code: 'default_roles', label: 'Đủ vai trò TMS mặc định', passed: true, detail: '9/9 vai trò chuẩn' },
+            { code: 'permission_catalog', label: 'Danh mục quyền TMS đã nạp', passed: true, detail: '109 quyền thuộc 28 nhóm chức năng' },
+            { code: 'owner_permissions', label: 'Chủ nhà xe có đủ quyền TMS', passed: true, detail: '109/109 quyền' },
+            { code: 'admin_permissions', label: 'Quản trị nhà xe có đủ quyền TMS', passed: true, detail: '109/109 quyền' },
+            { code: 'default_settings', label: 'Đủ cấu hình nghiệp vụ mặc định', passed: true, detail: '12/12 cấu hình' },
+            { code: 'storage_buckets', label: 'Đủ kho lưu trữ cho chức năng TMS', passed: true, detail: '6/6 bucket riêng tư' },
+            { code: 'owner_verified', label: 'Chủ nhà xe đã xác minh và nhận quyền', passed: true, detail: 'Đã có tài khoản Chủ đang hoạt động' },
+          ],
         }),
       });
     }

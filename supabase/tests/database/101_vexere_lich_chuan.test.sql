@@ -876,5 +876,56 @@ select ok(
   'Ghi phiếu gửi và phân công cùng khóa hàng chuyến trước khi xử lý'
 );
 
+-- ---------------------------------------------------------------- 13) Vexere status transitions override departed-trip locks and preserve active tickets.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok($ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '23:00', null) $,
+  'Tạo chuyến kiểm thử trạng thái đã xuất bến');
+reset role;
+insert into t.ids select 'T_DEPARTED', id from public.trips
+ where route_id = (select v from t.ids where k = 'R') and service_date = app.local_today() + 3
+   and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '23:00';
+update public.trips set departed_at = depart_at + interval '5 minutes'
+ where id = (select v from t.ids where k = 'T_DEPARTED');
+with b as (
+  insert into public.bookings (tenant_id, code, created_by)
+  values ((select v from t.ids where k = 'A'), 'VEXERE-DEPARTED-BOOKING',
+          '00000000-0000-0000-0000-0000000000b1')
+  returning id
+)
+insert into t.ids (k, v) select 'BOOK_DEPARTED', id from b;
+insert into public.seat_inventory (
+  tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id,
+  from_idx, to_idx, price, status, hold_until, created_by
+)
+values (
+  (select v from t.ids where k = 'A'), (select v from t.ids where k = 'BOOK_DEPARTED'),
+  (select v from t.ids where k = 'T_DEPARTED'), 'A1',
+  (select id from public.stops where code = 'HN'),
+  (select id from public.stops where code = 'VT'),
+  0, 1, 100000, 'giu', now() + interval '5 minutes',
+  '00000000-0000-0000-0000-0000000000b1'
+);
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb, '[]'::jsonb,
+  array[(select v from t.ids where k = 'T_DEPARTED')]::uuid[]
+), 'Vexere hủy chuyến đã xuất bến dù còn vé hiệu lực');
+select is((select status from public.trips where id = (select v from t.ids where k = 'T_DEPARTED')),
+  'huy', 'Chuyến đã xuất bến chuyển sang trạng thái hủy theo Vexere');
+select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T_DEPARTED')),
+  1, 'Hủy chuyến đã xuất bến không xóa vé');
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, array[(select v from t.ids where k = 'T_DEPARTED')]::uuid[],
+  '[]'::jsonb, '[]'::jsonb, '{}'::uuid[]
+), 'Vexere mở lại chuyến đã xuất bến có vé hiệu lực');
+select is((select status from public.trips where id = (select v from t.ids where k = 'T_DEPARTED')),
+  'mo', 'Chuyến đã xuất bến mở lại theo trạng thái nguồn');
+select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T_DEPARTED')),
+  1, 'Mở lại chuyến không xóa hoặc thay đổi số dòng vé');
+
 select * from finish();
 rollback;

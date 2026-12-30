@@ -204,8 +204,15 @@ begin
 
   -- Mở lại chuyến trong cùng transaction; lỗi ở bất kỳ chuyến nào sẽ rollback toàn bộ.
   foreach v_trip_id in array v_reopen loop
-    update public.trips set status = 'mo', cancel_reason = null, updated_at = now()
+    -- A reopened trip starts from the Vexere snapshot, not its stale pre-cancellation
+    -- assignment. import_schedule reapplies the source assignment when one is present;
+    -- otherwise the reopened trip correctly remains unassigned.
+    update public.trips
+       set status = 'mo', cancel_reason = null, vehicle_id = null, updated_at = now()
      where tenant_id = v_tid and id = v_trip_id and status = 'huy';
+    update public.trip_crew
+       set active = false
+     where tenant_id = v_tid and trip_id = v_trip_id and active;
   end loop;
 
   -- Tạo chuyến mới và gom phân công xe/lái vào cùng lô import_schedule.

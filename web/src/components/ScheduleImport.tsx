@@ -100,7 +100,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       const list = all.filter((x) => x.status === 'mo');
       if (all.length) {
         const ids = all.map((x) => x.id);
-        const c = await supabase.from('trip_crew').select('trip_id, role, staff_id, active').in('trip_id', ids).eq('active', true);
+        const c = await supabase.from('trip_crew').select('trip_id, role, staff_id, active').in('trip_id', ids);
         if (!active) return;
         if (c.error) { setTripError(`Không tải được tổ lái: ${c.error.message}`); setTripLoading(false); return; }
         setCrew((c.data ?? []) as Crew[]);

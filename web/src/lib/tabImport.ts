@@ -413,7 +413,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
         continue;
       }
       const trip = matches[0]!;
-      const initialTrip = trips.find((t) => t.id === trip.id);
+      const initialTrip = [...trips, ...gone].find((t) => t.id === trip.id);
       const planRow = plan.find((p) => p.trip_id === trip.id);
       const expectedDepartedAt = planRow?.expected_departed_at ?? initialTrip?.departed_at ?? null;
       const departureHistoryOk = expectedDepartedAt === null

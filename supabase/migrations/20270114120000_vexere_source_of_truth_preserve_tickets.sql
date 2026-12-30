@@ -214,9 +214,27 @@ begin
   if coalesce(current_setting('app.vexere_auto_apply', true), 'off') <> 'on' then
     return new;
   end if;
+  -- Only the trusted Vexere transaction may bypass this auto-apply guard.
+  -- Other automatic imports keep the existing protection for departed/ticketed/shipped trips.
+  if current_setting('app.vexere_authoritative_sync', true) = 'on' then
+    return new;
+  end if;
+  if new.departed_at is not null
+     or exists (
+       select 1 from public.seat_inventory si
+       where si.tenant_id = new.tenant_id and si.trip_id = new.id
+         and si.status in ('giu', 'dat', 'da_tt', 'cho_xep')
+     )
+     or exists (
+       select 1 from public.shipments sh
+       where sh.tenant_id = new.tenant_id and sh.trip_id = new.id
+     ) then
+    raise exception 'Auto-apply bị chặn: chuyến đã xuất bến hoặc có vé/phiếu gửi: %', new.id
+      using errcode = '23514';
+  end if;
   return new;
 end;
-$$;
+$;
 revoke execute on function app.guard_vexere_auto_assignment() from public, anon, authenticated;
 
 -- Keep seat-layout validation inclusive of tickets awaiting seat assignment.

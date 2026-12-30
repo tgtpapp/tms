@@ -85,14 +85,25 @@ begin$new$;
       where nullif(e ->> 'trip_id', '') is null
          or nullif(e ->> 'route_id', '') is null
          or nullif(e ->> 'direction', '') is null
-         or not exists (
-           select 1 from public.trips t
-           where t.id = (e ->> 'trip_id')::uuid
-             and t.tenant_id = v_tid
-             and t.service_date = v_source_day
-             and t.route_id = (e ->> 'route_id')::uuid
-             and t.direction = e ->> 'direction'
-             and t.route_id = any(coalesce(p_scope, '{}'::uuid[]))
+         or not (
+           exists (
+             select 1 from public.trips t
+             where t.id = (e ->> 'trip_id')::uuid
+               and t.tenant_id = v_tid
+               and t.service_date = v_source_day
+               and t.route_id = (e ->> 'route_id')::uuid
+               and t.direction = e ->> 'direction'
+               and t.route_id = any(coalesce(p_scope, '{}'::uuid[]))
+           )
+           or exists (
+             select 1
+             from jsonb_array_elements(coalesce(p_new_trips, '[]'::jsonb)) n
+             where (n ->> 'id')::uuid = (e ->> 'trip_id')::uuid
+               and (n ->> 'service_date')::date = v_source_day
+               and (n ->> 'route_id')::uuid = (e ->> 'route_id')::uuid
+               and n ->> 'direction' = e ->> 'direction'
+               and (n ->> 'route_id')::uuid = any(coalesce(p_scope, '{}'::uuid[]))
+           )
          )
     ) then
       raise exception 'Dòng Vexere không khớp chính xác tenant/ngày/tuyến/chiều của chuyến TMS'

@@ -167,7 +167,7 @@ export function NotifyBell({ inline = false, openKey = 0 }: { inline?: boolean; 
                   <dt>Đã mở</dt><dd>{when(cur.opened_at)}</dd>
                   {cur.ack_required && <><dt>Đã xác nhận</dt><dd>{when(cur.acked_at)}</dd></>}
                 </dl>
-                {cur.ack_required && !cur.acked_at && <button type="button" className="btn primary nb-ack" onClick={() => void ack(cur)}>✓ Đã nhận</button>}
+                {cur.ack_required && !cur.acked_at && <button type="button" className="btn primary nb-ack" onClick={() => void ack(cur)}><AppIcon name="check" size={16} /> Đã nhận</button>}
               </div>
             </div>
           ) : (
@@ -188,7 +188,7 @@ export function NotifyBell({ inline = false, openKey = 0 }: { inline?: boolean; 
                       <button type="button" className={[!n.read_at && 'new', n.read_at && !n.opened_at && 'seen', `pri-${n.priority}`].filter(Boolean).join(' ')} onClick={() => void show(n)}>
                         <b>{n.priority !== 'thuong' && <span className={n.priority === 'khan_cap' ? 'badge locked' : 'badge warn-badge'}>{PRI[n.priority]}</span>}{n.title}</b>
                         <span>{n.body}</span>
-                        <small>{when(n.created_at)}{n.ack_required ? (n.acked_at ? ' · ✓ đã xác nhận' : ' · cần xác nhận') : ''}</small>
+                        <small>{when(n.created_at)}{n.ack_required ? (n.acked_at ? ' · đã xác nhận' : ' · cần xác nhận') : ''}</small>
                       </button>
                     </li>
                   ))}

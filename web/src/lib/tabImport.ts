@@ -247,45 +247,29 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const missing: Trip[] = [];
   for (const t of missingCandidates) {
     const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
-    if (t.departed_at) { out.can_sua.push(`${label} (đã xuất bến; giữ nguyên lịch sử và phân công)`); protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`); continue; }
-    // Chuyến có vé hiệu lực phải giữ nguyên trạng thái và phân công; không tự hủy.
-    if (await coVe(t.id)) {
-      out.giu_ve.push(`${label} (còn vé; giữ nguyên chuyến và phân công)`);
-      protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
-      continue;
+    // Chỉ suy ra hủy từ việc vắng snapshot khi không có chỉ thị Vexere rõ ràng.
+    // Nếu Vexere đánh dấu rõ "Chưa xếp lái", trạng thái nguồn được ưu tiên kể cả khi
+    // chuyến đã xuất bến/có vé; bản ghi vé, phiếu gửi và lịch sử vẫn được giữ nguyên.
+    if (!explicitUnassigned.has(t.id)) {
+      if (t.departed_at) { out.can_sua.push(`${label} (vắng snapshot nhưng đã xuất bến; không suy đoán hủy)`); protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`); continue; }
+      if (await coVe(t.id)) {
+        out.giu_ve.push(`${label} (vắng snapshot nhưng còn vé; không suy đoán hủy)`);
+        protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
+        continue;
+      }
     }
-    // Chỉ hủy mềm chuyến chưa xuất bến và không còn vé hiệu lực.
     missing.push(t);
   }
 
   const plan: PlanRow[] = [];
 
-  // Không tự hồi sinh chuyến đã xuất bến hoặc còn vé nhưng đang mang trạng thái hủy:
-  // giữ nguyên lịch sử/vé; các chuyến đang mở vẫn được VeXeRe cập nhật theo nguồn chuẩn.
-  const reopenEligible: typeof reopens = [];
-  const protectedReopenKeys = new Set<string>();
-  for (const r of reopens) {
-    if (r.trip.departed_at) {
-      protectedReopenKeys.add(`${r.trip.route_id}|${r.trip.direction}|${hhmm(r.trip.depart_at)}`);
-      out.can_sua.push(`${r.label} (đã xuất bến, không tự mở lại lịch sử)`);
-      continue;
-    }
-    if (await coVe(r.trip.id)) {
-      out.giu_ve.push(r.label);
-      protectedReopenKeys.add(`${r.trip.route_id}|${r.trip.direction}|${hhmm(r.trip.depart_at)}`);
-      continue;
-    }
-    reopenEligible.push(r);
-  }
+  // Vexere xác nhận chuyến đã hủy nay hoạt động: mở lại cùng trip_id,
+  // không xóa vé/phiếu gửi/lịch sử; backend kiểm soát quyền và giữ nguyên bản ghi.
+  const reopenEligible: typeof reopens = [...reopens];
 
-  // Bước 3: gửi toàn bộ chuyến đang mở khớp chính xác tuyến/chiều/giờ vào cùng batch.
-  // Trigger DB kiểm tra tương thích sơ đồ ghế khi đổi xe có vé; nếu không an toàn, transaction rollback.
+  // Bước 3: mọi chuyến khớp duy nhất theo khóa tuyến/chiều/giờ đều theo lịch Vexere,
+  // kể cả chuyến có vé/phiếu gửi hoặc đã xuất bến; DB giữ nguyên các bản ghi liên quan.
   for (const h of hits) {
-    if (h.trip.departed_at && !h.trip.edit_unlocked_at) {
-      out.can_sua.push(`${h.label} (đã xuất bến; giữ nguyên lịch sử và phân công)`);
-      protectedAssignmentKeys.add(`${h.trip.route_id}|${h.trip.direction}|${hhmm(h.trip.depart_at)}`);
-      continue;
-    }
     const curV = h.trip.vehicle_id;
     const curD = lai1(h.trip.id);
     const newV = h.veh ?? curV;

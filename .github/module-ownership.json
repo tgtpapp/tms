@@ -56,7 +56,8 @@
         "supabase/tests/database/06_xe_giay_to.test.sql",
         "supabase/tests/database/24_ly_lich_phuong_tien.test.sql",
         "supabase/migrations/20270113130000_manual_schedule_import_reject_unsaved_assignment.sql",
-        "supabase/migrations/20270115160000_vexere_departed_trip_state_authority.sql"
+        "supabase/migrations/20270115160000_vexere_departed_trip_state_authority.sql",
+        "supabase/migrations/20270124100000_vexere_preserve_inactive_crew_history_ranges.sql"
       ]
     },
     {
@@ -764,7 +765,8 @@
         "web/tests/unit/tabImport.test.ts",
         "web/src/lib/vexereCrewParity.ts",
         "supabase/migrations/20270113130000_manual_schedule_import_reject_unsaved_assignment.sql",
-        "supabase/migrations/20270115160000_vexere_departed_trip_state_authority.sql"
+        "supabase/migrations/20270115160000_vexere_departed_trip_state_authority.sql",
+        "supabase/migrations/20270124100000_vexere_preserve_inactive_crew_history_ranges.sql"
       ]
     },
     {

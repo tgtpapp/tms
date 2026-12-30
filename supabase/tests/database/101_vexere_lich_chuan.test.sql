@@ -69,8 +69,13 @@ insert into t.ids select 'T16', id from public.trips
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok(format('select public.import_schedule(%L, %L)',
-    jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T6'),
-      'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'))), 'lịch Vexere'),
+    jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T6'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T6')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T6')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T6')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T6')),
+    'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'))), 'lịch Vexere'),
   'Xếp chuyến 06:00 (X1 + Lái Một)');
 reset role;
 -- chuyến đã xuất bến (như máy chủ tự ghi khi tới giờ)
@@ -81,8 +86,12 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","r
 -- Vexere đổi 06:00 → 06:30
 select is((select bool_and((e ->> 'ok')::boolean) from jsonb_array_elements(
     public.import_schedule(jsonb_build_array(jsonb_build_object(
-      'trip_id', (select v from t.ids where k = 'T6'),
-      'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'),
+    'trip_id', (select v from t.ids where k = 'T6'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T6')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T6')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T6')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T6')),
+    'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'),
       'depart_at', (app.local_today() + 3 + time '06:30')::timestamp at time zone 'Asia/Ho_Chi_Minh',
       'arrive_at', (app.local_today() + 3 + time '09:30')::timestamp at time zone 'Asia/Ho_Chi_Minh')), 'lịch Vexere')) e),
   true, 'Nhập lịch: đổi giờ được cả chuyến đã xuất bến');
@@ -118,8 +127,12 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","r
 -- (a0) Scope rỗng không gỡ phân công chuyến ngoài batch; Vexere vẫn được ghi.
 select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
     public.import_schedule(jsonb_build_array(jsonb_build_object(
-      'trip_id', (select v from t.ids where k = 'T16'),
-      'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', null,
+    'trip_id', (select v from t.ids where k = 'T16'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T16')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T16')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', null,
       'depart_at', (app.local_today() + 3 + time '08:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
       'arrive_at', (app.local_today() + 3 + time '11:00')::timestamp at time zone 'Asia/Ho_Chi_Minh')),
       'Tab Vexere', '{}'::uuid[])) e),
@@ -136,8 +149,12 @@ select ok(exists (
 -- (a) Không gửi p_scope: Vexere vẫn áp dụng giờ/xe, không dọn phân công T7 ngoài snapshot.
 select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
     public.import_schedule(jsonb_build_array(jsonb_build_object(
-      'trip_id', (select v from t.ids where k = 'T16'),
-      'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', null,
+    'trip_id', (select v from t.ids where k = 'T16'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T16')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T16')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', null,
       'depart_at', (app.local_today() + 3 + time '08:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
       'arrive_at', (app.local_today() + 3 + time '11:00')::timestamp at time zone 'Asia/Ho_Chi_Minh')), 'lịch Vexere')) e),
   true, 'Không truyền p_scope: Vexere vẫn ghi nguồn và giữ nguyên chuyến T7 ngoài batch');
@@ -149,8 +166,12 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 -- (b) Có p_scope tuyến nguồn: vẫn chỉ ghi T16, không dùng scope để gỡ X2 khỏi T7.
 select is((select (e ->> 'ok')::boolean from jsonb_array_elements(
     public.import_schedule(jsonb_build_array(jsonb_build_object(
-      'trip_id', (select v from t.ids where k = 'T16'),
-      'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', null,
+    'trip_id', (select v from t.ids where k = 'T16'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T16')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T16')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', null,
       'depart_at', (app.local_today() + 3 + time '08:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
       'arrive_at', (app.local_today() + 3 + time '11:00')::timestamp at time zone 'Asia/Ho_Chi_Minh')),
       'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[])) e),
@@ -182,7 +203,13 @@ select throws_ok(format(
 ), '42501', null, 'Trigger từ chối tenant_id giả mạo trước khi truy cập chuyến nhà xe A');
 
 select throws_ok(format('select public.import_schedule(%L, %L, %L)',
-    jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T16'), 'vehicle_id', null, 'driver1', null)),
+    jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T16'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T16')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T16')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'vehicle_id', null, 'driver1', null)),
     'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[]),
   'P0002', null, 'Nhà xe B không nhập lịch vào chuyến của nhà xe A');
 -- đọc bằng quyền nền tảng (RLS của nhà xe B che mất chuyến của A)
@@ -305,6 +332,10 @@ select lives_ok(format(
   '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
     'trip_id', (select v from t.ids where k = 'T6'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T6')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T6')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T6')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T6')),
     'vehicle_id', (select v from t.ids where k = 'X3'),
     'driver1', (select v from t.ids where k = 'D2')
   )),
@@ -360,6 +391,10 @@ select lives_ok(format(
   '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
     'trip_id', (select v from t.ids where k = 'T16'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T16')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T16')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T16')),
     'vehicle_id', (select v from t.ids where k = 'X1'),
     'driver1', null
   )),
@@ -380,6 +415,10 @@ select lives_ok(format(
   '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
     'trip_id', (select v from t.ids where k = 'T16'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T16')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T16')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T16')),
     'vehicle_id', (select v from t.ids where k = 'X4'),
     'driver1', null
   )),
@@ -593,8 +632,20 @@ select lives_ok(format(
   '{}'::uuid[],
   '[]'::jsonb,
   jsonb_build_array(
-    jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'), 'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D2')),
-    jsonb_build_object('trip_id', (select v from t.ids where k = 'T21'), 'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'))
+    jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T20'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T20')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T20')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T20')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T20')),
+    'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D2')),
+    jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T21'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T21')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T21')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T21')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T21')),
+    'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'))
   ),
   '{}'::uuid[]
 ), 'Full batch cho phép hoán đổi xe/lái giữa hai chuyến đang chồng giờ');
@@ -729,7 +780,12 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","r
 select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
-  jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'),
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T20'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T20')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T20')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T20')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T20')),
     'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D2'))), '{}'::uuid[]
 ), 'Vexere vẫn gán xe đang được chuyến ngoài batch sử dụng');
 reset role;
@@ -744,7 +800,12 @@ set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","r
 select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
-  jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'),
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T20'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T20')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T20')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T20')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T20')),
     'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D1'))), '{}'::uuid[]
 ), 'Vexere vẫn gán lái đang được chuyến ngoài batch sử dụng');
 reset role;
@@ -771,8 +832,20 @@ select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(
-    jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'), 'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D2')),
-    jsonb_build_object('trip_id', (select v from t.ids where k = 'T21'), 'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D1'))
+    jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T20'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T20')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T20')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T20')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T20')),
+    'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D2')),
+    jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T21'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T21')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T21')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T21')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T21')),
+    'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D1'))
   ), '{}'::uuid[]
 ), 'Hoán đổi riêng xe giữa hai chuyến');
 reset role;
@@ -791,8 +864,20 @@ select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(
-    jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'), 'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1')),
-    jsonb_build_object('trip_id', (select v from t.ids where k = 'T21'), 'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D2'))
+    jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T20'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T20')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T20')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T20')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T20')),
+    'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1')),
+    jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T21'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T21')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T21')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T21')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T21')),
+    'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D2'))
   ), '{}'::uuid[]
 ), 'Hoán đổi riêng tài xế giữa hai chuyến');
 reset role;
@@ -1109,6 +1194,10 @@ select lives_ok(format(
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
     'trip_id', (select v from t.ids where k = 'T16'),
+    'route_id', (select route_id from public.trips where id = (select v from t.ids where k = 'T16')),
+    'direction', (select direction from public.trips where id = (select v from t.ids where k = 'T16')),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T16')),
     'vehicle_id', (select v from t.ids where k = 'X4'),
     'driver1', null
   )), '{}'::uuid[]

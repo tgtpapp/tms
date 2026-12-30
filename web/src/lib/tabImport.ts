@@ -7,7 +7,7 @@
 //  - không có ID ổn định và không thể ghép duy nhất: BLOCKED dòng mơ hồ, tuyệt đối không đoán;
 //  - vé, ghế, hành khách, thanh toán, công nợ, phiếu gửi và lịch sử luôn được bảo toàn;
 //  - snapshot lỗi định dạng, sai ngày, thiếu dữ liệu xác minh hoặc sai tenant vẫn phải từ chối.
-// Không tạo tuyến / xe / lái mới. Lỗi dữ liệu thực sự vẫn rollback nguyên tử trong phạm vi ngày/tenant.
+// Không tạo tuyến / xe / lái mới. Snapshot sai cấu trúc/identity/tenant rollback nguyên tử; lỗi phân công riêng lẻ được cô lập theo chuyến.
 // File này không dùng DOM hay supabase-js nên tiện ích đóng gói lại được: npm run build:ext (xem extension/vexere-tab-reader/README.md).
 
 import { parseVexere, plateKey, norm, routeKey } from './scheduleImport';

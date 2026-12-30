@@ -252,8 +252,8 @@ select lives_ok($$ select public.reopen_trip((select v from t.ids where k = 'OLD
 select is((select status from public.trips where id = (select v from t.ids where k = 'OLD')), 'mo', 'Chuyến lịch sử được mở lại');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'OLD')), null::uuid,
   'Khôi phục không giữ xe cũ đã có thể được phân cho chuyến khác');
-select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'OLD')), 0,
-  'Khôi phục không giữ tổ lái cũ đã có thể được phân cho chuyến khác');
+select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'OLD') and active), 0,
+  'Khôi phục vô hiệu hóa tổ lái cũ để có thể được phân cho chuyến khác, vẫn giữ lịch sử');
 select isnt((select departed_at from public.trips where id = (select v from t.ids where k = 'OLD')), null,
   'Khôi phục giữ lại dấu xuất bến lịch sử');
 select is((select edit_unlocked_at from public.trips where id = (select v from t.ids where k = 'OLD')), null,

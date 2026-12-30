@@ -1263,6 +1263,19 @@ select throws_ok($test$select public.import_schedule_atomic_auto(
   '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb
 )$test$, 'P0002', 'Dòng Vexere không khớp chính xác tenant/ngày/tuyến/chiều của chuyến TMS',
   'Vexere auto import rejects a trip whose route direction does not match its source identity');
+select throws_ok($test$select public.sync_vexere_day(
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T16'),
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 've',
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', (select v from t.ids where k = 'D1'),
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T16')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T16'))
+  )), '{}'::uuid[]
+)$test$, 'P0002', 'Danh tính chuyến Vexere không khớp tenant/ngày/tuyến/chiều/giờ TMS',
+  'Extension sync RPC rejects a trip whose source direction differs from the stored trip');
 reset role;
 update public.routes set is_active = false where id = (select v from t.ids where k = 'R');
 set local role authenticated;

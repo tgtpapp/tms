@@ -955,5 +955,35 @@ select is((select departed_at from public.trips where id = (select v from t.ids 
   (select departed_at from t.departure_before where trip_id = (select v from t.ids where k = 'T6')),
   'Lịch sử xuất bến được giữ nguyên sau khi mở lại');
 
+-- ---------------------------------------------------------------- 14) Vexere ghi rõ Chưa xếp xe/lái: chỉ gỡ phân công, KHÔNG hủy chuyến.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  (select service_date from public.trips where id = (select v from t.ids where k = 'T6')),
+  '{}'::uuid[],
+  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T6'),
+    'vehicle_id', null,
+    'driver1', null
+  )),
+  '{}'::uuid[]
+), 'Vexere xác nhận chưa xếp xe/lái: gỡ phân công mà không hủy chuyến có vé');
+reset role;
+select is((select status from public.trips where id = (select v from t.ids where k = 'T6')),
+  'mo', 'Chuyến thiếu xe/lái vẫn giữ trạng thái đang hoạt động');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T6')),
+  null::uuid, 'Xe được gỡ theo trạng thái nguồn Chưa xếp xe');
+select is((select count(*)::int from public.trip_crew
+           where trip_id = (select v from t.ids where k = 'T6') and role = 'lai_xe_1' and active),
+  0, 'Lái xe được gỡ theo trạng thái nguồn Chưa xếp lái');
+select is((select count(*)::int from public.seat_inventory
+           where trip_id = (select v from t.ids where k = 'T6') and status = 'giu' and seat_label = 'A1'),
+  1, 'Vé giữ chỗ và nhãn ghế không đổi khi gỡ phân công');
+select is((select departed_at from public.trips where id = (select v from t.ids where k = 'T6')),
+  (select departed_at from t.departure_before where trip_id = (select v from t.ids where k = 'T6')),
+  'Gỡ phân công không xóa lịch sử xuất bến');
+
 select * from finish();
 rollback;

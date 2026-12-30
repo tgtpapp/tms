@@ -79,7 +79,7 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
           if (row.depart_at) trip.depart_at = row.depart_at;
           if (row.arrive_at) trip.arrive_at = row.arrive_at;
           for (let i = crew.length - 1; i >= 0; i--) if (crew[i].trip_id === row.trip_id) crew.splice(i, 1);
-          if (row.driver1) crew.push({ trip_id: row.trip_id, staff_id: row.driver1 });
+          if (row.driver1) crew.push({ trip_id: row.trip_id, staff_id: row.driver1, role: 'lai_xe_1' });
           assignment_results.push({ trip_id: row.trip_id, ok: true });
         }
         const cancelledIds = [...args.p_cancel_ids];
@@ -167,7 +167,7 @@ const rowOf = (db, id) => {
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v9')], crew: [{ trip_id: 't6', staff_id: 's2' }] });
   const r = await importNewTrips(ONE, db, '2026-12-05');
   const row = rowOf(db, 't6');
-  assert.ok(callsOf(db, 'sync_vexere_day')[0].args.p_rows.find((x) => x.trip_id === 't6')?.depart_at?.includes('06:30'));
+  assert.ok(db.state.trips[0].depart_at.includes('06:30'), 'giờ chuyến phải cập nhật theo snapshot Vexere');
   assert.equal(db.state.trips.length, 1, 'không tạo chuyến trùng');
   assert.equal(db.state.trips[0].id, 't6', 'giữ trip_id cũ');
   assert.equal(r.doi_gio, 1);

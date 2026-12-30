@@ -37,6 +37,7 @@ export interface TabImportResult {
   cap_nhat: number;     // chuyến đã có, xe / lái khác Vexere: đã cập nhật theo Vexere
   doi_gio: number;      // chuyến đổi giờ theo Vexere (giữ vé, giữ lịch sử)
   can_sua: string[];    // chuyến bị BLOCKED do định danh/xung đột, cần xử lý rõ ràng
+  canh_bao: string[];   // lịch đã cập nhật theo Vexere nhưng có xung đột vận hành cần xử lý
   khong_khop: string[]; // dòng không khớp tuyến / xe / lái trong app: nhập tay
   loi: string[];        // lỗi khi ghi dữ liệu
   huy: string[];        // chuyến có dòng Hủy tường minh từ Vexere: đã soft-cancel
@@ -76,7 +77,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   if (tuyChon.requireDateMatch && P.ngay !== today && tuyChon.verifiedDate !== today) throw new Error(`Không xác minh được ngày trên snapshot VeXeRe; ngày yêu cầu ${today}. Dừng trước khi ghi TMS.`);
   const ngay = P.ngay || today;
   if (P.ngay && P.ngay !== today) throw new Error(`Ngày Vexere ${P.ngay} không khớp ngày yêu cầu ${today}.`);
-  const out: TabImportResult = { ngay, khong_huy: true, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
+  const out: TabImportResult = { ngay, khong_huy: true, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], canh_bao: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
 
 
@@ -378,6 +379,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       if (!assigned.ok) throw new Error(`RPC trả về dòng xếp xe/lái lỗi: ${assigned.error ?? assigned.trip_id}`);
       const p = rows.find((a) => a.trip_id === assigned.trip_id);
       const planRow = plan.find((a) => a.trip_id === assigned.trip_id);
+      if (assigned.warnings?.length) {
+        out.canh_bao.push(`${planRow?.label ?? assigned.trip_id}: ${assigned.warnings.join('; ')}`);
+      }
       if (planRow?.timeChanged) out.doi_gio++;
       if (p?.kind === 'hit' && planRow) {
         if (planRow.overwrite) out.cap_nhat++;

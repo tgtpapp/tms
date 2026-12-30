@@ -44,7 +44,7 @@
 
 | Mã | Chủ sở hữu | Code hiện có | Ghi chú ranh giới |
 |---|---|---|---|
-| **SA01** | Quản lý Tenant/domain, trạng thái và vòng đời nhà xe | `screens/SuperAdminTenants.tsx`, `lib/superAdmin.ts`, RPC `platform_tenants_admin_list` và luồng domain/tenant | Chỉ metadata tenant; không đọc dữ liệu vận hành |
+| **SA01** | Quản lý Tenant/domain, trạng thái, cấp phát nhà xe và kiểm tra sẵn sàng TMS | `screens/SuperAdminTenants.tsx`, `lib/superAdmin.ts`, Edge Function `platform-tenant-provisioning`, RPC `platform_create_tenant` / `platform_tenants_admin_list`, luồng domain/tenant | Cấp phát tenant + tài khoản Chủ theo một quy trình có bước khôi phục; readiness chỉ trả metadata và số lượng tổng hợp, không đọc dữ liệu vận hành hoặc secrets |
 | **SA02** | Gói dịch vụ/thuê bao Trial–Basic–Premium, thời hạn/hạn mức | Hiện nằm trong `SuperAdminTenants.tsx` và các hàm `setTenantSubscription`/RPC subscription | Chung component với SA01 nhưng phải có owner SA02 riêng |
 | **SA03** | Tài khoản quản trị nền tảng và đăng nhập | `screens/AdminLogin.tsx`, `screens/SuperAdminAccounts.tsx`, `lib/superAdmin.ts`, `lib/login.ts` phần platform auth | Không gộp với user/role tenant M07 |
 | **SA04** | AI Platform: model/provider, năng lực, Free Tier/fallback và secret scope | `screens/SuperAdminAiModels.tsx`, `lib/superAdmin.ts`, `lib/platformLocale.ts`, Edge Function platform infrastructure phần provider credentials | Không dùng key/model config tenant để suy ra cấu hình platform; không hiển thị plaintext secret |

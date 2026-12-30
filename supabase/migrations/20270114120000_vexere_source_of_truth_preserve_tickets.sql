@@ -238,6 +238,207 @@ end;
 $$;
 
 
+-- Preserve crew assignment history during Vexere imports. The legacy import_schedule
+-- deletes/recreates crew rows through assign_trip; this replacement uses active=false
+-- for superseded assignments and inserts new active rows, retaining historical records.
+create or replace function public.import_schedule(
+  p_rows jsonb,
+  p_src text,
+  p_scope uuid[] default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $vexere_import$
+declare
+  v_tid uuid := app.current_tenant_id();
+  v_ids uuid[];
+  v_out jsonb := '[]'::jsonb;
+  x record;
+  v_old record;
+  v_t record;
+  v_res jsonb;
+  v_scope uuid[];
+  v_driver2 uuid;
+begin
+  if v_tid is null or not app.can_issue_order() then
+    raise exception 'Không có quyền xếp xe' using errcode = '42501';
+  end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 500 then
+    raise exception 'Dữ liệu không hợp lệ' using errcode = '22023';
+  end if;
+  select array_agg((e ->> 'trip_id')::uuid) into v_ids from jsonb_array_elements(p_rows) e;
+  if p_scope is null then
+    select coalesce(array_agg(distinct t.route_id), '{}'::uuid[]) into v_scope
+    from public.trips t
+    where t.tenant_id = v_tid and t.id = any(coalesce(v_ids, '{}'::uuid[]));
+  else
+    v_scope := p_scope;
+  end if;
+  if exists (
+    select 1 from unnest(v_ids) i
+    where not exists (
+      select 1 from public.trips t
+      where t.tenant_id = v_tid and t.id = i and t.status = 'mo'
+    )
+  ) then
+    raise exception 'Không tìm thấy chuyến' using errcode = 'P0002';
+  end if;
+
+  perform set_config('app.nhap_lich', 'on', true);
+  create temp table if not exists nhap_lich_cu (
+    trip_id uuid, vehicle_id uuid, d1 uuid, d2 uuid, px uuid
+  ) on commit drop;
+  delete from nhap_lich_cu where true;
+  insert into nhap_lich_cu
+  select t.id, t.vehicle_id,
+    (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_1' and c.active order by c.created_at desc nulls last limit 1),
+    (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_2' and c.active order by c.created_at desc nulls last limit 1),
+    (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'phu_xe' and c.active order by c.created_at desc nulls last limit 1)
+  from public.trips t where t.tenant_id = v_tid and t.id = any(v_ids);
+
+  update public.trips set vehicle_id = null
+  where tenant_id = v_tid and id = any(v_ids) and vehicle_id is not null;
+
+  if current_setting('app.vexere_authoritative_sync', true) is distinct from 'on' then
+    delete from public.trip_crew
+    where tenant_id = v_tid and trip_id = any(v_ids) and role = 'lai_xe_1';
+  end if;
+
+  for x in
+    select
+      (e ->> 'trip_id')::uuid as trip_id,
+      nullif(e ->> 'vehicle_id', '')::uuid as vehicle_id,
+      nullif(e ->> 'driver1', '')::uuid as driver1,
+      nullif(e ->> 'depart_at', '')::timestamptz as depart_at,
+      nullif(e ->> 'arrive_at', '')::timestamptz as arrive_at
+    from jsonb_array_elements(p_rows) e
+  loop
+    select * into v_old from nhap_lich_cu where trip_id = x.trip_id;
+    begin
+      if x.depart_at is not null and x.arrive_at is not null then
+        update public.trips
+        set depart_at = x.depart_at, arrive_at = x.arrive_at
+        where tenant_id = v_tid and id = x.trip_id;
+
+        if current_setting('app.vexere_authoritative_sync', true) = 'on' then
+          update public.trip_crew
+          set during = tstzrange(x.depart_at, x.arrive_at, '[)')
+          where tenant_id = v_tid and trip_id = x.trip_id and active;
+        else
+          update public.trip_crew
+          set during = tstzrange(x.depart_at, x.arrive_at, '[)')
+          where tenant_id = v_tid and trip_id = x.trip_id;
+        end if;
+      end if;
+
+      if v_scope is not null
+         and current_setting('app.vexere_authoritative_sync', true) is distinct from 'on' then
+        select * into v_t from public.trips where tenant_id = v_tid and id = x.trip_id;
+        if x.vehicle_id is not null then
+          update public.trips set vehicle_id = null
+          where tenant_id = v_tid and status = 'mo' and departed_at is null
+            and vehicle_id = x.vehicle_id and id <> all(v_ids)
+            and route_id = any(v_scope)
+            and tstzrange(depart_at, arrive_at) && tstzrange(v_t.depart_at, v_t.arrive_at);
+        end if;
+        if x.driver1 is not null then
+          delete from public.trip_crew c using public.trips t
+          where c.tenant_id = v_tid and c.role = 'lai_xe_1' and c.staff_id = x.driver1
+            and t.tenant_id = c.tenant_id and t.id = c.trip_id
+            and t.status = 'mo' and t.departed_at is null and t.id <> all(v_ids)
+            and t.route_id = any(v_scope)
+            and tstzrange(t.depart_at, t.arrive_at) && tstzrange(v_t.depart_at, v_t.arrive_at);
+        end if;
+      end if;
+
+      if current_setting('app.vexere_authoritative_sync', true) = 'on' then
+        v_driver2 := case when x.driver1 is null then null else v_old.d2 end;
+        update public.trips
+        set vehicle_id = x.vehicle_id,
+            assign_note = nullif(trim(format('Đồng bộ nguồn %s', coalesce(nullif(trim(p_src), ''), 'Vexere'))), ''),
+            updated_at = now()
+        where tenant_id = v_tid and id = x.trip_id;
+
+        -- Retire only changed active crew rows; never DELETE historical assignments.
+        update public.trip_crew c
+        set active = false
+        where c.tenant_id = v_tid and c.trip_id = x.trip_id and c.active
+          and (
+            (c.role = 'lai_xe_1' and c.staff_id is distinct from x.driver1)
+            or (c.role = 'lai_xe_2' and c.staff_id is distinct from v_driver2)
+            or (c.role = 'phu_xe' and c.staff_id is distinct from v_old.px)
+          );
+
+        insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
+        select v_tid, x.trip_id, a.role, a.staff_id,
+          tstzrange(coalesce(x.depart_at, t.depart_at), coalesce(x.arrive_at, t.arrive_at), '[)'), true
+        from public.trips t
+        cross join (values
+          ('lai_xe_1'::text, x.driver1),
+          ('lai_xe_2'::text, v_driver2),
+          ('phu_xe'::text, v_old.px)
+        ) as a(role, staff_id)
+        where t.tenant_id = v_tid and t.id = x.trip_id and a.staff_id is not null
+          and not exists (
+            select 1 from public.trip_crew active_crew
+            where active_crew.tenant_id = v_tid and active_crew.trip_id = x.trip_id
+              and active_crew.role = a.role and active_crew.staff_id = a.staff_id
+              and active_crew.active
+          );
+
+        v_res := jsonb_build_object('saved', true, 'warnings', '[]'::jsonb);
+      else
+        v_res := public.assign_trip(
+          x.trip_id, x.vehicle_id, x.driver1,
+          case when x.driver1 is null then null else v_old.d2 end,
+          v_old.px, null
+        );
+        if not coalesce((v_res ->> 'saved')::boolean, false) then
+          v_res := public.assign_trip(
+            x.trip_id, x.vehicle_id, x.driver1,
+            case when x.driver1 is null then null else v_old.d2 end,
+            v_old.px,
+            left(format('Nhập từ %s: %s',
+              coalesce(nullif(trim(p_src), ''), 'lịch dán'),
+              (select string_agg(w, '; ') from jsonb_array_elements_text(v_res -> 'warnings') w)
+            ), 500)
+          );
+        end if;
+      end if;
+
+      if not coalesce((v_res ->> 'saved')::boolean, false) then
+        raise exception '%', coalesce(nullif(v_res ->> 'error', ''), 'Không thể lưu phân công xe/lái');
+      end if;
+      v_out := v_out || jsonb_build_array(jsonb_build_object(
+        'trip_id', x.trip_id, 'ok', true, 'warnings', v_res -> 'warnings'
+      ));
+    exception when others then
+      v_out := v_out || jsonb_build_array(jsonb_build_object(
+        'trip_id', x.trip_id, 'ok', false,
+        'error', case when sqlerrm ~ 'no_overlap|chồng giờ'
+          then 'xe hoặc lái xe trùng giờ với chuyến khác' else sqlerrm end
+      ));
+      begin
+        update public.trips set vehicle_id = v_old.vehicle_id
+        where tenant_id = v_tid and id = x.trip_id;
+        if current_setting('app.vexere_authoritative_sync', true) is distinct from 'on' then
+          insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during)
+          select v_tid, t.id, 'lai_xe_1', v_old.d1, tstzrange(t.depart_at, t.arrive_at, '[)')
+          from public.trips t
+          where v_old.d1 is not null and t.tenant_id = v_tid and t.id = x.trip_id;
+        end if;
+      exception when others then
+        null;
+      end;
+    end;
+  end loop;
+  perform set_config('app.nhap_lich', 'off', true);
+  return v_out;
+end;
+$vexere_import$;
+
 -- Vexere is the authoritative schedule source. Only this trusted transaction-local
 -- context bypasses overlap rejection; ordinary/manual assignment keeps the guard.
 create or replace function app.vexere_import_assignment_conflict_guard()

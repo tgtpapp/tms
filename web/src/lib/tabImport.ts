@@ -12,6 +12,7 @@
 
 import { parseVexere, plateKey, norm, routeKey } from './scheduleImport';
 import { dirName, type Dir } from './routes';
+import { matchesVexereCrewSnapshot } from './vexereCrewParity';
 
 /** Adapter dữ liệu: web dùng supabase-js, tiện ích dùng REST với token đăng nhập. */
 export interface TabImportDb {
@@ -51,12 +52,6 @@ interface Veh { id: string; plate: string }
 interface Staff { id: string; full_name: string; position: string }
 interface Crew { trip_id: string; staff_id: string; role: string }
 
-/** Snapshot Vexere hiện cung cấp tối đa một lái chính; không được giữ lái phụ/phụ xe cũ. */
-export function matchesVexereCrewSnapshot(activeCrew: Pick<Crew, 'staff_id' | 'role'>[], expectedDriverId: string | null): boolean {
-  if (!expectedDriverId) return activeCrew.length === 0;
-  return activeCrew.length === 1 && activeCrew[0]!.staff_id === expectedDriverId
-    && (!activeCrew[0]!.role || activeCrew[0]!.role === 'lai_xe_1');
-}
 interface Opt { id: string; dir: Dir; k: string }
 interface PlanRow { trip_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; label: string; kind: 'hit' | 'mo_lai' | 'them'; overwrite: boolean; unchanged?: boolean }
 

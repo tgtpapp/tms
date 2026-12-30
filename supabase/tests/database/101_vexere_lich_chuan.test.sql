@@ -613,6 +613,12 @@ select ok(exists (select 1 from public.trip_crew_history
   'Lịch sử lái chính cũ được lưu khi Vexere thay tài');
 select ok(exists (select 1 from public.trip_crew_history
   where tenant_id = (select v from t.ids where k = 'A')
+    and trip_id = (select v from t.ids where k = 'T21')
+    and role = 'lai_xe_1' and staff_id = (select v from t.ids where k = 'D2')
+    and change_source = 'vexere'),
+  'Lịch sử lái chính T21 chỉ được ghi khi đổi phân công thành công');
+select ok(exists (select 1 from public.trip_crew_history
+  where tenant_id = (select v from t.ids where k = 'A')
     and trip_id = (select v from t.ids where k = 'T20')
     and role = 'lai_xe_1' and staff_id = (select v from t.ids where k = 'D1')
     and change_source = 'vexere'),

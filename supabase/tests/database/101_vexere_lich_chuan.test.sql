@@ -1146,6 +1146,9 @@ reset role;
 insert into t.ids select 'T_DEPARTED', id from public.trips
  where route_id = (select v from t.ids where k = 'R') and service_date = app.local_today() + 3
    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '23:00';
+-- Attach a known vehicle so the test uses a seat that exists in its real layout.
+update public.trips set vehicle_id = (select v from t.ids where k = 'X1')
+ where id = (select v from t.ids where k = 'T_DEPARTED');
 update public.trips set departed_at = depart_at + interval '5 minutes'
  where id = (select v from t.ids where k = 'T_DEPARTED');
 with b as (

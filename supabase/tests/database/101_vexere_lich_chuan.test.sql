@@ -69,7 +69,8 @@ select lives_ok(format('select public.import_schedule(%L, %L)',
       'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'))), 'lịch Vexere'),
   'Xếp chuyến 06:00 (X1 + Lái Một)');
 select lives_ok($$ insert into public.shipments
-  (tenant_id, code, trip_id, service_date, to_stop_id, description, fee, fee_payer)
+  (tenant_id, code, trip_id, service_date, to_stop_id, description, fee, fee_payer,
+   fee_paid_at, cod_amount, cod_collected_at, cod_paid_out_at)
   values (
     (select v from t.ids where k = 'A'),
     'VEXERE-SHIP-T6',
@@ -78,7 +79,11 @@ select lives_ok($$ insert into public.shipments
     (select id from public.stops where tenant_id = (select v from t.ids where k = 'A') and code = 'VT'),
     'Kiện hàng kiểm thử đồng bộ Vexere',
     1000,
-    'nguoi_gui'
+    'nguoi_gui',
+    '2026-12-01T08:00:00+07:00',
+    5000,
+    '2026-12-05T08:10:00+07:00',
+    '2026-12-05T08:30:00+07:00'
   ) $$, 'Tạo phiếu gửi gắn với chuyến để kiểm tra bảo toàn');
 reset role;
 -- chuyến đã xuất bến (như máy chủ tự ghi khi tới giờ)
@@ -1099,6 +1104,14 @@ select is((select trip_id from public.shipments where code = 'VEXERE-SHIP-T6'),
   (select v from t.ids where k = 'T6'), 'Đổi giờ/Hủy chuyến không xóa hoặc chuyển phiếu gửi sang chuyến khác');
 select is((select status from public.shipments where code = 'VEXERE-SHIP-T6'),
   'nhan'::text, 'Đổi giờ/Hủy chuyến không đổi trạng thái phiếu gửi');
+select is((select fee_paid_at from public.shipments where code = 'VEXERE-SHIP-T6'),
+  '2026-12-01T08:00:00+07:00'::timestamptz, 'Đổi giờ/Hủy chuyến không sửa mốc thu phí');
+select is((select cod_amount from public.shipments where code = 'VEXERE-SHIP-T6'),
+  5000, 'Đổi giờ/Hủy chuyến không sửa số tiền thu hộ');
+select is((select cod_collected_at from public.shipments where code = 'VEXERE-SHIP-T6'),
+  '2026-12-05T08:10:00+07:00'::timestamptz, 'Đổi giờ/Hủy chuyến không sửa mốc thu hộ');
+select is((select cod_paid_out_at from public.shipments where code = 'VEXERE-SHIP-T6'),
+  '2026-12-05T08:30:00+07:00'::timestamptz, 'Đổi giờ/Hủy chuyến không sửa mốc chi trả thu hộ');
 
 select * from finish();
 rollback;

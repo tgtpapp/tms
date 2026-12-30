@@ -14,6 +14,21 @@
 
 .po-layout { display: grid; gap: 16px; }
 
+/* ---------- Skeleton ---------- */
+.po-skeleton {
+  min-height: 420px; border-radius: 12px;
+  background: linear-gradient(90deg, var(--sa-surface-soft) 25%, var(--sa-line) 50%, var(--sa-surface-soft) 75%);
+  background-size: 200% 100%; animation: po-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes po-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+html[data-mode='dark'] .po-skeleton {
+  background: linear-gradient(90deg, #1a2740 25%, #2a3a58 50%, #1a2740 75%);
+  background-size: 200% 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .po-skeleton { animation: none; }
+}
+
 /* ---------- Section ---------- */
 .po-section { padding: clamp(13px, 1.6vw, 20px); }
 .po-section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
@@ -119,6 +134,7 @@ html[data-mode='dark'] .po-stat-value.warn { color: #f0cf8e; }
 .po-ai-status.po-ai-pass { border-left-color: #24b47e; }
 .po-ai-status.po-ai-fail { border-left-color: #e5484d; }
 .po-ai-status.po-ai-blocked { border-left-color: #7a3540; }
+.po-ai-status.po-ai-unknown { border-left-color: #94a3b8; }
 .po-ai-state { font-size: 20px; letter-spacing: .06em; }
 .po-ai-card { padding: 12px 13px; display: flex; flex-direction: column; gap: 6px; background: var(--sa-surface-soft); }
 .po-ai-card p { margin: 0; }

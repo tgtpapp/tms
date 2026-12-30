@@ -315,12 +315,25 @@ export function TenantOverviewPanel({ data, onNavigate }: {
 /* ---------- E. Security Overview ---------- */
 
 export function SecurityPanel({ security }: { security: OverviewData['security']; }) {
+  const cls = security.classification;
   return (
     <SectionCard
       title="Security Overview"
       subtitle="Tổng quan bảo mật – liên kết SA05; không đánh dấu toàn nền tảng PASS khi còn bằng chứng nghiệm thu chưa hoàn thành."
+      hint={`Phân loại: Critical ${cls.critical} · High ${cls.high} · Medium ${cls.medium} · Low ${cls.low}. ${cls.reason}`}
+      action={<StatusPill level={cls.level} />}
     >
       <div className="po-security-grid">
+        <div className="card po-sec-card">
+          <b>Mức độ bảo mật tổng thể</b>
+          <p className="small">{cls.reason}</p>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <span className="po-pill lv-critical">Critical {cls.critical}</span>
+            <span className="po-pill lv-warn">High {cls.high}</span>
+            <span className="po-pill lv-warn">Medium {cls.medium}</span>
+            <span className="po-pill lv-unknown">Low {cls.low}</span>
+          </div>
+        </div>
         <div className="card po-sec-card">
           <b>Lỗ hổng bảo mật (quét gần nhất)</b>
           {security.sourceScan ? (
@@ -377,7 +390,7 @@ export function SecurityPanel({ security }: { security: OverviewData['security']
 
 const AI_STATE_LABEL: Record<string, string> = {
   IDLE: 'IDLE', RUNNING: 'RUNNING', SCANNING: 'SCANNING', REPAIRING: 'REPAIRING',
-  TESTING: 'TESTING', PASS: 'PASS', FAIL: 'FAIL', BLOCKED: 'BLOCKED',
+  TESTING: 'TESTING', PASS: 'PASS', FAIL: 'FAIL', BLOCKED: 'BLOCKED', UNKNOWN: 'UNKNOWN',
 };
 
 export function AiWorkforcePanel({ ai }: { ai: OverviewData['aiWorkforce']; }) {

@@ -66,9 +66,19 @@ export function SuperAdminOverview({ onNavigate }: { onNavigate?: (tab: TabKey) 
           <h2>Tổng quan nền tảng</h2>
           <p className="muted small" style={{ margin: '4px 0 0' }}>
             {data
-              ? `Cập nhật ${new Date(data.loadedAt).toLocaleString('vi-VN')} · ${data.health.length} thành phần giám sát · tổng hợp mức ${levelLabel(data.overall.level)}`
+              ? `Cập nhật ${new Date(data.loadedAt).toLocaleString('vi-VN')} · ${data.health.length} thành phần giám sát`
               : 'Tải dữ liệu thực tế từ các nguồn nền tảng…'}
           </p>
+          {data && (
+            <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span className={`po-pill lv-${data.overall.level === 'WARNING' ? 'warn' : data.overall.level.toLowerCase()}`}>
+                Tổng hợp: {levelLabel(data.overall.level)}
+              </span>
+              <span className="muted small">
+                HEALTHY {data.overall.counts.HEALTHY} · WARNING {data.overall.counts.WARNING} · CRITICAL {data.overall.counts.CRITICAL} · UNKNOWN {data.overall.counts.UNKNOWN} · BLOCKED {data.overall.counts.BLOCKED}
+              </span>
+            </div>
+          )}
         </div>
         <div className="po-overview-actions">
           <div className="po-view-toggle" role="tablist" aria-label="Chế độ giao diện">
@@ -103,7 +113,9 @@ export function SuperAdminOverview({ onNavigate }: { onNavigate?: (tab: TabKey) 
         </div>
       )}
 
-      {busy && !data && <p className="muted small">Đang tải dữ liệu nền tảng…</p>}
+      {busy && !data && <div className="po-skeleton" aria-busy="true" aria-label="Đang tải" />}
+
+      {busy && data && <p className="muted small" style={{ margin: '-4px 0 8px' }}>Đang làm mới dữ liệu…</p>}
 
       {data && view === 'premium' && (
         <div className="po-layout">

@@ -21,9 +21,10 @@ export type TabKey =
   | 'accounts' | 'audit' | 'self_healing' | 'wallet';
 
 /** Trạng thái AI Workforce. TESTING là trạng thái dự phòng: chỉ xuất khi có bằng chứng
- *  kiểm thử thật trong run; hiện tại backend chưa ghi tín hiệu test riêng ⇒ không tự chuyển. */
+ *  kiểm thử thật trong run; hiện tại backend chưa ghi tín hiệu test riêng ⇒ không tự chuyển.
+ *  UNKNOWN: không lấy được dữ liệu (API lỗi hoặc chưa đọc được cấu hình) — không giả thành IDLE. */
 export type AiWorkforceState =
-  | 'IDLE' | 'RUNNING' | 'SCANNING' | 'REPAIRING' | 'TESTING' | 'PASS' | 'FAIL' | 'BLOCKED';
+  | 'IDLE' | 'RUNNING' | 'SCANNING' | 'REPAIRING' | 'TESTING' | 'PASS' | 'FAIL' | 'BLOCKED' | 'UNKNOWN';
 
 export interface PlatformStorageStats {
   database_bytes: number;
@@ -183,6 +184,56 @@ export interface SecurityOverview {
   backup: { level: HealthLevel; source: SourceTag; detail: string; at: string | null };
   restoreTest: { level: HealthLevel; source: SourceTag; detail: string };
   incidents: Array<{ at: string; detail: string }>;
+  /** Phân loại mức độ tổng thể: Critical = CRITICAL, High = WARNING/CRITICAL,
+   *  Medium = WARNING, Low = INFO. Không bao giờ PASS khi còn critical chưa xử lý
+   *  hoặc bằng chứng bắt buộc (runtime scan / restore test) chưa hoàn thành. */
+  classification: {
+    critical: number;
+    high: number;
+    medium: number;
+    low: number;
+    level: HealthLevel;
+    reason: string;
+  };
+}
+
+/** Phân loại bảo mật tổng thể theo mức độ. Không bao giờ HEALTHY/PASS khi:
+ *  - còn lỗ hổng Critical chưa xử lý (critical > 0), hoặc
+ *  - bằng chứng bắt buộc chưa hoàn thành (runtime scan / restore test chưa có kết quả). */
+export function classifySecurity(security: Omit<SecurityOverview, 'classification'>): SecurityOverview['classification'] {
+  const scan = security.sourceScan;
+  const critical = scan?.critical ?? 0;
+  const high = scan?.high ?? 0;
+  const medium = scan?.medium ?? 0;
+  const low = scan ? Math.max(0, scan.total - critical - high - medium) : 0;
+  const mandatoryIncomplete =
+    security.runtimeScan.level === 'UNKNOWN' || security.restoreTest.level === 'UNKNOWN';
+
+  let level: HealthLevel;
+  let reason: string;
+  if (critical > 0) {
+    level = 'CRITICAL';
+    reason = `Còn ${critical} lỗ hổng Critical chưa xử lý; không đánh giá bảo mật là PASS.`;
+  } else if (mandatoryIncomplete && !scan) {
+    level = 'UNKNOWN';
+    reason = 'Chưa có bằng chứng bắt buộc (runtime scan / restore test / quét nguồn); không đánh giá PASS.';
+  } else if (mandatoryIncomplete) {
+    level = 'WARNING';
+    reason = 'Có kết quả quét nhưng bằng chứng bắt buộc (runtime scan / restore test) chưa hoàn thành; không đánh PASS.';
+  } else if (high > 0 || medium > 0) {
+    level = 'WARNING';
+    reason = `Có ${high} lỗ hổng High / ${medium} Medium cần xử lý; mức bảo mật suy giảm.`;
+  } else if (low > 0) {
+    level = 'WARNING';
+    reason = `Có ${low} phát hiện Low; theo dõi và xử lý theo chính sách.`;
+  } else if (scan && scan.complete) {
+    level = 'HEALTHY';
+    reason = 'Quét nguồn hoàn tất, không có phát hiện chặn và bằng chứng bắt buộc đã có.';
+  } else {
+    level = 'UNKNOWN';
+    reason = 'Chưa có dữ liệu đủ để phân loại; không đánh giá PASS.';
+  }
+  return { critical, high, medium, low, level, reason };
 }
 
 export interface AiWorkforceOverview {
@@ -416,14 +467,15 @@ export function latestScanRun(runs: SelfHealRun[]): SelfHealRun | null {
   return null;
 }
 
-/** Trạng thái AI Workforce từ dữ liệu thật: chỉ RUNNING/SCANNING/REPAIRING khi có run hoạt động thật. */
+/** Trạng thái AI Workforce từ dữ liệu thật: chỉ RUNNING/SCANNING/REPAIRING khi có run hoạt động thật.
+ *  Không có bằng chứng cấu hình ⇒ UNKNOWN (không giả thành IDLE, vì IDLE phải là "đã xác nhận không có tác vụ"). */
 export function mapAiWorkforceState(
   settings: SelfHealSettings | null,
   runs: SelfHealRun[],
 ): { state: AiWorkforceState; detail: string } {
   if (!settings) {
-    // Không có bằng chứng ⇒ không khẳng định trạng thái AI; detail giải thích nguồn thiếu.
-    return { state: 'IDLE', detail: 'Không đọc được cấu hình tự bảo trì; không khẳng định trạng thái AI.' };
+    // Không có bằng chứng cấu hình ⇒ không khẳng định trạng thái AI; UNKNOWN (không phải IDLE).
+    return { state: 'UNKNOWN', detail: 'Không đọc được cấu hình tự bảo trì (API lỗi hoặc chưa có cấu hình); không khẳng định trạng thái AI là IDLE.' };
   }
   if (settings.stop_requested) {
     return { state: 'BLOCKED', detail: 'Đang ở chế độ dừng khẩn cấp (stop_requested = true); khóa nhận việc mới.' };
@@ -745,49 +797,59 @@ export function buildOverview(
 
   const health: PlatformComponentHealth[] = [];
 
-  // 1. TMS Tenant – RPC sức khỏe thực thi thành công trên SV1 ⇒ có bằng chứng sống.
+  // 1. TMS Tenant – probe thực tế là RPC platform_tenants_admin_list (quy hồi dữ liệu nhà xe thật).
+  //    RPC thành công + trả dữ liệu thật ⇒ có bằng chứng dịch vụ đang phục vụ; không đánh HEALTHY
+  //    chỉ vì một RPC bất kỳ thành công.
+  const tenantsOk = sources.tenants.ok;
   health.push({
     id: 'tms-tenant', name: 'TMS Tenant', group: 'Nền tảng',
-    level: statsOk ? 'HEALTHY' : 'UNKNOWN',
+    level: tenantsOk ? 'HEALTHY' : 'UNKNOWN',
     source: 'LIVE',
-    lastCheckedAt: statsOk ? nowIso : null,
-    latencyMs: sources.healthStats.elapsedMs ?? null,
-    detail: statsOk ? 'RPC platform_health_stats thực thi thành công trên SV1 (POST request xử lý bình thường).' : (sources.healthStats.error ?? 'Không gọi được RPC sức khỏe.'),
-    message: statsOk ? 'Backend SV1 phản hồi bình thường' : 'Không lấy được dữ liệu kiểm tra',
-    errors: statsOk ? [] : [sources.healthStats.error ?? 'RPC platform_health_stats thất bại'],
+    lastCheckedAt: tenantsOk ? nowIso : null,
+    latencyMs: sources.tenants.elapsedMs ?? null,
+    detail: tenantsOk
+      ? `RPC platform_tenants_admin_list thực thi thành công, trả ${sources.tenants.value?.length ?? 0} nhà xe thật từ cơ sở dữ liệu.`
+      : (sources.tenants.error ?? 'Không gọi được RPC quản lý nhà xe.'),
+    message: tenantsOk ? 'Dịch vụ nhà xe phục vụ bình thường' : 'Không lấy được dữ liệu kiểm tra',
+    errors: tenantsOk ? [] : [sources.tenants.error ?? 'RPC platform_tenants_admin_list thất bại'],
     incidents: [],
     openIn: 'overview',
   });
 
-  // 2. TMS Super Admin – phiên đã được xác minh (chỉ render sau khi xác minh) + RPC ok.
+  // 2. TMS Super Admin – phiên đã được xác minh (is_platform_admin) là bằng chứng thật; kết hợp
+  //    probe tenant sống. Không đánh HEALTHY chỉ vì health_stats RPC thành công (chỉ đọc bảng telemetry).
+  const saLevel: HealthLevel = tenantsOk ? 'HEALTHY' : (statsOk ? 'WARNING' : 'UNKNOWN');
   health.push({
     id: 'super-admin', name: 'TMS Super Admin', group: 'Nền tảng',
-    level: statsOk ? 'HEALTHY' : 'UNKNOWN',
+    level: saLevel,
     source: 'LIVE',
-    lastCheckedAt: statsOk ? nowIso : null,
-    latencyMs: sources.healthStats.elapsedMs ?? null,
-    detail: statsOk ? 'Phiên Super Admin đã xác minh (is_platform_admin) và RPC nền tảng thực thi thành công.' : (sources.healthStats.error ?? 'Không xác minh được nền tảng.'),
-    message: statsOk ? 'Quyền và kết nối nền tảng bình thường' : 'Không lấy được dữ liệu kiểm tra',
-    errors: statsOk ? [] : [sources.healthStats.error ?? 'RPC nền tảng thất bại'],
+    lastCheckedAt: nowIso,
+    latencyMs: tenantsOk ? (sources.tenants.elapsedMs ?? null) : (statsOk ? (sources.healthStats.elapsedMs ?? null) : null),
+    detail: saLevel === 'HEALTHY'
+      ? 'Phiên Super Admin xác minh (is_platform_admin) và probe tenant sống thành công.'
+      : statsOk
+        ? 'Phiên xác minh nhưng probe tenant không khả dụng; cần kiểm tra lại dịch vụ nhà xe.'
+        : (sources.tenants.error ?? 'Không xác minh được nền tảng.'),
+    message: saLevel === 'HEALTHY' ? 'Quyền và kết nối nền tảng bình thường' : 'Cần kiểm tra probe nền tảng',
+    errors: saLevel === 'HEALTHY' ? [] : [sources.tenants.error ?? 'RPC nền tảng không khả dụng'],
     incidents: [],
     openIn: 'accounts',
   });
 
-  // 3. Supabase SV1 – cơ sở dữ liệu + lưu trữ từ RPC thật.
-  const sv1DbLevel: HealthLevel = statsOk ? 'HEALTHY' : 'UNKNOWN';
+  // 3. Supabase SV1 – bằng chứng thật là RPC platform_storage_stats (pg_database_size + storage thật).
+  //    Không dùng health_stats (chỉ telemetry backup) để khẳng định DB/Storage khỏe.
+  const sv1DbLevel: HealthLevel = storageOk ? 'HEALTHY' : 'UNKNOWN';
   const sv1StorageLevel: HealthLevel = storageOk ? 'HEALTHY' : 'UNKNOWN';
   health.push({
     id: 'supabase-sv1', name: 'Supabase SV1', group: 'Hạ tầng',
     level: worstLevel(sv1DbLevel, sv1StorageLevel),
     source: 'LIVE',
-    lastCheckedAt: nowIso,
-    latencyMs: statsOk ? sources.healthStats.elapsedMs ?? null : (storageOk ? sources.storageStats.elapsedMs ?? null : null),
+    lastCheckedAt: storageOk ? (storage?.updated_at ?? nowIso) : null,
+    latencyMs: storageOk ? (sources.storageStats.elapsedMs ?? null) : null,
     detail: storageOk
-      ? `Cơ sở dữ liệu và Storage đọc được số liệu thật (updated_at ${storage?.updated_at ?? '—'}).`
-      : `Cơ sở dữ liệu: ${sv1DbLevel === 'HEALTHY' ? 'bình thường' : 'chưa lấy được'}; Storage: ${storageOk ? 'bình thường' : 'chưa lấy được'}.`,
-    message: sv1DbLevel === 'HEALTHY' && sv1StorageLevel === 'HEALTHY'
-      ? 'Cơ sở dữ liệu và lưu trữ bình thường'
-      : 'Một phần chưa lấy được dữ liệu kiểm tra',
+      ? `Cơ sở dữ liệu và Storage đọc được số liệu thật từ RPC platform_storage_stats (updated_at ${storage?.updated_at ?? '—'}).`
+      : (sources.storageStats.error ?? 'Không lấy được thống kê dung lượng DB/Storage thực tế.'),
+    message: storageOk ? 'Cơ sở dữ liệu và lưu trữ bình thường' : 'Chưa lấy được dữ liệu kiểm tra DB/Storage',
     errors: storageOk ? [] : [sources.storageStats.error ?? 'RPC platform_storage_stats thất bại'],
     incidents: [],
     openIn: 'infrastructure',
@@ -832,9 +894,12 @@ export function buildOverview(
 
   // 6. AI Workforce – từ cấu hình và run SA05 thật.
   const aiState = mapAiWorkforceState(settings, runs);
-  // FAIL = bằng chứng lỗi ⇒ CRITICAL; BLOCKED = dừng khẩn cấp; các trạng thái còn lại
-  // (IDLE/PASS/RUNNING/SCANNING/REPAIRING) là hoạt động bình thường theo tiến trình thật.
-  const aiLevel: HealthLevel = aiState.state === 'FAIL' ? 'CRITICAL' : aiState.state === 'BLOCKED' ? 'BLOCKED' : 'HEALTHY';
+  // FAIL = bằng chứng lỗi ⇒ CRITICAL; BLOCKED = dừng khẩn cấp; UNKNOWN = không có bằng chứng;
+  // các trạng thái còn lại (IDLE/PASS/RUNNING/SCANNING/REPAIRING) là hoạt động theo tiến trình thật.
+  const aiLevel: HealthLevel = aiState.state === 'FAIL' ? 'CRITICAL'
+    : aiState.state === 'BLOCKED' ? 'BLOCKED'
+    : aiState.state === 'UNKNOWN' ? 'UNKNOWN'
+    : 'HEALTHY';
   health.push({
     id: 'ai-workforce', name: 'AI Workforce', group: 'AI',
     level: settings ? aiLevel : 'UNKNOWN',
@@ -848,20 +913,27 @@ export function buildOverview(
     openIn: 'self_healing',
   });
 
-  // 7. Security Center (SA05) – từ lượt quét gần nhất có kết quả.
+  // 7. Security Center (SA05) – từ phân loại bảo mật thực tế (không PASS khi critical/bằng chứng thiếu).
   const scan = latestScan(runs);
+  const securityBaseForHealth: Omit<SecurityOverview, 'classification'> = {
+    sourceScan: scan,
+    anomalies: [],
+    runtimeScan: { level: 'UNKNOWN', source: 'UNAVAILABLE', detail: 'runtime scan chưa có' },
+    backup: { level: 'UNKNOWN', source: 'UNAVAILABLE', detail: '', at: null },
+    restoreTest: { level: 'UNKNOWN', source: 'UNAVAILABLE', detail: 'restore test chưa có' },
+    incidents: [],
+  };
+  const secClass = classifySecurity(securityBaseForHealth);
   health.push({
     id: 'security-center', name: 'Security Center (SA05)', group: 'Bảo mật',
-    level: scan
-      ? (scan.complete && scan.critical > 0 ? 'WARNING' : scan.complete ? 'HEALTHY' : 'UNKNOWN')
-      : 'UNKNOWN',
+    level: secClass.level,
     source: 'CACHED',
     lastCheckedAt: scan?.at ?? null,
     latencyMs: null,
     detail: scan
-      ? `Lượt quét gần nhất ${scan.at}: ${scan.scanned}/${scan.eligible} tệp, ${scan.total} phát hiện (critical ${scan.critical}).`
-      : 'Chưa có lượt quét SA05 nào lưu kết quả; không đánh giá bảo mật là PASS.',
-    message: scan ? (scan.complete ? (scan.critical > 0 ? 'Có phát hiện nghiêm trọng cần xử lý' : 'Quét hoàn tất, không có phát hiện chặn') : 'Quét chưa đủ phạm vi') : 'Chưa có dữ liệu quét',
+      ? `Lượt quét gần nhất ${scan.at}: ${scan.scanned}/${scan.eligible} tệp, ${scan.total} phát hiện (critical ${scan.critical} · high ${scan.high} · medium ${scan.medium}). ${secClass.reason}`
+      : `Chưa có lượt quét SA05 lưu kết quả. ${secClass.reason}`,
+    message: secClass.reason,
     errors: [],
     incidents: [],
     openIn: 'self_healing',
@@ -979,7 +1051,9 @@ export function buildOverview(
   const servers: ServerInfraOverview = {
     sv1: {
       role: 'SV chính · write-primary đang phục vụ (xác nhận từ phiên Super Admin hiện tại)',
-      connectionLevel: statsOk ? 'HEALTHY' : 'UNKNOWN',
+      // Bằng chứng kết nối thật: probe tenant sống (platform_tenants_admin_list) hoặc storage stats.
+      // Không dùng health_stats (chỉ telemetry backup) để khẳng định kết nối DB.
+      connectionLevel: tenantsOk ? 'HEALTHY' : (storageOk ? 'HEALTHY' : 'UNKNOWN'),
       connectionSource: 'LIVE',
       dbHealthLevel: sv1DbLevel,
       storageLevel: sv1StorageLevel,
@@ -1021,7 +1095,7 @@ export function buildOverview(
     ...runs.filter((r) => r.status === 'cancelled').map((r) => ({ at: r.requested_at, detail: `Run SA05 bị hủy (${r.id.slice(0, 8)})` })),
     ...anomalies,
   ];
-  const security: SecurityOverview = {
+  const securityBase: Omit<SecurityOverview, 'classification'> = {
     sourceScan: scan,
     anomalies,
     runtimeScan: {
@@ -1036,6 +1110,10 @@ export function buildOverview(
       detail: 'Chưa có bằng chứng restore test được ghi nhận; không đánh dấu khôi phục là PASS.',
     },
     incidents,
+  };
+  const security: SecurityOverview = {
+    ...securityBase,
+    classification: classifySecurity(securityBase),
   };
 
   // AI Workforce

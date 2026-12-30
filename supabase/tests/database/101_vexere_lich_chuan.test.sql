@@ -61,7 +61,7 @@ reset role;
 -- Give the G29 test vehicle a real sellable seat; the test must not bypass
 -- the production seat-layout guard with a label absent from the configured layout.
 insert into public.vehicle_type_seats (tenant_id, vehicle_type_id, label, deck, row_no, col_no, kind)
-select tenant_id, id, 'A1', 1, 1, 1, 'ghe'
+select tenant_id, id, 'TST01', 1, 1, 1, 'ghe'
 from public.vehicle_types where code = 'G29';
 
 insert into t.ids select 'T6', id from public.trips

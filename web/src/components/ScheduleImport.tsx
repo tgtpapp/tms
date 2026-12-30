@@ -485,7 +485,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           writeCommitted = true;
           // Không chỉ tin phản hồi RPC: đọc lại chuyến và tổ lái để xác nhận dữ liệu thực sự đã lưu.
           const ids = plan.map((p) => p.trip_id);
-          if (ids.length) {
+          if (ids.length || newTrips.length) {
             const savedTrips = await supabase.from('trips')
               .select('id, route_id, direction, service_date, vehicle_id, status, depart_at, arrive_at, departed_at')
               .eq('service_date', day);

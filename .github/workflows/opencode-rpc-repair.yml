@@ -16,7 +16,7 @@ jobs:
   repair:
     name: Agent sửa lỗi kiểu RPC (phạm vi giới hạn)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Checkout main không lưu credential
         uses: actions/checkout@v4

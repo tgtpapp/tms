@@ -655,7 +655,7 @@ select is((
       jsonb_build_object(
         'trip_id', (select v from t.ids where k = 'T21'),
         'vehicle_id', '99999999-9999-9999-9999-999999999999',
-        'driver1', (select v from t.ids where k = 'D1'),
+        'driver1', (select v from t.ids where k = 'D2'),
         'depart_at', (app.local_today() + 3 + time '22:30')::timestamp at time zone 'Asia/Ho_Chi_Minh',
         'arrive_at', (app.local_today() + 4 + time '01:30')::timestamp at time zone 'Asia/Ho_Chi_Minh'
       )
@@ -675,6 +675,11 @@ select is((select staff_id from public.trip_crew where trip_id = (select v from 
   (select v from t.ids where k = 'D3'), 'T21 lỗi phải khôi phục cả lái phụ cũ');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'phu_xe' and active),
   (select v from t.ids where k = 'P1'), 'T21 lỗi phải khôi phục cả phụ xe cũ');
+select ok(not exists (select 1 from public.trip_crew_history
+  where tenant_id = (select v from t.ids where k = 'A')
+    and trip_id = (select v from t.ids where k = 'T21')
+    and role = 'lai_xe_1' and staff_id = (select v from t.ids where k = 'D1')),
+  'Dòng T21 thất bại không ghi nhầm lịch sử loại bỏ lái chính cũ');
 select is(to_char((select depart_at from public.trips where id = (select v from t.ids where k = 'T21')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),
   '22:00', 'T21 lỗi phải khôi phục giờ xuất bến cũ, không giữ giờ Vexere dở dang');
 select is(to_char((select arrive_at from public.trips where id = (select v from t.ids where k = 'T21')) at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI'),

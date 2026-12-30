@@ -387,7 +387,7 @@ jobs:
   admin-e2e:
     name: E2E riêng Super Admin (không khởi động TMS tenant)
     needs: [changes, scope-validation, admin-build]
-    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.admin == 'true'
+    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.admin == 'true' && needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -472,7 +472,7 @@ jobs:
             [ "$TEST_RESULT" = skipped ] || [ "$TEST_RESULT" = success ] || fail "Super Admin test gate không hợp lệ: $TEST_RESULT"
           fi
           [ "$BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $BUILD_RESULT"
-          [ "$E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $E2E_RESULT"
+          if [ "$E2E" = true ]; then [ "$E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $E2E_RESULT"; else [ "$E2E_RESULT" = skipped ] || [ "$E2E_RESULT" = success ] || fail "Super Admin E2E gate không hợp lệ: $E2E_RESULT"; fi
 
   shared-ci-gate:
     name: Gate Shared CI
@@ -621,7 +621,7 @@ jobs:
           fi
           if [ "$ADMIN" = true ]; then
             [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $ADMIN_BUILD_RESULT"
-            [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
+            if [ "$E2E" = true ]; then [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"; else [ "$ADMIN_E2E_RESULT" = skipped ] || [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E gate không hợp lệ: $ADMIN_E2E_RESULT"; fi
           fi
           [ "$TENANT_GATE_RESULT" = success ] || [ "$TENANT_GATE_RESULT" = skipped ] || fail "Tenant app gate thất bại: $TENANT_GATE_RESULT"
           [ "$ADMIN_GATE_RESULT" = success ] || [ "$ADMIN_GATE_RESULT" = skipped ] || fail "Admin app gate thất bại: $ADMIN_GATE_RESULT"

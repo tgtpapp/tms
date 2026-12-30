@@ -160,6 +160,7 @@ test("cron tick phải ghi heartbeat + chạy reconcile stale runs ở mọi tic
 
 test("reconcile chỉ service_role; quy tắc không tự đánh dấu success nằm ở SQL + logic thuần", () => {
   const migration = readFileSync(`${root}supabase/migrations/20270116000000_sa05_stale_reconciliation_and_cron_heartbeat.sql`, "utf8");
+const liveReconcileMigration = readFileSync(`${root}supabase/migrations/20270121000000_sa05_reconcile_preserve_active_workers.sql`, "utf8");
   assert.ok(migration.includes("grant execute on function public.platform_self_heal_runs_reconcile_stale(integer, integer) to service_role"), "reconcile chỉ service_role");
   assert.ok(migration.includes("revoke all on public.platform_self_heal_cron_heartbeats from public, anon, authenticated"), "heartbeat table cô lập");
   assert.ok(!/set status = 'success'/.test(migration), "reconcile KHÔNG BAO GIỜ tự đánh dấu success");
@@ -214,4 +215,22 @@ test("cron phải fail-closed khi heartbeat, reconcile hoặc slot sweep lỗi",
   const sweep = edgeFunction.slice(sweepStart, sweepEnd);
   assert.ok(sweep.includes("if (releaseError)"), "lỗi nhả slot phải được trả về caller");
   assert.ok(sweep.includes("if (ttlError)"), "lỗi TTL sweep phải được trả về caller");
+});
+
+
+test("cron không được reconcile pending run nếu worker GitHub còn queued/waiting/in_progress", () => {
+  const start = edgeFunction.indexOf('if (action === "cron") {');
+  const end = edgeFunction.indexOf('const auth = req.headers.get("Authorization")', start);
+  const cron = edgeFunction.slice(start, end);
+  assert.ok(cron.includes('readActiveWorkflowRuns(WORKFLOW)'), "phải đọc active branch workers");
+  assert.ok(cron.includes('readActiveWorkflowRuns("tms-main-self-heal.yml")'), "phải đọc main self-heal workers");
+  assert.ok(cron.includes("readActiveWorkflowRuns(OPENCODE_WORKFLOW_FILE)"), "phải đọc OpenCode issue-agent runs");
+  assert.ok(cron.includes("p_active_pending_run_ids"), "phải truyền run_id đang active vào reconcile");
+  assert.ok(cron.includes("p_active_issue_numbers"), "phải truyền Issue number đang active vào reconcile");
+  assert.ok(cron.indexOf("activePendingRunIds") < cron.indexOf("platform_self_heal_runs_reconcile_stale"),
+    "phải thu thập GitHub evidence trước khi gọi reconcile");
+  assert.match(liveReconcileMigration, /p_active_pending_run_ids uuid\[\]/);
+  assert.match(liveReconcileMigration, /p_active_issue_numbers bigint\[\]/);
+  assert.match(liveReconcileMigration, /not \(id = any\(coalesce\(p_active_pending_run_ids/);
+  assert.match(liveReconcileMigration, /active\.issue_number = case/);
 });

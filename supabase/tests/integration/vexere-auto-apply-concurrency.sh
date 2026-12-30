@@ -113,9 +113,9 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 >"$AUTO_LOG" 2>&1 <<SQL
 set role authenticated;
 set request.jwt.claims = '{"sub":"$OWNER_ID","role":"authenticated"}';
 select public.import_schedule_atomic_auto(
-  '[{"trip_id":"$TRIP_ID","vehicle_id":"$VEHICLE_NEW","driver1":null}]'::jsonb,
+  '[{"trip_id":"$TRIP_ID","route_id":"$ROUTE_ID","direction":"di","vehicle_id":"$VEHICLE_NEW","driver1":null}]'::jsonb,
   'Vexere concurrent race test',
-  array['$ROUTE_ID'::uuid],
+  '{}'::uuid[],
   '{}'::uuid[], '{}'::uuid[], null,
   '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb
 );

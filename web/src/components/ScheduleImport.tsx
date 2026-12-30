@@ -362,7 +362,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return false; }
 
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
-    const plan: { trip_id: string; route_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; label: string }[] = [];
+    const plan: { trip_id: string; route_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; cancel_after_assignment?: boolean; label: string }[] = [];
     const newRoutes: { id: string; code: string; name: string }[] = [];
     const newVehicles: { id: string; plate: string; vehicle_type_id: string }[] = [];
     const newStaff: { id: string; full_name: string; position: 'lai_xe'; joined_on: string; note: string }[] = [];
@@ -383,7 +383,21 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       if (errs.length) break;
       const label = `${fmtDate(r.ngay)} ${r.gio} ${r.tuyen}`;
       setBusy(`Đang chuẩn bị ${label}…`);
-      if (r.del && r.trip) { cancelIds.push(r.trip.id); continue; }
+      if (r.del && r.trip) {
+        cancelIds.push(r.trip.id);
+        const sourceDepartAt = new Date(`${r.ngay}T${r.gio}:00+07:00`);
+        const durationMs = Date.parse(r.trip.arrive_at) - Date.parse(r.trip.depart_at);
+        const timeChanged = hhmm(r.trip.depart_at) !== r.gio;
+        if (timeChanged && (!Number.isFinite(sourceDepartAt.getTime()) || !Number.isFinite(durationMs) || durationMs <= 0)) {
+          throw new Error(`${label}: không xác định được thời lượng chuyến bị Hủy để cập nhật lịch an toàn`);
+        }
+        const currentDriver = crew.find((x) => x.trip_id === r.trip!.id && x.role === 'lai_xe_1' && x.active)?.staff_id ?? null;
+        plan.push({ trip_id: r.trip.id, route_id: r.route?.id ?? r.trip.route_id,
+          vehicle_id: r.v?.id ?? r.trip.vehicle_id, driver1: r.e?.id ?? currentDriver,
+          ...(timeChanged ? { depart_at: sourceDepartAt.toISOString(), arrive_at: new Date(sourceDepartAt.getTime() + durationMs).toISOString() } : {}),
+          cancel_after_assignment: true, label });
+        continue;
+      }
       try {
         let routeId = r.route?.id ?? null;
         if (!routeId && r.route?.newName && r.route.newCode) {
@@ -438,7 +452,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       setBusy(`Đang ghi nguyên tử ${plan.length} phân công, ${newTrips.length} chuyến mới và danh mục…`);
       try {
         const res = await rpc<{ trip_id: string; ok: boolean; warnings?: string[]; error?: string }[]>(automaticRows ? 'import_schedule_atomic_auto' : 'import_schedule_atomic_full',
-          { p_rows: plan.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at }) => ({ trip_id, vehicle_id, driver1, depart_at, arrive_at })),
+          { p_rows: plan.map(({ trip_id, vehicle_id, driver1, depart_at, arrive_at, cancel_after_assignment }) => ({ trip_id, vehicle_id, driver1, depart_at, arrive_at, ...(cancel_after_assignment ? { cancel_after_assignment: true } : {}) })),
             p_src: src,
             // Chỉ cho phép dọn phân công chồng giờ trong các tuyến thực sự có trong snapshot đã dán.
             p_scope: [...new Set(plan.map(({ route_id }) => route_id).filter(Boolean))],
@@ -473,9 +487,10 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             const driverByTrip = new Map((savedCrew.data ?? []).map((c) => [c.trip_id, c.staff_id]));
             for (const p of plan) {
               const actual = tripById.get(p.trip_id);
-              if (!actual || actual.status !== 'mo' || actual.vehicle_id !== p.vehicle_id
-                  || (driverByTrip.get(p.trip_id) ?? null) !== p.driver1) {
-                throw new Error('TMS chưa xác nhận đúng xe/lái xe sau khi ghi: ' + p.label + '; hãy tải lại lịch trước khi thử lại');
+              const expectedStatus = p.cancel_after_assignment ? 'huy' : 'mo';
+              if (!actual || actual.status !== expectedStatus || actual.vehicle_id !== p.vehicle_id
+                  || (!p.cancel_after_assignment && (driverByTrip.get(p.trip_id) ?? null) !== p.driver1)) {
+                throw new Error('TMS chưa xác nhận đúng trạng thái/xe/lái sau khi ghi: ' + p.label + '; hãy tải lại lịch trước khi thử lại');
               }
             }
           }

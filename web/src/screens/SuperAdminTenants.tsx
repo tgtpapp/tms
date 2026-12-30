@@ -35,7 +35,7 @@ export function SuperAdminTenants() {
   const [tenants, setTenants] = useState<TenantRow[]>([]);
   const [providers, setProviders] = useState<Array<{ id: string; name: string }>>([]);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ code: '', name: '', legalName: '', taxCode: '', plan: 'trial' as 'trial' | 'basic' | 'premium', trialDays: '14' });
+  const [form, setForm] = useState({ code: '', name: '', legalName: '', taxCode: '', plan: 'trial' as 'trial' | 'basic' | 'premium', trialDays: '14', ownerName: '', ownerPhone: '', ownerPassword: '' });
   const [planTarget, setPlanTarget] = useState<TenantRow | null>(null);
   const [planForm, setPlanForm] = useState({ plan: 'basic' as 'trial' | 'basic' | 'premium', trialDays: '14', expiresAt: '', reason: '' });
   const [aiTarget, setAiTarget] = useState<TenantRow | null>(null);
@@ -89,12 +89,41 @@ export function SuperAdminTenants() {
     e.preventDefault();
     if (!/^[a-z0-9\-]{2,40}$/.test(form.code)) return toast('error', 'Mã nhà xe 2–40 ký tự: chữ thường, số, gạch ngang');
     if (form.name.trim() === '') return toast('error', 'Tên nhà xe không được để trống');
+    if (!form.ownerName.trim()) return toast('error', 'Nhập họ tên Chủ nhà xe');
+    if (!PHONE_RE.test(form.ownerPhone)) return toast('error', 'Số điện thoại Chủ nhà xe phải gồm 10 số, bắt đầu bằng 0');
+    if (form.ownerPassword.length < MIN_PASSWORD) return toast('error', `Mật khẩu ban đầu tối thiểu ${MIN_PASSWORD} ký tự`);
+    const passwordWarning = weakPassword(form.ownerPassword, form.ownerPhone);
+    if (passwordWarning) return toast('error', passwordWarning);
     setBusy(true);
     try {
-      await createPlatformTenant({ code: form.code, name: form.name.trim(), legalName: form.legalName.trim(), taxCode: form.taxCode.trim(), plan: form.plan, trialDays: Number(form.trialDays) });
-      toast('ok', `Đã tạo nhà xe ${form.name}`);
-      setForm({ code: '', name: '', legalName: '', taxCode: '', plan: 'trial', trialDays: '14' });
+      const tenantId = await createPlatformTenant({
+        code: form.code,
+        name: form.name.trim(),
+        legalName: form.legalName.trim(),
+        taxCode: form.taxCode.trim(),
+        plan: form.plan,
+        trialDays: Number(form.trialDays),
+      });
       setOpenCreate(false);
+      setOwnerForm({ name: form.ownerName.trim(), phone: form.ownerPhone, password: form.ownerPassword });
+      await load();
+
+      try {
+        await createTenantOwner({
+          tenantId,
+          phone: form.ownerPhone,
+          fullName: form.ownerName.trim(),
+          password: form.ownerPassword,
+        });
+        toast('ok', `Đã khởi tạo ${form.name}: tenant, vai trò/cấu hình mặc định và tài khoản Chủ nhà xe. Chủ nhà xe cần xác minh SMS để nhận quyền quản trị.`);
+        setOwnerForm({ name: '', phone: '', password: '' });
+        setOwnerOpen(null);
+      } catch (ownerError) {
+        setOwnerOpen(tenantId);
+        toast('error', `Tenant ${form.code} đã được tạo và khởi tạo nền, nhưng bước tạo tài khoản Chủ chưa hoàn tất: ${formatPlatformError(ownerError)}. Có thể tiếp tục tại biểu mẫu Chủ nhà xe; không tạo lại tenant.`);
+      }
+
+      setForm({ code: '', name: '', legalName: '', taxCode: '', plan: 'trial', trialDays: '14', ownerName: '', ownerPhone: '', ownerPassword: '' });
       await load();
     } catch (e2) {
       toast('error', formatPlatformError(e2));
@@ -223,7 +252,7 @@ export function SuperAdminTenants() {
     }
   }
 
-  const setField = (k: 'code' | 'name' | 'legalName' | 'taxCode' | 'trialDays') => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const setField = (k: 'code' | 'name' | 'legalName' | 'taxCode' | 'trialDays' | 'ownerName' | 'ownerPhone' | 'ownerPassword') => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm({ ...form, [k]: e.target.value });
 
   const setOwnerField = (k: keyof typeof ownerForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -257,7 +286,7 @@ export function SuperAdminTenants() {
     <section className="card">
       <div className="item-head">
         <h2>Danh sách doanh nghiệp</h2>
-        <button className="btn small" onClick={() => setOpenCreate(true)}>+ Tạo nhà xe</button>
+        <button className="btn small" onClick={() => setOpenCreate(true)}>+ Cấp phát nhà xe</button>
       </div>
       {tenants.length === 0 && <p className="muted">Chưa có nhà xe nào.</p>}
       <ul className="list">
@@ -270,7 +299,8 @@ export function SuperAdminTenants() {
                 {!t.has_owner && t.owner_pending && <span className="muted small">· Chờ hoàn tất xác minh SMS</span>}
                 {!t.has_owner && !t.owner_pending && <span className="muted small">· Chưa có Chủ nhà xe</span>}
                 <div className="muted small" style={{ marginTop: 5 }}>
-                  Gói: <b>{t.subscription_plan === 'trial' ? 'Dùng thử' : t.subscription_plan === 'premium' ? 'Cao cấp' : 'Cơ bản'}</b>
+                  Cấp phát: <b>{t.has_owner ? 'Chủ nhà xe đã nhận quyền' : t.owner_pending ? 'Chờ Chủ nhà xe xác minh SMS' : 'Chưa có tài khoản Chủ nhà xe'}</b>
+                  {' · '}Gói: <b>{t.subscription_plan === 'trial' ? 'Dùng thử' : t.subscription_plan === 'premium' ? 'Cao cấp' : 'Cơ bản'}</b>
                   {t.subscription_plan === 'trial' && <> · Hết hạn: {t.trial_ends_at ? new Date(t.trial_ends_at).toLocaleDateString('vi-VN') : 'Chưa đặt'}</>}
                   {t.subscription_expires_at && <> · Gia hạn đến: {new Date(t.subscription_expires_at).toLocaleDateString('vi-VN')}</>}
                   {' · '}Gemini: <b>{t.gemini_connected ? 'Đã lưu khóa API · chưa xác minh' : 'Chưa cấu hình'}</b>{t.gemini_model ? ` · ${t.gemini_model}` : ''}
@@ -326,7 +356,8 @@ export function SuperAdminTenants() {
       </ul>
       {openCreate && (
         <form className="form" onSubmit={submitTenant}>
-          <h3>Tạo nhà xe mới</h3>
+          <h3>Cấp phát nhà xe mới</h3>
+          <p className="muted small">SA sẽ tạo tenant và khởi tạo vai trò/cấu hình TMS mặc định ở backend, sau đó tạo tài khoản Chủ nhà xe. Chủ cần xác minh SMS để nhận quyền quản trị tenant. Nếu bước tạo Chủ gặp lỗi, tenant đã tạo sẽ được giữ lại để tiếp tục, không tạo trùng.</p>
           <div className="grid2">
             <label>
               Mã nhà xe
@@ -351,8 +382,11 @@ export function SuperAdminTenants() {
               </select>
             </label>
             {form.plan === 'trial' && <label>Thời hạn dùng thử (ngày)<input type="number" min="1" max="365" value={form.trialDays} onChange={setField('trialDays')} required /></label>}
+            <label>Họ tên Chủ nhà xe<input value={form.ownerName} onChange={setField('ownerName')} autoComplete="name" required /></label>
+            <label>Số điện thoại Chủ nhà xe<input value={form.ownerPhone} onChange={setField('ownerPhone')} inputMode="tel" autoComplete="tel" pattern="0[0-9]{9}" required /><span className="muted small">Số điện thoại này sẽ được dùng để đăng nhập và xác minh SMS nhận quyền Chủ.</span></label>
+            <label>Mật khẩu ban đầu<input type="password" value={form.ownerPassword} onChange={setField('ownerPassword')} autoComplete="new-password" minLength={MIN_PASSWORD} required /></label>
           </div>
-          <button className="btn primary" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo nhà xe'}</button>
+          <button className="btn primary" disabled={busy}>{busy ? 'Đang cấp phát…' : 'Cấp phát nhà xe & tài khoản Chủ'}</button>
           <button className="btn" type="button" onClick={() => setOpenCreate(false)}>Hủy</button>
         </form>
       )}

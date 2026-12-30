@@ -340,3 +340,148 @@ revoke execute on function public.sync_vexere_day(date, uuid[], jsonb, jsonb, uu
 grant execute on function public.sync_vexere_day(date, uuid[], jsonb, jsonb, uuid[]) to authenticated;
 
 notify pgrst, 'reload schema';
+
+
+-- Preserve each ended crew assignment before it is deactivated, replaced, or deleted.
+-- The live table keeps its stable (tenant_id, trip_id, role) key; this archive stores
+-- every prior assignment without changing existing application read contracts.
+create table if not exists public.trip_crew_history (
+  id uuid primary key default gen_random_uuid(),
+  tenant_id uuid not null,
+  trip_id uuid not null,
+  role text not null,
+  staff_id uuid not null,
+  during tstzrange not null,
+  was_active boolean not null,
+  recorded_at timestamptz not null default now(),
+  recorded_by uuid,
+  change_source text not null default 'dispatch'
+);
+create index if not exists trip_crew_history_trip_idx
+  on public.trip_crew_history (tenant_id, trip_id, recorded_at desc);
+alter table public.trip_crew_history enable row level security;
+revoke all on public.trip_crew_history from public, anon, authenticated;
+grant select on public.trip_crew_history to authenticated;
+drop policy if exists trip_crew_history_tenant_read on public.trip_crew_history;
+create policy trip_crew_history_tenant_read on public.trip_crew_history
+  for select to authenticated using (tenant_id = app.current_tenant_id());
+
+create or replace function app.archive_trip_crew_assignment()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $archive$
+begin
+  if tg_op = 'DELETE' then
+    if old.active then
+      insert into public.trip_crew_history
+        (tenant_id, trip_id, role, staff_id, during, was_active, recorded_by, change_source)
+      values
+        (old.tenant_id, old.trip_id, old.role, old.staff_id, old.during, old.active,
+         auth.uid(), case when current_setting('app.nhap_lich', true) = 'on' then 'schedule_import' else 'dispatch' end);
+    end if;
+    return old;
+  end if;
+
+  if old.active and (
+    not new.active
+    or new.staff_id is distinct from old.staff_id
+    or new.during is distinct from old.during
+  ) then
+    insert into public.trip_crew_history
+      (tenant_id, trip_id, role, staff_id, during, was_active, recorded_by, change_source)
+    values
+      (old.tenant_id, old.trip_id, old.role, old.staff_id, old.during, old.active,
+       auth.uid(), case when current_setting('app.nhap_lich', true) = 'on' then 'schedule_import' else 'dispatch' end);
+  end if;
+  return new;
+end;
+$archive$;
+revoke all on function app.archive_trip_crew_assignment() from public, anon, authenticated;
+drop trigger if exists trip_crew_archive_history on public.trip_crew;
+create trigger trip_crew_archive_history
+before update or delete on public.trip_crew
+for each row execute function app.archive_trip_crew_assignment();
+
+-- Keep one live row per role (the legacy primary key), archive the old assignment,
+-- then upsert the current snapshot. Never DELETE crew rows during reassignment.
+create or replace function public.assign_trip(
+  p_trip_id uuid, p_vehicle_id uuid, p_driver1 uuid, p_driver2 uuid, p_assistant uuid, p_reason text
+) returns jsonb
+language plpgsql security definer set search_path = ''
+as $assign$
+declare
+  v_tid uuid := app.current_tenant_id();
+  v_trip public.trips;
+  v_range tstzrange;
+begin
+  if v_tid is null or not app.can_issue_order() then
+    raise exception 'Không có quyền điều hành' using errcode = '42501';
+  end if;
+
+  select * into v_trip
+  from public.trips
+  where id = p_trip_id and tenant_id = v_tid
+  for update;
+  if not found then
+    raise exception 'Không tìm thấy chuyến' using errcode = 'P0002';
+  end if;
+  if v_trip.status <> 'mo' then
+    raise exception 'Chuyến đã hủy, mở lại trước khi xếp' using errcode = '22023';
+  end if;
+  if p_driver1 is null and p_driver2 is not null then
+    raise exception 'Chọn lái xe 1 trước lái xe 2' using errcode = '22023';
+  end if;
+  if (p_driver1 is not null and (p_driver1 = p_driver2 or p_driver1 = p_assistant))
+     or (p_driver2 is not null and p_driver2 = p_assistant) then
+    raise exception 'Một người không thể giữ 2 vai trò trên cùng chuyến' using errcode = '22023';
+  end if;
+
+  if p_vehicle_id is not null and not exists (
+    select 1 from public.vehicles
+    where id = p_vehicle_id and tenant_id = v_tid
+  ) then
+    raise exception 'Không tìm thấy xe trong nhà xe này' using errcode = 'P0002';
+  end if;
+
+  v_range := tstzrange(v_trip.depart_at, v_trip.arrive_at, '[)');
+  update public.trips
+  set vehicle_id = p_vehicle_id,
+      assign_note = nullif(trim(coalesce(p_reason, '')), ''),
+      updated_at = now()
+  where id = v_trip.id and tenant_id = v_tid;
+
+  -- Archive only roles that are actually removed or replaced.
+  update public.trip_crew c
+     set active = false
+   where c.tenant_id = v_tid and c.trip_id = v_trip.id and c.active
+     and not exists (
+       select 1
+       from (values
+         (p_driver1, 'lai_xe_1'::text),
+         (p_driver2, 'lai_xe_2'::text),
+         (p_assistant, 'phu_xe'::text)
+       ) as wanted(staff_id, role)
+       where wanted.role = c.role and wanted.staff_id = c.staff_id
+     );
+
+  insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
+  select v_tid, v_trip.id, x.role, x.staff_id, v_range, true
+  from (values
+    (p_driver1, 'lai_xe_1'::text),
+    (p_driver2, 'lai_xe_2'::text),
+    (p_assistant, 'phu_xe'::text)
+  ) as x(staff_id, role)
+  where x.staff_id is not null
+  on conflict (tenant_id, trip_id, role) do update
+    set staff_id = excluded.staff_id,
+        during = excluded.during,
+        active = true;
+
+  return jsonb_build_object('saved', true, 'warnings', '[]'::jsonb);
+end;
+$assign$;
+
+revoke execute on function public.assign_trip(uuid, uuid, uuid, uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.assign_trip(uuid, uuid, uuid, uuid, uuid, text) to authenticated;

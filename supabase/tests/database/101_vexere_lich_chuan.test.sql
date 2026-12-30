@@ -955,5 +955,57 @@ select is((select status from public.trips where id = (select v from t.ids where
 select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T_DEPARTED')),
   1, 'Mở lại chuyến không xóa hoặc thay đổi số dòng vé');
 
+-- ---------------------------------------------------------------- 6) Xe Vexere vẫn được áp dụng khi sơ đồ ghế không tương thích.
+-- Vé/ghế phải còn nguyên; sai khác chỉ tạo cảnh báo để xử lý thủ công.
+reset role;
+insert into public.vehicle_type_seats (tenant_id, vehicle_type_id, label, deck, row_no, col_no, kind)
+select (select v from t.ids where k = 'A'), id, 'A1', 1, 1, 1, 'ghe'
+from public.vehicle_types where tenant_id = (select v from t.ids where k = 'A') and code = 'G29';
+insert into public.vehicle_type_seats (tenant_id, vehicle_type_id, label, deck, row_no, col_no, kind)
+select (select v from t.ids where k = 'A'), id, 'B1', 1, 1, 1, 'ghe'
+from public.vehicle_types where tenant_id = (select v from t.ids where k = 'A') and code = 'G16';
+insert into public.bookings (id, tenant_id, code, channel)
+values ('77777777-7777-7777-7777-777777777777', (select v from t.ids where k = 'A'), 'VEXERE-LAYOUT-TEST', 'vexere');
+insert into public.seat_inventory (
+  tenant_id, booking_id, trip_id, seat_label, from_stop_id, to_stop_id,
+  from_idx, to_idx, price, status, created_by
+)
+values (
+  (select v from t.ids where k = 'A'),
+  '77777777-7777-7777-7777-777777777777',
+  (select v from t.ids where k = 'T16'),
+  'A1',
+  (select id from public.stops where code = 'HN' limit 1),
+  (select id from public.stops where code = 'VT' limit 1),
+  0, 1, 100000, 'dat', '00000000-0000-0000-0000-0000000000b1'
+);
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T16'),
+    'vehicle_id', (select v from t.ids where k = 'X4'),
+    'driver1', null
+  )), '{}'::uuid[]
+), 'Vexere áp dụng xe X4 dù ghế A1 không có trên sơ đồ G16');
+reset role;
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
+  (select v from t.ids where k = 'X4'), 'Xe Vexere được áp dụng đúng');
+select is((select vehicle_type_id from public.trips where id = (select v from t.ids where k = 'T16')),
+  (select vehicle_type_id from public.vehicles where id = (select v from t.ids where k = 'X4')),
+  'Loại xe được cập nhật theo xe nguồn');
+select is((select count(*)::int from public.seat_inventory
+  where trip_id = (select v from t.ids where k = 'T16') and seat_label = 'A1' and status = 'dat'),
+  1, 'Vé ghế A1 và trạng thái đặt vẫn được giữ nguyên');
+select ok(exists (
+  select 1 from public.vexere_assignment_conflicts
+  where tenant_id = (select v from t.ids where k = 'A')
+    and source_trip_id = (select v from t.ids where k = 'T16')
+    and conflict_type = 'seat_layout' and resolved_at is null
+    and details -> 'missing_seat_labels' ? 'A1'
+), 'Ghi cảnh báo sai khác sơ đồ ghế, không chặn đồng bộ');
+
 select * from finish();
 rollback;

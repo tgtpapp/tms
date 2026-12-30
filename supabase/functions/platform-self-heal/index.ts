@@ -2007,7 +2007,6 @@ async function handleRequest(req: Request) {
     const cancelDepth: ScanDepth = cancelDetails.scan_depth === "deep" ? "deep" : "quick";
     const storedScan = (cancelDetails.scan ?? cancelDetails.scan_progress) as { commit_sha?: unknown } | undefined;
     const cancelCommitSha = typeof storedScan?.commit_sha === "string" ? storedScan.commit_sha : "";
-    await persistCancelledCheckpoint(service, runId, cancelCommitSha, cancelDepth);
     const { data: cancelled, error: cancelWriteError } = await service.from("platform_self_heal_runs").update({
       status: "cancelled",
       details: {
@@ -2026,6 +2025,9 @@ async function handleRequest(req: Request) {
       if (latest.status === "cancelled") return json(200, { status: "cancelled", scan_state: "cancelled", run_id: runId });
       return json(409, { error: "Lượt quét đã kết thúc trước khi yêu cầu hủy được ghi nhận.", status: latest.status });
     }
+    // Chỉ ghi checkpoint cancelled sau khi CAS đã chốt run sang cancelled;
+    // nếu không, race với success có thể làm sai lịch sử checkpoint.
+    await persistCancelledCheckpoint(service, runId, cancelCommitSha, cancelDepth);
     return json(200, { status: cancelled.status, scan_state: "cancelled", run_id: runId });
   }
 

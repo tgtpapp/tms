@@ -874,7 +874,7 @@ begin
     end if;
     update public.trips
     set status = 'huy',
-        cancel_reason = 'Không có trong lịch Vexere (đồng bộ trạng thái nguồn)'
+        cancel_reason = 'Vexere xác nhận hủy chuyến (đồng bộ trạng thái nguồn)'
     where id = v_trip_id and tenant_id = v_tid and status = 'mo';
     update public.trip_crew
     set active = false

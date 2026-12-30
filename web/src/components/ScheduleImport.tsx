@@ -369,7 +369,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return false; }
 
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
-    const plan: { trip_id: string; route_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; cancel_after_assignment?: boolean; label: string }[] = [];
+    const plan: { trip_id: string; route_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; cancel_after_assignment?: boolean; expected_departed_at?: string | null; label: string }[] = [];
     const newRoutes: { id: string; code: string; name: string }[] = [];
     const newVehicles: { id: string; plate: string; vehicle_type_id: string }[] = [];
     const newStaff: { id: string; full_name: string; position: 'lai_xe'; joined_on: string; note: string }[] = [];
@@ -403,7 +403,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         plan.push({ trip_id: r.trip.id, route_id: r.route?.id ?? r.trip.route_id,
           vehicle_id: r.v?.id ?? r.trip.vehicle_id, driver1: r.e?.id ?? currentDriver,
           ...(timeChanged ? { depart_at: sourceDepartAt.toISOString(), arrive_at: new Date(sourceDepartAt.getTime() + durationMs).toISOString() } : {}),
-          cancel_after_assignment: true, label });
+          cancel_after_assignment: true, expected_departed_at: r.trip.departed_at ?? null, label });
         continue;
       }
       try {
@@ -449,6 +449,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           ...(baseTrip && Number.isFinite(sourceDepartAt.getTime()) && Number.isFinite(durationMs) && durationMs > 0
             ? { depart_at: sourceDepartAt.toISOString(), arrive_at: new Date(sourceDepartAt.getTime() + durationMs).toISOString() }
             : {}),
+          expected_departed_at: baseTrip?.departed_at ?? null,
           label });
       } catch (e) {
         const m = errMsg(e);
@@ -485,7 +486,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           const ids = plan.map((p) => p.trip_id);
           if (ids.length) {
             const [savedTrips, savedCrew] = await Promise.all([
-              supabase.from('trips').select('id, vehicle_id, status').in('id', ids),
+              supabase.from('trips').select('id, vehicle_id, status, depart_at, arrive_at, departed_at').in('id', ids),
               supabase.from('trip_crew').select('trip_id, staff_id, role, active').in('trip_id', ids).eq('active', true).eq('role', 'lai_xe_1'),
             ]);
             if (savedTrips.error || savedCrew.error) {
@@ -496,9 +497,16 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
             for (const p of plan) {
               const actual = tripById.get(p.trip_id);
               const expectedStatus = p.cancel_after_assignment ? 'huy' : 'mo';
+              const timeOk = !!actual
+                && (!p.depart_at || Date.parse(actual.depart_at) === Date.parse(p.depart_at))
+                && (!p.arrive_at || Date.parse(actual.arrive_at) === Date.parse(p.arrive_at));
+              const departureHistoryOk = !!actual && (p.expected_departed_at === undefined
+                || (p.expected_departed_at === null ? actual.departed_at === null
+                  : Date.parse(actual.departed_at ?? '') === Date.parse(p.expected_departed_at)));
               if (!actual || actual.status !== expectedStatus || actual.vehicle_id !== p.vehicle_id
+                  || !timeOk || !departureHistoryOk
                   || (!p.cancel_after_assignment && (driverByTrip.get(p.trip_id) ?? null) !== p.driver1)) {
-                throw new Error('TMS chưa xác nhận đúng trạng thái/xe/lái sau khi ghi: ' + p.label + '; hãy tải lại lịch trước khi thử lại');
+                throw new Error('TMS chưa xác nhận đúng trạng thái/xe/lái/giờ hoặc lịch sử xuất bến sau khi ghi: ' + p.label + '; hãy tải lại lịch trước khi thử lại');
               }
             }
           }

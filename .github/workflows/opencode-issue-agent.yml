@@ -330,3 +330,27 @@ jobs:
           EOF
           PR_URL=$(gh pr create --draft --base main --head "$BRANCH" --title "$TITLE" --body-file pr-body.md)
           gh issue comment "$ISSUE_NUMBER" --body "OpenCode đã tạo Draft PR: $PR_URL. Chưa merge/deploy Production; xem diff và CI trong PR."
+      - name: Report module task terminal status to SA05
+        if: always()
+        env:
+          ISSUE_NUMBER: ${{ env.ISSUE_NUMBER }}
+          WORKER_RUN_ID: ${{ github.run_id }}
+          WORKER_RESULT: ${{ job.status }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          : "${ISSUE_NUMBER:?Missing Issue number}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $oidc" \
+            --data "$(jq -nc --arg issue_number "$ISSUE_NUMBER" --arg worker_run_id "$WORKER_RUN_ID" --arg result "$WORKER_RESULT" \
+              '{action:"module_task_finalize",issue_number:$issue_number,worker_run_id:$worker_run_id,result:$result}')")"
+          unset oidc
+          jq -e '.finalized == true or .terminal_state_preserved == true' <<< "$response" >/dev/null
+

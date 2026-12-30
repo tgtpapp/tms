@@ -111,7 +111,7 @@ const rowOf = (db, id) => {
   const call = callsOf(db, 'sync_vexere_day')[0];
   if (!call) return undefined;
   const row = call.args.p_rows.find((r) => r.trip_id === id);
-  if (row) return row;
+  if (row) return { trip_id: row.trip_id, vehicle_id: row.vehicle_id, driver1: row.driver1 };
   const add = call.args.p_adds.find((r) => `new-${r.depart_time}` === id);
   return add ? { trip_id: id, vehicle_id: add.vehicle_id, driver1: add.driver1 } : undefined;
 };
@@ -167,7 +167,7 @@ const rowOf = (db, id) => {
   const db = makeDb({ trips: [T('t6', 'r1', 'di', '06:00', 'v9')], crew: [{ trip_id: 't6', staff_id: 's2' }] });
   const r = await importNewTrips(ONE, db, '2026-12-05');
   const row = rowOf(db, 't6');
-  assert.ok(row?.depart_at?.includes('06:30'));
+  assert.ok(callsOf(db, 'sync_vexere_day')[0].args.p_rows.find((x) => x.trip_id === 't6')?.depart_at?.includes('06:30'));
   assert.equal(db.state.trips.length, 1, 'không tạo chuyến trùng');
   assert.equal(db.state.trips[0].id, 't6', 'giữ trip_id cũ');
   assert.equal(r.doi_gio, 1);
@@ -180,7 +180,7 @@ const rowOf = (db, id) => {
   const ONE = TEXT.split('\n').slice(0, 12).join('\n').replace('3 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)', '1 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)').replace('06:00', '06:30');
   const db = makeDb({ trips: [{ ...T('t6', 'r1', 'di', '06:00', 'v9'), departed_at: '2026-12-05T06:05:00+07:00' }] });
   const r = await importNewTrips(ONE, db, '2026-12-05');
-  assert.ok(rowOf(db, 't6')?.depart_at?.includes('06:30'));
+  assert.ok(callsOf(db, 'sync_vexere_day')[0].args.p_rows.find((x) => x.trip_id === 't6')?.depart_at?.includes('06:30'));
   assert.equal(db.state.trips[0].departed_at, '2026-12-05T06:05:00+07:00');
   assert.equal(r.loi.length, 0);
   console.log('ok - N: cập nhật giờ chuyến đã xuất bến, giữ nguyên lịch sử');

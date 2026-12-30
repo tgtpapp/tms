@@ -1102,6 +1102,30 @@ select ok(exists (
     and details -> 'missing_seat_labels' ? 'A1'
 ), 'Ghi cảnh báo sai khác sơ đồ ghế, không chặn đồng bộ');
 
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select throws_ok($select public.import_schedule_atomic_auto(
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T16'),
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di',
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', (select v from t.ids where k = 'D1')
+  )),
+  'lịch Vexere', '{}'::uuid[], '{}'::uuid[], '{}'::uuid[], null,
+  '[]'::jsonb, '[]'::jsonb, '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'id', '88888888-8888-8888-8888-888888888881'::uuid,
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di',
+    'service_date', app.local_today() + 4,
+    'depart_time', '19:00',
+    'note', null
+  ))
+)$, '22023', 'Snapshot Vexere phải thuộc đúng một ngày dịch vụ đã xác minh',
+  'Vexere auto import rejects mixed service dates before any write');
+reset role;
+
 
 select ok(
   position('delete from public.trip_crew' in lower(pg_catalog.pg_get_functiondef('public.reopen_trip(uuid)'::regprocedure))) = 0

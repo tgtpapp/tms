@@ -1389,19 +1389,8 @@ async function dispatchModuleTask(
   const issueNumber = issuePayload.number;
   const issueExtra = { issue_number: issueNumber, issue_url: issuePayload.html_url ?? null };
 
-  // Persist issue identity on both the run and its reserved slot BEFORE dispatch.
-  // If the process crashes after this point, cron can correlate the slot with the
-  // eventual workflow or close the orphan issue; a DB write failure must not dispatch.
-  const { data: linkedRun, error: linkRunError } = await service.from("platform_self_heal_runs")
-    .update({ details: { ...baseDetails, ...issueExtra, module_task_status: "queued" } })
-    .eq("id", runId).in("status", ["queued", "dispatching", "running"])
-    .select("id").maybeSingle();
-  if (linkRunError || !linkedRun) {
-    await closeIssue(issueNumber);
-    await releaseSlot("issue_link_failed");
-    await markTerminal("failed", "Không lưu được liên kết Issue vào SA05; đã từ chối dispatch.", issueExtra);
-    return json(502, { error: "Không lưu được liên kết Issue vào SA05; workflow chưa được dispatch.", code: "ISSUE_LINK_FAILED", run_id: runId, task_id: task.taskId, issue_number: issueNumber });
-  }
+  // Link the reserved slot first, then persist the run row, both BEFORE dispatch.
+  // If the process crashes between writes, cron can still identify and close the orphan Issue.
   const { data: linkedSlot, error: linkSlotError } = await service.from("platform_self_heal_slots")
     .update({ issue_number: issueNumber })
     .eq("kind", "opencode").eq("scope", slotScope).is("released_at", null)
@@ -1411,6 +1400,16 @@ async function dispatchModuleTask(
     await releaseSlot("slot_issue_link_failed");
     await markTerminal("failed", "Không lưu được Issue identity vào slot; đã từ chối dispatch.", issueExtra);
     return json(502, { error: "Không lưu được Issue identity vào slot; workflow chưa được dispatch.", code: "SLOT_ISSUE_LINK_FAILED", run_id: runId, task_id: task.taskId, issue_number: issueNumber });
+  }
+  const { data: linkedRun, error: linkRunError } = await service.from("platform_self_heal_runs")
+    .update({ details: { ...baseDetails, ...issueExtra, module_task_status: "queued" } })
+    .eq("id", runId).in("status", ["queued", "dispatching", "running"])
+    .select("id").maybeSingle();
+  if (linkRunError || !linkedRun) {
+    await closeIssue(issueNumber);
+    await releaseSlot("issue_link_failed");
+    await markTerminal("failed", "Không lưu được liên kết Issue vào SA05; đã từ chối dispatch.", issueExtra);
+    return json(502, { error: "Không lưu được liên kết Issue vào SA05; workflow chưa được dispatch.", code: "ISSUE_LINK_FAILED", run_id: runId, task_id: task.taskId, issue_number: issueNumber });
   }
 
   // Re-check Emergency Stop NGAY TRƯỚC workflow_dispatch (fail-closed khi không xác minh được).

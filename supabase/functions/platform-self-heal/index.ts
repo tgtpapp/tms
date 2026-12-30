@@ -1684,15 +1684,31 @@ async function handleRequest(req: Request) {
       throw new Error("Không đọc đủ trạng thái GitHub SA05; bỏ qua reconcile để không đóng nhầm worker đang chờ.");
     }
     const activePendingRunIds = new Set<string>();
-    for (const item of [...activeWorkerRuns, ...activeMainRuns]) {
+    for (const item of activeWorkerRuns) {
       const match = / · ([0-9a-f-]{36})$/i.exec(item.display_title ?? "");
+      if (!match || !isUuid(match[1])) {
+        throw new Error("Không map được UUID run_id của active worker; bỏ qua reconcile fail-closed.");
+      }
+      activePendingRunIds.add(match[1]);
+    }
+    // Main self-heal run-name uses the source CI run id (normally numeric), not a
+    // platform_self_heal_runs UUID. If it does carry a UUID, preserve that row too.
+    for (const item of activeMainRuns) {
+      const title = item.display_title ?? "";
+      const match = / · ([0-9a-f-]{36})$/i.exec(title);
       if (match && isUuid(match[1])) activePendingRunIds.add(match[1]);
+      else if (!/ · [0-9]+$/.test(title)) {
+        throw new Error("Không map được run identity của active main self-heal; bỏ qua reconcile fail-closed.");
+      }
     }
     const activeIssueNumbers = new Set<number>();
     for (const item of activeOpenCodeRuns) {
       const match = / · ([1-9][0-9]*)$/.exec(item.display_title ?? "");
       const issueNumber = match ? Number(match[1]) : NaN;
-      if (Number.isSafeInteger(issueNumber) && issueNumber > 0) activeIssueNumbers.add(issueNumber);
+      if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) {
+        throw new Error("Không map được Issue number của active OpenCode workflow; bỏ qua reconcile fail-closed.");
+      }
+      activeIssueNumbers.add(issueNumber);
     }
     // Đối soát run tồn đọng chạy ở MỌI tick (idempotent), nhưng không đóng pending
     // run có worker GitHub active/queued tương ứng. Running stale vẫn theo heartbeat 90m.

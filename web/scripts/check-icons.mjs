@@ -25,6 +25,12 @@ if (!mainSource.includes("material-symbols/rounded.css")) {
 }
 const iconSource = readFileSync('src/components/MenuIcon.tsx', 'utf8');
 const iconBody = iconSource.match(/const ICONS[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? '';
+const iconEntries = [...iconBody.matchAll(/(?:'([^']+)'|([A-Za-z][\\w-]*))\\s*:/g)].map((m) => m[1] ?? m[2]);
+const duplicateIconKeys = iconEntries.filter((name, index) => iconEntries.indexOf(name) !== index);
+if (duplicateIconKeys.length) {
+  console.error('Duplicate semantic icon keys:', [...new Set(duplicateIconKeys)].join(', '));
+  process.exit(1);
+}
 const mapped = new Set([...iconBody.matchAll(/(?:'([^']+)'|([A-Za-z][\w-]*))\s*:/g)].map((m) => m[1] ?? m[2]));
 const menuSource = readFileSync('src/screens/TenantShell.tsx', 'utf8');
 const menuIcons = new Set([...menuSource.matchAll(/icon:\s*'([^']+)'/g)].map((m) => m[1]));

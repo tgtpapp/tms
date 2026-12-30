@@ -92,7 +92,7 @@ test('hidden Vexere cancellation rows are reported as an incomplete snapshot', (
     'Chọn loại xe',
     '1 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)',
     'Ẩn các chuyến đã hủy',
-  ].join('\\n'));
+  ].join('\n'));
   assert.equal(parsed.nHuy, 1);
   assert.equal(parsed.items.length, 0);
   assert.ok(parsed.warn.some((warning) => /chỉ đọc được 0 dòng Hủy/i.test(warning)));

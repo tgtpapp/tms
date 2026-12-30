@@ -68,7 +68,7 @@ select lives_ok(format('select public.import_schedule(%L, %L)',
     jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T6'),
       'vehicle_id', (select v from t.ids where k = 'X1'), 'driver1', (select v from t.ids where k = 'D1'))), 'lịch Vexere'),
   'Xếp chuyến 06:00 (X1 + Lái Một)');
-select lives_ok($$ insert into public.shipments
+select lives_ok($ship$ insert into public.shipments
   (tenant_id, code, trip_id, service_date, to_stop_id, description, fee, fee_payer,
    fee_paid_at, cod_amount, cod_collected_at, cod_paid_out_at, request_id)
   values (
@@ -85,8 +85,8 @@ select lives_ok($$ insert into public.shipments
     '2026-12-05T08:10:00+07:00',
     '2026-12-05T08:30:00+07:00',
     '99999999-9999-9999-9999-999999999991'
-  ) $, 'Tạo phiếu gửi gắn với chuyến để kiểm tra bảo toàn');
-select lives_ok($ insert into public.ledger_transactions
+  ) $ship$, 'Tạo phiếu gửi gắn với chuyến để kiểm tra bảo toàn');
+select lives_ok($ledger$ insert into public.ledger_transactions
   (tenant_id, kind, shipment_id, note, created_by)
   values (
     (select v from t.ids where k = 'A'),
@@ -94,7 +94,7 @@ select lives_ok($ insert into public.ledger_transactions
     (select id from public.shipments where code = 'VEXERE-SHIP-T6'),
     'VEXERE-T6-LEDGER-REFERENCE',
     '00000000-0000-0000-0000-0000000000b1'
-  ) $, 'Tạo tham chiếu sổ cái gắn với phiếu gửi');
+  ) $ledger$, 'Tạo tham chiếu sổ cái gắn với phiếu gửi');
 reset role;
 -- chuyến đã xuất bến (như máy chủ tự ghi khi tới giờ)
 update public.trips set departed_at = depart_at + interval '5 minutes' where id = (select v from t.ids where k = 'T6');

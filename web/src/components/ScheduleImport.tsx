@@ -196,12 +196,12 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         const noDriverConfirmed = src === 'lịch Vexere' && !it.lai && isExplicitVexereUnassignedDriver(src, it);
         const confirmed = (!it.bks ? noVehicleConfirmed : true) && (!it.lai ? noDriverConfirmed : true);
         if (!confirmed) { r.st = 'Thiếu xe/lái nhưng nguồn chưa xác nhận trạng thái Chưa xếp tương ứng'; r.tone = 'bad'; }
-        else if (!trip && !goneMatch.value && !opt.n) { r.st = 'Vexere chưa xếp đủ xe/lái; chưa có chuyến TMS và chưa bật tạo chuyến'; r.tone = 'muted'; }
+        else if (!trip && !goneMatch.value && !opt.n && src !== 'lịch Vexere') { r.st = 'Nguồn chưa có chuyến TMS và chưa bật tạo chuyến'; r.tone = 'muted'; }
         else {
           r.unassigned = true;
           r.reopen = !trip ? goneMatch.value : null;
           r.same = !!trip && trip.vehicle_id === (v?.id ?? null) && (d1?.staff_id ?? null) === (e?.id ?? null);
-          r.ok = !!trip || !!goneMatch.value || opt.n;
+          r.ok = !!trip || !!goneMatch.value || opt.n || src === 'lịch Vexere';
           r.st = 'Vexere xác nhận Chưa xếp xe/lái: cập nhật phân công, giữ trạng thái chuyến và toàn bộ vé / lịch sử';
           r.tone = 'warn';
         }
@@ -215,7 +215,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         else if (route.id && (r.reopen = goneMatch.value)) {
           r.ok = true; r.st = 'Vexere mở lại chuyến: khôi phục trạng thái và cập nhật, giữ nguyên vé / hàng / lịch sử'; r.tone = 'warn';
         }
-        else if (opt.n) { r.ok = true; r.st = route.id ? 'Tạo chuyến mới' : 'Tạo chuyến (tuyến mới)'; r.tone = 'warn'; }
+        else if (opt.n || src === 'lịch Vexere') { r.ok = true; r.st = route.id ? 'Tạo chuyến mới theo Vexere' : 'Tạo chuyến (tuyến mới)'; r.tone = 'warn'; }
         else r.st = 'Chưa có chuyến này';
         if (r.ok && !r.same && (addE || addV)) r.st += ` + thêm ${[addE && 'lái xe', addV && 'xe'].filter(Boolean).join(', ')} mới`;
       }

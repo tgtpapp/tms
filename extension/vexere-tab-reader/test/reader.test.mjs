@@ -73,6 +73,6 @@ assert.match(readerSource, /const READ_PAGINATION_BUDGET_MS = 75000;/);
 assert.match(readerSource, /async function waitForPageChange\([^)]*deadlineAt\)/);
 assert.match(readerSource, /Math\.min\(Date\.now\(\) \+ 12000, deadlineAt\)/);
 assert.match(readerSource, /if \(Date\.now\(\) >= deadlineAt\) return problem\('incomplete'/);
-const waitCalls = readerSource.match(/waitForPageChange\([^;]+deadlineAt\)/g) ?? [];
+const waitCalls = readerSource.match(/await waitForPageChange\([^;\n]*deadlineAt\)/g) ?? [];
 assert.equal(waitCalls.length, 3, 'cả ba nhánh phân trang phải truyền deadline chung');
 console.log('Đạt 7/7 ca (đọc tab + deadline phân trang)');

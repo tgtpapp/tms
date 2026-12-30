@@ -94,6 +94,10 @@ begin$new$;
                and t.route_id = (e ->> 'route_id')::uuid
                and t.direction = e ->> 'direction'
                and t.route_id = any(coalesce(p_scope, '{}'::uuid[]))
+               and nullif(e ->> 'depart_at', '') is not null
+               and nullif(e ->> 'arrive_at', '') is not null
+               and (e ->> 'depart_at')::timestamptz < (e ->> 'arrive_at')::timestamptz
+               and ((e ->> 'depart_at')::timestamptz at time zone app.tenant_tz(v_tid))::date = v_source_day
            )
            or exists (
              select 1

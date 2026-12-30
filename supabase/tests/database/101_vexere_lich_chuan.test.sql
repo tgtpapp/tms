@@ -509,7 +509,7 @@ select is((select count(*)::int from public.trips
     and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '09:00'),
   1, 'Chuyến nguồn Vexere được lưu chính xác một lần dù có xung đột');
 
--- Chuyến mới có giờ nhưng thiếu tài xế: tạo và ẩn trong cùng RPC, không để chuyến mở thiếu phân công.
+-- Chuyến mới thiếu tài xế vẫn được tạo và giữ trạng thái hoạt động theo nguồn.
 select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3,
@@ -533,6 +533,28 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
   (select v from t.ids where k = 'X1'), 'Chuyến mới giữ đúng xe nguồn dù thiếu tài xế');
 select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'T_UNASSIGNED') and active),
   0, 'Chuyến mới thiếu tài xế không tự sinh tổ lái');
+
+-- Chuyến mới không có cả xe lẫn lái vẫn là chuyến hoạt động; không tự hủy/ẩn.
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3, '{}'::uuid[],
+  jsonb_build_array(jsonb_build_object(
+    'route_id', (select v from t.ids where k = 'R'),
+    'direction', 'di', 'depart_time', '20:45',
+    'vehicle_id', null, 'driver1', null
+  )), '[]'::jsonb, '{}'::uuid[]
+), 'Chuyến mới trống cả xe/lái vẫn được tạo theo Vexere');
+insert into t.ids select 'T_UNASSIGNED_BOTH', id from public.trips
+ where tenant_id = (select v from t.ids where k = 'A')
+   and route_id = (select v from t.ids where k = 'R')
+   and service_date = app.local_today() + 3
+   and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '20:45';
+select is((select status from public.trips where id = (select v from t.ids where k = 'T_UNASSIGNED_BOTH')),
+  'mo', 'Chuyến không xe/lái vẫn giữ trạng thái mở');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T_UNASSIGNED_BOTH')),
+  null::uuid, 'Chuyến không xe/lái giữ xe trống theo nguồn');
+select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'T_UNASSIGNED_BOTH') and active),
+  0, 'Chuyến không xe/lái không tự sinh phân công');
 
 -- ---------------------------------------------------------------- 10) Full batch giải phóng mọi phân công cũ trước khi áp trạng thái cuối (đổi xe/lái chéo).
 set local role authenticated;

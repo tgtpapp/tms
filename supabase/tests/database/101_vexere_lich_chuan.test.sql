@@ -1236,6 +1236,13 @@ insert into public.vehicle_type_seats (tenant_id, vehicle_type_id, label, deck, 
 select (select v from t.ids where k = 'A'), id, 'B1', 1, 1, 1, 'ghe'
 from public.vehicle_types where tenant_id = (select v from t.ids where k = 'A') and code = 'G16'
 on conflict do nothing;
+-- Keep this seat-layout fixture in a future, open departure window.
+-- Earlier cases deliberately move T16 to 08:00 to test schedule authority;
+-- do not let that make this later ticket fixture depend on wall-clock time.
+update public.trips
+   set depart_at = (app.local_today() + 3 + time '23:00')::timestamp at time zone 'Asia/Ho_Chi_Minh',
+       arrive_at = (app.local_today() + 4 + time '02:00')::timestamp at time zone 'Asia/Ho_Chi_Minh'
+ where id = (select v from t.ids where k = 'T16');
 insert into public.bookings (id, tenant_id, code, channel)
 values ('77777777-7777-7777-7777-777777777777', (select v from t.ids where k = 'A'), 'VEXERE-LAYOUT-TEST', 'vexere');
 insert into public.seat_inventory (

@@ -1272,6 +1272,18 @@ select ok(
   'Luồng Vexere thay phân công bằng cách lưu lịch sử crew cũ, không xóa rồi tạo lại'
 );
 select ok(
+  position('app.vexere_snapshot_fingerprint' in lower(pg_catalog.pg_get_functiondef(
+    'public.sync_vexere_day(date,uuid[],jsonb,jsonb,uuid[])'::regprocedure
+  ))) > 0
+  and position('snapshot:' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule(jsonb,text,uuid[])'::regprocedure
+  ))) > 0
+  and position('updated_at' in lower(pg_catalog.pg_get_functiondef(
+    'public.import_schedule(jsonb,text,uuid[])'::regprocedure
+  ))) > 0,
+  'Audit chuyến lưu nguồn Vexere, fingerprint snapshot và thời điểm cập nhật'
+);
+select ok(
   position('perform public.reopen_trip' in lower(pg_catalog.pg_get_functiondef(
     'public.sync_vexere_day(date,uuid[],jsonb,jsonb,uuid[])'::regprocedure
   ))) = 0

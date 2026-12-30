@@ -483,6 +483,14 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
   (select v from t.ids where k = 'X1'), 'Lưu xe đúng theo nguồn Vexere dù xe đang có chuyến chồng giờ');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T_VEXERE_CONFLICT') and role = 'lai_xe_1'),
   (select v from t.ids where k = 'D2'), 'Lưu lái xe đúng theo nguồn Vexere dù lái đang có chuyến chồng giờ');
+select ok(exists (
+  select 1 from public.vexere_assignment_conflicts
+  where tenant_id = (select v from t.ids where k = 'A')
+    and source_trip_id = (select v from t.ids where k = 'T_VEXERE_CONFLICT')
+    and conflicting_trip_id = (select v from t.ids where k = 'T6')
+    and conflict_type = 'driver'
+    and resolved_at is null
+), 'Ghi nhận riêng cảnh báo lái xe trùng với T6');
 select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb, '[]'::jsonb,
@@ -494,14 +502,6 @@ select is((select count(*)::int from public.vexere_assignment_conflicts
     and source_trip_id = (select v from t.ids where k = 'T_VEXERE_CONFLICT')
     and resolved_at is null), 0,
   'Hủy theo Vexere tự đóng toàn bộ cảnh báo xe/lái cũ của chuyến');
-select ok(exists (
-  select 1 from public.vexere_assignment_conflicts
-  where tenant_id = (select v from t.ids where k = 'A')
-    and source_trip_id = (select v from t.ids where k = 'T_VEXERE_CONFLICT')
-    and conflicting_trip_id = (select v from t.ids where k = 'T6')
-    and conflict_type = 'driver'
-    and resolved_at is null
-), 'Ghi nhận riêng cảnh báo lái xe trùng với T6');
 select is((select count(*)::int from public.trips
   where tenant_id = (select v from t.ids where k = 'A')
     and route_id = (select v from t.ids where k = 'R')

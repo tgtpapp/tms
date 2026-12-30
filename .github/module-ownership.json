@@ -1489,6 +1489,17 @@
         "web/tests/unit/platformWallet.test.ts",
         "supabase/tests/sa11_wallet_rls_test.sql"
       ]
+    },
+    {
+      "scope": "shared-core",
+      "apps": [
+        "tms-tenant",
+        "super-admin"
+      ],
+      "paths": [
+        "web/icon-artwork/**",
+        "web/src/lib/iconArtworkCatalog.ts"
+      ]
     }
   ]
 }

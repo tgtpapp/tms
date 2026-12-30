@@ -463,6 +463,7 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
       .select("kind,scope,run_id,issue_number,claimed_at").is("released_at", null).limit(200);
     if (error) return { released: 0, error: "slot_read_failed" };
     const slots = (activeSlots ?? []) as Array<{ kind: string; scope: string; run_id: string | null; issue_number: number | null; claimed_at: string }>;
+    if (slots.length === 0) return { released: 0 };
 
     // Run OpenCode gần đây (một lượt đọc dùng cho mọi slot).
     let opencodeRuns: WorkflowRunLite[] = [];
@@ -477,7 +478,7 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
       // If page 3 is still full, older runs may exist beyond our bounded read.
       // "not found" is not evidence of "not materialized" in a truncated result.
       if (page === 3 && pageRuns.length === OPENCODE_STATUS_PAGE_SIZE
-        && typeof payload.total_count === "number" && payload.total_count > opencodeRuns.length + pageRuns.length) {
+        && (typeof payload.total_count !== "number" || payload.total_count !== opencodeRuns.length + pageRuns.length)) {
         opencodeRunsReadable = false;
         opencodeRuns = [];
         break;
@@ -488,10 +489,24 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
 
     // Nhánh đang có worker hoạt động (từ display_title "Self-heal <branch> · <run_id>").
     const activeWorkerRuns = await readActiveWorkflowRuns(WORKFLOW);
+    const workerBranchFromTitle = (title: string): string | null =>
+      /^Self-heal (.+) · [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.exec(title)?.[1] ?? null;
     const activeBranchNames = new Set(activeWorkerRuns === null ? [] : activeWorkerRuns
-      .map(workerRun => /^Self-heal (.+) · \d+$/.exec(workerRun.display_title ?? "")?.[1])
+      .map(workerRun => workerBranchFromTitle(workerRun.display_title ?? ""))
       .filter((branch): branch is string => Boolean(branch)));
-    const githubReadable = opencodeRunsReadable && activeWorkerRuns !== null;
+    const workerTitlesReadable = activeWorkerRuns !== null
+      && activeWorkerRuns.every(workerRun => workerBranchFromTitle(workerRun.display_title ?? "") !== null);
+    const activeOpenCodeTitlesReadable = opencodeRuns.every(run => {
+      const title = String(run.display_title ?? "");
+      const prefix = "TMS AI Code Agent · ";
+      return run.status === "completed"
+        || (title.startsWith(prefix) && /^[1-9][0-9]*$/.test(title.slice(prefix.length)));
+    });
+    const githubReadable = opencodeRunsReadable && workerTitlesReadable && activeOpenCodeTitlesReadable;
+    // Never fall back to a blind SQL TTL sweep: queued workflows can wait behind
+    // GitHub concurrency groups longer than job timeout. Preserve slots if evidence
+    // is incomplete and make the cron tick visibly fail-closed.
+    if (!githubReadable) return { released: 0, error: "github_state_unreadable_slots_preserved" };
 
     const decisions = decideSlotReleases({
       slots: slots.map(slot => ({
@@ -501,21 +516,35 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
         issue_number: slot.issue_number,
         claimed_at: slot.claimed_at,
       })),
-      // Không đọc được GitHub → không đưa quyết định dựa trên run; chỉ TTL sweep còn hiệu lực.
-      opencodeRuns: githubReadable ? opencodeRuns : [],
-      activeBranchNames: githubReadable ? activeBranchNames : new Set([...slots.filter(s => s.kind === "branch").map(s => s.scope)]),
+      opencodeRuns,
+      activeBranchNames,
       opencodeRunsReadable,
+      branchRunsReadable: activeWorkerRuns !== null,
       nowMs: Date.now(),
     });
     let released = 0;
     for (const decision of decisions) {
+      const slot = slots.find(item => item.kind === decision.kind && item.scope === decision.scope);
+      // An OpenCode slot with no materialized run is an orphan-issue candidate.
+      // Close the Issue before releasing the reservation; if close fails, retain
+      // the slot so the next cron tick can retry without allowing a duplicate task.
+      if (decision.kind === "opencode" && slot?.issue_number
+        && ["stale_ttl", "no_run_materialized"].includes(decision.reason)) {
+        const closeResponse = await ghFetch(`https://api.github.com/repos/${REPO}/issues/${slot.issue_number}`, {
+          method: "PATCH",
+          headers: { ...ghHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({ state: "closed", state_reason: "not_planned" }),
+        }).catch(() => null);
+        if (!closeResponse || (!closeResponse.ok && closeResponse.status !== 404)) {
+          return { released, error: "orphan_issue_close_failed" };
+        }
+      }
       const { error: releaseError } = await service.rpc("platform_self_heal_slot_release", {
         p_kind: decision.kind, p_scope: decision.scope, p_reason: decision.reason,
       });
-      if (!releaseError) released++;
+      if (releaseError) return { released, error: "slot_release_failed" };
+      released++;
     }
-    const { data: ttlReleased, error: ttlError } = await service.rpc("platform_self_heal_slot_sweep", { p_ttl_minutes: SLOT_TTL_MINUTES });
-    if (!ttlError) released += Number(ttlReleased ?? 0);
     return { released };
   } catch {
     return { released: 0, error: "sweep_exception" };

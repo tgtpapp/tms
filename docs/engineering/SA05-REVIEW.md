@@ -996,3 +996,39 @@ Deploy v38 vẫn bị chặn bởi lỗi wide-E2E thuộc phạm vi phiên song 
 
 ### 42.7 Kiểm chứng
 Python discover **59/59 OK** (thêm 4 test `.github/tests/test_workflow_hardening.py` khóa ba defect trên); `classify-module-scope.test.mjs` exit 0; `ci-deploy-contract.test.mjs` exit 0 với 21 subtest (đã cô lập: subtest 21 từng đỏ đúng do needle push cũ trước khi cập nhật — không phải lỗi có từ trước trên main). Validate YAML và toàn bộ pipeline do CI của PR đảm nhiệm; thay đổi chỉ ở workflows/tests/docs nên Edge và migrations không bị ảnh hưởng.
+
+
+---
+
+## §43 — Rà sâu SA05 đợt 6: xác minh trạng thái terminal, cron fail-closed và slot TTL dựa trên bằng chứng live (2026-12-30)
+
+### 43.1 Phạm vi
+Rà lại các workflow PR-CI repair, main self-heal, multi-branch worker, OpenCode issue-agent, cron/heartbeat, Edge Function, SQL RPC, scan resume, slot reservation và Emergency Stop. Đối chiếu trạng thái run thật từ GitHub Actions; không chạy migration hoặc deploy Production trong đợt này.
+
+### 43.2 Các sửa đã mở PR
+- **PR #711 — worker terminal callback:** worker gửi kết quả terminal qua OIDC-bound callback trong bước `if: always()`; Edge Function kiểm tra run identity/metadata và CAS trạng thái, không ghi đè terminal state đã chốt.
+- **PR #712 — orphan Issue recovery:** liên kết Issue với slot trước khi dispatch; lỗi liên kết/đóng Issue được xử lý fail-closed.
+- **PR #713 — malformed slot timestamp:** timestamp slot hỏng không tự đủ làm bằng chứng worker đã chết.
+- **PR #714 — cron maintenance fail-closed:** lỗi heartbeat/reconcile/slot sweep không được bỏ qua và không được làm cron báo khỏe giả.
+- **PR #715 — module task terminal CAS:** polling trạng thái task không được ghi đè Emergency Stop hoặc trạng thái terminal đã chốt.
+- **PR #716 — Emergency Stop live verification:** lệnh cancel được GitHub chấp nhận chưa đồng nghĩa worker đã kết thúc; phải đọc lại trạng thái live. Lỗi/null RPC đếm slot hoặc lỗi release slot không được quy thành 0.
+- **PR #717 — Deep Scan resume fail-closed:** lỗi truy vấn scan cần resume làm cron tick thất bại; scan đã Pause bị loại khỏi 5 candidate đầu để tránh chiếm chỗ và gây đói scan khác.
+- **PR #718 — repair settings fail-closed:** nếu không đọc được cấu hình Super Admin, không được rơi về mặc định permissive `source_ci`; đồng thời danh sách nhánh bị cắt ở giới hạn 500 không được kết luận sai là không có CI lỗi.
+- **PR #719 — slot TTL cần bằng chứng GitHub:** workflow có thể ở trạng thái queued do concurrency group lâu hơn timeout job. Vì vậy TTL 75 phút không đủ chứng minh worker đã chết. Slot chỉ được nhả khi GitHub đã đọc đầy đủ và không còn worker tương ứng; GitHub unreadable/truncated, title worker không map được UUID/Issue hoặc thiếu Issue identity thì giữ slot. Gỡ RPC SQL TTL-only `platform_self_heal_slot_sweep` vì RPC không có bằng chứng GitHub.
+- **PR #720 — module task Issue identity trước dispatch:** luồng giao task theo module trước đây ghi `issue_number` vào run/slot sau khi GitHub nhận dispatch. Nay ghi và xác minh identity trước dispatch; nếu DB không lưu được thì đóng Issue, nhả slot và không khởi chạy workflow. Terminal write dùng CAS để không ghi đè `cancelled`.
+- **PR #721 — status evidence fail-closed:** lỗi đọc run/checkpoint không còn bị hiểu thành 404 hoặc không có tiến độ; worker status phải kiểm tra `total_count` và không kết luận thiếu run khi pagination bị cắt.
+- **PR #722 — stale reconcile cần bằng chứng worker:** cron đọc active workflow của worker branch, main self-heal và OpenCode issue-agent trước khi đánh dấu pending quá 30 phút là failure; run ID/Issue đang active được truyền vào SQL RPC để loại khỏi reconcile. GitHub evidence unreadable/truncated thì không reconcile.
+- **PR #723 — module task terminal callback:** OpenCode issue-agent gửi `job.status` qua OIDC-bound callback trong `if: always()`; server xác minh đúng workflow/run/Issue và Draft PR, sau đó CAS cập nhật terminal state kể cả khi UI đã đóng.
+
+### 43.3 Điểm cần lưu ý khi nghiệm thu
+- PR #719 xếp trên #710 để giữ pagination fail-closed. Các PR #714–#718 độc lập theo base đã ghi trên từng PR; chưa merge.
+- Các PR đều là Draft; không merge/deploy Production trong đợt rà này.
+- Lỗi quota của OpenCode Free Rotation vẫn là trạng thái blocked có thể quan sát; 11 model entry dùng chung một token/provider namespace, không phải 11 quota độc lập. Chưa tự động requeue khi quota cạn vì cần chính sách retry/cooldown riêng, tránh lặp vô hạn trên credential đang bị giới hạn.
+
+### 43.4 Trạng thái kiểm chứng tại thời điểm ghi
+- PR #711, #712, #713, #714, #715, #716, #717, #718, #720, #721 và #723: mọi check áp dụng đã hoàn tất, không có failure.
+- PR #710: các gate kiểm thử/build đã PASS; còn Preview Cloudflare Pages.
+- PR #719: syntax gate PASS; SA05 unit và build Super Admin PASS; shared regression, E2E và Cloudflare Pages còn chạy.
+- PR #722: syntax gate PASS; SA05 unit/build Super Admin PASS; shared regression và Preview còn chạy.
+- Không có PR nào được merge hoặc deploy Production trong đợt rà này.
+- Chưa nghiệm thu Production; chỉ kết luận hoàn tất sau khi các CI còn pending PASS và các PR được merge theo dependency/migration order đã ghi.

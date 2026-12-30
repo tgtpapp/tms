@@ -11,8 +11,8 @@ import { OPENCODE_RUN_TITLE_PREFIX, type WorkflowRunLite } from "./opencode-task
 export type SlotKind = "opencode" | "branch";
 export type SlotClaimOutcome = "claimed" | "duplicate" | "at_capacity" | "stopped" | "unavailable";
 
-// TTL phải lớn hơn timeout workflow lớn nhất (worker tự sửa 45 phút, OpenCode 55 phút)
-// để một slot "chết" không bao giờ thuộc về run còn chạy thật.
+// TTL chỉ là fallback sau khi GitHub đã đọc đầy đủ và xác nhận không còn worker active;
+// concurrency group có thể giữ workflow queued lâu hơn timeout job.
 export const SLOT_TTL_MINUTES = 75;
 // Độ trễ chấp nhận được giữa lúc claim và khi GitHub hiển thị run tương ứng.
 export const SLOT_NO_RUN_GRACE_MINUTES = 15;
@@ -74,26 +74,29 @@ function openCodeRunForIssue(runs: WorkflowRunLite[], issueNumber: number | null
 // - slot OpenCode: run tương ứng đã kết thúc → giải phóng theo kết luận; không thấy run
 //   nào sau hạn trễ > SLOT_NO_RUN_GRACE_MINUTES → dispatch không materialize → giải phóng;
 // - slot nhánh: nhánh không còn worker nào đang chạy và đã quá hạn trễ → giải phóng;
-// - mọi slot quá TTL được coi là chết (crash/mất điện) → giải phóng an toàn.
+// - TTL chỉ là fallback sau khi GitHub đã đọc đầy đủ và không còn worker tương ứng.
 export function decideSlotReleases(input: {
   slots: ActiveSlotView[];
   opencodeRuns: WorkflowRunLite[];
   activeBranchNames: ReadonlySet<string>;
-  // false khi GitHub không đọc được danh sách run: khi đó "không thấy run"
-  // không thể kết luận "run không materialize" — chỉ giải phóng theo TTL (§30).
+  // Chỉ giải phóng khi hai nguồn GitHub đều được đọc đầy đủ; undefined/false là unknown.
   opencodeRunsReadable?: boolean;
+  branchRunsReadable?: boolean;
   nowMs: number;
 }): SlotReleaseDecision[] {
   const decisions: SlotReleaseDecision[] = [];
   for (const slot of input.slots) {
     const stale = isStaleSlot(slot.claimed_at, input.nowMs);
     const gracePassed = ageMinutes(slot.claimed_at, input.nowMs) > SLOT_NO_RUN_GRACE_MINUTES;
-    if (stale) {
-      decisions.push({ kind: slot.kind, scope: slot.scope, reason: "stale_ttl" });
-      continue;
-    }
+    const run = slot.kind === "opencode" ? openCodeRunForIssue(input.opencodeRuns, slot.issue_number) : undefined;
+
+    // Live GitHub evidence outranks TTL. A workflow can remain queued behind a
+    // concurrency group longer than its job timeout; TTL alone never proves death.
+    if (slot.kind === "branch" && (input.branchRunsReadable !== true || input.activeBranchNames.has(slot.scope))) continue;
     if (slot.kind === "opencode") {
-      const run = openCodeRunForIssue(input.opencodeRuns, slot.issue_number);
+      if (input.opencodeRunsReadable !== true) continue;
+      if (!Number.isSafeInteger(slot.issue_number) || (slot.issue_number as number) < 1) continue;
+      if (run && run.status !== "completed") continue;
       if (run?.status === "completed") {
         const reason = run.conclusion === "success" ? "run_success"
           : run.conclusion === "cancelled" ? "run_cancelled"
@@ -101,13 +104,22 @@ export function decideSlotReleases(input: {
         decisions.push({ kind: "opencode", scope: slot.scope, reason });
         continue;
       }
-      if (!run && gracePassed && input.opencodeRunsReadable !== false) {
+    }
+
+    // Only after GitHub is readable and no matching worker is active may TTL
+    // release a slot. This also handles malformed claimed_at conservatively.
+    if (stale) {
+      decisions.push({ kind: slot.kind, scope: slot.scope, reason: "stale_ttl" });
+      continue;
+    }
+    if (slot.kind === "opencode") {
+      if (!run && gracePassed) {
         decisions.push({ kind: "opencode", scope: slot.scope, reason: "no_run_materialized" });
         continue;
       }
       continue;
     }
-    if (!input.activeBranchNames.has(slot.scope) && gracePassed) {
+    if (gracePassed) {
       decisions.push({ kind: "branch", scope: slot.scope, reason: "worker_not_active" });
       continue;
     }

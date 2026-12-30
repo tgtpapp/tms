@@ -308,52 +308,64 @@ Deno.test("slot TTL và quyết định sweep: stale, no-run, worker-not-active,
   const now = Date.parse("2027-01-15T10:00:00Z");
   const slots: ActiveSlotView[] = [
     { kind: "opencode", scope: "s-stale", issue_number: 1, claimed_at: new Date(now - (SLOT_TTL_MINUTES + 5) * 60_000).toISOString() },
+    { kind: "opencode", scope: "s-missing-issue", issue_number: null, claimed_at: new Date(now - (SLOT_TTL_MINUTES + 5) * 60_000).toISOString() },
     { kind: "opencode", scope: "s-success", issue_number: 2, claimed_at: new Date(now - 10 * 60_000).toISOString() },
     { kind: "opencode", scope: "s-running", issue_number: 3, claimed_at: new Date(now - 10 * 60_000).toISOString() },
+    { kind: "opencode", scope: "s-stale-running", issue_number: 6, claimed_at: new Date(now - (SLOT_TTL_MINUTES + 5) * 60_000).toISOString() },
     { kind: "opencode", scope: "s-norun-fresh", issue_number: 4, claimed_at: new Date(now - 5 * 60_000).toISOString() },
     { kind: "opencode", scope: "s-norun-stale", issue_number: 5, claimed_at: new Date(now - (SLOT_NO_RUN_GRACE_MINUTES + 2) * 60_000).toISOString() },
     { kind: "branch", scope: "ai/active-branch", claimed_at: new Date(now - 20 * 60_000).toISOString() },
+    { kind: "branch", scope: "ai/stale-active-branch", claimed_at: new Date(now - (SLOT_TTL_MINUTES + 5) * 60_000).toISOString() },
     { kind: "branch", scope: "ai/dead-branch", claimed_at: new Date(now - 20 * 60_000).toISOString() },
     { kind: "branch", scope: "ai/fresh-branch", claimed_at: new Date(now - 5 * 60_000).toISOString() },
   ];
   const opencodeRuns = [
     { id: 1, display_title: "TMS AI Code Agent · 2", status: "completed", conclusion: "success", created_at: "2027-01-15T09:55:00Z" },
     { id: 2, display_title: "TMS AI Code Agent · 3", status: "in_progress", conclusion: null, created_at: "2027-01-15T09:56:00Z" },
+    { id: 3, display_title: "TMS AI Code Agent · 6", status: "queued", conclusion: null, created_at: "2027-01-15T08:00:00Z" },
   ];
   const decisions = decideSlotReleases({
     slots,
     opencodeRuns,
-    activeBranchNames: new Set(["ai/active-branch"]),
+    activeBranchNames: new Set(["ai/active-branch", "ai/stale-active-branch"]),
+    opencodeRunsReadable: true,
+    branchRunsReadable: true,
     nowMs: now,
   });
   const byScope = Object.fromEntries(decisions.map(item => [item.scope, item.reason]));
-  assertEquals(byScope["s-stale"], "stale_ttl");
+  assertEquals(byScope["s-stale"], "stale_ttl", "slot quá TTL và không còn worker được xác minh thì được nhả");
+  assertEquals(byScope["s-missing-issue"], undefined, "slot OpenCode thiếu issue identity phải giữ, không thể xác minh worker");
+  assertEquals(byScope["s-stale-running"], undefined, "workflow queued/in_progress vẫn giữ slot dù vượt TTL");
   assertEquals(byScope["s-success"], "run_success");
   assertEquals(byScope["s-running"], undefined, "run đang chạy phải giữ slot");
   assertEquals(byScope["s-norun-fresh"], undefined, "chưa quá hạn trễ phải giữ slot");
   assertEquals(byScope["s-norun-stale"], "no_run_materialized");
   assertEquals(byScope["ai/active-branch"], undefined, "worker còn chạy phải giữ slot");
+  assertEquals(byScope["ai/stale-active-branch"], undefined, "worker branch còn active phải giữ slot dù vượt TTL");
   assertEquals(byScope["ai/dead-branch"], "worker_not_active");
   assertEquals(byScope["ai/fresh-branch"], undefined, "nhánh mới claim chưa quá hạn trễ");
   assert(isStaleSlot(new Date(now - (SLOT_TTL_MINUTES * 60 + 1) * 1000).toISOString(), now));
   assert(!isStaleSlot(new Date(now - 30 * 60_000).toISOString(), now));
 });
 
-Deno.test("slot sweep: GitHub unreadable keeps no-run opencode slots; TTL still releases (regression §30)", () => {
+Deno.test("slot sweep: GitHub unreadable must preserve every stale slot (fail-closed)", () => {
   const now = Date.parse("2027-01-15T10:00:00Z");
   const decisions = decideSlotReleases({
     slots: [
       { kind: "opencode", scope: "s-norun-old", issue_number: 9, claimed_at: new Date(now - 30 * 60_000).toISOString() },
       { kind: "opencode", scope: "s-stale", issue_number: 10, claimed_at: new Date(now - (SLOT_TTL_MINUTES + 5) * 60_000).toISOString() },
+      { kind: "branch", scope: "ai/stale-unknown", claimed_at: new Date(now - (SLOT_TTL_MINUTES + 5) * 60_000).toISOString() },
     ],
     opencodeRuns: [],
     activeBranchNames: new Set<string>(),
     opencodeRunsReadable: false,
+    branchRunsReadable: false,
     nowMs: now,
   });
   const byScope = Object.fromEntries(decisions.map(item => [item.scope, item.reason]));
   assertEquals(byScope["s-norun-old"], undefined, "không đọc được GitHub thì không được kết luận no_run");
-  assertEquals(byScope["s-stale"], "stale_ttl");
+  assertEquals(byScope["s-stale"], undefined, "TTL không được nhả slot khi không đọc được GitHub");
+  assertEquals(byScope["ai/stale-unknown"], undefined, "branch slot cũng phải giữ khi GitHub unreadable");
 });
 
 Deno.test("slot sweep: run with invalid created_at does not win over dated run (NaN guard parity)", () => {
@@ -365,6 +377,8 @@ Deno.test("slot sweep: run with invalid created_at does not win over dated run (
       { id: 2, display_title: "TMS AI Code Agent · 42", status: "completed", conclusion: "failure", created_at: "2027-01-15T09:55:00Z" },
     ],
     activeBranchNames: new Set<string>(),
+    opencodeRunsReadable: true,
+    branchRunsReadable: true,
     nowMs: now,
   });
   assertEquals(decisions, [{ kind: "opencode", scope: "s-42", reason: "run_failure" }]);

@@ -148,9 +148,3 @@ export function candidateTabs(tabs, hint = 'vexere') {
 }
 const vexereHost = (t) => { try { return /(^|\.)vexere\.com$/i.test(new URL(t.url).hostname) ? 1 : 0; } catch { return 0; } };
 
-/** Đọc tab theo gợi ý (dùng cho hàng đợi). excludeTabId: tab TMS đang mở (nếu có) để không đọc nhầm. */
-export async function readByHint(hint, excludeTabId) {
-  const tabs = await chrome.tabs.query({});
-  const tab = pickTab(tabs, hint, excludeTabId);
-  return readTab(tab);
-}

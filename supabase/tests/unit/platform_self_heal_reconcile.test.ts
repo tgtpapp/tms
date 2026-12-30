@@ -103,6 +103,11 @@ Deno.test("reconcile: queued/dispatching quá hạn → failure với lý do + b
   assertEquals(decision!.evidence.worker_last_checked_at, null);
 
   assertEquals(decideRunReconciliation({ status: "dispatching", requested_at: new Date(nowMs - 40 * 60_000).toISOString() }, nowMs)?.reason, "stale_pending_no_dispatch");
+  assertEquals(
+    decideRunReconciliation({ status: "dispatching", requested_at: new Date(nowMs - 40 * 60_000).toISOString(), active_worker: true }, nowMs),
+    null,
+    "workflow GitHub còn queued/in_progress phải giữ run dù vượt ngưỡng stale pending",
+  );
   // Run pending còn tươi → không đụng (chống đóng nhầm run đang xử lý)
   assertEquals(decideRunReconciliation({ status: "queued", requested_at: new Date(nowMs - 10 * 60_000).toISOString() }, nowMs), null);
 });

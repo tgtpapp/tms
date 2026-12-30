@@ -576,46 +576,28 @@ select is((select vehicle_id from public.trips where id = (select v from t.ids w
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
   (select v from t.ids where k = 'D1'), 'T21 nhận lái D1 sau khi giải phóng toàn batch');
 
--- Dòng thứ hai lỗi sau khi dòng đầu đã được xử lý: mọi phân công phải
--- quay về trạng thái trước RPC, kể cả những dòng đã ghi thành công.
--- Chứng minh riêng dòng đầu có thể ghi thật trước khi thử batch thất bại,
--- để test không qua giả vì cả hai dòng đều đã lỗi.
+-- Dòng thứ hai lỗi nghiệp vụ: chỉ T21 bị giữ nguyên, T20 hợp lệ vẫn cập nhật.
+-- Snapshot identity và kết quả từng dòng vẫn phải đầy đủ, không được rollback toàn bộ ngày.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
-  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
-  jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'),
-    'vehicle_id', (select v from t.ids where k = 'X3'), 'driver1', (select v from t.ids where k = 'D2'))), '{}'::uuid[]
-), 'Dòng đầu của batch rollback có thể xếp thành công khi chạy riêng');
+select is((
+  public.sync_vexere_day(
+    app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
+    jsonb_build_array(
+      jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'), 'vehicle_id', (select v from t.ids where k = 'X3'), 'driver1', (select v from t.ids where k = 'D2')),
+      jsonb_build_object('trip_id', (select v from t.ids where k = 'T21'), 'vehicle_id', '99999999-9999-9999-9999-999999999999', 'driver1', (select v from t.ids where k = 'D1'))
+    ), '{}'::uuid[]
+  )->'assignment_results'->1->>'ok'
+)::boolean, false, 'Lỗi T21 được trả riêng thay vì rollback T20');
 reset role;
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T20')),
-  (select v from t.ids where k = 'X3'), 'Xác minh dòng đầu thực sự ghi được xe mới');
-set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select lives_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
-  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
-  jsonb_build_array(jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'),
-    'vehicle_id', (select v from t.ids where k = 'X2'), 'driver1', (select v from t.ids where k = 'D2'))), '{}'::uuid[]
-), 'Khôi phục fixture trước kiểm thử rollback giữa batch');
-select throws_ok(format(
-  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
-  app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
-  jsonb_build_array(
-    jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'), 'vehicle_id', (select v from t.ids where k = 'X3'), 'driver1', (select v from t.ids where k = 'D2')),
-    jsonb_build_object('trip_id', (select v from t.ids where k = 'T21'), 'vehicle_id', '99999999-9999-9999-9999-999999999999', 'driver1', (select v from t.ids where k = 'D1'))
-  ), '{}'::uuid[]
-), '23514', null, 'Dòng lỗi giữa batch rollback cả những dòng đã xếp trước đó');
-reset role;
-select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T20')),
-  (select v from t.ids where k = 'X2'), 'Rollback giữa batch giữ xe cũ T20');
+  (select v from t.ids where k = 'X3'), 'T20 hợp lệ vẫn nhận xe Vexere');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T20') and role = 'lai_xe_1' and active),
-  (select v from t.ids where k = 'D2'), 'Rollback giữa batch giữ lái cũ T20');
+  (select v from t.ids where k = 'D2'), 'T20 hợp lệ vẫn giữ lái đúng snapshot');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T21')),
-  (select v from t.ids where k = 'X1'), 'Rollback giữa batch giữ xe cũ T21');
+  (select v from t.ids where k = 'X1'), 'T21 lỗi giữ nguyên xe cũ');
 select is((select staff_id from public.trip_crew where trip_id = (select v from t.ids where k = 'T21') and role = 'lai_xe_1' and active),
-  (select v from t.ids where k = 'D1'), 'Rollback giữa batch giữ lái cũ T21');
+  (select v from t.ids where k = 'D1'), 'T21 lỗi giữ nguyên lái cũ');
 
 -- T21 ngoài batch giữ nguyên phân công. Vexere vẫn được áp dụng T20;
 -- xung đột được ghi nhận, không được chặn snapshot hoặc tự gỡ T21.

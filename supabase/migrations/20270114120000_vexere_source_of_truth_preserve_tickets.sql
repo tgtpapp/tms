@@ -22,6 +22,7 @@ declare
   v_tid uuid := app.current_tenant_id();
   v_unlock_ids uuid[] := '{}'::uuid[];
   v_was_locked boolean;
+  v_previous_vexere_context text := current_setting('app.vexere_authoritative_sync', true);
 begin
   if v_tid is null or not app.can_issue_order() then
     raise exception 'Không có quyền đồng bộ lịch' using errcode = '42501';
@@ -194,9 +195,10 @@ begin
   where tenant_id = v_tid and id = any(v_unlock_ids)
     and departed_at is not null;
 
+  perform set_config('app.vexere_authoritative_sync', coalesce(v_previous_vexere_context, 'off'), true);
   return v_result;
 end;
-$$;
+$;
 
 revoke all on function public.import_schedule_atomic(jsonb, text, uuid[], uuid[], uuid[], text) from public, anon;
 grant execute on function public.import_schedule_atomic(jsonb, text, uuid[], uuid[], uuid[], text) to authenticated;
@@ -275,6 +277,39 @@ begin
 end;
 $$;
 
+
+-- Restore the transaction-local auto-apply flag after the nested RPC. This keeps
+-- callers/tests from inheriting a privileged context after the Vexere operation ends.
+create or replace function public.import_schedule_atomic_auto(
+  p_rows jsonb,
+  p_src text,
+  p_scope uuid[],
+  p_reopen_ids uuid[],
+  p_cancel_ids uuid[],
+  p_cancel_reason text,
+  p_new_routes jsonb,
+  p_new_vehicles jsonb,
+  p_new_staff jsonb,
+  p_new_trips jsonb
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $vexere_auto$
+declare
+  v_result jsonb;
+  v_previous_auto_context text := current_setting('app.vexere_auto_apply', true);
+begin
+  perform set_config('app.vexere_auto_apply', 'on', true);
+  v_result := public.import_schedule_atomic_full(
+    p_rows, p_src, p_scope, p_reopen_ids, p_cancel_ids, p_cancel_reason,
+    p_new_routes, p_new_vehicles, p_new_staff, p_new_trips
+  );
+  perform set_config('app.vexere_auto_apply', coalesce(v_previous_auto_context, 'off'), true);
+  return v_result;
+end;
+$vexere_auto$;
 
 -- Preserve crew assignment history during Vexere imports. The legacy import_schedule
 -- deletes/recreates crew rows through assign_trip; this replacement uses active=false
@@ -654,6 +689,7 @@ declare
   v_trip_id uuid;
   v_unlock_ids uuid[] := '{}'::uuid[];
   v_was_locked boolean;
+  v_previous_vexere_context text := current_setting('app.vexere_authoritative_sync', true);
 begin
   if v_tid is null or not app.can_issue_order() then
     raise exception 'Không có quyền đồng bộ lịch' using errcode = '42501';
@@ -931,6 +967,8 @@ begin
   set edit_unlocked_at = null, edit_unlocked_by = null
   where tenant_id = v_tid and id = any(v_unlock_ids)
     and departed_at is not null;
+
+  perform set_config('app.vexere_authoritative_sync', coalesce(v_previous_vexere_context, 'off'), true);
 
   return jsonb_build_object(
     'service_date', p_service_date,

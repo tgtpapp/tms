@@ -125,22 +125,44 @@ set -e
 
 wait "$LOCK_PID"
 
-if [ "$AUTO_EXIT" -eq 0 ]; then
+if [ "$AUTO_EXIT" -ne 0 ]; then
   cat "$AUTO_LOG"
-  echo "::error::Auto-apply đã được phép dù phiên đồng thời vừa gắn phiếu gửi."
-  exit 1
-fi
-if ! grep -q 'Auto-apply bị chặn' "$AUTO_LOG"; then
-  cat "$AUTO_LOG"
-  echo "::error::Auto-apply thất bại nhưng không phải do guard vé/phiếu gửi mong đợi."
+  echo "::error::Vexere authoritative sync phải được phép cập nhật lịch sau khi chờ khóa, không được chặn vì phiếu gửi."
   exit 1
 fi
 
 SAVED_VEHICLE="$(psql "$DB_URL" -Atqc "select vehicle_id from public.trips where id='$TRIP_ID'")"
 SHIPMENT_COUNT="$(psql "$DB_URL" -Atqc "select count(*) from public.shipments where trip_id='$TRIP_ID'")"
-if [ "$SAVED_VEHICLE" != "$VEHICLE_OLD" ] || [ "$SHIPMENT_COUNT" != "1" ]; then
-  echo "::error::Race test không giữ nguyên xe hoặc không ghi được phiếu gửi. vehicle=$SAVED_VEHICLE shipments=$SHIPMENT_COUNT"
+if [ "$SAVED_VEHICLE" != "$VEHICLE_NEW" ] || [ "$SHIPMENT_COUNT" != "1" ]; then
+  echo "::error::Vexere race test không cập nhật xe nguồn hoặc làm thay đổi phiếu gửi. vehicle=$SAVED_VEHICLE shipments=$SHIPMENT_COUNT"
   exit 1
 fi
 
-echo "PASS: phiên A commit phiếu gửi trong lúc phiên B chờ khóa; auto-apply bị chặn và xe cũ được giữ nguyên."
+# A non-Vexere auto-apply must retain the existing protection after the same shipment exists.
+set +e
+psql "$DB_URL" -v ON_ERROR_STOP=1 >"$AUTO_LOG" 2>&1 <<SQL
+set role authenticated;
+set request.jwt.claims = '{"sub":"$OWNER_ID","role":"authenticated"}';
+select public.import_schedule_atomic_auto(
+  '[{"trip_id":"$TRIP_ID","vehicle_id":"$VEHICLE_OLD","driver1":null}]'::jsonb,
+  'Manual import concurrency test',
+  array['$ROUTE_ID'::uuid],
+  '{}'::uuid[], '{}'::uuid[], null,
+  '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb
+);
+SQL
+MANUAL_EXIT=$?
+set -e
+if [ "$MANUAL_EXIT" -eq 0 ] || ! grep -q 'Auto-apply bị chặn' "$AUTO_LOG"; then
+  cat "$AUTO_LOG"
+  echo "::error::Auto-apply không phải Vexere phải tiếp tục bị chặn khi chuyến có phiếu gửi."
+  exit 1
+fi
+
+SAVED_VEHICLE="$(psql "$DB_URL" -Atqc "select vehicle_id from public.trips where id='$TRIP_ID'")"
+if [ "$SAVED_VEHICLE" != "$VEHICLE_NEW" ]; then
+  echo "::error::Manual auto-apply thất bại nhưng đã làm đổi xe. vehicle=$SAVED_VEHICLE"
+  exit 1
+fi
+
+echo "PASS: Vexere vẫn cập nhật xe sau khi phiếu gửi commit; nguồn auto-apply khác vẫn bị chặn và giữ nguyên xe.";

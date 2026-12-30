@@ -184,7 +184,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         }
       } else if ((trip || goneTrip) && src === 'lịch Vexere' && !it.xacNhanHuy && v && e) {
         const exact = trip ?? goneTrip!;
-        if (identityCandidates.some((candidate) => candidate.id !== exact.id && !usedTripIds.has(candidate.id)
+        if (identityCandidates.some((candidate) => candidate.id !== exact.id
           && candidate.vehicle_id === v.id && driverIdFor(candidate) === e.id)) timeIdentityAmbiguous = true;
       }
       if (trip && usedTripIds.has(trip.id)) timeIdentityAmbiguous = true;

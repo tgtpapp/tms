@@ -24,7 +24,7 @@ test('blank Excel driver is never interpreted as a cancellation command', () => 
 });
 
 
-test('Vexere canceled status after the ticket summary is not imported as an active trip', () => {
+test('Vexere cancelled rows are retained as explicit source status after the ticket summary', () => {
   const rows = [
     'Đặt vé', 'Vé online', 'QL XB', 'QL Bán vé', 'Báo cáo', 'Kh.Hàng', 'Nhân sự',
     'QL Xe', 'Công nợ', 'Cài đặtMới', 'vexere-campVexere', 'Camp', 'Thúc đẩy vé bán',
@@ -56,15 +56,16 @@ test('Vexere canceled status after the ticket summary is not imported as an acti
   assert.equal(parsed.kind, 'vexere');
   assert.equal(parsed.ngay, '2026-12-25');
   assert.equal(parsed.nHuy, 4);
-  assert.equal(parsed.items.length, 10);
-  assert.deepEqual(parsed.items.map((item) => item.gio), [
+  assert.equal(parsed.items.length, 14);
+  assert.equal(parsed.items.filter((item) => item.xacNhanHuy).length, 4);
+  assert.deepEqual(parsed.items.filter((item) => !item.xacNhanHuy).map((item) => item.gio), [
     '06:00', '08:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '17:00', '18:00',
   ]);
   assert.deepEqual(parsed.warn, []);
 });
 
 
-test('Vexere cancellation after a non-empty ticket summary is excluded from manual paste import', () => {
+test('Vexere cancellation after a non-empty ticket summary is retained as a cancellation command', () => {
   const parsed = parseVexere([
     '25/12/2026',
     'Biên Hòa - Vũng Tàu',
@@ -79,7 +80,8 @@ test('Vexere cancellation after a non-empty ticket summary is excluded from manu
   ].join('\n'));
   assert.equal(parsed.kind, 'vexere');
   assert.equal(parsed.nHuy, 1);
-  assert.equal(parsed.items.length, 0);
+  assert.equal(parsed.items.length, 1);
+  assert.equal(parsed.items[0].xacNhanHuy, true);
   assert.deepEqual(parsed.warn, []);
 });
 
@@ -113,19 +115,18 @@ test('auto-apply requires an explicit Vexere snapshot date matching the TMS day'
   assert.equal(isSafeAutoApplyDate('', '2026-12-27'), false);
 });
 
-test('auto-apply only accepts complete matched rows without protected trip state', async () => {
+test('auto-apply accepts complete matched rows including ticketed and departed trips', async () => {
   const { isSafeAutoApplyRow } = await import('../../src/lib/scheduleImport.ts');
   const safe = { trip: { id: 't1', departed_at: null }, route: { id: 'r1' }, ok: true, same: false, del: false, v: { id: 'v1' }, e: { id: 'e1' } };
-  assert.equal(isSafeAutoApplyRow(safe, new Set()), true);
-  assert.equal(isSafeAutoApplyRow({ ...safe, trip: { id: 't1', departed_at: '2026-12-26T01:00:00Z' } }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow(safe, new Set(['t1'])), false, 'chuyến có vé/hàng phải được giữ lại');
-  assert.equal(isSafeAutoApplyRow({ ...safe, route: { id: null } }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, ok: false }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, same: true }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, del: true }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, v: null }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, e: null }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, trip: null }, new Set()), false);
+  assert.equal(isSafeAutoApplyRow(safe), true);
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: { id: 't1', departed_at: '2026-12-26T01:00:00Z' } }), true);
+  assert.equal(isSafeAutoApplyRow({ ...safe, route: { id: null } }), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, ok: false }), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, same: true }), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, del: true }), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, v: null }), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, e: null }), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: null }), false);
 });
 
 test('identical Vexere source rows are deduplicated but conflicting assignments stay blocked', () => {

@@ -1799,6 +1799,12 @@ async function handleRequest(req: Request) {
     const { data: releasedSlots, error: releaseError } = await service.rpc("platform_self_heal_slot_release_all", { p_reason: "emergency_stop" });
     const branchCount = await service.rpc("platform_self_heal_slot_active_count", { p_kind: "branch" });
     const opencodeCount = await service.rpc("platform_self_heal_slot_active_count", { p_kind: "opencode" });
+    // Stop đã được ghi ở DB, nhưng không được báo "đã dừng" nếu không thu hồi/đếm
+    // được slot thật. Lỗi RPC không đồng nghĩa với 0 slot.
+    if (releaseError || branchCount.error || opencodeCount.error
+      || !Number.isFinite(Number(branchCount.data)) || !Number.isFinite(Number(opencodeCount.data))) {
+      return json(502, { error: "Đã ghi Emergency Stop nhưng không xác minh được việc thu hồi và số slot còn hoạt động; hãy chạy kiểm tra trạng thái dừng lại." });
+    }
 
     // 5) Chỉ xác nhận "đã dừng" khi có bằng chứng: 0 run hoạt động + 0 slot hoạt động.
     const evidence = summarizeStopEvidence({
@@ -1810,7 +1816,7 @@ async function handleRequest(req: Request) {
       stopped: evidence.verified_clear,
       cancelled_workers: evidence.cancelled_runs.length,
       ...evidence,
-      released_slots: releaseError ? null : Number(releasedSlots ?? 0),
+      released_slots: Number(releasedSlots ?? 0),
       note: evidence.verified_clear
         ? "Đã dừng: không còn workflow SA05 hoạt động và không còn slot hoạt động."
         : "Đã gửi lệnh hủy nhưng vẫn còn run/slot hoạt động — kiểm tra lại bằng stop_status; worker sẽ tự dừng ở claim/kiểm tra kế tiếp.",

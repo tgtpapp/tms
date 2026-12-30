@@ -403,21 +403,43 @@ select is((select status from public.trips where id = (select v from t.ids where
 -- ---------------------------------------------------------------- 9) Full reconciliation: soft-cancel thiếu phân công giữ nguyên vé và giao dịch.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select throws_ok(format(
+select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3,
   '{}'::uuid[],
   '[]'::jsonb,
   '[]'::jsonb,
   array[(select v from t.ids where k = 'T16')]::uuid[]
-), '23514', null, 'DB từ chối hủy mềm chuyến còn vé hiệu lực');
+), 'Vexere được hủy mềm chuyến còn vé mà không xóa vé/giao dịch');
 reset role;
 select is((select status from public.trips where id = (select v from t.ids where k = 'T16')),
-  'mo', 'Chuyến còn vé được giữ ở trạng thái mở');
+  'huy', 'Trạng thái chuyến có vé được cập nhật theo Vexere');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
-  (select v from t.ids where k = 'X1'), 'Chuyến còn vé giữ nguyên xe đã phân công');
+  (select v from t.ids where k = 'X1'), 'Xe và lịch sử phân công vẫn được giữ khi hủy');
 select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
-  1, 'Vé giữ chỗ được bảo toàn khi từ chối hủy mềm');
+  1, 'Vé giữ chỗ được bảo toàn khi Vexere hủy mềm');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  app.local_today() + 3,
+  array[(select v from t.ids where k = 'T16')]::uuid[],
+  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T16'),
+    'vehicle_id', (select v from t.ids where k = 'X1'),
+    'driver1', null
+  )),
+  '{}'::uuid[]
+), 'Vexere mở lại chuyến có vé và giữ nguyên vé/giao dịch');
+reset role;
+select is((select status from public.trips where id = (select v from t.ids where k = 'T16')),
+  'mo', 'Chuyến có vé được mở lại theo Vexere');
+select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T16')),
+  (select v from t.ids where k = 'X1'), 'Xe được gán lại theo Vexere khi mở lại');
+select is((select count(*)::int from public.seat_inventory where trip_id = (select v from t.ids where k = 'T16') and status = 'giu'),
+  1, 'Vé giữ chỗ vẫn nguyên vẹn sau khi mở lại');
 
 -- Xung đột xe phải chỉ rõ T16 (đã đổi sang X1 ở phần kiểm tra vé/sơ đồ ghế) khi tạo chuyến 09:00 trong cùng ngày.
 create temp table vexere_conflict_capture (sqlstate text, message text) on commit drop;

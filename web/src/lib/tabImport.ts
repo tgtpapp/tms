@@ -12,7 +12,7 @@
 
 import { parseVexere, plateKey, norm, routeKey } from './scheduleImport';
 import { dirName, type Dir } from './routes';
-import { matchesVexereCrewSnapshot } from './vexereCrewParity';
+import { matchesVexereCrewSnapshot, uniqueVexereDriverMatch } from './vexereCrewParity';
 
 /** Adapter dữ liệu: web dùng supabase-js, tiện ích dùng REST với token đăng nhập. */
 export interface TabImportDb {
@@ -121,12 +121,9 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const matches = vehicles.filter((v) => plateKey(v.plate) === plateKey(bks));
     return matches.length === 1 ? matches[0]! : null;
   };
-  const findEmp = (n: string) => {
-    if (!n) return null;
-    const c = staff.filter((s) => norm(s.full_name) === norm(n));
-    const drivers = c.filter((s) => s.position === 'lai_xe');
-    return drivers.length === 1 ? drivers[0]! : null;
-  };
+  // Vexere là nguồn chuẩn về phân công: position nội bộ TMS không được phủ quyết
+  // người lái do nguồn xác nhận. Chỉ yêu cầu tên khớp chính xác duy nhất trong tenant.
+  const findEmp = (n: string) => uniqueVexereDriverMatch(staff, n);
   const lai1 = (tripId: string) => crew.find((c) => c.trip_id === tripId && c.role === 'lai_xe_1')?.staff_id ?? null;
   const routeName = (routeId: string, d: Dir) => dirName(routes.find((x) => x.id === routeId), d);
 

@@ -244,10 +244,21 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       const e = findEmp(it.lai);
       if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày.`);
       if (it.lai && !e) throw new Error(`${label}: lái xe ${it.lai} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày.`);
-      if (mo) {
-        explicitCancelled.add(mo.id);
-        matched.add(mo.id);
-        cancelledRows.push({ trip: mo, veh: v?.id ?? mo.vehicle_id, drv: e?.id ?? lai1(mo.id), time: it.gio, label });
+      let tripToCancel = mo;
+      if (!tripToCancel && !huyMatches[0] && (v || e)) {
+        const sameAssignment = trips.filter((t) => t.status === 'mo' && t.route_id === route.id
+          && t.direction === route.dir && !matched.has(t.id) && !!v && !!e
+          && t.vehicle_id === v.id && lai1(t.id) === e.id);
+        const assignmentMatches = sameAssignment.length ? sameAssignment : trips.filter((t) =>
+          t.status === 'mo' && t.route_id === route.id && t.direction === route.dir && !matched.has(t.id)
+          && ((!!v && t.vehicle_id === v.id) || (!!e && lai1(t.id) === e.id)));
+        if (assignmentMatches.length > 1) throw new Error(`${label}: Vexere Hủy nhưng xe/lái khớp nhiều chuyến TMS; cần mã chuyến ổn định, không ghép gần nhất.`);
+        if (assignmentMatches.length === 1) tripToCancel = assignmentMatches[0];
+      }
+      if (tripToCancel) {
+        explicitCancelled.add(tripToCancel.id);
+        matched.add(tripToCancel.id);
+        cancelledRows.push({ trip: tripToCancel, veh: v?.id ?? tripToCancel.vehicle_id, drv: e?.id ?? lai1(tripToCancel.id), time: it.gio, label });
       } else if (huyMatches[0]) {
         const currentDriver = lai1(huyMatches[0].id);
         if (hhmm(huyMatches[0].depart_at) !== it.gio || !!v && v.id !== huyMatches[0].vehicle_id || !!e && e.id !== currentDriver) {
@@ -255,7 +266,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
         }
         matched.add(huyMatches[0].id);
       } else {
-        throw new Error(`${label}: Vexere ghi Hủy nhưng TMS không có chuyến trùng giờ; cần mã chuyến ổn định. Dừng toàn bộ ngày, không ghép gần nhất.`);
+        throw new Error(`${label}: Vexere ghi Hủy nhưng TMS không có chuyến trùng giờ/xe/lái duy nhất; cần mã chuyến ổn định. Dừng toàn bộ ngày, không ghép gần nhất.`);
       }
       continue;
     }

@@ -119,8 +119,25 @@ export function SuperAdminTenants() {
         setOwnerForm({ name: '', phone: '', password: '' });
         setOwnerOpen(null);
       } catch (ownerError) {
-        setOwnerOpen(tenantId);
-        toast('error', `Tenant ${form.code} đã được tạo và khởi tạo nền, nhưng bước tạo tài khoản Chủ chưa hoàn tất: ${formatPlatformError(ownerError)}. Có thể tiếp tục tại biểu mẫu Chủ nhà xe; không tạo lại tenant.`);
+        // Reconcile before offering a retry: the Edge Function may have created
+        // the account successfully while the response was lost in transit.
+        let ownerAlreadyCreated = false;
+        try {
+          const latestTenants = await rpc<TenantRow[]>('platform_tenants_admin_list');
+          setTenants(latestTenants);
+          const latestTenant = latestTenants.find((tenant) => tenant.id === tenantId);
+          ownerAlreadyCreated = !!latestTenant && (latestTenant.has_owner || latestTenant.owner_pending);
+        } catch {
+          // Keep the recovery form available when the reconciliation read fails.
+        }
+        if (ownerAlreadyCreated) {
+          setOwnerOpen(null);
+          setOwnerForm({ name: '', phone: '', password: '' });
+          toast('error', `Tenant ${form.code} đã được tạo. Tài khoản Chủ có thể đã được tạo trước khi kết nối gián đoạn; kiểm tra trạng thái xác minh SMS trước khi thử lại để tránh tạo trùng. Chi tiết: ${formatPlatformError(ownerError)}`);
+        } else {
+          setOwnerOpen(tenantId);
+          toast('error', `Tenant ${form.code} đã được tạo và khởi tạo nền, nhưng bước tạo tài khoản Chủ chưa hoàn tất: ${formatPlatformError(ownerError)}. Có thể tiếp tục tại biểu mẫu Chủ nhà xe; không tạo lại tenant.`);
+        }
       }
 
       setForm({ code: '', name: '', legalName: '', taxCode: '', plan: 'trial', trialDays: '14', ownerName: '', ownerPhone: '', ownerPassword: '' });
@@ -387,7 +404,7 @@ export function SuperAdminTenants() {
             <label>Mật khẩu ban đầu<input type="password" value={form.ownerPassword} onChange={setField('ownerPassword')} autoComplete="new-password" minLength={MIN_PASSWORD} required /></label>
           </div>
           <button className="btn primary" disabled={busy}>{busy ? 'Đang cấp phát…' : 'Cấp phát nhà xe & tài khoản Chủ'}</button>
-          <button className="btn" type="button" onClick={() => setOpenCreate(false)}>Hủy</button>
+          <button className="btn" type="button" onClick={() => { setOpenCreate(false); setForm((v) => ({ ...v, ownerPassword: '' })); }}>Hủy</button>
         </form>
       )}
       {ownerOpen && (

@@ -606,6 +606,17 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 **Ví dụ áp dụng:** giao M04 thì chỉ xử lý M04 và chạy test/kiểm tra M04 có liên quan. Không chạy M01–M03, M05–M10, Super Admin hoặc Shared CI chỉ vì chúng nằm trong cùng repository. Nếu thay đổi M04 thực sự chạm một dependency dùng chung, chỉ kiểm tra dependency và các consumer trực tiếp bị ảnh hưởng; phải giải thích căn cứ trước khi mở rộng.
 
+## 20.7. ĐỌC QUY TẮC TRƯỚC KHI LÀM VÀ KIỂM THỬ TRONG TEST (BẮT BUỘC)
+
+1. **Thứ tự đọc không thể bỏ qua:** trước khi agent/worker/ChatGPT đọc task-specific source hoặc log, lập kế hoạch, gọi lệnh, sửa code, chạy test hay giao việc cho agent khác, phải đọc đầy đủ theo thứ tự: (a) `CLAUDE.md` từ đầu đến cuối; (b) `AGENTS.md`; (c) `docs/MODULE-REGISTRY.md` và tài liệu module được liên kết; (d) `docs/TEST_ENVIRONMENT.md`; (e) tài liệu test/acceptance trực tiếp của module. M06 phải đọc thêm `docs/rules/TMS-DOC-BASELINE-01.md`. Không được chỉ đọc tiêu đề, trích đoạn hoặc dựa vào nội dung nhớ từ phiên trước.
+2. **Xác nhận trước khi sửa:** ghi nhận trong task log/repair report các tài liệu đã đọc, app/module scope, path ownership và tầng test dự kiến trước source edit đầu tiên. Nếu thiếu tài liệu, không đọc được toàn văn hoặc có xung đột quy tắc, dừng đúng phần bị chặn và báo chính xác; không suy đoán.
+3. **Môi trường TEST là cổng kiểm chứng:** sau khi sửa phải chọn đúng tier `unit`, `edge`, `db`, `e2e` hoặc `all` theo thay đổi và chạy trong môi trường TEST cô lập. Ưu tiên CLI dùng chung `.github/scripts/test-env/cli.mjs` (doctor → status/plan → bootstrap/start/health nếu cần → test theo tier); trên GitHub Actions, dùng kết quả CI chính thức của đúng commit khi pipeline đã thực hiện các kiểm tra tương đương. Không dùng Production làm môi trường test.
+4. **Không đồng nhất quick check với nghiệm thu:** `git diff --check`, typecheck, build hoặc unit test cục bộ chỉ là kiểm tra sớm. Không kết luận PASS hoặc kết thúc vòng self-healing cho đến khi các test bắt buộc theo ownership scope và required CI gate của đúng commit đều PASS. Với repair branch, phải chờ CI của đúng SHA hoàn tất; nếu FAIL thì đọc log mới, sửa root cause và lặp lại, giữ nguyên các kết quả PASS còn hợp lệ.
+5. **Bằng chứng bắt buộc:** ghi rõ SHA, môi trường/ID, tier và lệnh đã chạy, kết quả từng job, log/report/artifact và PASS/FAIL/NOT RUN. Không biến skipped/NOT RUN thành PASS; nếu CI hoặc TEST không chạy được thì trạng thái là BLOCKED/NOT RUN, không phải thành công.
+6. **Ranh giới Self-Healing:** agent SA05/worker chỉ được tạo patch hoặc Draft PR theo quyền được cấp; không tự merge/deploy Production nếu workflow và quy định an toàn không cấp quyền rõ ràng. Quy trình phát hành tại mục 22 chỉ áp dụng cho tác nhân/quy trình được phép phát hành; không mở rộng quyền của AI Self-Healing.
+
+**Ưu tiên:** mục này là hợp đồng đọc và kiểm thử chung cho mọi agent/worker. Prompt, workflow và tài liệu module phải dẫn chiếu và không được hạ thấp các cổng trên.
+
 ## 21. QUY TẮC ĐỒNG BỘ HAI SUPABASE SV1–SV2 (BẮT BUỘC)
 
 **Nguyên tắc bắt buộc:** Kể từ khi dự án có SV2, SV1 và SV2 phải duy trì **cùng phiên bản hệ thống và tương đương đầy đủ chức năng nghiệp vụ**. SV2 không phải bản sao tạm thời hoặc máy chủ dự phòng chỉ được cấu hình một lần. Mọi thay đổi, sửa lỗi hoặc nâng cấp ảnh hưởng lớp Supabase dùng chung phải được quản lý để cả hai máy chủ cùng đạt một trạng thái phiên bản đã kiểm chứng.

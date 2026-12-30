@@ -1,3 +1,4 @@
+import { AppIcon } from '../components/MenuIcon';
 import { sumBy } from '../lib/figures';
 import { mergeRecordPapers, RECORD_OF, recordExpiry } from '../lib/recordPapers';
 import { Modal } from '../components/Modal';
@@ -1343,7 +1344,7 @@ function StaffAlerts(props: { staff: Staff[]; priv: StaffPrivate[]; docs: Doc[];
     <>
       <button type="button" className={`bell${total ? ' has' : ''}${urgent ? ' urgent' : ''}`} onClick={() => setShow(true)} disabled={!total}
               aria-label={total ? `Cảnh báo: ${total} việc cần xử lý của ${people.length} người` : 'Không có cảnh báo'} title={total ? `${total} việc cần xử lý` : 'Không có cảnh báo'}>
-        <span aria-hidden="true">🔔</span>
+        <AppIcon name="bell" size={20} />
         {total > 0 && <b className="bell-n">{total > 99 ? '99+' : total}</b>}
       </button>
       {show && (

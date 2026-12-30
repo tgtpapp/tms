@@ -110,8 +110,17 @@ async function handle(req: Request): Promise<Response> {
       : { data: [], error: null };
     if (rolePermissionsResult.error) throw rolePermissionsResult.error;
     const rolePermissions = rolePermissionsResult.data ?? [];
-    const ownerPermissionCount = new Set(rolePermissions.filter((row) => row.role_id === ownerRole?.id).map((row) => row.permission_code)).size;
-    const adminPermissionCount = new Set(rolePermissions.filter((row) => row.role_id === adminRole?.id).map((row) => row.permission_code)).size;
+    const permissionCatalog = new Set(permissions.map((permission) => permission.code));
+    const ownerPermissionCodes = new Set(rolePermissions.filter((row) => row.role_id === ownerRole?.id).map((row) => row.permission_code));
+    const adminPermissionCodes = new Set(rolePermissions.filter((row) => row.role_id === adminRole?.id).map((row) => row.permission_code));
+    const hasExactPermissionCoverage = (assigned: Set<string>): boolean =>
+      assigned.size === permissionCatalog.size &&
+      [...permissionCatalog].every((code) => assigned.has(code)) &&
+      [...assigned].every((code) => permissionCatalog.has(code));
+    const ownerPermissionCount = [...ownerPermissionCodes].filter((code) => permissionCatalog.has(code)).length;
+    const adminPermissionCount = [...adminPermissionCodes].filter((code) => permissionCatalog.has(code)).length;
+    const ownerPermissionCoverage = hasExactPermissionCoverage(ownerPermissionCodes);
+    const adminPermissionCoverage = hasExactPermissionCoverage(adminPermissionCodes);
 
     const ownerLinksResult = ownerRole
       ? await admin.from('user_roles').select('user_id').eq('tenant_id', tenantId).eq('role_id', ownerRole.id)
@@ -136,8 +145,8 @@ async function handle(req: Request): Promise<Response> {
       { code: 'subscription_valid', label: 'Gói dịch vụ còn hiệu lực', passed: planValid, detail: planValid ? `Gói ${tenant.subscription_plan} còn hiệu lực` : 'Gói dùng thử/thuê bao đã hết hạn hoặc thiếu ngày kết thúc' },
       { code: 'default_roles', label: 'Đủ vai trò TMS mặc định', passed: requiredRolesFound.length === REQUIRED_ROLES.length, detail: `${requiredRolesFound.length}/${REQUIRED_ROLES.length} vai trò chuẩn` },
       { code: 'permission_catalog', label: 'Danh mục quyền TMS đã nạp', passed: permissions.length > 0 && moduleCount > 0, detail: `${permissions.length} quyền thuộc ${moduleCount} nhóm chức năng` },
-      { code: 'owner_permissions', label: 'Chủ nhà xe có đủ quyền TMS', passed: !!ownerRole && permissions.length > 0 && ownerPermissionCount === permissions.length, detail: `${ownerPermissionCount}/${permissions.length} quyền` },
-      { code: 'admin_permissions', label: 'Quản trị nhà xe có đủ quyền TMS', passed: !!adminRole && permissions.length > 0 && adminPermissionCount === permissions.length, detail: `${adminPermissionCount}/${permissions.length} quyền` },
+      { code: 'owner_permissions', label: 'Chủ nhà xe có đủ quyền TMS', passed: !!ownerRole && permissions.length > 0 && ownerPermissionCoverage, detail: `${ownerPermissionCount}/${permissions.length} quyền` },
+      { code: 'admin_permissions', label: 'Quản trị nhà xe có đủ quyền TMS', passed: !!adminRole && permissions.length > 0 && adminPermissionCoverage, detail: `${adminPermissionCount}/${permissions.length} quyền` },
       { code: 'default_settings', label: 'Đủ cấu hình nghiệp vụ mặc định', passed: settingsFound.length === REQUIRED_SETTINGS.length, detail: `${settingsFound.length}/${REQUIRED_SETTINGS.length} cấu hình` },
       { code: 'storage_buckets', label: 'Đủ kho lưu trữ cho chức năng TMS', passed: bucketsFound.length === REQUIRED_STORAGE_BUCKETS.length, detail: `${bucketsFound.length}/${REQUIRED_STORAGE_BUCKETS.length} bucket riêng tư` },
       { code: 'owner_verified', label: 'Chủ nhà xe đã xác minh và nhận quyền', passed: activeOwnerCount > 0, detail: activeOwnerCount > 0 ? 'Đã có tài khoản Chủ đang hoạt động' : 'Chưa có Chủ nhà xe active; cần hoàn tất xác minh SMS' },

@@ -508,7 +508,7 @@ select is((select count(*)::int from public.trips
     and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '09:00'),
   1, 'Xung đột không làm rollback chuyến nguồn Vexere');
 
--- Chuyến mới có giờ nhưng thiếu tài xế: tạo và ẩn trong cùng RPC, không để chuyến mở thiếu phân công.
+-- Chuyến mới thiếu tài xế vẫn là chuyến hoạt động; chỉ lưu đúng phân công Vexere đang cung cấp.
 select lives_ok(format(
   'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
   app.local_today() + 3,
@@ -520,20 +520,20 @@ select lives_ok(format(
   )),
   '[]'::jsonb,
   '{}'::uuid[]
-), 'Chuyến mới thiếu tài xế được tạo rồi hủy mềm nguyên tử');
+), 'Chuyến mới thiếu tài xế vẫn được tạo và giữ trạng thái hoạt động theo Vexere');
 insert into t.ids select 'T_UNASSIGNED', id from public.trips
  where tenant_id = (select v from t.ids where k = 'A')
    and route_id = (select v from t.ids where k = 'R')
    and service_date = app.local_today() + 3
    and to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') = '20:30';
 select is((select status from public.trips where id = (select v from t.ids where k = 'T_UNASSIGNED')),
-  'huy', 'Chuyến mới thiếu tài xế không được để ở lịch hoạt động');
+  'mo', 'Thiếu tài xế không bị suy diễn thành Hủy');
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T_UNASSIGNED')),
-  null, 'Chuyến mới thiếu tài xế không giữ lại xe đã đọc một phần');
+  (select v from t.ids where k = 'X1'), 'Xe đã có trong nguồn Vexere được lưu đúng');
 select is((select count(*)::int from public.trip_crew where trip_id = (select v from t.ids where k = 'T_UNASSIGNED') and active),
-  0, 'Chuyến mới thiếu tài xế không có tổ lái hoạt động');
+  0, 'Chuyến thiếu tài xế không tự tạo phân công lái');
 
--- ---------------------------------------------------------------- 10) Full batch giải phóng mọi phân công cũ trước khi áp trạng thái cuối (đổi xe/lái chéo).
+-- ---------------------------------------------------------------- 10) Vexere áp trạng thái cuối theo nguồn, kể cả đổi xe/lái chéo giữa các chuyến.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select lives_ok($$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '21:00', null) $$,

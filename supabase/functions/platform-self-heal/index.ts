@@ -1909,7 +1909,8 @@ async function handleRequest(req: Request) {
   if (action === "status") {
     const { data: existing, error: existingError } = await service
       .from("platform_self_heal_runs").select("id,status,details").eq("id", runId).maybeSingle();
-    if (existingError || !existing) return json(404, { error: "Không tìm thấy yêu cầu bảo trì." });
+    if (existingError) return json(502, { error: "Không đọc được yêu cầu bảo trì từ database." });
+    if (!existing) return json(404, { error: "Không tìm thấy yêu cầu bảo trì." });
 
     // Source scans execute inside this Edge Function, not the GitHub repair worker.
     // Keep their state independent and fail stale invocations closed after the gateway timeout.
@@ -1930,8 +1931,9 @@ async function handleRequest(req: Request) {
       if (scanState === "running" && !leaseActive && Number.isFinite(startedAt) && Date.now() - startedAt > staleAfterMs) {
         // Tiến trình quét bị gián đoạn (gateway kill) nhưng còn checkpoint có tiến độ:
         // chuyển sang "partial" để client/cron tiếp tục từ checkpoint, không đánh dấu thất bại.
-        const { data: checkpointRow } = await service.from("platform_self_heal_scan_checkpoints")
+        const { data: checkpointRow, error: checkpointReadError } = await service.from("platform_self_heal_scan_checkpoints")
           .select("processed_paths,status").eq("run_id", runId).maybeSingle();
+        if (checkpointReadError) return json(502, { error: "Không đọc được checkpoint; giữ nguyên trạng thái scan để thử lại." });
         const hasProgress = Array.isArray(checkpointRow?.processed_paths)
           && (checkpointRow.processed_paths as unknown[]).length > 0;
         const finishedAt = new Date().toISOString();
@@ -1961,10 +1963,14 @@ async function handleRequest(req: Request) {
     for (let page = 1; page <= 3; page++) {
       const runsResponse = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
       if (!runsResponse.ok) return json(502, { error: `Không đọc được trạng thái worker (HTTP ${runsResponse.status}).` });
-      const payload = await runsResponse.json() as { workflow_runs?: WorkerRunLite[] };
+      const payload = await runsResponse.json() as { total_count?: number; workflow_runs?: WorkerRunLite[] };
       const pageRuns = payload.workflow_runs ?? [];
       matching.push(...pageRuns.filter((item) => item.display_title?.includes(runId)));
-      if (matching.length || pageRuns.length < OPENCODE_STATUS_PAGE_SIZE) break;
+      if (page === 3 && pageRuns.length === OPENCODE_STATUS_PAGE_SIZE
+        && (typeof payload.total_count !== "number" || payload.total_count > page * OPENCODE_STATUS_PAGE_SIZE)) {
+        return json(502, { error: "Danh sách worker vượt quá giới hạn tra cứu; từ chối kết luận trạng thái chưa tìm thấy." });
+      }
+      if (pageRuns.length < OPENCODE_STATUS_PAGE_SIZE) break;
     }
     if (!matching.length) return json(200, { status: existing.status, found: false });
     const existingDetails = (existing.details ?? {}) as Record<string, unknown>;

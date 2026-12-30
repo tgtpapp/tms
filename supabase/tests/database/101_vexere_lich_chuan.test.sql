@@ -654,19 +654,29 @@ where t.id = (select v from t.ids where k = 'T21');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
 select is((
-  public.sync_vexere_day(
-    app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
+  public.import_schedule_atomic_auto(
     jsonb_build_array(
-      jsonb_build_object('trip_id', (select v from t.ids where k = 'T20'), 'vehicle_id', (select v from t.ids where k = 'X3'), 'driver1', (select v from t.ids where k = 'D2')),
+      jsonb_build_object(
+        'trip_id', (select v from t.ids where k = 'T20'),
+        'route_id', (select v from t.ids where k = 'R'),
+        'direction', 'di',
+        'vehicle_id', (select v from t.ids where k = 'X3'),
+        'driver1', (select v from t.ids where k = 'D2')
+      ),
       jsonb_build_object(
         'trip_id', (select v from t.ids where k = 'T21'),
+        'route_id', (select v from t.ids where k = 'R'),
+        'direction', 'di',
         'vehicle_id', '99999999-9999-9999-9999-999999999999',
         'driver1', (select v from t.ids where k = 'D2'),
         'depart_at', (app.local_today() + 3 + time '22:30')::timestamp at time zone 'Asia/Ho_Chi_Minh',
         'arrive_at', (app.local_today() + 4 + time '01:30')::timestamp at time zone 'Asia/Ho_Chi_Minh'
       )
-    ), '{}'::uuid[]
-  )->'assignment_results'->1->>'ok'
+    ),
+    'lịch Vexere', array[(select v from t.ids where k = 'R')]::uuid[],
+    '{}'::uuid[], '{}'::uuid[], null,
+    '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb
+  )->1->>'ok'
 )::boolean, false, 'Lỗi T21 được trả riêng thay vì rollback T20');
 reset role;
 select is((select vehicle_id from public.trips where id = (select v from t.ids where k = 'T20')),

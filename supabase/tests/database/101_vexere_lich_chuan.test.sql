@@ -1,8 +1,8 @@
 -- Kiểm thử quy tắc "Vé xe rẻ (Vexere) là chuẩn" ở tầng database:
---  1) import_schedule DỜI GIỜ chuyến đã xuất bến (cờ nhập lịch cho phép), giữ thời lượng chuyến.
---  2) Chuyến đã xuất bến KHÔNG bị gỡ xe / lái ngầm — chỉ đổi giờ / xe / lái khi nằm trong lô nhập.
---  3) Gỡ xe / lái đang chồng giờ ở chuyến khác CHỈ trong tuyến đã đọc (p_scope) và chỉ chuyến chưa xuất bến.
---  4) Cách ly nhà xe: nhà xe B không đổi được lịch của nhà xe A.
+--  1) Vexere được cập nhật giờ/xe/lái cả chuyến đã xuất bến, có vé hoặc phiếu gửi; dữ liệu vé/hàng/lịch sử phải nguyên vẹn.
+--  2) Lỗi từng chuyến được cô lập; chuyến lỗi phục hồi đủ giờ và toàn bộ vai trò tổ lái, chuyến hợp lệ vẫn commit.
+--  3) Xung đột xe/lái/chồng giờ chỉ tạo cảnh báo; tuyệt đối không tự gỡ phân công của chuyến khác ngoài snapshot.
+--  4) Xác minh tenant/ngày/tuyến/chiều và cách ly nhà xe: nhà xe B không đổi được lịch của nhà xe A.
 begin;
 create extension if not exists pgtap with schema extensions;
 select * from no_plan();

@@ -140,6 +140,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const explicitCancelled = new Set<string>(); // chuyến nguồn ghi rõ trạng thái Hủy
   const hits: { trip: Trip; veh: string | null; drv: string | null; time: string; label: string }[] = [];
   const reopens: { trip: Trip; veh: string | null; drv: string | null; time: string; label: string }[] = [];
+  const cancelledRows: { trip: Trip; veh: string | null; drv: string | null; time: string; label: string }[] = [];
   const adds: { route: Opt; time: string; veh: string | null; drv: string | null; label: string }[] = [];
   for (const it of items) {
     const label = `${it.gio} ${it.tuyen}`;
@@ -152,8 +153,24 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS có nhiều chuyến trùng giờ; dừng đồng bộ để tránh ghép/hủy nhầm.`);
     const mo = moMatches[0];
     if (it.xacNhanHuy) {
-      if (mo) { explicitCancelled.add(mo.id); matched.add(mo.id); }
-      else if (!huyMatches[0]) throw new Error(`${label}: Vexere ghi Hủy nhưng TMS không có chuyến trùng giờ; cần mã chuyến ổn định. Dừng toàn bộ ngày, không ghép gần nhất.`);
+      const v = findVeh(it.bks);
+      const e = findEmp(it.lai);
+      if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày.`);
+      if (it.lai && !e) throw new Error(`${label}: lái xe ${it.lai} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày.`);
+      if (mo) {
+        explicitCancelled.add(mo.id);
+        matched.add(mo.id);
+        // Hủy là trạng thái chuyến, không bỏ qua cập nhật giờ/xe/lái từ dòng Vexere.
+        // Trường phân công trống trên dòng Hủy không xóa dấu vết phân công đã có.
+        cancelledRows.push({ trip: mo, veh: v?.id ?? mo.vehicle_id, drv: e?.id ?? lai1(mo.id), time: it.gio, label });
+      } else if (huyMatches[0]) {
+        if (hhmm(huyMatches[0].depart_at) !== it.gio) {
+          throw new Error(`${label}: chuyến đã Hủy nhưng giờ nguồn thay đổi; cần mã chuyến Vexere ổn định để cập nhật đúng lịch sử.`);
+        }
+        matched.add(huyMatches[0].id);
+      } else {
+        throw new Error(`${label}: Vexere ghi Hủy nhưng TMS không có chuyến trùng giờ; cần mã chuyến ổn định. Dừng toàn bộ ngày, không ghép gần nhất.`);
+      }
       continue;
     }
     // Chỉ coi là chưa phân công khi snapshot Vexere có nhãn xác nhận rõ.
@@ -184,6 +201,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     }
     if (huyMatches[0]) {
       if (assignmentMatches.some((t) => t.id !== huyMatches[0].id)) throw new Error(`${label}: có chuyến Hủy đúng giờ và chuyến khác khớp xe/lái; không thể xác định duy nhất.`);
+      matched.add(huyMatches[0].id);
       reopens.push({ trip: huyMatches[0], veh: v?.id ?? null, drv: e?.id ?? null, time: it.gio, label });
       continue;
     }
@@ -294,6 +312,22 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     note: null,
   }));
   // Gửi cả dòng null/null: Vexere có thể gỡ cả xe và lái nhưng vẫn giữ chuyến hoạt động.
+  for (const r of cancelledRows) {
+    const timeChanged = hhmm(r.trip.depart_at) !== r.time;
+    let depart_at: string | undefined, arrive_at: string | undefined;
+    if (timeChanged) {
+      const sourceDepart = new Date(`${ngay}T${r.time}:00+07:00`);
+      const durationMs = Date.parse(r.trip.arrive_at) - Date.parse(r.trip.depart_at);
+      if (!Number.isFinite(sourceDepart.getTime()) || !Number.isFinite(durationMs) || durationMs <= 0) {
+        throw new Error(`${r.label}: không xác định được thời lượng chuyến bị hủy; dừng toàn bộ ngày.`);
+      }
+      depart_at = sourceDepart.toISOString();
+      arrive_at = new Date(sourceDepart.getTime() + durationMs).toISOString();
+    }
+    plan.push({ trip_id: r.trip.id, vehicle_id: r.veh, driver1: r.drv,
+      ...(depart_at && arrive_at ? { depart_at, arrive_at } : {}),
+      label: r.label, kind: 'hit', overwrite: false, unchanged: !timeChanged, timeChanged });
+  }
   const rows = plan;
   const cancelIds = missing.map((t) => t.id);
 

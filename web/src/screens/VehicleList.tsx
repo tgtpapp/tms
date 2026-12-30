@@ -1,3 +1,4 @@
+import { AppIcon } from '../components/MenuIcon';
 import { Modal } from '../components/Modal';
 import { VehicleProfile } from '../components/VehicleProfile';
 import { VehicleLeases } from '../components/VehicleLeases';
@@ -458,7 +459,7 @@ function VehicleAlerts(props: { vehicles: Vehicle[]; docs: Doc[]; warnDays: numb
     <>
       <button type="button" className={`bell${total ? ' has' : ''}${urgent ? ' urgent' : ''}`} onClick={() => setShow(true)} disabled={!total}
               aria-label={total ? `Cảnh báo: ${total} việc cần xử lý của ${list.length} xe` : 'Không có cảnh báo'} title={total ? `${total} việc cần xử lý` : 'Không có cảnh báo'}>
-        <span aria-hidden="true">🔔</span>
+        <AppIcon name="bell" size={20} />
         {total > 0 && <b className="bell-n">{total > 99 ? '99+' : total}</b>}
       </button>
       {show && (

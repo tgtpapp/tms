@@ -28,6 +28,13 @@ test("worker phải chốt trạng thái run khi workflow kết thúc kể cả 
     "finalize phải CAS và bảo toàn terminal state như Emergency Stop");
   assert.match(finalize, /terminal_state_preserved: true/,
     "finalize phải phản hồi khi trạng thái terminal đã được chốt trước đó");
+  const statusStart = edgeFunction.indexOf('if (action === "status") {');
+  const statusEnd = edgeFunction.indexOf('if (action === "scan") {', statusStart);
+  const status = edgeFunction.slice(statusStart, statusEnd);
+  assert.match(status, /\.in\("status", \["queued", "dispatching", "running"\]\)/,
+    "status poll không được ghi đè terminal state do finalize/Stop đã chốt");
+  assert.match(status, /terminal_state_preserved: true/,
+    "status poll phải đọc lại và bảo toàn terminal state khi thua race");
   const workflow = readFileSync(`${root}.github/workflows/tms-self-heal-worker.yml`, "utf8");
   assert.match(workflow, /name: Report terminal worker status to SA05\s+if: always\(\)/,
     "workflow phải gọi finalize kể cả khi repair job thất bại/hủy");

@@ -1337,13 +1337,13 @@ select throws_ok($test$select public.import_schedule_atomic_auto(
 select throws_ok($test$select public.sync_vexere_day(
   app.local_today() + 3, '{}'::uuid[], '[]'::jsonb,
   jsonb_build_array(jsonb_build_object(
-    'trip_id', (select v from t.ids where k = 'T16'),
+    'trip_id', (select v from t.ids where k = 'T21'),
     'route_id', (select v from t.ids where k = 'R'),
     'direction', 've',
     'vehicle_id', (select v from t.ids where k = 'X1'),
     'driver1', (select v from t.ids where k = 'D1'),
-    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T16')),
-    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T16'))
+    'depart_at', (select depart_at from public.trips where id = (select v from t.ids where k = 'T21')),
+    'arrive_at', (select arrive_at from public.trips where id = (select v from t.ids where k = 'T21'))
   )), '{}'::uuid[]
 )$test$, 'P0002', 'Danh tính chuyến Vexere không khớp tenant/ngày/tuyến/chiều/giờ TMS',
   'Extension sync RPC rejects a trip whose source direction differs from the stored trip');

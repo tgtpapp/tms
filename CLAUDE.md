@@ -682,3 +682,15 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 7. **Báo cáo cuối ngắn gọn:** chỉ tổng kết lỗi gốc, các phần đã sửa, kết quả kiểm thử, commit/push/deploy và trạng thái nghiệm thu; nêu rõ phần chưa làm cùng blocker. Không kể lại quá trình dài, không tuyên bố thành công khi chưa có bằng chứng.
 
 **Ưu tiên áp dụng:** mục này cụ thể hóa yêu cầu làm việc liên tục và chống sửa lắt nhắt; khi có cách hiểu mâu thuẫn về việc có nên dừng giữa chừng, chia nhỏ thành nhiều lượt hoặc gửi giải thích dài, phải ưu tiên mục 23. Không thay thế các cổng an toàn, required checks, bảo vệ dữ liệu và giới hạn quyền tại mục 0 cùng các quy định phát hành liên quan.
+
+
+## 24. GHI NHẬN ĐẦY ĐỦ CHỈ ĐẠO CỦA CHỦ ĐẦU TƯ VÀO TÀI LIỆU DỰ ÁN
+
+1. Khi Chủ đầu tư nêu yêu cầu, quyết định, nguyên tắc, ưu tiên hoặc định hướng có ý nghĩa lâu dài đối với TMS, phải cập nhật nội dung đó vào tài liệu Markdown phù hợp trong repository; không chỉ ghi nhận trong hội thoại.
+2. Chọn đúng tài liệu theo phạm vi: quy tắc làm việc ghi tại `CLAUDE.md`; kiến trúc Super Admin/tenant/AI ghi tại tài liệu kiến trúc tương ứng; nghiệp vụ module ghi tại tài liệu module/nghiệp vụ tương ứng. Tránh tạo file trùng lặp nếu đã có tài liệu chuẩn.
+3. Giữ nguyên ý và mức độ chắc chắn trong phát biểu của Chủ đầu tư. Phân biệt rõ: **đã quyết định**, **định hướng tương lai**, **đề xuất đang xem xét**, và **ý tưởng tham khảo**. Không biến đề xuất của AI thành quyết định của Chủ đầu tư; không tự thêm giả định hoặc mở rộng phạm vi.
+4. Nếu một phát biểu chỉ là trao đổi nhất thời, câu hỏi hoặc ý tưởng chưa được chốt, không ghi thành yêu cầu bắt buộc. Khi chưa rõ việc người dùng muốn chốt hay chỉ tham khảo và sự khác biệt ảnh hưởng đáng kể đến thiết kế, hỏi đúng một câu ngắn để xác nhận.
+5. Sau khi cập nhật, đọc lại phần vừa ghi để xác minh nội dung, đường dẫn và nhánh. Chỉ báo đã ghi vào repository khi GitHub xác nhận commit thành công; không được đánh đồng ghi nhớ hội thoại với cập nhật file trên GitHub.
+6. Khi tiếp tục công việc liên quan, phải tra cứu và tuân thủ các quyết định đã ghi; nếu chỉ đạo mới nhất của Chủ đầu tư thay đổi nội dung cũ, cập nhật tài liệu để phản ánh quyết định mới và giữ lịch sử/ý nghĩa cần thiết.
+
+**Nguyên tắc bắt buộc:** Những nội dung Chủ đầu tư đã nói rõ và chốt cho dự án TMS phải được lưu trong tài liệu dự án phù hợp để các phiên làm việc và AI worker sau này có thể áp dụng nhất quán.

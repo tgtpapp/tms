@@ -489,10 +489,17 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
 
     // Nhánh đang có worker hoạt động (từ display_title "Self-heal <branch> · <run_id>").
     const activeWorkerRuns = await readActiveWorkflowRuns(WORKFLOW);
+    const workerBranchFromTitle = (title: string): string | null =>
+      /^Self-heal (.+) · [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.exec(title)?.[1] ?? null;
     const activeBranchNames = new Set(activeWorkerRuns === null ? [] : activeWorkerRuns
-      .map(workerRun => /^Self-heal (.+) · \d+$/.exec(workerRun.display_title ?? "")?.[1])
+      .map(workerRun => workerBranchFromTitle(workerRun.display_title ?? ""))
       .filter((branch): branch is string => Boolean(branch)));
-    const githubReadable = opencodeRunsReadable && activeWorkerRuns !== null;
+    const workerTitlesReadable = activeWorkerRuns !== null
+      && activeWorkerRuns.every(workerRun => workerBranchFromTitle(workerRun.display_title ?? "") !== null);
+    const activeOpenCodeTitlesReadable = opencodeRuns.every(run => run.status === "completed"
+      || (String(run.display_title ?? "").startsWith(OPENCODE_RUN_TITLE_PREFIX)
+        && /^[1-9][0-9]*$/.test(String(run.display_title ?? "").slice(OPENCODE_RUN_TITLE_PREFIX.length))));
+    const githubReadable = opencodeRunsReadable && workerTitlesReadable && activeOpenCodeTitlesReadable;
     // Never fall back to a blind SQL TTL sweep: queued workflows can wait behind
     // GitHub concurrency groups longer than job timeout. Preserve slots if evidence
     // is incomplete and make the cron tick visibly fail-closed.

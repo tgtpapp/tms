@@ -131,7 +131,10 @@ function parseVexere(txt) {
   const routes = routeNames.length;
   if (routes && !ngay) warn.push("Kh\xF4ng th\u1EA5y ng\xE0y trong n\u1ED9i dung d\xE1n: d\xF9ng ng\xE0y \u0111ang xem.");
   const items = out.map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho, xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai, xacNhanHuy: x.huy }));
-  return { kind: routes ? "vexere" : "", items, warn, routes, routeNames, ngay, nHuy: out.filter((x) => x.huy).length };
+  const nHuy = Object.values(hdr).reduce((sum, value) => sum + value.h, 0);
+  const nHuyVisible = out.filter((x) => x.huy).length;
+  if (nHuy !== nHuyVisible) warn.push(`Vexere báo ${nHuy} chuyến Hủy nhưng chỉ đọc được ${nHuyVisible} dòng Hủy; cần hiển thị đầy đủ hoặc cung cấp mã chuyến để định danh. Dừng đồng bộ, không đoán chuyến.`);
+  return { kind: routes ? "vexere" : "", items, warn, routes, routeNames, ngay, nHuy };
 }
 
 // src/lib/routes.ts

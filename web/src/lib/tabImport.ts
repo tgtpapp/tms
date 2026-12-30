@@ -61,7 +61,7 @@ export const todayVn = () => new Date().toLocaleDateString('sv-SE', { timeZone: 
 
 /**
  * today: ngày cần ghi khi dòng Vexere không có ngày (ngày đang đọc).
- * huyChuyenCon: chỉ áp dụng cho hôm nay/quá khứ; ngày tương lai luôn không hủy chuyến chỉ vì vắng snapshot. Chuyến hiện rõ nhưng thiếu cả xe/lái vẫn xét riêng và chỉ hủy khi chưa có vé, chưa xuất bến.
+ * huyChuyenCon: giữ tương thích cấu hình báo cáo cũ; không dùng việc thiếu dòng trong snapshot làm lệnh hủy. Chỉ chỉ thị trạng thái rõ ràng từ Vexere mới được đổi trạng thái chuyến.
  */
 export async function importNewTrips(text: string, db: TabImportDb, today: string, tuyChon: { huyChuyenCon?: boolean; requireDateMatch?: boolean; verifiedDate?: string } = {}): Promise<TabImportResult> {
   const ngayTuongLai = today > todayVn();
@@ -120,15 +120,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
   const lai1 = (tripId: string) => crew.find((c) => c.trip_id === tripId)?.staff_id ?? null;
   const routeName = (routeId: string, d: Dir) => dirName(routes.find((x) => x.id === routeId), d);
 
-  // Vé hiện hữu được giữ nguyên; dữ liệu lịch VeXeRe vẫn được phép cập nhật chuyến.
-  const coVeCache = new Map<string, boolean>();
-  const coVe = async (tripId: string) => {
-    if (!coVeCache.has(tripId)) {
-      const ve = await db.select<{ status: string }>('seat_inventory', 'status', { trip_id: tripId });
-      coVeCache.set(tripId, ve.some((x) => ['giu', 'dat', 'da_tt', 'cho_xep'].includes(x.status)));
-    }
-    return coVeCache.get(tripId)!;
-  };
+  // Vé/ghế/giao dịch được giữ nguyên; RPC backend chịu trách nhiệm bảo toàn dữ liệu.
 
   // Bước 1: chỉ đồng bộ các tuyến ánh xạ được; tuyến chưa cấu hình không được làm
   // chặn các tuyến hợp lệ khác và tuyệt đối không bị dùng để hủy chuyến TMS.
@@ -169,13 +161,14 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const khongCoLai = !hasDriver && it.xacNhanChuaLai === true;
     const hoanToanChuaPhanCong = khongCoXe && khongCoLai;
     const chiThieuMotPhanCong = khongCoXe !== khongCoLai;
+    const vexereExplicitNoDriver = khongCoLai;
     const cung = (t: Trip) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
     const moMatches = trips.filter((t) => cung(t) && t.status === 'mo');
     const huyMatches = trips.filter((t) => cung(t) && t.status === 'huy');
     if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS có nhiều chuyến trùng giờ; dừng đồng bộ để tránh ghép/hủy nhầm.`);
     const mo = moMatches[0];
     if (mo) {
-      if (hoanToanChuaPhanCong) { explicitUnassigned.add(mo.id); continue; }
+      if (vexereExplicitNoDriver) { explicitUnassigned.add(mo.id); continue; }
       if (chiThieuMotPhanCong) {
         matched.add(mo.id);
         partialUnassignedTrips.add(mo.id);
@@ -188,7 +181,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     }
     const huy = huyMatches[0];
     if (huy) {
-      if (hoanToanChuaPhanCong) continue; // giữ ẩn, không tạo lại khi đồng bộ lặp
+      if (vexereExplicitNoDriver) continue; // Vexere vẫn xác nhận chưa có lái: giữ trạng thái hủy
       if (chiThieuMotPhanCong) {
         partialUnassignedTrips.add(huy.id);
         out.can_sua.push(`${label} (chỉ thiếu xe hoặc lái; giữ trạng thái hủy, không tự mở lại)`);
@@ -348,7 +341,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       if (!route) continue;
       const key = `${route.id}|${route.dir}|${it.gio}`;
       sourceKeys.add(key);
-      if (protectedReopenKeys.has(key) || protectedAssignmentKeys.has(key)) continue;
+      if (protectedAssignmentKeys.has(key)) continue;
       const matches = readBackTrips.filter((t) => t.route_id === route.id
         && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
       if (matches.length !== 1) {
@@ -378,12 +371,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     // "Chuyến thừa" chỉ là lỗi khi đồng bộ đầy đủ cả ngày (hôm nay / quá khứ):
     // VeXeRe là nguồn chuẩn cho toàn bộ ngày đó. Ngày tương lai (khong_huy) cố tình
     // giữ lại các chuyến vắng khỏi snapshot (chưa đăng đủ lịch) nên không đối chiếu mục này.
-    if (huyChuyenCon) {
-      for (const trip of readBackTrips.filter((t) => t.status === 'mo' && !t.departed_at && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
-        const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at)}`;
-        if (!sourceKeys.has(key)) parityErrors.push(`TMS còn chuyến thừa ${hhmm(trip.depart_at)} ${routeName(trip.route_id, trip.direction)}`);
-      }
-    }
+    // Không đánh lỗi hoặc hủy chuyến chỉ vì không xuất hiện trong snapshot; nguồn có thể phân trang/ẩn dòng.
     if (parityErrors.length) out.loi.push(`Đối chiếu lại sau đồng bộ không đạt: ${parityErrors.slice(0, 20).join(' | ')}`);
   } catch (err) {
     out.loi.push(`Không đọc xác minh lại được lịch TMS sau đồng bộ: ${msg(err)}`);

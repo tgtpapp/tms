@@ -571,6 +571,12 @@ select ok(exists (select 1 from public.trip_crew_history
 select ok(exists (select 1 from public.trip_crew_history
   where tenant_id = (select v from t.ids where k = 'A')
     and trip_id = (select v from t.ids where k = 'T20')
+    and role = 'lai_xe_1' and staff_id = (select v from t.ids where k = 'D1')
+    and change_source = 'vexere'),
+  'Lịch sử ghi rõ nguồn thay đổi là Vexere');
+select ok(exists (select 1 from public.trip_crew_history
+  where tenant_id = (select v from t.ids where k = 'A')
+    and trip_id = (select v from t.ids where k = 'T20')
     and role = 'lai_xe_2' and staff_id = (select v from t.ids where k = 'D3')),
   'Lịch sử lái phụ được lưu khi Vexere không còn gửi vai trò này');
 select ok(exists (select 1 from public.trip_crew_history

@@ -50,6 +50,13 @@ interface Trip { id: string; route_id: string; direction: Dir; depart_at: string
 interface Veh { id: string; plate: string }
 interface Staff { id: string; full_name: string; position: string }
 interface Crew { trip_id: string; staff_id: string; role: string }
+
+/** Snapshot Vexere hiện cung cấp tối đa một lái chính; không được giữ lái phụ/phụ xe cũ. */
+export function matchesVexereCrewSnapshot(activeCrew: Pick<Crew, 'staff_id' | 'role'>[], expectedDriverId: string | null): boolean {
+  if (!expectedDriverId) return activeCrew.length === 0;
+  return activeCrew.length === 1 && activeCrew[0]!.staff_id === expectedDriverId
+    && (!activeCrew[0]!.role || activeCrew[0]!.role === 'lai_xe_1');
+}
 interface Opt { id: string; dir: Dir; k: string }
 interface PlanRow { trip_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; label: string; kind: 'hit' | 'mo_lai' | 'them'; overwrite: boolean; unchanged?: boolean }
 
@@ -355,11 +362,7 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       if (!it.bks && trip.vehicle_id !== null) parityErrors.push(`${it.gio} ${it.tuyen}: nguồn không xếp xe nhưng TMS còn xe cũ`);
       if (it.bks && vehicle && trip.vehicle_id !== vehicle.id) parityErrors.push(`${it.gio} ${it.tuyen}: sai xe sau khi ghi`);
       const activeCrew = readBackCrew.filter((x) => x.trip_id === trip.id);
-      const expectedCrew = driver ? activeCrew.length === 1
-        && activeCrew[0]!.staff_id === driver.id
-        && (!activeCrew[0]!.role || activeCrew[0]!.role === 'lai_xe_1')
-        : activeCrew.length === 0;
-      if (!expectedCrew) {
+      if (!matchesVexereCrewSnapshot(activeCrew, driver?.id ?? null)) {
         parityErrors.push(`${it.gio} ${it.tuyen}: tổ lái TMS không khớp chính xác phân công Vexere (kể cả lái phụ/phụ xe cũ)`);
       }
     }

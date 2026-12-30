@@ -916,10 +916,11 @@ jobs:
           for ((round=1; round<=rounds; round++)); do
             now="$(date +%s)"
             remaining=$((deadline - now))
-            if (( remaining < 90 )); then
-              echo "::warning::Đã chạm giới hạn thời gian; dừng an toàn."
+            if (( remaining < 120 )); then
+              echo "::warning::Còn dưới 2 phút; dừng an toàn để không vượt deadline."
               break
             fi
+            rotation_timeout=$(( remaining > 960 ? 900 : remaining - 60 ))
             echo "===== SELF-HEAL ROUND $round/$rounds =====" | tee -a "$RUNNER_TEMP/repair-history.log"
             {
               cat "$RUNNER_TEMP/self-heal-task.md"
@@ -931,7 +932,7 @@ jobs:
               cat "$RUNNER_TEMP/latest-failure.log"
             } > "$RUNNER_TEMP/full-task.md"
             cp "$RUNNER_TEMP/opencode-permissions.json" opencode.json
-            if ! timeout 900s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
+            if ! timeout "${rotation_timeout}s" python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
               echo "OpenCode không tạo được patch mới trong vòng $round." | tee -a "$RUNNER_TEMP/repair-history.log"
               break
             fi
@@ -1182,7 +1183,13 @@ jobs:
               cat "$RUNNER_TEMP/latest-failure.log"
             } > "$RUNNER_TEMP/full-task.md"
             cp "$RUNNER_TEMP/opencode-permissions.json" opencode.json
-            if ! timeout 900s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
+            remaining=$((deadline - $(date +%s)))
+            if (( remaining < 120 )); then
+              echo "::error::Không đủ thời gian chạy rotation; dừng trước khi vượt deadline."
+              exit 1
+            fi
+            rotation_timeout=$(( remaining > 960 ? 900 : remaining - 60 ))
+            if ! timeout "${rotation_timeout}s" python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
               echo "::error::OpenCode không tạo được patch mới từ log CI."
               exit 1
             fi

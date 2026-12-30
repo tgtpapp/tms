@@ -631,3 +631,20 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 7. **Báo cáo cuối ngắn gọn:** chỉ tổng kết lỗi gốc, các phần đã sửa, kết quả kiểm thử, commit/push/deploy và trạng thái nghiệm thu; nêu rõ phần chưa làm cùng blocker. Không kể lại quá trình dài, không tuyên bố thành công khi chưa có bằng chứng.
 
 **Ưu tiên áp dụng:** mục này cụ thể hóa yêu cầu làm việc liên tục và chống sửa lắt nhắt; khi có cách hiểu mâu thuẫn về việc có nên dừng giữa chừng, chia nhỏ thành nhiều lượt hoặc gửi giải thích dài, phải ưu tiên mục 23. Không thay thế các cổng an toàn, required checks, bảo vệ dữ liệu và giới hạn quyền tại mục 0 cùng các quy định phát hành liên quan.
+
+
+## 24. TIÊU CHÍ THIẾT KẾ ICON AI ĐỘC LẬP – CẤM CẮT GHÉP TỪ ẢNH
+
+**Yêu cầu bắt buộc đối với toàn bộ công việc thiết kế, tạo mới, thay thế và tích hợp icon trong TMS:**
+
+1. **Mỗi icon phải được thiết kế riêng như một tác phẩm độc lập bằng AI.** Từng icon (Home, Ticket, Bus, Analytics/Chart, Settings và các icon khác) phải có prompt, bố cục, hình khối, chi tiết, ánh sáng, vật liệu và xử lý hoàn thiện riêng phù hợp với ý nghĩa của icon và phong cách AI được giao.
+2. **Tuyệt đối cấm cắt/crop/tách một phần từ ảnh tổng hợp, bảng preview, screenshot, sprite sheet, ảnh tham chiếu hoặc ảnh chứa nhiều icon rồi đóng gói phần cắt thành icon độc lập.** Cũng cấm dùng CSS/object-position/mask/canvas để giả lập việc tách icon từ ảnh tổng hợp trong runtime.
+3. **Ảnh tham chiếu chỉ dùng để định hướng phong cách**, gồm chất liệu, màu sắc, độ sâu, ánh sáng, độ bóng, mức độ chi tiết và ngôn ngữ tạo hình. Không được lấy pixel, đường nét hoặc hình icon có sẵn trong ảnh tham chiếu để crop, trace, vector hóa, tái dựng máy móc hay biến thể thành icon đầu ra. Kết quả phải là thiết kế mới được tạo độc lập.
+4. **Không được đánh tráo thiết kế AI bằng việc đổi màu hoặc phủ hiệu ứng lên cùng một SVG/hình gốc.** Mỗi phong cách phải thể hiện đúng đặc trưng vật liệu và tạo hình riêng; các icon trong cùng bộ phải đồng bộ phong cách nhưng vẫn có silhouette và chi tiết riêng theo chức năng.
+5. **Tài sản bàn giao:** mỗi icon là một file ảnh riêng (ưu tiên PNG hoặc WebP), nền trong suốt alpha thật, không chữ/nhãn/số/watermark, sắc nét ở kích thước sử dụng nhỏ và có bản nguồn độ phân giải cao. Không dùng URL ảnh bên ngoài làm phụ thuộc runtime. Manifest phải ánh xạ rõ ràng từng mã icon đến đúng file ảnh độc lập trong repository.
+6. **Preview board chỉ là sản phẩm trình bày sau cùng**, được ghép từ các file icon độc lập đã hoàn tất; tuyệt đối không được dùng preview board làm nguồn để tạo ngược lại các icon. Preview không thay thế các file tài sản gốc.
+7. **Kiểm tra nguồn gốc và tính độc lập:** validator phải kiểm tra manifest/file tồn tại, định dạng, kích thước, alpha transparency và ánh xạ không trùng sai; kiểm tra không có sprite/crop/ảnh bảng tham chiếu trong đường dẫn runtime. Việc kiểm tra tự động không đủ để chứng minh chất lượng thẩm mỹ, vì vậy phải xem trực tiếp từng file gốc ở kích thước thực tế và đối chiếu với phong cách đã duyệt.
+8. **Cổng nghiệm thu:** không được đánh dấu hoàn thành, tích hợp hoặc triển khai một bộ icon nếu thiếu bất kỳ icon độc lập nào, dùng ảnh crop/tách từ ảnh tổng hợp, sai phong cách, thiếu alpha thật, mờ/vỡ ở kích thước nhỏ hoặc không đúng chức năng. Khi người dùng yêu cầu xem trước từng bộ, chỉ trình bày preview ghép từ các file độc lập của bộ đó và chờ duyệt trước khi chuyển sang bộ tiếp theo.
+9. **Không được tuyên bố “AI đã thiết kế riêng” nếu thực tế chỉ crop, trace, recolor, dựng lại bằng SVG chung hoặc tạo ảnh tổng hợp rồi tách ra.** Báo cáo phải nêu đúng nguồn tạo tài sản và bằng chứng file gốc.
+
+**Quy tắc ưu tiên:** Nếu bất kỳ code, script, workflow, tài liệu hoặc quy trình icon hiện tại nào cho phép crop/tách từ ảnh tổng hợp để tạo icon runtime, phải loại bỏ hoặc chặn cách làm đó. Quy định này áp dụng cho mọi AI/agent/worker và mọi bộ icon của TMS, không chỉ PR đang xử lý.

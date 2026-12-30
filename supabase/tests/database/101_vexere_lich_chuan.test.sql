@@ -997,16 +997,16 @@ select lives_ok(format(
     'trip_id', (select v from t.ids where k = 'T6'),
     'vehicle_id', null,
     'driver1', null,
-    'depart_at', '2026-12-05T05:00:00+07:00',
-    'arrive_at', '2026-12-05T07:00:00+07:00'
+    'depart_at', '2026-12-05T09:00:00+07:00',
+    'arrive_at', '2026-12-05T11:00:00+07:00'
   )),
   '{}'::uuid[]
 ), 'Vexere đổi giờ kế hoạch của chuyến đã xuất bến có vé');
 reset role;
 select is((select depart_at from public.trips where id = (select v from t.ids where k = 'T6')),
-  '2026-12-05T05:00:00+07:00'::timestamptz, 'Giờ khởi hành kế hoạch khớp Vexere');
+  '2026-12-05T09:00:00+07:00'::timestamptz, 'Giờ khởi hành kế hoạch khớp Vexere');
 select is((select arrive_at from public.trips where id = (select v from t.ids where k = 'T6')),
-  '2026-12-05T07:00:00+07:00'::timestamptz, 'Giờ đến kế hoạch giữ đúng thời lượng chuyến');
+  '2026-12-05T11:00:00+07:00'::timestamptz, 'Giờ đến kế hoạch giữ đúng thời lượng chuyến');
 select is((select departed_at from public.trips where id = (select v from t.ids where k = 'T6')),
   (select departed_at from t.departure_before where trip_id = (select v from t.ids where k = 'T6')),
   'Đổi giờ kế hoạch không ghi đè thời điểm xuất bến thực tế');

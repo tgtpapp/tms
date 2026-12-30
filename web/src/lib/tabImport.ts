@@ -324,10 +324,11 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
       depart_at = sourceDepart.toISOString();
       arrive_at = new Date(sourceDepart.getTime() + durationMs).toISOString();
     }
+    const overwrite = r.veh !== r.trip.vehicle_id || r.drv !== lai1(r.trip.id);
     plan.push({ trip_id: r.trip.id, vehicle_id: r.veh, driver1: r.drv,
       ...(depart_at && arrive_at ? { depart_at, arrive_at } : {}),
       cancel_after_assignment: true,
-      label: r.label, kind: 'hit', overwrite: false, unchanged: !timeChanged, timeChanged });
+      label: r.label, kind: 'hit', overwrite, unchanged: !overwrite && !timeChanged, timeChanged });
   }
   const rows = plan;
   const cancelIds = missing.map((t) => t.id);

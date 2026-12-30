@@ -165,9 +165,6 @@ export async function importNewTrips(text: string, db: TabImportDb, today: strin
     const e = findEmp(it.lai);
     if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
     if (it.lai && !e) throw new Error(`${label}: lái xe ${it.lai} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
-    const khongCoXe = !hasVehicle && it.xacNhanChuaXe === true;
-    const khongCoLai = !hasDriver && it.xacNhanChuaLai === true;
-    const vexereExplicitUnassigned = khongCoXe || khongCoLai;
     if (mo) {
       matched.add(mo.id);
       hits.push({ trip: mo, veh: v?.id ?? null, drv: e?.id ?? null, label });

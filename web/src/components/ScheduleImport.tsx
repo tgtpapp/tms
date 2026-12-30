@@ -369,6 +369,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     if (!sel.length) { toast('error', 'Chưa chọn dòng nào để áp dụng'); return false; }
 
     let up = 0, nw = 0, warnN = 0, del = 0, back = 0;
+    const conflictWarnings: string[] = [];
     const plan: { trip_id: string; route_id: string; vehicle_id: string | null; driver1: string | null; depart_at?: string; arrive_at?: string; cancel_after_assignment?: boolean; expected_departed_at?: string | null; label: string }[] = [];
     const newRoutes: { id: string; code: string; name: string }[] = [];
     const newVehicles: { id: string; plate: string; vehicle_type_id: string }[] = [];
@@ -485,15 +486,45 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           // Không chỉ tin phản hồi RPC: đọc lại chuyến và tổ lái để xác nhận dữ liệu thực sự đã lưu.
           const ids = plan.map((p) => p.trip_id);
           if (ids.length) {
-            const [savedTrips, savedCrew] = await Promise.all([
-              supabase.from('trips').select('id, vehicle_id, status, depart_at, arrive_at, departed_at').in('id', ids),
-              supabase.from('trip_crew').select('trip_id, staff_id, role, active').in('trip_id', ids).eq('active', true).eq('role', 'lai_xe_1'),
-            ]);
-            if (savedTrips.error || savedCrew.error) {
-              throw new Error('RPC đã trả kết quả nhưng không đọc xác nhận được lịch sau khi ghi: ' + ((savedTrips.error ?? savedCrew.error)?.message ?? 'lỗi đọc dữ liệu'));
-            }
+            const savedTrips = await supabase.from('trips')
+              .select('id, route_id, direction, service_date, vehicle_id, status, depart_at, arrive_at, departed_at')
+              .eq('service_date', day);
+            if (savedTrips.error) throw new Error('RPC đã trả kết quả nhưng không đọc được lịch trong ngày: ' + savedTrips.error.message);
+            const savedTripIds = (savedTrips.data ?? []).map((t) => t.id);
+            const savedCrew = await supabase.from('trip_crew')
+              .select('trip_id, staff_id, role, active')
+              .in('trip_id', savedTripIds.length ? savedTripIds : ids)
+              .eq('role', 'lai_xe_1');
+            if (savedCrew.error) throw new Error('RPC đã trả kết quả nhưng không đọc được tổ lái sau khi ghi: ' + savedCrew.error.message);
             const tripById = new Map((savedTrips.data ?? []).map((t) => [t.id, t]));
-            const driverByTrip = new Map((savedCrew.data ?? []).map((c) => [c.trip_id, c.staff_id]));
+            const driverByTrip = new Map((savedCrew.data ?? []).filter((c) => c.active).map((c) => [c.trip_id, c.staff_id]));
+            const touchedIds = new Set([...plan.map((p) => p.trip_id), ...newTrips.map((t) => t.id)]);
+            const activeDriverByTrip = driverByTrip;
+            const allSavedTrips = savedTrips.data ?? [];
+            for (let i = 0; i < allSavedTrips.length; i++) {
+              const a = allSavedTrips[i]!;
+              if (a.status !== 'mo') continue;
+              const aStart = Date.parse(a.depart_at), aEnd = Date.parse(a.arrive_at);
+              if (!Number.isFinite(aStart) || !Number.isFinite(aEnd) || aEnd <= aStart) continue;
+              for (let j = i + 1; j < allSavedTrips.length; j++) {
+                const b = allSavedTrips[j]!;
+                if (b.status !== 'mo' || (!touchedIds.has(a.id) && !touchedIds.has(b.id))) continue;
+                const bStart = Date.parse(b.depart_at), bEnd = Date.parse(b.arrive_at);
+                if (!Number.isFinite(bStart) || !Number.isFinite(bEnd) || bEnd <= bStart || aStart >= bEnd || bStart >= aEnd) continue;
+                const aLabel = `${hhmm(a.depart_at)} ${dirName(base.routes.find((x) => x.id === a.route_id), a.direction)}`;
+                const bLabel = `${hhmm(b.depart_at)} ${dirName(base.routes.find((x) => x.id === b.route_id), b.direction)}`;
+                if (a.vehicle_id && a.vehicle_id === b.vehicle_id) {
+                  const plate = base.vehicles.find((v) => v.id === a.vehicle_id)?.plate ?? a.vehicle_id;
+                  conflictWarnings.push(`Xe ${plate} trùng giờ giữa ${aLabel} và ${bLabel}; lịch Vexere đã được áp dụng, không tự đổi chuyến khác.`);
+                }
+                const aDriver = activeDriverByTrip.get(a.id), bDriver = activeDriverByTrip.get(b.id);
+                if (aDriver && aDriver === bDriver) {
+                  const name = base.staff.find((s) => s.id === aDriver)?.full_name ?? aDriver;
+                  conflictWarnings.push(`Lái xe ${name} trùng giờ giữa ${aLabel} và ${bLabel}; lịch Vexere đã được áp dụng, cần điều hành xử lý.`);
+                }
+              }
+            }
+            warnN += conflictWarnings.length;
             for (const p of plan) {
               const actual = tripById.get(p.trip_id);
               const expectedStatus = p.cancel_after_assignment ? 'huy' : 'mo';
@@ -526,7 +557,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
           // Xóa snapshot cũ trong modal để người dùng không nhầm dữ liệu trước khi ghi với dữ liệu hiện tại.
           setP(null);
           setSrc('');
-          setMsg({ ok: 'Đã ghi và đọc xác nhận lại dữ liệu từ TMS. Có thể dán lịch mới để đối chiếu tiếp.', warn: [] });
+          setMsg({ ok: 'Đã ghi và đọc xác nhận lại dữ liệu từ TMS. Có thể dán lịch mới để đối chiếu tiếp.', warn: conflictWarnings.slice(0, 10) });
         }
       } catch (e) { assignmentUnconfirmed = true; errs.push(errMsg(e)); }
     }

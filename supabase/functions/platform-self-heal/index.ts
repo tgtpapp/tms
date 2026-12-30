@@ -1671,6 +1671,17 @@ async function handleRequest(req: Request) {
     if (!oidcToken || !await isTrustedSelfHealWorkerRun(oidcToken, workerRunId)) {
       return json(401, { error: "GitHub Actions OIDC identity/run_id không hợp lệ; từ chối finalize worker." });
     }
+    const githubRunResponse = await ghFetch(`https://api.github.com/repos/${REPO}/actions/runs/${workerRunId}`, { headers: ghHeaders });
+    if (!githubRunResponse.ok) return json(502, { error: "Không xác minh được GitHub worker run trước khi finalize." });
+    const githubRun = await githubRunResponse.json() as {
+      path?: string; event?: string; head_branch?: string; display_title?: string;
+    };
+    if (githubRun.path !== `.github/workflows/${WORKFLOW}`
+      || githubRun.event !== "workflow_dispatch"
+      || githubRun.head_branch !== "main"
+      || !String(githubRun.display_title ?? "").endsWith(` · ${runId}`)) {
+      return json(403, { error: "GitHub worker run không khớp workflow/run_id được yêu cầu; từ chối finalize." });
+    }
     const { data: finalized, error: finalizeError } = await service.from("platform_self_heal_runs")
       .update({ status: workerResult })
       .eq("id", runId).in("status", ["queued", "dispatching", "running"])

@@ -1014,5 +1014,35 @@ select is((select count(*)::int from public.seat_inventory
            where trip_id = (select v from t.ids where k = 'T6') and status = 'giu' and seat_label = 'A1'),
   1, 'Đổi giờ không xóa vé giữ chỗ hoặc đổi nhãn ghế');
 
+-- ---------------------------------------------------------------- 16) Dòng Hủy tường minh vẫn cập nhật lịch Vexere trước khi soft-cancel cùng transaction.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select lives_ok(format(
+  'select public.sync_vexere_day(%L::date, %L::uuid[], %L::jsonb, %L::jsonb, %L::uuid[])',
+  (select service_date from public.trips where id = (select v from t.ids where k = 'T6')),
+  '{}'::uuid[],
+  '[]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', (select v from t.ids where k = 'T6'),
+    'vehicle_id', null,
+    'driver1', null,
+    'depart_at', '2026-12-05T10:00:00+07:00',
+    'arrive_at', '2026-12-05T12:00:00+07:00',
+    'cancel_after_assignment', true
+  )),
+  array[(select v from t.ids where k = 'T6')]::uuid[]
+), 'Vexere cập nhật giờ kế hoạch rồi Hủy mềm chuyến trong cùng transaction');
+reset role;
+select is((select status from public.trips where id = (select v from t.ids where k = 'T6')),
+  'huy'::text, 'Trạng thái chuyến theo đúng lệnh Hủy tường minh');
+select is((select depart_at from public.trips where id = (select v from t.ids where k = 'T6')),
+  '2026-12-05T10:00:00+07:00'::timestamptz, 'Giờ kế hoạch từ dòng Hủy được cập nhật trước khi soft-cancel');
+select is((select departed_at from public.trips where id = (select v from t.ids where k = 'T6')),
+  (select departed_at from t.departure_before where trip_id = (select v from t.ids where k = 'T6')),
+  'Soft-cancel không ghi đè lịch sử xuất bến thực tế');
+select is((select count(*)::int from public.seat_inventory
+           where trip_id = (select v from t.ids where k = 'T6') and status = 'giu' and seat_label = 'A1'),
+  1, 'Soft-cancel không xóa vé giữ chỗ hoặc đổi nhãn ghế');
+
 select * from finish();
 rollback;

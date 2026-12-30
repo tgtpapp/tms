@@ -504,7 +504,7 @@ function summarizeImport(r) {
   if (r.bo_sung) parts.push(`\u0111i\u1EC1n xe / l\xE1i cho ${r.bo_sung} chuy\u1EBFn ch\u01B0a x\u1EBFp`);
   if (r.cap_nhat) parts.push(`c\u1EADp nh\u1EADt xe / l\xE1i theo Vexere cho ${r.cap_nhat} chuy\u1EBFn`);
   if (r.huy.length) parts.push(`h\u1EE7y m\u1EC1m v\xE0 \u1EA9n ${r.huy.length} chuy\u1EBFn thi\u1EBFu xe/l\xE1i ho\u1EB7c kh\xF4ng c\xF2n tr\xEAn Vexere; v\xE9 v\xE0 d\u1EEF li\u1EC7u giao d\u1ECBch v\u1EABn \u0111\u01B0\u1EE3c gi\u1EEF: ${r.huy.slice(0, 5).join("; ")}`);
-  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuy\u1EBFn c\xF3 v\xE9 n\xEAn kh\xF4ng t\u1EF1 h\u1EE7y/kh\xF4i ph\u1EE5c, gi\u1EEF nguy\xEAn: ${r.giu_ve.slice(0, 5).join("; ")}`);
+  if (r.giu_ve.length) parts.push(`${r.giu_ve.length} chuyến được giữ nguyên do snapshot không có chỉ thị trạng thái Hủy tường minh: ${r.giu_ve.slice(0, 5).join("; ")}`);
   if (r.can_sua.length) parts.push(`${r.can_sua.length} chuy\u1EBFn c\u1EA7n s\u1EEDa tay (ch\u01B0a thay \u0111\u1ED5i): ${r.can_sua.slice(0, 5).join("; ")}`);
   if (r.canh_bao.length) parts.push(`CẢNH BÁO vận hành (lịch Vexere đã được áp dụng): ${r.canh_bao.slice(0, 5).join('; ')}`);
   if (r.khong_khop.length) parts.push(`${r.khong_khop.length} d\xF2ng kh\xF4ng kh\u1EDBp trong app: ${r.khong_khop.slice(0, 5).join("; ")}`);

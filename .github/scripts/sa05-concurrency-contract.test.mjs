@@ -36,7 +36,9 @@ test("Emergency Stop không xác nhận dừng chỉ vì GitHub nhận lệnh ca
   const start = edgeFunction.indexOf('if (action === "stop") {');
   const end = edgeFunction.indexOf('if (action === "stop_status")', start);
   const block = edgeFunction.slice(start, end);
-  assert.match(block, /stillActive = afterCancel[\\s\\S]*?\.map\(\(item\) => item\.id\)/,
+  assert.ok(block.includes("stillActive = afterCancel"),
+    "phải dùng danh sách đọc lại sau khi gửi lệnh cancel");
+  assert.ok(block.includes(".map((item) => item.id)"),
     "mọi run còn active sau lệnh cancel phải vẫn được báo là còn chạy");
   assert.ok(!block.includes("!cancelledRunIds.includes(id)"),
     "không được loại run đang active chỉ vì lệnh cancel đã được chấp nhận");

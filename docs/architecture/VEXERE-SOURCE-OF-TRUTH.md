@@ -13,7 +13,7 @@
 - "Chưa xếp xe" / "Chưa xếp lái" là trạng thái phân công, không phải Hủy: gỡ đúng trường xe/lái thiếu, giữ chuyến hoạt động. Chỉ trạng thái **Hủy** tường minh mới hủy chuyến; dòng vắng snapshot hoặc ô trống không xác nhận không được suy diễn.
 - Hủy/mở lại là cập nhật trạng thái chuyến, không xóa bản ghi.
 - Không ghép theo giờ gần nhất. Nếu không có ID chuyến ổn định và bộ khóa không xác định duy nhất, BLOCKED dòng mơ hồ, không đoán.
-- Xung đột sơ đồ ghế khi đổi xe có vé phải giữ nguyên vé/ghế; nếu không thể thỏa cả hai, BLOCKED rõ lý do thay vì âm thầm bỏ qua hoặc làm hỏng vé.
+- Xung đột định danh, phân công hoặc sơ đồ ghế làm không thể bảo toàn vé/ghế phải BLOCKED và rollback toàn bộ đồng bộ của ngày/tenant; không ghi một phần, không ghép gần nhất và không âm thầm bỏ qua.
 - Đồng bộ cần idempotent, có audit, nguyên tử theo ngày/tenant và bảo đảm tenant isolation.
 
 ## Kiểm thử nghiệm thu bắt buộc

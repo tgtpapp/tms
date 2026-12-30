@@ -83,7 +83,7 @@ function makeDb({ trips, crew = [], tickets = {}, failImportSchedule = false, ro
           if (row.depart_at) trip.depart_at = row.depart_at;
           if (row.arrive_at) trip.arrive_at = row.arrive_at;
           for (let i = crew.length - 1; i >= 0; i--) if (crew[i].trip_id === row.trip_id) crew.splice(i, 1);
-          if (row.driver1) crew.push({ trip_id: row.trip_id, staff_id: row.driver1 });
+          if (row.driver1) crew.push({ trip_id: row.trip_id, staff_id: row.driver1, active: true });
           assignment_results.push({ trip_id: row.trip_id, ok: true });
         }
         const cancelledIds = [...args.p_cancel_ids];

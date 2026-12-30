@@ -182,7 +182,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     db.select("vehicles", "id, plate", { is_active: true }),
     db.select("staff_members", "id, full_name, position", { is_active: true })
   ]);
-  const crew = await db.select("trip_crew", "trip_id, staff_id", { role: "lai_xe_1", active: true });
+  const crew = await db.select("trip_crew", "trip_id, staff_id", { role: "lai_xe_1" });
   const opts = routes.flatMap((r) => ["di", "ve"].map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
   const findRoute = (t) => {
     const found = opts.filter((o) => o.k === routeKey(t));
@@ -251,8 +251,8 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     const e = findEmp(it.lai);
     if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
     if (it.lai && !e) throw new Error(`${label}: lái xe ${it.lai} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
-    const sameAssignment = trips.filter((t) => t.status === "mo" && t.route_id === route.id && t.direction === route.dir && !matched.has(t.id) && !!v && !!e && t.vehicle_id === v.id && lai1(t.id) === e.id);
-    const assignmentMatches = sameAssignment.length ? sameAssignment : trips.filter((t) => t.status === "mo" && t.route_id === route.id && t.direction === route.dir && !matched.has(t.id) && ((!!v && t.vehicle_id === v.id) || (!!e && lai1(t.id) === e.id)));
+    const sameAssignment = trips.filter((t) => (t.status === "mo" || t.status === "huy") && t.route_id === route.id && t.direction === route.dir && !matched.has(t.id) && !!v && !!e && t.vehicle_id === v.id && lai1(t.id) === e.id);
+    const assignmentMatches = sameAssignment.length ? sameAssignment : trips.filter((t) => (t.status === "mo" || t.status === "huy") && t.route_id === route.id && t.direction === route.dir && !matched.has(t.id) && ((!!v && t.vehicle_id === v.id) || (!!e && lai1(t.id) === e.id)));
     if (mo) {
       if (sameAssignment.some((t) => t.id !== mo.id)) throw new Error(`${label}: giờ khớp một chuyến nhưng xe/lái lại khớp chuyến khác; định danh mơ hồ, dừng toàn bộ ngày.`);
       matched.add(mo.id);
@@ -260,7 +260,8 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       continue;
     }
     if (huyMatches[0]) {
-      if (assignmentMatches.length) throw new Error(`${label}: có chuyến Hủy đúng giờ và chuyến đang chạy khớp xe/lái; không thể xác định duy nhất.`);
+      if (assignmentMatches.some((t) => t.id !== huyMatches[0].id)) throw new Error(`${label}: có chuyến Hủy đúng giờ và chuyến khác khớp xe/lái; không thể xác định duy nhất.`);
+      matched.add(huyMatches[0].id);
       reopens.push({ trip: huyMatches[0], veh: v?.id ?? null, drv: e?.id ?? null, time: it.gio, label });
       continue;
     }
@@ -268,14 +269,15 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     if (assignmentMatches.length === 1) {
       const trip = assignmentMatches[0];
       matched.add(trip.id);
-      hits.push({ trip, veh: v?.id ?? null, drv: e?.id ?? null, time: it.gio, label });
+      if (trip.status === "huy") reopens.push({ trip, veh: v?.id ?? null, drv: e?.id ?? null, time: it.gio, label });
+      else hits.push({ trip, veh: v?.id ?? null, drv: e?.id ?? null, time: it.gio, label });
       continue;
     }
     adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
   }
   const nhom = /* @__PURE__ */ new Map();
   for (const t of trips) {
-    if (t.status !== "mo" || matched.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
+    if ((t.status !== "mo" && t.status !== "huy") || matched.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
     const k = `${t.route_id}|${t.direction}`;
     const g = nhom.get(k) ?? { trips: [], adds: [] };
     g.trips.push(t);
@@ -317,7 +319,19 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   }
   const reopenIds = reopenEligible.map((r) => r.trip.id);
   for (const r of reopenEligible) {
-    plan.push({ trip_id: r.trip.id, vehicle_id: r.veh, driver1: r.drv, label: r.label, kind: "mo_lai", overwrite: false });
+    const timeChanged = hhmm(r.trip.depart_at) !== r.time;
+    let depart_at, arrive_at;
+    if (timeChanged) {
+      const sourceDepart = new Date(`${ngay}T${r.time}:00+07:00`);
+      const durationMs = Date.parse(r.trip.arrive_at) - Date.parse(r.trip.depart_at);
+      if (!Number.isFinite(sourceDepart.getTime()) || !Number.isFinite(durationMs) || durationMs <= 0) {
+        throw new Error(`${r.label}: không xác định được thời lượng chuyến đã hủy để mở lại an toàn; dừng toàn bộ ngày.`);
+      }
+      depart_at = sourceDepart.toISOString();
+      arrive_at = new Date(sourceDepart.getTime() + durationMs).toISOString();
+    }
+    plan.push({ trip_id: r.trip.id, vehicle_id: r.veh, driver1: r.drv, ...(depart_at && arrive_at ? { depart_at, arrive_at } : {}),
+      label: r.label, kind: "mo_lai", overwrite: false, timeChanged });
   }
   const addPayload = adds.map((a) => ({
     route_id: a.route.id,
@@ -349,8 +363,8 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       if (!assigned.ok) throw new Error(`RPC tr\u1EA3 v\u1EC1 d\xF2ng x\u1EBFp xe/l\xE1i l\u1ED7i: ${assigned.error ?? assigned.trip_id}`);
       const p = rows.find((a) => a.trip_id === assigned.trip_id);
       const planRow = plan.find((a) => a.trip_id === assigned.trip_id);
+      if (planRow?.timeChanged) out.doi_gio++;
       if (p?.kind === "hit" && planRow) {
-        if (planRow.timeChanged) out.doi_gio++;
         if (planRow.overwrite) out.cap_nhat++;
         else if (!planRow.unchanged && !planRow.timeChanged) out.bo_sung++;
       }

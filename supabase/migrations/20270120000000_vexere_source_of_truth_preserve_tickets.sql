@@ -21,6 +21,8 @@ declare
   v_tid uuid := app.current_tenant_id();
   v_unlock_ids uuid[] := '{}'::uuid[];
 begin
+  perform set_config('app.vexere_auto_apply',
+    case when lower(coalesce(p_src, '')) like '%vexere%' then 'on' else 'off' end, true);
   if v_tid is null or not app.can_issue_order() then
     raise exception 'Không có quyền đồng bộ lịch' using errcode = '42501';
   end if;
@@ -152,6 +154,7 @@ begin
   where tenant_id = v_tid and id = any(v_unlock_ids)
     and departed_at is not null;
 
+  perform set_config('app.vexere_auto_apply', 'off', true);
   return v_result;
 end;
 $$;
@@ -178,6 +181,93 @@ $$;
 revoke execute on function app.guard_vexere_auto_assignment() from public, anon, authenticated;
 
 -- Keep seat-layout validation inclusive of tickets awaiting seat assignment.
+-- Vexere is the authoritative schedule source. When the atomic Vexere RPC is active,
+-- persist its vehicle/driver assignment even if it conflicts with another trip.
+-- The caller surfaces the conflict as an operational warning; never mutate the other trip.
+-- Non-Vexere schedule imports retain the existing overlap guard.
+create or replace function app.vexere_import_assignment_conflict_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_conflict_trip_id uuid;
+  v_conflict_route_name text;
+  v_conflict_depart_at timestamptz;
+  v_conflict_arrive_at timestamptz;
+begin
+  if current_setting('app.vexere_auto_apply', true) = 'on' then
+    return new;
+  end if;
+
+  if current_setting('app.nhap_lich', true) is distinct from 'on' then
+    return new;
+  end if;
+
+  if tg_table_name = 'trips' then
+    if new.vehicle_id is not null then
+      select t.id, coalesce(r.name, '(không rõ tuyến)'), t.depart_at, t.arrive_at
+        into v_conflict_trip_id, v_conflict_route_name, v_conflict_depart_at, v_conflict_arrive_at
+      from public.trips t
+      left join public.routes r on r.tenant_id = t.tenant_id and r.id = t.route_id
+      where t.tenant_id = new.tenant_id
+        and t.id <> new.id
+        and t.status = 'mo'
+        and t.departed_at is null
+        and t.vehicle_id = new.vehicle_id
+        and tstzrange(t.depart_at, t.arrive_at, '[)')
+            && tstzrange(new.depart_at, new.arrive_at, '[)')
+      order by t.depart_at, t.id
+      limit 1;
+
+      if found then
+        raise exception 'Xe bị trùng giờ với chuyến % (%): %–%',
+          v_conflict_trip_id,
+          v_conflict_route_name,
+          to_char(v_conflict_depart_at at time zone 'Asia/Ho_Chi_Minh', 'DD/MM HH24:MI'),
+          to_char(v_conflict_arrive_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI')
+          using errcode = '23514';
+      end if;
+    end if;
+    return new;
+  end if;
+
+  if tg_table_name = 'trip_crew' then
+    if new.active
+       and new.role = 'lai_xe_1'
+       and new.staff_id is not null
+       and new.during is not null then
+      select c.trip_id, coalesce(r.name, '(không rõ tuyến)'), t.depart_at, t.arrive_at
+        into v_conflict_trip_id, v_conflict_route_name, v_conflict_depart_at, v_conflict_arrive_at
+      from public.trip_crew c
+      join public.trips t on t.tenant_id = c.tenant_id and t.id = c.trip_id
+      left join public.routes r on r.tenant_id = t.tenant_id and r.id = t.route_id
+      where c.tenant_id = new.tenant_id
+        and c.trip_id <> new.trip_id
+        and c.staff_id = new.staff_id
+        and c.role = 'lai_xe_1'
+        and c.active
+        and c.during && new.during
+      order by t.depart_at, c.trip_id
+      limit 1;
+
+      if found then
+        raise exception 'Lái xe bị trùng giờ với chuyến % (%): %–%',
+          v_conflict_trip_id,
+          v_conflict_route_name,
+          to_char(v_conflict_depart_at at time zone 'Asia/Ho_Chi_Minh', 'DD/MM HH24:MI'),
+          to_char(v_conflict_arrive_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI')
+          using errcode = '23514';
+      end if;
+    end if;
+    return new;
+  end if;
+
+  return new;
+end;
+$;
+
 create or replace function app.check_trip_type_change()
 returns trigger
 language plpgsql
@@ -245,6 +335,7 @@ declare
   v_trip_id uuid;
   v_unlock_ids uuid[] := '{}'::uuid[];
 begin
+  perform set_config('app.vexere_auto_apply', 'on', true);
   if v_tid is null or not app.can_issue_order() then
     raise exception 'Không có quyền đồng bộ lịch' using errcode = '42501';
   end if;
@@ -482,6 +573,7 @@ begin
   where tenant_id = v_tid and id = any(v_unlock_ids)
     and departed_at is not null;
 
+  perform set_config('app.vexere_auto_apply', 'off', true);
   return jsonb_build_object(
     'service_date', p_service_date,
     'created_trip_ids', to_jsonb(v_created),

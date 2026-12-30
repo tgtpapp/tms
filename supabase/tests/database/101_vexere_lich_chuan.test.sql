@@ -1196,6 +1196,9 @@ select lives_ok($test$select public.import_schedule_atomic_auto(
 )$test$, 'Vexere tạo chuyến mới dù xe và lái đều trống');
 select is((select status from public.trips where id = '88888888-8888-8888-8888-888888888882'::uuid),
   'mo', 'Chuyến mới thiếu xe/lái qua auto RPC vẫn giữ trạng thái mở');
+select is((select to_char(depart_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI') from public.trips
+  where id = '88888888-8888-8888-8888-888888888882'::uuid),
+  '21:30', 'Chuyến mới lưu đúng giờ nguồn Vexere');
 select is((select vehicle_id from public.trips where id = '88888888-8888-8888-8888-888888888882'::uuid),
   null::uuid, 'Chuyến mới thiếu xe giữ NULL nguồn');
 select is((select count(*)::int from public.trip_crew

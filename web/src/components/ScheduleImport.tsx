@@ -209,7 +209,9 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       else if (inactiveRoutes.has(routeKey(it.tuyen))) r.st = 'Tuyến đã ngừng hoạt động; không tự tạo tuyến trùng';
       else if (!route) r.st = 'Không xác định được tuyến';
       else if (!it.gio) r.st = 'Không đọc được giờ';
-      else if (tripAmbiguous) r.st = 'TMS có nhiều chuyến (đang mở/đã hủy) trùng ngày/tuyến/chiều/giờ; không tự chọn chuyến';
+      else if (tripAmbiguous) { r.blocked = true; r.st = timeIdentityAmbiguous
+        ? 'BLOCKED: giờ Vexere đổi nhưng xe/lái khớp nhiều chuyến hoặc xung đột với dòng khác; cần mã chuyến ổn định, không ghép gần nhất'
+        : 'BLOCKED: TMS có nhiều chuyến (đang mở/đã hủy) trùng ngày/tuyến/chiều/giờ; không tự chọn chuyến'; }
       else if (vehicleAmbiguous) r.st = `Biển số ${it.bks} khớp nhiều xe; cần chuẩn hóa danh mục xe`;
       else if (vehicleInactive) r.st = `Xe ${it.bks} đã ngừng hoạt động; không tự tạo hồ sơ trùng`;
       else if (driverAmbiguous) r.st = `Tên lái xe ${it.lai} khớp nhiều hồ sơ; cần chọn đúng nhân sự`;

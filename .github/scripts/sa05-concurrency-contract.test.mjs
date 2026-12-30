@@ -188,10 +188,10 @@ test("module task status refresh phải CAS để Emergency Stop không bị pol
   const start = edgeFunction.indexOf("async function refreshModuleTaskStatus(");
   const end = edgeFunction.indexOf("async function handleRequest", start);
   const refresh = edgeFunction.slice(start, end);
-  assert.match(refresh, /\\.in\\("status", \\["queued", "dispatching", "running", "success"\\]\\)/,
+  assert.ok(refresh.includes('.in("status", ["queued", "dispatching", "running", "success"])'),
     "mọi status refresh phải chỉ ghi khi run còn ở trạng thái được phép");
-  assert.match(refresh, /terminal_state_preserved: true/,
+  assert.ok(refresh.includes("terminal_state_preserved: true"),
     "khi CAS thua race phải đọc và trả terminal state hiện tại");
-  assert.equal((refresh.match(/persistModuleTaskStatus\\(/g) ?? []).length, 6,
+  assert.equal(refresh.split("persistModuleTaskStatus(").length - 1, 6,
     "mọi nhánh cập nhật module task phải đi qua helper CAS");
 });

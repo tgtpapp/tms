@@ -108,3 +108,12 @@ The codebase already contains ten named style IDs and an SVG material renderer. 
 - Branch comparison: 23 commits ahead of `main`, 0 behind. No merge or deployment performed.
 - Validation status: source-level checks are strengthened, but a CI run for the latest commit has not yet been observed. Do not mark the work PASS until the project checks/build complete.
 - Remaining production-grade asset work: independent transparent 1024×1024 PNG masters and per-size raster QA have not been generated or verified. The current output is original vector artwork rendered at runtime, not a completed PNG asset library.
+
+
+## Follow-up checkpoint — 2026-12-30 (continued)
+
+- Audited the live semantic maps directly: 66 Material Symbols aliases, all 66 have AI artwork mappings, and all 66 mapped glyph names resolve to defined vector shapes. The artwork catalog currently contains 77 standalone vector glyphs (11 additional reusable shapes beyond the mapped set).
+- Refined the flagship `ai-iridescent-titanium` face and sidewall gradients: graphite titanium → cyan → electric blue → violet → restrained magenta. Removed the gold/yellow stop from this pack to avoid a rainbow-fill appearance. The separate Holographic pack retains its more spectral treatment.
+- All ten pack IDs still map one-to-one to ten distinct material renderer modes.
+- CI limitation: the repository CI workflow runs on `main`, PRs, releases, or manual dispatch; feature-branch pushes alone do not start it. No workflow-dispatch action is available in this session, and no PR was opened (per project instruction). Therefore build/typecheck/unit test status remains unverified here.
+- No account preference, production runtime, `main`, merge, PR, or deployment was changed.

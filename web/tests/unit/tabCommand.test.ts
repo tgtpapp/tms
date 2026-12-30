@@ -56,9 +56,10 @@ test('lỗi ở chế độ nhiều ngày cũng phải đứng đầu và không
   assert.match(text, /Lỗi: Không xác nhận được kết quả đồng bộ/);
 });
 
-test('ngày tương lai giữ chuyến vắng khỏi snapshot không được báo là lỗi', () => {
+test('mọi ngày đều không suy diễn Hủy từ chuyến vắng khỏi snapshot', () => {
   const text = tabCmdResultText(ketQua({ khong_huy: true, moi: 1 }));
   assert.match(text, /^Lịch ngày/);
-  assert.match(text, /không tự hủy các chuyến chỉ vì vắng khỏi snapshot/);
+  assert.match(text, /không tự hủy chuyến chỉ vì vắng khỏi snapshot/);
+  assert.match(text, /Chỉ trạng thái Hủy tường minh từ Vexere/);
   assert.doesNotMatch(text, /Lỗi:/);
 });

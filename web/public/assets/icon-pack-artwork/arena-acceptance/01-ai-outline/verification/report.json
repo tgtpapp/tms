@@ -1,0 +1,218 @@
+{
+  "pack": "01-ai-outline",
+  "generatedBy": "Arena image generation tool (model name not exposed by the tool)",
+  "method": "one generation call per icon, reference image passed for style lock; background removed by flood-fill + global white keying (no redraw)",
+  "count": 5,
+  "items": [
+    {
+      "name": "home",
+      "file": "home.png",
+      "raw": "raw/home-ai-raw.png",
+      "width": 1024,
+      "height": 1024,
+      "colorType": 6,
+      "colorTypeName": "RGBA",
+      "bitDepth": 8,
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "strokePxModal": 41,
+      "strokePctModal": 5.04,
+      "strokePx": 44.6,
+      "strokePct": 5.48,
+      "bbox": {
+        "x": 169,
+        "y": 105,
+        "w": 686,
+        "h": 814
+      },
+      "fillOfCanvas": 79.5,
+      "centerOffset": {
+        "x": 0,
+        "y": 0
+      },
+      "inkPct": 12.9,
+      "meanColor": "#2c5af5",
+      "bytes": 431439,
+      "sha256": "4d613ff93dedce4aeb0d00aa492031bef6cc5692ac99c067c0842808647cae49"
+    },
+    {
+      "name": "ticket",
+      "file": "ticket.png",
+      "raw": "raw/ticket-ai-raw.png",
+      "width": 1024,
+      "height": 1024,
+      "colorType": 6,
+      "colorTypeName": "RGBA",
+      "bitDepth": 8,
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "strokePxModal": 44,
+      "strokePctModal": 5.43,
+      "strokePx": 38.6,
+      "strokePct": 4.76,
+      "bbox": {
+        "x": 107,
+        "y": 115,
+        "w": 810,
+        "h": 794
+      },
+      "fillOfCanvas": 79.1,
+      "centerOffset": {
+        "x": 0,
+        "y": 0
+      },
+      "inkPct": 9,
+      "meanColor": "#2156eb",
+      "bytes": 185480,
+      "sha256": "1194d9a0eb846c74131f3fd4638b20edce1e9dc0bddaca2d8184556204c8ebd0"
+    },
+    {
+      "name": "bus",
+      "file": "bus.png",
+      "raw": "raw/bus-ai-raw.png",
+      "width": 1024,
+      "height": 1024,
+      "colorType": 6,
+      "colorTypeName": "RGBA",
+      "bitDepth": 8,
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "strokePxModal": 25,
+      "strokePctModal": 3.08,
+      "strokePx": 26.1,
+      "strokePct": 3.21,
+      "bbox": {
+        "x": 106,
+        "y": 138,
+        "w": 812,
+        "h": 748
+      },
+      "fillOfCanvas": 79.3,
+      "centerOffset": {
+        "x": 0,
+        "y": 0
+      },
+      "inkPct": 15.7,
+      "meanColor": "#2d5af9",
+      "bytes": 482082,
+      "sha256": "3b9003f38a37cd416223a6336f38fc9df417a95091bcb8c1e202f612a054d3ad"
+    },
+    {
+      "name": "analytics",
+      "file": "analytics.png",
+      "raw": "raw/analytics-ai-raw.png",
+      "width": 1024,
+      "height": 1024,
+      "colorType": 6,
+      "colorTypeName": "RGBA",
+      "bitDepth": 8,
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "strokePxModal": 24,
+      "strokePctModal": 2.96,
+      "strokePx": 25.6,
+      "strokePct": 3.15,
+      "bbox": {
+        "x": 106,
+        "y": 106,
+        "w": 812,
+        "h": 812
+      },
+      "fillOfCanvas": 79.3,
+      "centerOffset": {
+        "x": 0,
+        "y": 0
+      },
+      "inkPct": 10.3,
+      "meanColor": "#2b58fc",
+      "bytes": 339835,
+      "sha256": "d7d75cce935cb667fb7f01116786835dc4d74b02375cb44b1e77a02922218aa2"
+    },
+    {
+      "name": "settings",
+      "file": "settings.png",
+      "raw": "raw/settings-ai-raw.png",
+      "width": 1024,
+      "height": 1024,
+      "colorType": 6,
+      "colorTypeName": "RGBA",
+      "bitDepth": 8,
+      "corners": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "strokePxModal": 24,
+      "strokePctModal": 2.95,
+      "strokePx": 26.2,
+      "strokePct": 3.23,
+      "bbox": {
+        "x": 106,
+        "y": 106,
+        "w": 812,
+        "h": 813
+      },
+      "fillOfCanvas": 79.4,
+      "centerOffset": {
+        "x": 0,
+        "y": 0.5
+      },
+      "inkPct": 9.1,
+      "meanColor": "#3059f1",
+      "bytes": 228336,
+      "sha256": "897dcc0cd57b7ed60dce41033a81bfec6e1d382562ab4ccc549e0c218f6b363d"
+    }
+  ],
+  "consistency": {
+    "strokeModalPx": [
+      41,
+      44,
+      25,
+      24,
+      24
+    ],
+    "strokePctMin": 3.15,
+    "strokePctMax": 5.48,
+    "strokeSpreadRatio": 1.74,
+    "meanColor": [
+      "#2c5af5",
+      "#2156eb",
+      "#2d5af9",
+      "#2b58fc",
+      "#3059f1"
+    ],
+    "fillOfCanvas": [
+      79.5,
+      79.1,
+      79.3,
+      79.3,
+      79.4
+    ]
+  },
+  "checks": {
+    "allSize1024": true,
+    "allPngRGBA": true,
+    "allCornersTransparent": true,
+    "allCenteredWithin8px": true,
+    "allFilledBand75to85": true,
+    "strokeWeightSpreadUnder1_15": false,
+    "uniqueFiles": true
+  }
+}

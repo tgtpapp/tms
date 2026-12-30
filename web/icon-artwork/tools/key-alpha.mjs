@@ -35,8 +35,9 @@ const isLight = (i) => {
   return min >= 255 - tol * 3 && Math.max(r, g, b) - min <= tol;
 };
 
-// 1) flood fill nền
+// 1) nền: flood fill từ biên + (tuỳ chọn) mọi vùng trắng bị bao kín bên trong
 const bg = new Uint8Array(W * H);
+const globalWhite = opts.global === true; // icon outline: lòng hình phải rỗng hoàn toàn
 const queue = [];
 const push = (x, y) => {
   const p = y * W + x;
@@ -54,6 +55,11 @@ while (queue.length) {
   if (x < W - 1) push(x + 1, y);
   if (y > 0) push(x, y - 1);
   if (y < H - 1) push(x, y + 1);
+}
+
+if (globalWhite) {
+  // Mọi pixel "gần trắng" đều là nền — kể cả vùng bị đường viền bao kín.
+  for (let p = 0; p < W * H; p++) if (isLight(p * 4)) bg[p] = 1;
 }
 
 // 2) alpha: nền = 0; viền tiếp giáp nền = suy từ độ sáng; còn lại = 255

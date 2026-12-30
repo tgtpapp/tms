@@ -55,7 +55,7 @@ insert into t.ids select 'R', id from public.routes where code = 'HN-VT';
 -- Hai chuyến trong ngày: 06:00 và 16:00
 -- (dòng 'Chủ B' đã được tách xuống phần cách ly nhà xe)
 select lives_ok($$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '06:00', null) $$, 'Chuyến 06:00');
-select lives_ok($ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '16:00', null) $, 'Chuyến 16:00');
+select lives_ok($test$ select public.add_extra_trip((select v from t.ids where k = 'R'), 'di', app.local_today() + 3, '16:00', null) $test$, 'Chuyến 16:00');
 reset role;
 
 -- Give the G29 test vehicle a real sellable seat; the test must not bypass

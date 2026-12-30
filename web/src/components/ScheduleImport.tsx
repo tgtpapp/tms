@@ -561,12 +561,11 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     return errs.length === 0 || assignmentUnconfirmed || writeCommitted;
   }
 
-  // Chỉ tự ghi những chuyến đã khớp duy nhất với chuyến TMS và xe/lái xe đều nhận diện được.
-  // Chuyến mới, dòng hủy, thiếu dữ liệu hoặc xung đột vẫn để người dùng xem xét.
+  // Auto-apply các dòng có danh tính chuyến/tuyến xác định duy nhất trong snapshot đúng ngày.
+  // Xe/lái trống, chuyến mới, hủy/mở lại, vé/hàng và lịch sử xuất bến không phải lý do chặn nguồn.
   useEffect(() => {
     if (!autoApplyEnabled || !P || !base || src !== 'lịch Vexere' || tripLoading || loadError || busy || P.warn.length || !isSafeAutoApplyDate(P.ngay, day)) return;
-    // Auto-apply tuyệt đối không chạm chuyến có vé/hàng hoặc đã có lịch sử xuất bến,
-    // kể cả khi có cờ mở khóa chỉnh sửa; các dòng này vẫn hiện để người dùng kiểm tra tay.
+    // Vé/ghế/phiếu gửi/lịch sử được bảo toàn; xung đột chỉ tạo cảnh báo, không chặn auto-apply.
     const matched = rows.filter((r) => isSafeAutoApplyRow(r, busyTrips));
     setAutoApplyEnabled(false);
     if (!matched.length) return;

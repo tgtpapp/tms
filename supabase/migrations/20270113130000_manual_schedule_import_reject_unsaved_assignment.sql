@@ -46,13 +46,14 @@ begin
   end if;
   perform set_config('app.nhap_lich', 'on', true);
   -- giữ lịch cũ để trả lại nếu dòng nào không xếp được
-  create temp table if not exists nhap_lich_cu (trip_id uuid, vehicle_id uuid, d1 uuid, d2 uuid, px uuid) on commit drop;
+  create temp table if not exists nhap_lich_cu (trip_id uuid, vehicle_id uuid, d1 uuid, d2 uuid, px uuid, depart_at timestamptz, arrive_at timestamptz) on commit drop;
   delete from nhap_lich_cu where true;   -- PostgREST bật safeupdate: DELETE phải có WHERE
-  insert into nhap_lich_cu
+  insert into nhap_lich_cu (trip_id, vehicle_id, d1, d2, px, depart_at, arrive_at)
   select t.id, t.vehicle_id,
          (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_1' and c.active),
          (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'lai_xe_2' and c.active),
-         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'phu_xe' and c.active)
+         (select staff_id from public.trip_crew c where c.tenant_id = v_tid and c.trip_id = t.id and c.role = 'phu_xe' and c.active),
+         t.depart_at, t.arrive_at
   from public.trips t where t.tenant_id = v_tid and t.id = any(v_ids);
   -- Giải phóng xe của các chuyến trong lô để hoán đổi nguồn không tạo xung đột giả.
   -- Chỉ gỡ lái chính nếu snapshot thực sự thay đổi người lái; không xóa dòng lịch sử.
@@ -120,7 +121,16 @@ begin
                'error', case when sqlerrm ~ 'no_overlap|chồng giờ' then 'xe hoặc lái xe trùng giờ với chuyến khác' else sqlerrm end));
       -- trả lại lịch cũ của chuyến này (nếu được)
       begin
-        update public.trips set vehicle_id = v_old.vehicle_id where tenant_id = v_tid and id = x.trip_id;
+        update public.trips
+           set vehicle_id = v_old.vehicle_id,
+               depart_at = v_old.depart_at,
+               arrive_at = v_old.arrive_at
+         where tenant_id = v_tid and id = x.trip_id;
+        -- A failed row must restore the complete pre-import schedule, including
+        -- the time range of every still-active crew role, not only the primary driver.
+        update public.trip_crew
+           set during = tstzrange(v_old.depart_at, v_old.arrive_at, '[)')
+         where tenant_id = v_tid and trip_id = x.trip_id and active;
         insert into public.trip_crew (tenant_id, trip_id, role, staff_id, during, active)
         select v_tid, t.id, 'lai_xe_1', v_old.d1, tstzrange(t.depart_at, t.arrive_at), true from public.trips t
         where v_old.d1 is not null and t.tenant_id = v_tid and t.id = x.trip_id

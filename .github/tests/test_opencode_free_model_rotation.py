@@ -20,7 +20,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
     def test_only_explicit_zero_retention_no_training_models_are_allowed(self):
         models = MODULE.FREE_MODEL_PRIORITY
         self.assertEqual(len(models), 2)
-        self.assertEqual(len(set(models)), 10)
+        self.assertEqual(len(set(models)), 2)
         self.assertEqual(models[0], "opencode/deepseek-v4.1-flash-free")
         self.assertEqual(models[1], "opencode/hy4-flash-free")
         self.assertNotIn("opencode/subq-savant-1.4-free", models)

@@ -72,7 +72,7 @@ function render(pack,glyph){const [c0,c1,c2,accent]=pack[1].map(hex);const mode=
     a=mode==='glass'?218:mode==='liquid'?226:255;
     if(inStroke(body,x,y,12*SCALE)){col=mix(col,c2,.5);a=255;}
   } else if(side){col=mix(c2,[15,28,52],.22);a=255;}
-  else if(shadow){const d=Math.hypot((x-(WORK_SIZE*.5+38*SCALE))/SIZE,(y-(WORK_SIZE*.5+54*SCALE))/SIZE);a=Math.round(50*Math.max(0,1-d*3));col=[25,50,90];}
+  else if(shadow){const d=Math.hypot((x-(WORK_SIZE*.5+38*SCALE))/SIZE,(y-(WORK_SIZE*.5+54*SCALE))/WORK_SIZE);a=Math.round(50*Math.max(0,1-d*3));col=[25,50,90];}
   {for(const d of shape.details){let hit=false;if(d.type==='poly')hit=d.fill?inside(d.p,x,y):inStroke(d.p,x,y,7*SCALE);else if(d.type==='line')hit=lineHit(d.p,x,y,8*SCALE);else if(d.type==='circle'){const dist=Math.hypot(x-WORK_SIZE*d.cx,y-WORK_SIZE*d.cy);hit=d.fill?dist<WORK_SIZE*d.r:Math.abs(dist-WORK_SIZE*d.r)<8*SCALE;}else if(d.type==='star'){const pts=[];for(let i=0;i<10;i++){const an=-Math.PI/2+i*Math.PI/5,r=SIZE*d.r*(i%2?.45:1);pts.push([SIZE*d.cx+Math.cos(an)*r,SIZE*d.cy+Math.sin(an)*r]);}hit=inside(pts,x,y);}
     if(hit){col=d.fill?[Math.max(0,c2[0]*.72),Math.max(0,c2[1]*.72),Math.max(0,c2[2]*.72)]:mix([255,255,255],c2,.42);a=255;}}
   }

@@ -43,3 +43,13 @@ Cập nhật vòng sửa này gắn 50 tile (10 pack × 5 glyph cốt lõi) từ
 
 ## Đồng bộ nhánh
 Nhánh nghiệm thu được đồng bộ trên commit main mới nhất trước khi chạy lại CI. Việc đồng bộ nhánh không thay thế kiểm tra trực quan artwork gốc và không tự động áp dụng bộ icon cho tài khoản.
+
+## Automated PNG artwork generation — 2026-12-31
+
+- Added a dependency-free Node raster generator at `web/scripts/generate-ai-icon-pngs.mjs`.
+- The generator authors five semantic master silhouettes independently (home, ticket with center star, front-facing passenger bus, rising chart, center-aperture gear) and renders each separately in all ten approved material styles.
+- Output target: `web/public/assets/ai-icon-packs/<pack>/<glyph>.png`; 50 independent 1024×1024 RGBA PNGs, no sprite sheets, no board crops, no SVG runtime asset for these five core glyphs.
+- Tenant and Super Admin build scripts now generate the PNG assets before Vite builds; the icon checker validates all 50 expected files, dimensions, PNG signature and RGBA color type.
+- `PreviewIcon` now uses the standalone PNG assets for the five core glyphs. Other mapped semantic glyphs retain their current dedicated vector material renderer until their own independent raster masters are authored.
+- Local generator verification: 50/50 files generated; all 50 are 1024×1024 RGBA, non-empty alpha bounds, transparent top-left canvas pixel, and 50 distinct file hashes.
+- Not yet accepted for production: latest GitHub Actions checks, actual deployed build, visual QA at 24–128px on light/dark backgrounds and desktop/tablet/mobile remain outstanding. Do not merge or deploy until these checks pass.

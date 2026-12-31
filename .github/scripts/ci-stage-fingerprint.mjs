@@ -20,9 +20,9 @@ const scopes = {
   'admin-build': ['web/src/', 'web/public/', 'web/.env', 'web/admin.html', 'web/vite.config.', 'web/tsconfig', 'web/postcss.config.', 'web/tailwind.config.'],
   'vexere-regression': ['extension/vexere-tab-reader/', 'web/e2e/vexere-', 'web/tests/unit/vexere', 'web/src/lib/vexere', 'web/src/lib/tabImport', 'web/src/components/Vexere', 'web/playwright.vexere.config.ts', 'web/scripts/build-extension.mjs', 'web/scripts/build-extension-zip.mjs'],
   'shared-database': ['supabase/migrations/', 'supabase/tests/database/', 'supabase/tests/integration/', 'supabase/config.toml', 'supabase/seed.sql', '.github/scripts/supabase-start.sh', '.github/scripts/test-env/', '.github/scripts/ci-stage-fingerprint.mjs'],
-  'admin-e2e': ['web/e2e/admin/', 'web/playwright.admin.config.ts', 'web/src/', 'web/vite.config.', 'web/tsconfig'],
+  'admin-e2e': ['web/e2e/admin/', 'web/playwright.admin.config.ts', 'web/src/', 'web/public/', 'web/.env', 'web/admin.html', 'web/vite.config.', 'web/tsconfig', 'web/postcss.config.', 'web/tailwind.config.'],
   'shared-core': ['web/src/', 'web/tests/unit/', 'supabase/tests/unit/', 'supabase/functions/', '.github/tests/'],
-  'tenant-e2e': ['web/src/', 'web/e2e/', 'web/playwright.config.ts', 'supabase/migrations/', 'supabase/tests/database/', 'supabase/functions/', 'supabase/config.toml', '.github/scripts/test-env/', '.github/scripts/list-module-e2e.mjs'],
+  'tenant-e2e': ['web/src/', 'web/public/', 'web/.env', 'web/index.html', 'web/e2e/', 'web/playwright.config.ts', 'web/vite.config.', 'web/tsconfig', 'web/postcss.config.', 'web/tailwind.config.', 'supabase/migrations/', 'supabase/tests/database/', 'supabase/functions/', 'supabase/config.toml', '.github/scripts/test-env/', '.github/scripts/list-module-e2e.mjs'],
 };
 if (!Object.hasOwn(scopes, stage)) {
   console.error(`Usage: node ci-stage-fingerprint.mjs ${Object.keys(scopes).join('|')}`);

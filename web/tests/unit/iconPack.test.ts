@@ -57,10 +57,10 @@ test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện kh
 
 
 test('icon pack: giữ Material Symbols làm mặc định và đủ 10 bộ preview theo đúng thứ tự', () => {
-  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ['ai-outline', 'ai-solid', 'ai-3d-realistic', 'ai-glassy-pastel', 'ai-chrome-3d', 'ai-holographic', 'ai-liquid-glass', 'ai-sculpted-ceramic', 'ai-iridescent-titanium', 'ai-soft-clay-3d']);
+  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ['ai-3d-realistic', 'ai-glassy-pastel', 'ai-holographic', 'ai-liquid-glass', 'ai-solid', 'ai-outline', 'ai-soft-clay-3d', 'ai-sculpted-ceramic', 'ai-chrome-3d', 'ai-iridescent-titanium']);
   assert.equal(ICON_PACK_DEF, 'material-rounded');
   assert.equal(ICON_PACKS.length, 10);
-  assert.equal(ICON_PACKS[0]!.name, '01 · AI Outline');
+  assert.equal(ICON_PACKS[0]!.name, '01 · Modern 3D');
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const legacyPacks = ['outline', 'solid', 'rounded', 'colored', 'ai-neural', 'glassy'];
   const values = new Map<string, string>(legacyPacks.map((pack) => [`tms_icon_pack_${pack}-user`, pack] as const));

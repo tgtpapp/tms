@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { ICON_ARTWORK_GALLERY, PACK, PreviewIcon } from './IconPackArtwork';
 import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, loadIconPackForAccount, saveIconPackForAccount, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
 
-const ITEMS = [{id:'chart',label:'Dashboard'},{id:'bus',label:'Xe khách'},{id:'ticket',label:'Vé'},{id:'camera',label:'Camera'},{id:'settings',label:'Cài đặt'}];
+const ITEMS = [{id:'home',label:'Trang chủ'},{id:'ticket',label:'Vé'},{id:'bus',label:'Xe khách'},{id:'chart',label:'Thống kê'},{id:'settings',label:'Cài đặt'}];
 export function IconPackSettings({ userId }: { userId: string | null }) {
   const [current, setCurrent] = useState<IconPackId>(() => getIconPack(userId));
   const [selected, setSelected] = useState<IconPackId>(() => getIconPack(userId));

@@ -150,7 +150,7 @@ for (const path of expectedPaths) {
     const raw = inflateSync(Buffer.concat(idat));
     const rowBytes = 1 + 1024 * 4;
     if (raw.length !== rowBytes * 1024) { errors.push(`Unexpected decoded RGBA byte length: ${path}`); continue; }
-    let visible = 0, transparent = 0, edgeVisible = false;
+    let visible = 0, transparent = 0, partialAlpha = 0, edgeVisible = false;
     for (let y = 0; y < 1024; y++) {
       const row = y * rowBytes;
       if (raw[row] !== 0) { errors.push(`Unsupported/corrupt PNG row filter: ${path}`); break; }
@@ -158,10 +158,11 @@ for (const path of expectedPaths) {
         const alpha = raw[row + 1 + x * 4 + 3];
         if (alpha) visible++;
         else transparent++;
+        if (alpha > 0 && alpha < 255) partialAlpha++;
         if ((x === 0 || y === 0 || x === 1023 || y === 1023) && alpha) edgeVisible = true;
       }
     }
-    if (!visible || !transparent || edgeVisible) errors.push(`Artwork must contain visible pixels and genuine transparent background with clear outer edges: ${path}`);
+    if (!visible || !transparent || edgeVisible || partialAlpha === 0 || transparent < 1024 * 1024 * 0.08) errors.push(`Artwork must contain visible pixels, antialiased partial alpha, at least 8% transparent canvas, and clear outer edges: ${path}`);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     if (digestOwners.has(sha256)) errors.push(`Duplicate PNG artwork: ${path} duplicates ${digestOwners.get(sha256)}`);
     else digestOwners.set(sha256, path);

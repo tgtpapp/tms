@@ -21,7 +21,8 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
         models = MODULE.FREE_MODEL_PRIORITY
         self.assertEqual(len(models), 10)
         self.assertEqual(len(set(models)), 10)
-        self.assertEqual(models[0], "opencode/deepseek-v4.1-flash-free")
+        self.assertEqual(models[0], "opencode/muse-ember-1.1-free")
+        self.assertEqual(models[1], "opencode/deepseek-v4.1-flash-free")
         self.assertNotIn("opencode/subq-savant-1.4-free", models)
         self.assertNotIn("opencode/jev-1.13-free", models)
         self.assertTrue(all(model.startswith("opencode/") for model in models))

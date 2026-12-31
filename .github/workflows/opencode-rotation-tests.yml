@@ -1,0 +1,34 @@
+name: OpenCode Free Rotation Tests
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/opencode_free_model_rotation.py"
+      - ".github/tests/test_opencode_free_model_rotation.py"
+      - ".github/workflows/opencode-free-smoke.yml"
+      - ".github/workflows/opencode-rotation-tests.yml"
+  push:
+    branches: ["**"]
+    paths:
+      - ".github/scripts/opencode_free_model_rotation.py"
+      - ".github/tests/test_opencode_free_model_rotation.py"
+      - ".github/workflows/opencode-free-smoke.yml"
+      - ".github/workflows/opencode-rotation-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Rotation unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run rotation regression tests
+        run: python -m unittest discover -s .github/tests -p "test_opencode_free_model_rotation.py" -v

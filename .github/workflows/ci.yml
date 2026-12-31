@@ -178,6 +178,14 @@ jobs:
           echo "shared_integration=$shared_integration" >> "$GITHUB_OUTPUT"
           echo "shared_ci=$shared_ci" >> "$GITHUB_OUTPUT"
           echo "icon_assets=$icon_assets" >> "$GITHUB_OUTPUT"
+          # Icon artwork is consumed by both tenant and Super Admin builds.
+          # Force both app builds for icon-only changes without opening module matrices.
+          if [ "$icon_assets" = "true" ]; then
+            tenant=true
+            admin=true
+            echo "tenant=true" >> "$GITHUB_OUTPUT"
+            echo "admin=true" >> "$GITHUB_OUTPUT"
+          fi
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
           echo "auth_e2e=$auth_e2e" >> "$GITHUB_OUTPUT"
           echo "Classification: $classification"

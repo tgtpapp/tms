@@ -158,6 +158,8 @@ jobs:
           printf '%s\n' "$scopes" | grep -qx 'shared-edge' && shared_integration=true || true
           printf '%s\n' "$scopes" | grep -qx 'shared-ci' && shared_ci=true || true
           printf '%s\n' "$scopes" | grep -qx 'icon-artwork' && icon_assets=true || true
+          # Icon-only PRs validate app builds and icon assets; do not expand unrelated shared/M01/E2E regression.
+          if [ "$icon_assets" = "true" ]; then shared_ci=false; fi
           # Không ép mọi push main thành full regression: dùng đúng diff + ownership map.
           # Chỉ Shared Core/CI/DB/Edge hoặc unknown mới mở rộng toàn ma trận.
           e2e_specs="$(node .github/scripts/list-module-e2e.mjs "$modules")"

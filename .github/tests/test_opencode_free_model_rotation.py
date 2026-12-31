@@ -275,16 +275,18 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 return processes[len(calls) - 1]
 
             # Model 1 leaves a partial patch. Model 2 exits 0 but changes nothing.
-            # Only model 3 changes the workspace and may be reported as winner.
-            fingerprints = ["base", "partial", "partial", "partial", "completed"]
+            # With only privacy-approved models, rotation must stop rather than
+            # attributing the stale partial patch to a model that did not create it.
+            fingerprints = ["base", "partial", "partial", "partial"]
             with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
                 with unittest.mock.patch.object(
                     MODULE, "_workspace_fingerprint", side_effect=fingerprints
                 ):
                     with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
-                        self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
-            self.assertEqual(len(calls), 3)
-            self.assertIn(MODULE.FREE_MODEL_PRIORITY[2], calls[2])
+                        with self.assertRaisesRegex(RuntimeError, "không tạo được"):
+                            MODULE.run_rotation(task, popen=fake_popen)
+            self.assertEqual(len(calls), 2)
+            self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
 
     def test_ignores_workflow_scratch_files_when_detecting_patch(self):
         from types import SimpleNamespace

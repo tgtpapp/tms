@@ -10,20 +10,21 @@ import time
 from pathlib import Path
 from typing import Callable
 
-# OpenCode Console free catalog. Keep this list coding-chat models only.
+# Fail-closed privacy allowlist for tasks that may contain proprietary TMS source.
+# Only models whose current OpenCode Console privacy documentation explicitly
+# states BOTH zero retention and no model training are eligible for source code.
+# Re-check this upstream policy before adding any model:
+# https://opencode.ai/docs/console/models/#privacy
+PRIVACY_POLICY_ALLOWLIST = frozenset({
+    "opencode/deepseek-v4.1-flash-free",
+    "opencode/hy4-flash-free",
+})
 FREE_MODEL_PRIORITY = (
     "opencode/deepseek-v4.1-flash-free",
-    "opencode/mimo-v2.6-flash-free",
     "opencode/hy4-flash-free",
-    "opencode/nemotron-3.5-lightning-free",
-    "opencode/big-pickle",
-    "opencode/tidepool-alpha-free",
-    "opencode/flint-v1.1-free",
-    "opencode/iceman-free",
-    "opencode/muse-ember-1.1-free",
-    "opencode/subq-savant-1.4-free",
-    "opencode/nemotron-3.5-super-vl-free",
 )
+if not FREE_MODEL_PRIORITY or not set(FREE_MODEL_PRIORITY).issubset(PRIVACY_POLICY_ALLOWLIST):
+    raise RuntimeError("Free model rotation contains a model without explicit zero-retention/no-training approval.")
 DEFAULT_MODEL_TIMEOUT_SECONDS = 150
 IGNORED_UNTRACKED = {
     "opencode.json", "agent-instructions.md", "task-context.md",
@@ -90,19 +91,28 @@ def _is_non_retryable_provider_error(output: str) -> bool:
 def _safe_cli_output(output: str) -> str:
     output = re.sub(r"(?i)(authorization:\s*(?:bearer|basic)\s+)\S+", r"\1[REDACTED]", output)
     output = re.sub(r"(?i)((?:token|password|secret|api[_-]?key)\s*[=:]\s*)[^\s,;]+", r"\1[REDACTED]", output)
+    output = re.sub(r"oc_sk_[A-Za-z0-9_-]{16,}", "[REDACTED_OPENCODE_KEY]", output)
     output = re.sub(r"gh[pousr]_[A-Za-z0-9_]{20,}", "[REDACTED_GITHUB_TOKEN]", output)
     output = re.sub(r"sb_secret_[A-Za-z0-9_-]{10,}", "[REDACTED_SUPABASE_SECRET]", output)
     output = re.sub(r"sk-[A-Za-z0-9_-]{20,}", "[REDACTED_API_KEY]", output)
     output = re.sub(r"AIza[0-9A-Za-z_-]{30,}", "[REDACTED_GEMINI_KEY]", output)
     return output[-12000:]
 
-def _write_summary(attempts: list[dict[str, object]], winner: str | None) -> None:
+def _write_summary(
+    attempts: list[dict[str, object]],
+    winner: str | None,
+    require_changes: bool = True,
+) -> None:
     target = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
     if not target:
         return
+    if require_changes:
+        outcome = f"Model tạo thay đổi mới: {winner}" if winner else "Không có model được xác minh tạo patch mới"
+    else:
+        outcome = f"Model hoàn thành smoke test chỉ đọc: {winner}" if winner else "Không có model hoàn thành smoke test chỉ đọc"
     lines = [
         "## OpenCode Free Model Rotation", "",
-        f"**Model tạo thay đổi mới:** {winner or 'Không có model được xác minh tạo patch mới'}", "",
+        f"**Kết quả:** {outcome}", "",
         "| Ưu tiên | Model | Kết quả | Thời gian (giây) |",
         "|---:|---|---|---:|",
     ]
@@ -166,8 +176,8 @@ def run_rotation(task_file: Path, agent: str = "build",
                  model_timeout_seconds: int = DEFAULT_MODEL_TIMEOUT_SECONDS,
                  popen: Callable = subprocess.Popen,
                  require_changes: bool = True) -> int:
-    if not os.environ.get("TMS_OPENCODE_TOKEN", "").strip():
-        raise RuntimeError("Thiếu TMS_OPENCODE_TOKEN; không chuyển sang provider trả phí.")
+    if not (os.environ.get("OPENCODE_API_KEY", "").strip() or os.environ.get("TMS_OPENCODE_TOKEN", "").strip()):
+        raise RuntimeError("Thiếu OPENCODE_API_KEY hoặc TMS_OPENCODE_TOKEN; không chuyển sang provider trả phí.")
     if not task_file.is_file():
         raise FileNotFoundError(f"Không tìm thấy task file: {task_file}")
     if model_timeout_seconds < 30:
@@ -194,7 +204,7 @@ def run_rotation(task_file: Path, agent: str = "build",
             process = popen(
                 ["opencode", "run", "--standalone", "--agent", agent,
                  "--model", model, "--format", "json", task],
-                env={key: os.environ[key] for key in ("PATH", "HOME", "TMS_OPENCODE_TOKEN", "CI", "TERM", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "NO_COLOR") if key in os.environ}, start_new_session=True,
+                env={key: os.environ[key] for key in ("PATH", "HOME", "OPENCODE_API_KEY", "TMS_OPENCODE_TOKEN", "CI", "TERM", "TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "NO_COLOR") if key in os.environ}, start_new_session=True,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
             )
             output, _ = process.communicate(timeout=model_timeout_seconds)
@@ -208,7 +218,7 @@ def run_rotation(task_file: Path, agent: str = "build",
                     "priority": index, "model": model,
                     "result": "Dừng: lỗi xác thực/cấu hình", "elapsed": elapsed,
                 })
-                _write_summary(attempts, None)
+                _write_summary(attempts, None, require_changes)
                 raise NonRetryableProviderError(
                     "OpenCode gặp lỗi xác thực/quyền/cấu hình; dừng xoay model để không che lỗi gốc."
                 )
@@ -229,11 +239,12 @@ def run_rotation(task_file: Path, agent: str = "build",
                 )
                 if created_new_patch:
                     attempt["result"] = "Tạo thay đổi mới"
-                    print(
-                        f"[OpenCode rotation] {model} tạo thay đổi mới sau {elapsed:.1f}s.",
-                        flush=True,
-                    )
-                    _write_summary(attempts, model)
+                    if require_changes:
+                        message = f"{model} tạo thay đổi mới sau {elapsed:.1f}s."
+                    else:
+                        message = f"{model} hoàn thành smoke test chỉ đọc sau {elapsed:.1f}s."
+                    print(f"[OpenCode rotation] {message}", flush=True)
+                    _write_summary(attempts, model, require_changes)
                     return 0
                 attempt["result"] = "Không tạo thay đổi mới"
             else:
@@ -263,7 +274,7 @@ def run_rotation(task_file: Path, agent: str = "build",
                 "priority": index, "model": model,
                 "result": f"Dừng: {type(error).__name__}", "elapsed": elapsed,
             })
-            _write_summary(attempts, None)
+            _write_summary(attempts, None, require_changes)
             raise RuntimeError(
                 f"Không khởi chạy được OpenCode CLI ({type(error).__name__}); không xoay model."
             ) from error
@@ -279,7 +290,7 @@ def run_rotation(task_file: Path, agent: str = "build",
                 flush=True,
             )
 
-    _write_summary(attempts, None)
+    _write_summary(attempts, None, require_changes)
     if no_route_failures == len(attempts) and no_route_failures > 0:
         raise RuntimeError(
             f"BLOCKED_NO_ROUTE: cả {no_route_failures} lượt model đều không có route khả dụng. "
@@ -289,6 +300,14 @@ def run_rotation(task_file: Path, agent: str = "build",
         raise QuotaExhaustedError(
             f"BLOCKED_QUOTA: cả {quota_failures} lượt model miễn phí đều bị giới hạn quota/rate limit. "
             "Dừng giao việc; không chuyển sang model trả phí."
+        )
+    provider_blocked = quota_failures + no_route_failures
+    if provider_blocked == len(attempts) and provider_blocked > 0:
+        raise RuntimeError(
+            f"BLOCKED_PROVIDER_LIMIT: {quota_failures} model bị quota/rate limit, "
+            f"{no_route_failures} model không có route khả dụng. "
+            "Danh mục miễn phí hiện không có model khả dụng để chạy; "
+            "không chuyển sang provider hoặc model trả phí."
         )
     raise RuntimeError(
         f"Cả {len(FREE_MODEL_PRIORITY)} model OpenCode miễn phí đều không tạo được "

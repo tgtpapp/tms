@@ -821,6 +821,7 @@ jobs:
           rules=[
             (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+',r'\1[REDACTED]'),
             (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+',r'\1[REDACTED]'),
+            (r'oc_sk_[A-Za-z0-9_-]{16,}','[REDACTED_OPENCODE_KEY]'),
             (r'gh[pousr]_[A-Za-z0-9_]{20,}','[REDACTED_GITHUB_TOKEN]'),
             (r'sb_secret_[A-Za-z0-9_-]{10,}','[REDACTED_SUPABASE_SECRET]'),
             (r'AIza[0-9A-Za-z_-]{30,}','[REDACTED_GEMINI_KEY]'),
@@ -915,10 +916,11 @@ jobs:
           for ((round=1; round<=rounds; round++)); do
             now="$(date +%s)"
             remaining=$((deadline - now))
-            if (( remaining < 90 )); then
-              echo "::warning::Đã chạm giới hạn thời gian; dừng an toàn."
+            if (( remaining < 420 )); then
+              echo "::warning::Còn dưới 7 phút; không đủ thời gian cho hai lượt model miễn phí (150 giây/model) và biên an toàn, dừng vòng sửa."
               break
             fi
+            rotation_timeout=$(( remaining > 960 ? 900 : remaining - 60 ))
             echo "===== SELF-HEAL ROUND $round/$rounds =====" | tee -a "$RUNNER_TEMP/repair-history.log"
             {
               cat "$RUNNER_TEMP/self-heal-task.md"
@@ -930,7 +932,7 @@ jobs:
               cat "$RUNNER_TEMP/latest-failure.log"
             } > "$RUNNER_TEMP/full-task.md"
             cp "$RUNNER_TEMP/opencode-permissions.json" opencode.json
-            if ! timeout 660s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
+            if ! timeout "${rotation_timeout}s" python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 150; then
               echo "OpenCode không tạo được patch mới trong vòng $round." | tee -a "$RUNNER_TEMP/repair-history.log"
               break
             fi
@@ -996,6 +998,7 @@ jobs:
           rules=[
             (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+',r'\1[REDACTED]'),
             (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+',r'\1[REDACTED]'),
+            (r'oc_sk_[A-Za-z0-9_-]{16,}','[REDACTED_OPENCODE_KEY]'),
             (r'gh[pousr]_[A-Za-z0-9_]{20,}','[REDACTED_GITHUB_TOKEN]'),
             (r'sb_secret_[A-Za-z0-9_-]{10,}','[REDACTED_SUPABASE_SECRET]'),
             (r'AIza[0-9A-Za-z_-]{30,}','[REDACTED_GEMINI_KEY]'),
@@ -1165,6 +1168,7 @@ jobs:
           rules=[
             (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+',r'\1[REDACTED]'),
             (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+',r'\1[REDACTED]'),
+            (r'oc_sk_[A-Za-z0-9_-]{16,}','[REDACTED_OPENCODE_KEY]'),
             (r'gh[pousr]_[A-Za-z0-9_]{20,}','[REDACTED_GITHUB_TOKEN]'),
             (r'sb_secret_[A-Za-z0-9_-]{10,}','[REDACTED_SUPABASE_SECRET]'),
             (r'AIza[0-9A-Za-z_-]{30,}','[REDACTED_GEMINI_KEY]'),
@@ -1179,7 +1183,13 @@ jobs:
               cat "$RUNNER_TEMP/latest-failure.log"
             } > "$RUNNER_TEMP/full-task.md"
             cp "$RUNNER_TEMP/opencode-permissions.json" opencode.json
-            if ! timeout 660s python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 60; then
+            remaining=$((deadline - $(date +%s)))
+            if (( remaining < 420 )); then
+              echo "::error::Còn dưới 7 phút; không đủ thời gian cho hai lượt model miễn phí (150 giây/model) và biên an toàn."
+              exit 1
+            fi
+            rotation_timeout=$(( remaining > 960 ? 900 : remaining - 60 ))
+            if ! timeout "${rotation_timeout}s" python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-task.md" --agent build --model-timeout 150; then
               echo "::error::OpenCode không tạo được patch mới từ log CI."
               exit 1
             fi

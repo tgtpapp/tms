@@ -115,6 +115,7 @@ jobs:
           for pattern, replacement in [
               (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+', r'\1[REDACTED]'),
               (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]'),
+              (r'oc_sk_[A-Za-z0-9_-]{16,}', '[REDACTED_OPENCODE_KEY]'),
               (r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]'),
               (r'sb_secret_[A-Za-z0-9_-]{10,}', '[REDACTED_SUPABASE_SECRET]'),
               (r'AIza[0-9A-Za-z_-]{30,}', '[REDACTED_GEMINI_KEY]'),
@@ -209,6 +210,7 @@ jobs:
           patterns = [
               (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+', r'\1[REDACTED]'),
               (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]'),
+              (r'oc_sk_[A-Za-z0-9_-]{16,}', '[REDACTED_OPENCODE_KEY]'),
               (r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]'),
               (r'sb_secret_[A-Za-z0-9_-]{10,}', '[REDACTED_SUPABASE_SECRET]'),
               (r'AIza[0-9A-Za-z_-]{30,}', '[REDACTED_GEMINI_KEY]'),
@@ -434,7 +436,7 @@ jobs:
               fi
             } > "$RUNNER_TEMP/full-repair-task.md"
             python .github/tests/test_opencode_free_model_rotation.py
-            # One full 11-model rotation is one repair attempt. Do not restart the
+            # One full two-model rotation is one repair attempt. Do not restart the
             # same rotation three times when credentials/provider availability fail.
             set +e
             python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 150 > "$RUNNER_TEMP/opencode-rotation.log" 2>&1
@@ -442,7 +444,7 @@ jobs:
             set -e
             cat "$RUNNER_TEMP/opencode-rotation.log"
             if [[ "$rotation_status" -ne 0 ]]; then
-              echo "::error::OpenCode rotation failed; stop this repair run instead of repeating the same 11 models."
+              echo "::error::OpenCode rotation failed; stop this repair run instead of repeating the same 2 privacy-approved free models."
               exit "$rotation_status"
             fi
             git diff --check

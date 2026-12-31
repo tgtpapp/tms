@@ -364,7 +364,8 @@
         "web/src/screens/SuperAdminOverview.css",
         "web/src/components/PlatformOverviewPanels.tsx",
         "web/tests/unit/platformOverview.test.ts",
-        "supabase/functions/platform-health/**"
+        "supabase/functions/platform-health/**",
+        "web/src/lib/platformOverview.ts"
       ]
     },
     {
@@ -408,7 +409,8 @@
         "web/src/screens/SuperAdminOverview.css",
         "web/src/components/PlatformOverviewPanels.tsx",
         "web/tests/unit/platformOverview.test.ts",
-        "supabase/functions/platform-health/**"
+        "supabase/functions/platform-health/**",
+        "web/src/lib/platformOverview.ts"
       ]
     },
     {
@@ -469,7 +471,6 @@
       ],
       "paths": [
         "web/src/lib/superAdmin.ts",
-        "web/src/lib/platformOverview.ts",
         "web/src/lib/platformLocale.ts"
       ]
     },

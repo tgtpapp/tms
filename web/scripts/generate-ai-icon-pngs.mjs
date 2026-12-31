@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
@@ -64,4 +65,36 @@ function render(pack,glyph){const [c0,c1,c2,accent]=pack[1].map(hex);const mode=
 mkdirSync(ROOT,{recursive:true});
 let count=0;
 for(const pack of packs){const dir=join(ROOT,pack[0]);mkdirSync(dir,{recursive:true});for(const glyph of Object.keys(shapes)){const bytes=render(pack,glyph);writeFileSync(join(dir,`${glyph}.png`),bytes);count++;}}
-console.log(`Generated ${count} independent 1024x1024 RGBA PNG icons in ${ROOT}`);
+const manifest = {
+  schemaVersion: 1,
+  format: 'PNG',
+  colorType: 'RGBA',
+  width: SIZE,
+  height: SIZE,
+  background: 'transparent',
+  artworkSource: 'independent vector geometry rasterized per glyph and material; no sprite-sheet crops',
+  packs: packs.map(([id]) => id),
+  glyphs: Object.keys(shapes),
+  expectedCount: packs.length * Object.keys(shapes).length,
+  assets: packs.flatMap(([packId]) => Object.keys(shapes).map((glyph) => {
+    const path = join(ROOT, packId, `${glyph}.png`);
+    const bytes = readFileSync(path);
+    return {
+      pack: packId,
+      glyph,
+      path: path.replace(/^public\\//, ''),
+      bytes: statSync(path).size,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      width: SIZE,
+      height: SIZE,
+      colorType: 'RGBA',
+      alphaChannel: true,
+      generatedFromGeometry: true,
+    };
+  })),
+};
+if (count !== manifest.expectedCount || manifest.assets.length !== 50) {
+  throw new Error(`Expected exactly 50 standalone PNGs; generated ${count}`);
+}
+writeFileSync(join(ROOT, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\\n');
+console.log(`Generated ${count} independent 1024x1024 RGBA PNG icons and manifest in ${ROOT}`);

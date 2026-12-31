@@ -94,6 +94,15 @@ test('Playwright E2E stops at the first failure and does not cache an empty suit
   }
 
   const ci = fs.readFileSync(ciPath, 'utf8');
+  const fingerprints = fs.readFileSync(path.join(repoRoot, '.github/scripts/ci-stage-fingerprint.mjs'), 'utf8');
+  for (const input of ['web/public/', 'web/.env', 'web/index.html', 'web/vite.config.', 'web/tsconfig', 'web/postcss.config.', 'web/tailwind.config.']) {
+    assert.ok(fingerprints.includes(input),
+      `E2E/build fingerprint must include app input ${input} so cached PASS is invalidated when it changes`);
+  }
+  assert.match(fingerprints, /'tenant-e2e': \[[^\n]*web\/public\/[^\n]*web\/vite\.config\./,
+    'tenant E2E fingerprint must cover the built app entrypoint and Vite config');
+  assert.match(fingerprints, /'admin-e2e': \[[^\n]*web\/public\/[^\n]*web\/admin\.html[^\n]*web\/vite\.config\./,
+    'admin E2E fingerprint must cover the built Super Admin entrypoint and Vite config');
   const start = ci.indexOf('      - name: Chạy kiểm thử giao diện theo spec module');
   const end = ci.indexOf('      - name: Tóm tắt lỗi kiểm thử giao diện', start);
   const e2eBlock = ci.slice(start, end);

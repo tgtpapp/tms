@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 
 const stage = process.argv[2];
 const common = [
+  '.github/module-ownership.json',
   '.github/workflows/ci.yml',
   '.github/scripts/ci-stage-fingerprint.mjs',
   'web/package.json',

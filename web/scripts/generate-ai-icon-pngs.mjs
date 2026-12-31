@@ -8,16 +8,16 @@ const SCALE = 2;
 const WORK_SIZE = SIZE * SCALE;
 const ROOT = 'public/assets/ai-icon-packs';
 const packs = [
-  ['ai-outline', ['#ffffff','#dcecff','#0756d9','#8ebaff'], 'outline'],
-  ['ai-solid', ['#4d8dff','#1456df','#082f9d','#5b8cff'], 'solid'],
   ['ai-3d-realistic', ['#b5f2ff','#20baff','#07518f','#3dcbff'], 'realistic'],
   ['ai-glassy-pastel', ['#ffffff','#a8e9ff','#8e83d8','#c4a7ff'], 'glass'],
-  ['ai-chrome-3d', ['#ffffff','#aebdce','#344b64','#ffffff'], 'chrome'],
   ['ai-holographic', ['#39f7ff','#4e7bff','#9b43ff','#00f0ff'], 'holo'],
-  ['ai-liquid-glass', ['#ffffff','#9ce8ff','#398ddc','#a6e7ff'], 'liquid'],
-  ['ai-sculpted-ceramic', ['#fffdf7','#f0e3d2','#b9a38e','#fff7e9'], 'ceramic'],
-  ['ai-iridescent-titanium', ['#202b3c','#19dce5','#8060e9','#e879ff'], 'iridescent'],
+  ['ai-liquid-glass', ['#f2b4ff','#45a5ff','#1b4bd8','#55f3e6'], 'gradient'],
+  ['ai-solid', ['#4d8dff','#1456df','#082f9d','#5b8cff'], 'solid'],
+  ['ai-outline', ['#ffffff','#dcecff','#0756d9','#8ebaff'], 'outline'],
   ['ai-soft-clay-3d', ['#fff0a8','#ffad45','#df6b25','#ffd66b'], 'clay'],
+  ['ai-sculpted-ceramic', ['#101827','#26364d','#050a14','#4aa3ff'], 'dark'],
+  ['ai-chrome-3d', ['#fff0a6','#d49a25','#74430b','#ffe08a'], 'gold'],
+  ['ai-iridescent-titanium', ['#202b3c','#19dce5','#8060e9','#e879ff'], 'iridescent'],
 ];
 const P = (a) => a.map(([x,y]) => [Math.round(x*WORK_SIZE), Math.round(y*WORK_SIZE)]);
 const shapes = {
@@ -67,7 +67,21 @@ function render(pack,glyph){const [c0,c1,c2,accent]=pack[1].map(hex);const mode=
     const shadeT=Math.max(0,Math.min(1,ny*1.1+nx*.12));
     const light=Math.max(0,1-Math.hypot((nx-.34)*1.35,(ny-.22)*1.7)*2.4);
     const gloss=Math.max(0,1-Math.abs(ny-(.16+nx*.17+Math.sin(nx*8)*.012))*42);
-    if(mode==='holo'){
+    if(mode==='gold'){
+      const band=(Math.sin(ny*82+nx*13)+1)/2;
+      const stripe=Math.pow(Math.max(0,1-Math.abs(ny-(.2+nx*.09))/.05),2);
+      col=mix(c2,c1,band*.72);
+      col=mix(col,[255,248,210],stripe*.88+band*.12);
+      col=mix(col,[255,224,138],rim*.58);
+    } else if(mode==='dark'){
+      col=mix(c0,c1,shadeT*.82);
+      col=mix(col,[74,163,255],light*.22+gloss*.28);
+      col=mix(col,[2,7,18],Math.max(0,ny-.58)*.48+bevel*.12);
+      col=mix(col,accent,Math.max(0,1-Math.hypot(nx-.27,ny-.18)*5)*.2);
+    } else if(mode==='gradient'){
+      col=rainbow((nx*.52+ny*.48)%1);
+      col=mix(col,[255,255,255],light*.24+gloss*.18+rim*.22);
+    } else if(mode==='holo'){
       const band=(Math.sin((nx*.9+ny*.7)*34)+1)/2;
       col=mix(rainbow((nx*.63+ny*.37)%1),[255,255,255],band*.3);
       col=mix(col,[255,255,255],gloss*.38);

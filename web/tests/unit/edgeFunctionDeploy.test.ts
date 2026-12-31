@@ -33,11 +33,12 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
 test('module và app build chạy độc lập trên PR/main/dispatch; shared scopes đi qua shared regression', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
   const independentBuildEvents = "(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-'))))";
-  assert.ok(ci.includes(`${independentBuildEvents} && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && (needs.changes.outputs.shared_ci != 'true' || needs.changes.outputs.icon_assets == 'true') && (needs.changes.outputs.e2e != 'true' || needs.changes.outputs.icon_assets == 'true')`),
+  const appBuildEvents = "(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-') || needs.changes.outputs.icon_assets == 'true')))";
+  assert.ok(ci.includes(`${appBuildEvents} && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && (needs.changes.outputs.shared_ci != 'true' || needs.changes.outputs.icon_assets == 'true') && (needs.changes.outputs.e2e != 'true' || needs.changes.outputs.icon_assets == 'true')`),
     'tenant-build phải chạy độc lập cho tenant thường và vẫn build khi icon-artwork được phân loại cùng shared-ci');
   assert.ok(ci.includes('npm run build:icons && node scripts/check-icons.mjs && npx vite build'),
     'tenant CI build phải sinh và kiểm tra PNG trước khi đóng gói giao diện');
-  assert.ok(ci.includes(`${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),
+  assert.ok(ci.includes(`${appBuildEvents} && needs.changes.outputs.admin == 'true'`),
     'admin-build phải chạy riêng mỗi khi Super Admin nằm trong phạm vi, kể cả khi shared/E2E tenant cũng chạy');
   assert.ok(ci.includes("needs.changes.outputs.tenant_modules != '[]'"),
     'tenant module matrix phải chạy trên mọi event chỉ với module tenant đã phân loại');

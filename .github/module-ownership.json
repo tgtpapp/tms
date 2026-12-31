@@ -6,7 +6,8 @@
       "scope": "app-shell",
       "app": "tms-tenant",
       "paths": [
-        "web/scripts/check-icons.mjs"
+        "web/scripts/check-icons.mjs",
+        "web/scripts/generate-ai-icon-pngs.mjs"
       ]
     },
     {

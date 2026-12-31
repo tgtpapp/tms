@@ -35,7 +35,7 @@
       // Chờ DOM yên 2 giây rồi mới yêu cầu background đọc lại snapshot.
       lastSent = signature;
       try {
-        chrome.runtime.sendMessage({ type: 'tms-vexere-auto-change', signature });
+        void chrome.runtime.sendMessage({ type: 'tms-vexere-auto-change', signature }).catch(() => {});
       } catch { /* Extension vừa reload: watcher sẽ được nạp lại cùng trang. */ }
     }, 2000);
   }

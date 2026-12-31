@@ -152,6 +152,29 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                         MODULE.run_rotation(task, popen=fake_popen)
             self.assertEqual(len(calls), len(MODULE.FREE_MODEL_PRIORITY))
 
+    def test_mixed_quota_and_no_route_failures_report_provider_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            calls = []
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                process = Mock()
+                process.returncode = 1
+                model = command[command.index("--model") + 1]
+                if model == "opencode/tidepool-alpha-free":
+                    process.communicate.return_value = ("provider.no-route", None)
+                else:
+                    process.communicate.return_value = ("429 FreeUsageLimitError", None)
+                return process
+
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+                with self.assertRaisesRegex(RuntimeError, "BLOCKED_PROVIDER_LIMIT") as caught:
+                    MODULE.run_rotation(task, popen=fake_popen, require_changes=False)
+            self.assertIn("9 model bị quota/rate limit", str(caught.exception))
+            self.assertIn("1 model không có route", str(caught.exception))
+            self.assertEqual(len(calls), len(MODULE.FREE_MODEL_PRIORITY))
+
     def test_authentication_error_stops_without_trying_other_models(self):
         with tempfile.TemporaryDirectory() as directory:
             task = self.task_file(directory)

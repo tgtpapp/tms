@@ -83,7 +83,7 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
         supabase.from('tenant_settings').select('key, value').in('key', ['cham_cong.cong_tuyen', 'cham_cong.cp_khac_lx', 'cham_cong.bh14', 'cham_cong.cong_chuan', 'cham_cong.tien_tai', 'hdld.ngay_nghi', 'dieu_hanh.nhom_tuyen']),
         all<TTrip>((a, b) => supabase.from('trips').select('id, route_id, direction, service_date, depart_at, vehicle_id').eq('status', 'mo').gte('service_date', from).lte('service_date', last).order('id').range(a, b)),
       ]);
-      const e = st.error ?? rt.error ?? vh.error ?? sc.error ?? ss.error;
+      const e = st.error ?? rt.error ?? vh.error ?? vt.error ?? sc.error ?? ss.error;
       if (e) throw new Error(e.message);
       const ids = trips.map((t) => t.id);
       const crew: { trip_id: string; staff_id: string }[] = [];
@@ -97,6 +97,7 @@ export function TimesheetScreen({ ctx, perms }: { ctx: AccountContext; perms: Pe
         money_ ? supabase.from('staff_pay_months').select('staff_id, has_bhxh, transfer_pay, bhxh_pay, fixed_pay').eq('month', from) : Promise.resolve({ data: [], error: null }),
         rpc<{ staff_id: string; first_month: string }[]>('driver_first_months', {}),
       ]);
+      if (pm.error) throw new Error(pm.error.message);
       const cp = set('cham_cong.cp_khac_lx');
       // Tiền tài: theo số chỗ của xe (Cài đặt tiền tài theo loại xe); số chỗ chưa khai thì lấy Tiền tài trong hồ sơ xe
       const ttCfg = (set('cham_cong.tien_tai') && typeof set('cham_cong.tien_tai') === 'object' ? set('cham_cong.tien_tai') : {}) as Record<string, number>;

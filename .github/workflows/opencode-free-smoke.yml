@@ -78,6 +78,7 @@ jobs:
           {
             "$schema": "https://opencode.ai/config.json",
             "permissions": [
+              { "action": "*", "resource": "*", "effect": "deny" },
               { "action": "read", "resource": "*", "effect": "allow" },
               { "action": "read", "resource": "*.env", "effect": "deny" },
               { "action": "read", "resource": "*.env.*", "effect": "deny" },
@@ -104,6 +105,21 @@ jobs:
             }
           }
           JSON
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          config = json.loads(Path("opencode.json").read_text(encoding="utf-8"))
+          rules = config.get("permissions", [])
+          if not rules or rules[0] != {"action": "*", "resource": "*", "effect": "deny"}:
+              raise SystemExit("Read-only policy must deny every action by default.")
+          allowed = [rule for rule in rules if rule.get("effect") == "allow"]
+          if any(rule.get("action") not in {"read", "glob", "grep"} for rule in allowed):
+              raise SystemExit("Read-only policy contains an unexpected allowed action.")
+          if not any(rule.get("action") == "read" and rule.get("resource") == "*" for rule in allowed):
+              raise SystemExit("Read-only policy must explicitly allow repository reads.")
+          print("Read-only policy validated: deny-by-default; only read/glob/grep are allowed.")
+          PY
 
       - name: Chạy smoke test chỉ đọc qua vòng xoay 10 model miễn phí
         shell: bash

@@ -56,20 +56,15 @@ jobs:
           }
           JSON
 
-      - name: Kiểm tra credential và model miễn phí
-        env:
-          MODEL: opencode/deepseek-v4.1-flash-free
+      - name: Kiểm tra credential OpenCode Console
         run: |
           set -euo pipefail
           if [[ -z "${TMS_OPENCODE_TOKEN:-}" ]]; then
             echo "::error::Thiếu token OIDC TMS_OPENCODE_TOKEN."
             exit 1
           fi
-          if [[ "$MODEL" != "opencode/deepseek-v4.1-flash-free" ]]; then
-            echo "::error::Model không nằm trong allowlist free và zero-retention đã xác minh."
-            exit 1
-          fi
-          echo "Credential đã được cung cấp; chỉ dùng model DeepSeek V4.1 Flash Free trong allowlist."
+          echo "OIDC credential đã được cung cấp."
+          echo "Model được chọn bởi FREE_MODEL_PRIORITY trong shared rotation script; bước này không khẳng định model cụ thể."
 
       - name: Cài OpenCode CLI
         run: npm install --global @opencode/cli

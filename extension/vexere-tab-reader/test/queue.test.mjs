@@ -224,6 +224,7 @@ ok('quá thời gian nhường: nhận và báo lỗi rõ ràng');
 tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
 
 // Auto watcher không có phiên: chỉ ghi log trạng thái auto riêng, không đụng log/hàng đợi Ctrl.
+delete store.session;
 const manualLogBeforeAuto = store.lastLog;
 await q.autoSyncFromTab(5, 'fingerprint-test');
 assert.match(store.autoLastLog.text, /chờ đăng nhập tiện ích/);

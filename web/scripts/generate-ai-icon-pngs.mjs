@@ -21,10 +21,10 @@ const packs = [
 ];
 const P = (a) => a.map(([x,y]) => [Math.round(x*WORK_SIZE), Math.round(y*WORK_SIZE)]);
 const shapes = {
-  home: { body:P([[.5,.12],[.86,.43],[.78,.52],[.72,.47],[.72,.86],[.28,.86],[.28,.47],[.22,.52],[.14,.43]]), details:[{type:'poly',p:P([[.43,.86],[.43,.62],[.57,.62],[.57,.86]]),fill:true},{type:'poly',p:P([[.32,.52],[.43,.52],[.43,.63],[.32,.63]]),fill:false},{type:'poly',p:P([[.57,.52],[.68,.52],[.68,.63],[.57,.63]]),fill:false}] },
+  chart: { body:P([[.18,.2],[.82,.2],[.82,.67],[.18,.67]]), details:[{type:'poly',p:P([[.42,.68],[.58,.68],[.58,.76],[.42,.76]]),fill:true},{type:'poly',p:P([[.3,.76],[.7,.76],[.7,.81],[.3,.81]]),fill:true},{type:'poly',p:P([[.28,.49],[.39,.49],[.39,.62],[.28,.62]]),fill:true},{type:'poly',p:P([[.45,.4],[.56,.4],[.56,.62],[.45,.62]]),fill:true},{type:'poly',p:P([[.62,.32],[.73,.32],[.73,.62],[.62,.62]]),fill:true},{type:'line',p:P([[.27,.44],[.46,.33],[.61,.27],[.76,.13]])}] },
   ticket: { body:P([[.22,.25],[.78,.25],[.78,.39],[.74,.42],[.74,.47],[.78,.5],[.78,.75],[.22,.75],[.22,.5],[.26,.47],[.26,.42],[.22,.39]]), details:[{type:'star',cx:.5,cy:.5,r:.15},{type:'line',p:P([[.5,.32],[.5,.38]])},{type:'line',p:P([[.5,.62],[.5,.68]])}] },
   bus: { body:P([[.3,.14],[.7,.14],[.79,.23],[.79,.76],[.72,.84],[.28,.84],[.21,.76],[.21,.23]]), details:[{type:'poly',p:P([[.29,.25],[.71,.25],[.71,.48],[.29,.48]]),fill:false},{type:'line',p:P([[.5,.25],[.5,.48]])},{type:'line',p:P([[.23,.56],[.77,.56]])},{type:'circle',cx:.32,cy:.72,r:.045},{type:'circle',cx:.68,cy:.72,r:.045},{type:'poly',p:P([[.31,.84],[.31,.9],[.39,.9],[.39,.84]]),fill:true},{type:'poly',p:P([[.61,.84],[.61,.9],[.69,.9],[.69,.84]]),fill:true}] },
-  chart: { body:P([[.2,.78],[.2,.58],[.37,.58],[.37,.44],[.54,.44],[.54,.3],[.71,.3],[.71,.14],[.83,.14],[.83,.78]]), details:[{type:'line',p:P([[.37,.6],[.37,.76]])},{type:'line',p:P([[.54,.46],[.54,.76]])},{type:'line',p:P([[.71,.32],[.71,.76]])},{type:'line',p:P([[.23,.51],[.47,.36],[.64,.22],[.82,.09]])},{type:'line',p:P([[.7,.09],[.83,.09],[.83,.22]])}] },
+  camera: { body:P([[.18,.39],[.34,.39],[.42,.28],[.69,.28],[.79,.39],[.84,.42],[.84,.65],[.77,.72],[.34,.72],[.24,.65],[.18,.58]]), details:[{type:'circle',cx:.58,cy:.5,r:.15,fill:false},{type:'circle',cx:.58,cy:.5,r:.085,fill:true},{type:'poly',p:P([[.25,.39],[.38,.39],[.34,.31],[.28,.31]]),fill:true},{type:'line',p:P([[.42,.74],[.35,.84],[.67,.84],[.6,.74]])}] },
   settings: { body: (()=>{const pts=[];for(let i=0;i<48;i++){const a=i*Math.PI*2/48;const r=(i%4<2?.34:.27);pts.push([.5+Math.cos(a)*r,.5+Math.sin(a)*r]);}return P(pts)})(), details:[{type:'circle',cx:.5,cy:.5,r:.135,fill:true},{type:'circle',cx:.5,cy:.5,r:.085,fill:false}] },
 };
 function inside(poly,x,y){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a[1]>y)!==(b[1]>y))&&(x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]))c=!c;}return c;}
@@ -64,7 +64,7 @@ function render(pack,glyph){const [c0,c1,c2,accent]=pack[1].map(hex);const mode=
     const edge=edgeDistance(body,x,y);
     const rim=Math.max(0,1-edge/(24*SCALE));
     const bevel=Math.max(0,1-edge/(52*SCALE));
-    const t=Math.max(0,Math.min(1,ny*1.1+nx*.12));
+    const shadeT=Math.max(0,Math.min(1,ny*1.1+nx*.12));
     const light=Math.max(0,1-Math.hypot((nx-.34)*1.35,(ny-.22)*1.7)*2.4);
     const gloss=Math.max(0,1-Math.abs(ny-(.16+nx*.17+Math.sin(nx*8)*.012))*42);
     if(mode==='holo'){
@@ -83,25 +83,25 @@ function render(pack,glyph){const [c0,c1,c2,accent]=pack[1].map(hex);const mode=
       col=mix(col,[250,253,255],stripe*.9+band*.12);
       col=mix(col,[255,255,255],rim*.62);
     } else if(mode==='realistic'){
-      col=mix(c0,c1,t);
+      col=mix(c0,c1,shadeT);
       col=mix(col,c2,Math.max(0,ny-.62)*.28);
       col=mix(col,[255,255,255],light*.46+rim*.42);
       col=mix(col,[12,35,65],bevel*.16*(1-light));
       col=mix(col,accent,Math.max(0,1-Math.hypot(nx-.27,ny-.18)*5)*.12);
     } else if(mode==='glass'){
-      col=mix(c0,c1,t*.7);
+      col=mix(c0,c1,shadeT*.7);
       col=mix(col,[255,255,255],.16+light*.24+gloss*.42+rim*.5);
     } else if(mode==='liquid'){
       const swirl=Math.max(0,1-Math.hypot((nx-.35)*1.4,(ny-.28)*1.8)*2.2);
-      col=mix(c0,c1,t*.82);
+      col=mix(c0,c1,shadeT*.82);
       col=mix(col,[255,255,255],swirl*.34+gloss*.5+rim*.42);
       col=mix(col,c2,Math.max(0,ny-.72)*.22);
     } else if(mode==='ceramic'){
-      col=mix(c0,c1,t*.86);
+      col=mix(c0,c1,shadeT*.86);
       col=mix(col,[255,252,244],light*.3+rim*.2);
       col=mix(col,c2,Math.max(0,ny-.55)*.18+bevel*.1);
     } else if(mode==='clay'){
-      col=mix(c0,c1,t*.72);
+      col=mix(c0,c1,shadeT*.72);
       col=mix(col,[255,239,197],light*.4+rim*.24);
       col=mix(col,c2,Math.max(0,ny-.58)*.24);
     } else {
@@ -121,7 +121,7 @@ function render(pack,glyph){const [c0,c1,c2,accent]=pack[1].map(hex);const mode=
 }
 mkdirSync(ROOT,{recursive:true});
 let count=0;
-for(const pack of packs){const dir=join(ROOT,pack[0]);mkdirSync(dir,{recursive:true});for(const glyph of Object.keys(shapes)){const bytes=render(pack,glyph);writeFileSync(join(dir,`${glyph}.png`),bytes);count++;}}
+for(const pack of packs){const dir=join(ROOT,pack[0]);mkdirSync(dir,{recursive:true});for(const glyph of ['chart','bus','ticket','camera','settings']){const bytes=render(pack,glyph);writeFileSync(join(dir,`${glyph}.png`),bytes);count++;}}
 const manifest = {
   schemaVersion: 1,
   format: 'PNG',
@@ -131,9 +131,9 @@ const manifest = {
   background: 'transparent',
   artworkSource: 'independent vector geometry rasterized per glyph and material; no sprite-sheet crops',
   packs: packs.map(([id]) => id),
-  glyphs: Object.keys(shapes),
-  expectedCount: packs.length * Object.keys(shapes).length,
-  assets: packs.flatMap(([packId]) => Object.keys(shapes).map((glyph) => {
+  glyphs: ['chart','bus','ticket','camera','settings'],
+  expectedCount: packs.length * 5,
+  assets: packs.flatMap(([packId]) => ['chart','bus','ticket','camera','settings'].map((glyph) => {
     const path = join(ROOT, packId, `${glyph}.png`);
     const bytes = readFileSync(path);
     return {

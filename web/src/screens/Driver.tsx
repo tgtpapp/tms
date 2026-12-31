@@ -72,8 +72,11 @@ export function DriverScreen({ tenantId, staffId, shareFiles, onShareDone, admin
         supabase.from('routes').select('id, name, name_ve'),
         supabase.from('stops').select('id, name, address, province, lat, lng'),
       ]);
+      if (r.error) throw new Error(r.error.message);
+      if (st.error) throw new Error(st.error.message);
       setTrips(t);
-      const sc = t.length ? await supabase.from('order_scans').select('trip_id').in('trip_id', t.map((x) => x.trip_id)) : { data: [] };
+      const sc = t.length ? await supabase.from('order_scans').select('trip_id').in('trip_id', t.map((x) => x.trip_id)) : { data: [], error: null };
+      if (sc.error) throw new Error(sc.error.message);
       setScanned(new Set(((sc.data ?? []) as { trip_id: string }[]).map((x) => x.trip_id)));
       setRoutes(Object.fromEntries(((r.data ?? []) as { id: string; name: string; name_ve: string | null }[]).map((x) => [x.id, x])));
       setStops(Object.fromEntries(((st.data ?? []) as { id: string; name: string }[]).map((x) => [x.id, x.name])));
@@ -252,14 +255,16 @@ function TripRun({ trip, stopName, reload, scanned, onScan, routeName, geo }: { 
       supabase.from('shipments').select(SHIP_COLS).eq('trip_id', trip.trip_id).neq('status', 'huy').order('created_at'),
       supabase.from('seat_inventory').select(TICKET_COLS).eq('trip_id', trip.trip_id).in('status', ['dat', 'da_tt']),
     ]);
+    if (ps.error) return toast('error', ps.error.message);
+    if (t.error) return toast('error', t.error.message);
     meter('Lái xe: tải cả chuyến', [...(ps.data ?? []), ...(t.data ?? [])]);
     setParcels((ps.data ?? []) as Shipment[]);
-    if (t.error) return toast('error', t.error.message);
     const list = (t.data ?? []) as Ticket[];
     setTickets(list);
     const ids = [...new Set(list.map((x) => x.booking_id))];
     if (ids.length) {
       const b = await supabase.from('bookings').select('id, code').in('id', ids);
+      if (b.error) return toast('error', b.error.message);
       setCodes(Object.fromEntries(((b.data ?? []) as { id: string; code: string }[]).map((x) => [x.id, x.code])));
     }
     if (!ps.error) sigRef.current = await tripSig().catch(() => null);

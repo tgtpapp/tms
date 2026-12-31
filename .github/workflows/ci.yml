@@ -341,15 +341,17 @@ jobs:
         uses: ./.github/actions/tms-node-setup
         with:
           install: 'true'
-      - name: Sinh và kiểm tra 50 artwork PNG
-        working-directory: web
-        run: npm run build:icons && node scripts/check-icons.mjs
+      # Run source-level checks before the fail-closed asset gate so missing artwork
+      # does not hide independent TypeScript or icon-selection regressions.
       - name: Typecheck app
         working-directory: web
         run: npm run typecheck
       - name: Chạy unit test icon hiện có trong app
         working-directory: web
         run: node --test tests/unit/iconPack.test.ts
+      - name: Kiểm tra đủ 50 artwork PNG độc lập
+        working-directory: web
+        run: npm run build:icons && node scripts/check-icons.mjs
 
   tenant-build:
     name: Build riêng TMS tenant app

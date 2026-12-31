@@ -39,6 +39,22 @@
 
 Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đọc và tuân theo. Tài liệu thiết kế gốc (Giai đoạn 1, đã phê duyệt 14/11/2026): xem `docs/README.md`.
 
+
+
+### 0.2.1. TÁCH BIỆT TUYỆT ĐỐI TIỆN ÍCH TỰ ĐỘNG VÀ LUỒNG CTRL A/C/V (BẮT BUỘC)
+
+**Chỉ thị của Chủ đầu tư: hai cơ chế phải độc lập; không được sửa chồng hoặc làm hỏng chức năng Ctrl đang hoạt động.** Quy tắc này áp dụng cho mọi AI, agent, worker, developer và mọi nhiệm vụ sửa tiện ích Vexere.
+
+1. **Cơ chế tự động** chịu trách nhiệm phát hiện thay đổi ở tab Vexere, đọc snapshot và đồng bộ TMS. Chỉ được đồng bộ khi snapshot đầy đủ, đúng ngày/tenant và xác minh được; dữ liệu thiếu, không rõ hoặc lỗi thì phải dừng an toàn, ghi log/báo lỗi, không gửi snapshot không hoàn chỉnh.
+2. **Cơ chế Ctrl dự phòng** là luồng Ctrl+A → Ctrl+C → Ctrl+V hiện có. Phải giữ nguyên hành vi, điểm tích hợp, xử lý clipboard/dán và khả năng sử dụng độc lập. Không được xóa, thay thế, đổi phím, tái cấu trúc hoặc phụ thuộc luồng Ctrl vào cơ chế tự động nếu chưa có chỉ đạo riêng, rõ ràng của Chủ đầu tư.
+3. **Cấm dùng chung trạng thái gây xung đột:** không để auto watcher, polling, queue, retry, debounce, tab selection hay lỗi của cơ chế tự động chiếm quyền, khóa, xóa, ghi đè dữ liệu/trạng thái hoặc làm gián đoạn phiên Ctrl. Hai luồng phải có lifecycle, trạng thái, lỗi và xử lý retry được cô lập; chỉ chia sẻ thành phần thuần/không trạng thái khi chứng minh không tạo side effect và không thay đổi hợp đồng Ctrl.
+4. **Lỗi tự động không được kéo sập Ctrl:** khi auto không phát hiện được tab, không đọc được trang, snapshot không đầy đủ, mất mạng, hết phiên hoặc backend lỗi, chỉ dừng/đánh dấu lỗi ở nhánh tự động. Không khóa giao diện, không làm treo extension, không làm mất clipboard và không vô hiệu hóa thao tác Ctrl thủ công.
+5. **Sửa đổi phải có kiểm thử hồi quy riêng:** kiểm thử tự động phát hiện–đọc–đồng bộ và kiểm thử Ctrl+A/C/V độc lập. Mọi thay đổi auto phải chứng minh các ca Ctrl hiện có vẫn PASS; nếu bất kỳ test Ctrl nào FAIL thì không chấp nhận thay đổi auto. Không được ghi PASS cho ca chưa chạy hoặc bị bỏ qua.
+6. **Tiêu chí nghiệm thu:** (a) auto hoạt động khi đủ điều kiện; (b) auto dừng an toàn khi dữ liệu không đủ; (c) Ctrl vẫn dùng được kể cả khi auto lỗi/tắt; (d) chạy hai cơ chế không gây double-submit, ghi đè, tranh chấp tab/clipboard hoặc đồng bộ trùng; (e) không thay đổi nghiệp vụ Vexere source-of-truth và bảo toàn dữ liệu vé/ghế/giao dịch/lịch sử.
+7. **Phạm vi thay đổi:** ưu tiên chỉ thêm/điều chỉnh module auto và adapter riêng. Trước khi sửa bất kỳ file/hàm nào thuộc luồng Ctrl, phải chứng minh không có cách triển khai độc lập khác; nếu thực sự bắt buộc phải thay đổi hợp đồng Ctrl thì dừng và xin chỉ đạo riêng của Chủ đầu tư.
+
+**Mặc định vận hành:** tự động là cơ chế chính; Ctrl+A/C/V là cơ chế dự phòng luôn sẵn sàng. Không được biến Ctrl thành phương án chỉ hoạt động khi auto bật hoặc không lỗi.
+
 ## 0.2. KHÓA CỨNG NGHIỆP VỤ ĐỒNG BỘ LỊCH VÉ XE RẺ (VEXERE) – VÙNG ĐƯỢC BẢO VỆ
 
 **CHỦ ĐẦU TƯ ĐÃ PHÊ DUYỆT – ƯU TIÊN NGHIỆP VỤ TUYỆT ĐỐI.** Vé xe rẻ (Vexere) là nguồn dữ liệu chuẩn duy nhất cho lịch chạy của nhà xe khi thực hiện thao tác đồng bộ Vexere → TMS.

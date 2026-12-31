@@ -1,6 +1,7 @@
 // Validate Material Symbols Rounded aliases and navigation mappings.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { inflateSync } from 'node:zlib';
 const aliasesCss = readFileSync('src/iconPacks.css', 'utf8');
 const available = new Set([...aliasesCss.matchAll(/\.fi-rr-([a-z0-9-]+)::before/g)].map((m) => m[1]));
 const used = new Map();
@@ -102,7 +103,17 @@ for (const pack of pngPacks) for (const glyph of coreGlyphs) {
     const bytes = readFileSync(path);
     if (bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
         bytes.readUInt32BE(16) !== 1024 || bytes.readUInt32BE(20) !== 1024 ||
-        bytes[25] !== 6 || bytes.length < 1024) invalidPngs.push(path);
+        bytes[25] !== 6 || bytes.length < 1024) { invalidPngs.push(path); continue; }
+    // The generator writes filter-0 RGBA rows; inspect alpha rather than trusting the IHDR alone.
+    const raw = inflateSync(bytes.subarray(41, bytes.length - 16));
+    const rowBytes = 1 + 1024 * 4;
+    let hasVisiblePixel = false;
+    for (let y = 0; y < 1024 && !hasVisiblePixel; y++) {
+      const row = y * rowBytes;
+      if (raw[row] !== 0) { invalidPngs.push(path); break; }
+      for (let x = 0; x < 1024; x++) if (raw[row + 1 + x * 4 + 3] !== 0) { hasVisiblePixel = true; break; }
+    }
+    if (!hasVisiblePixel || raw[4] !== 0 || raw[raw.length - 1] !== 0) invalidPngs.push(path);
   } catch { missingPngs.push(path); }
 }
 if (missingPngs.length || invalidPngs.length) {

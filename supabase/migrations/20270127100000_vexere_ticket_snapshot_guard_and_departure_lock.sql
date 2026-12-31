@@ -231,7 +231,7 @@ begin
   -- A row-level error (e.g. an unknown seat or a seat already held at the counter)
   -- means this response is not a complete authoritative snapshot. Keep all unseen
   -- existing Vexere tickets untouched; only sweep when every row was applied cleanly.
-  if jsonb_array_length(v_err) = 0 then
+  if jsonb_array_length(v_err) = 0 and jsonb_array_length(p_tickets) > 0 then
     update public.seat_inventory s set status = 'huy'
     from public.bookings b
     where s.tenant_id = v_tid and s.trip_id = p_trip_id and s.status in ('giu', 'dat', 'da_tt')
@@ -247,7 +247,7 @@ begin
     'huy', v_huy,
     'giu_nguyen', v_same,
     'loi', v_err,
-    'quet_huy_bo_qua', jsonb_array_length(v_err) > 0
+    'quet_huy_bo_qua', jsonb_array_length(v_err) > 0 or jsonb_array_length(p_tickets) = 0
   );
 end;
 $$;

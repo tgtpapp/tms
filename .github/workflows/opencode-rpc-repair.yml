@@ -1,12 +1,11 @@
-name: OpenCode Free Model - RPC Type Safety Repair
+name: OpenCode Free Model - RPC Type Safety Repair (artifact only)
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   id-token: write
-  pull-requests: write
 
 concurrency:
   group: opencode-rpc-repair
@@ -144,7 +143,6 @@ jobs:
 
       - name: Cài dependencies và kiểm tra TypeScript
         if: steps.scope.outputs.changed == 'true'
-        continue-on-error: true
         id: typecheck
         working-directory: web
         run: |
@@ -153,7 +151,6 @@ jobs:
 
       - name: Chạy unit tests hiện có
         if: steps.scope.outputs.changed == 'true'
-        continue-on-error: true
         id: unit
         working-directory: web
         run: |
@@ -169,34 +166,18 @@ jobs:
             web/tests/unit/supabaseRpc.test.ts
           if-no-files-found: ignore
 
-      - name: Tạo Draft PR trên nhánh riêng
-        if: steps.scope.outputs.changed == 'true'
+      - name: Báo kết quả patch - không tự commit hoặc mở PR
+        if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
           TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
           UNIT_OUTCOME: ${{ steps.unit.outcome }}
+          CHANGED: ${{ steps.scope.outputs.changed }}
         run: |
-          set -euo pipefail
-          BRANCH="opencode/rpc-type-safety-${GITHUB_RUN_ID}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$BRANCH"
-          git add web/src/lib/supabase.ts
-          if [[ -f web/tests/unit/supabaseRpc.test.ts ]]; then git add web/tests/unit/supabaseRpc.test.ts; fi
-          git diff --cached --quiet && { echo "Không có thay đổi để commit."; exit 1; }
-          git commit -m "fix: strengthen Supabase RPC typing"
-          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push origin "$BRANCH"
-          cat > pr-body.md <<EOF
-          ## Phạm vi
-          - Thử sửa an toàn hợp đồng kiểu RPC tại `web/src/lib/supabase.ts`.
-          - Không thay đổi schema, migration, dữ liệu Production hoặc cấu hình AI runtime.
-
-          ## Kiểm tra tự động
-          - TypeScript: ${TYPECHECK_OUTCOME}
-          - Unit tests: ${UNIT_OUTCOME}
-
-          Đây là Draft PR để kiểm tra diff và nghiệm thu; không tự merge.
-          EOF
-          gh pr create --draft --base main --head "$BRANCH" \
-            --title "fix: tăng an toàn kiểu dữ liệu Supabase RPC" \
-            --body-file pr-body.md
+          {
+            echo "## RPC repair artifact"
+            echo "- Có patch: ${CHANGED:-false}"
+            echo "- TypeScript: ${TYPECHECK_OUTCOME:-skipped}"
+            echo "- Unit tests: ${UNIT_OUTCOME:-skipped}"
+            echo "- Patch được lưu ở artifact opencode-rpc-repair-patch (nếu có file thay đổi)."
+            echo "- Workflow không có quyền push, commit hoặc tạo Pull Request."
+          } >> "$GITHUB_STEP_SUMMARY"

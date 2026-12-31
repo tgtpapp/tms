@@ -31,7 +31,7 @@ const extras=actual.filter(p=>!expectedSet.has(p));
 if(extras.length)throw new Error('Unexpected PNG files: '+extras.join(', '));
 const seen=new Map();
 for(const asset of assets){if(seen.has(asset.sha256))throw new Error('Duplicate artwork bytes: '+asset.path+' duplicates '+seen.get(asset.sha256));seen.set(asset.sha256,asset.path);}
-const manifest={schemaVersion:1,format:'PNG',bitDepth:8,colorType:'RGBA',width:1024,height:1024,background:'transparent',packs,glyphs,expectedCount:50,artworkSource:'independent AI-generated PNGs; no procedural geometry or sprite-sheet crops',assets};
+const manifest={schemaVersion:1,format:'PNG',bitDepth:8,colorType:'RGBA',width:1024,height:1024,background:'transparent',packs,glyphs,expectedCount:50,artworkSource:'AI-generated independent PNG artwork; no procedural geometry or sprite-sheet crops',assets};
 mkdirSync(root,{recursive:true});
 writeFileSync(join(root,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 console.log('Manifest created from 50 supplied independent AI PNGs. No artwork generated.');

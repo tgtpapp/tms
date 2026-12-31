@@ -68,7 +68,7 @@ const EXTRA_ICON_SHAPES = {
   headset: { body: 'M4 13V11a8 8 0 0 1 16 0v2', detail: ['M4 12h3v7H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2z','M20 12h-3v7h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2z'] },
 };
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);
-export const CORE_ICON_GLYPHS = ['home','ticket','bus','chart','settings'] as const;
+export const CORE_ICON_GLYPHS: string[] = ['home','ticket','bus','chart','settings'];
 // Core glyph artwork is loaded only from the 50 standalone transparent PNG masters.
 export const ICON_ARTWORK_GALLERY = [...CORE_ICON_GLYPHS, ...Object.keys(ICON_SHAPES).filter((name) => !CORE_ICON_GLYPHS.includes(name)).sort()];
 export const PACK: Record<string, { top: string; mid: string; side: string; edge: string; bg: string; glow: string; mode: string }> = {

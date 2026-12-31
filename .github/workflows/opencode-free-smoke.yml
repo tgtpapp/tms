@@ -121,7 +121,7 @@ jobs:
           print("Read-only policy validated: deny-by-default; only read/glob/grep/list are allowed.")
           PY
 
-      - name: Chạy smoke test chỉ đọc qua vòng xoay 10 model miễn phí
+      - name: Chạy smoke test chỉ đọc qua vòng xoay model miễn phí đạt chuẩn ZDR
         shell: bash
         run: |
           set -euo pipefail

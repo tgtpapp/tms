@@ -17,13 +17,14 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
         task.write_text("Fix the root cause", encoding="utf-8")
         return task
 
-    def test_exactly_ten_unique_free_opencode_chat_models(self):
+    def test_only_explicit_zero_retention_no_training_models_are_allowed(self):
         models = MODULE.FREE_MODEL_PRIORITY
-        self.assertEqual(len(models), 10)
+        self.assertEqual(len(models), 2)
         self.assertEqual(len(set(models)), 10)
-        self.assertEqual(models[0], "opencode/muse-ember-1.1-free")
-        self.assertEqual(models[1], "opencode/deepseek-v4.1-flash-free")
+        self.assertEqual(models[0], "opencode/deepseek-v4.1-flash-free")
+        self.assertEqual(models[1], "opencode/hy4-flash-free")
         self.assertNotIn("opencode/subq-savant-1.4-free", models)
+        self.assertEqual(set(models), MODULE.PRIVACY_POLICY_ALLOWLIST)
         self.assertNotIn("opencode/jev-1.13-free", models)
         self.assertTrue(all(model.startswith("opencode/") for model in models))
         self.assertFalse(any(
@@ -110,7 +111,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 "TMS_OPENCODE_TOKEN": "test-token",
                 "GITHUB_STEP_SUMMARY": str(summary),
             }):
-                with self.assertRaisesRegex(RuntimeError, "10 model"):
+                with self.assertRaisesRegex(RuntimeError, "2 model"):
                     MODULE.run_rotation(
                         task, popen=lambda *args, **kwargs: process,
                         require_changes=False,
@@ -162,7 +163,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 process = Mock()
                 process.returncode = 1
                 model = command[command.index("--model") + 1]
-                if model == "opencode/tidepool-alpha-free":
+                if model == "opencode/hy4-flash-free":
                     process.communicate.return_value = ("provider.no-route", None)
                 else:
                     process.communicate.return_value = ("429 FreeUsageLimitError", None)
@@ -171,7 +172,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
                 with self.assertRaisesRegex(RuntimeError, "BLOCKED_PROVIDER_LIMIT") as caught:
                     MODULE.run_rotation(task, popen=fake_popen, require_changes=False)
-            self.assertIn("9 model bị quota/rate limit", str(caught.exception))
+            self.assertIn("1 model bị quota/rate limit", str(caught.exception))
             self.assertIn("1 model không có route", str(caught.exception))
             self.assertEqual(len(calls), len(MODULE.FREE_MODEL_PRIORITY))
 
@@ -373,7 +374,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 "import sys\n"
                 "args = sys.argv[1:]\n"
                 "model = args[args.index('--model') + 1]\n"
-                "if model == 'opencode/muse-ember-1.1-free':\n"
+                "if model == 'opencode/deepseek-v4.1-flash-free':\n"
                 "    print('429 quota exceeded')\n"
                 "    raise SystemExit(1)\n"
                 "if model == 'opencode/deepseek-v4.1-flash-free':\n"

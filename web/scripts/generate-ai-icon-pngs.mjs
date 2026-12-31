@@ -51,7 +51,7 @@ function render(pack,glyph){const [c0,c1,c2,accent]=pack[1].map(hex);const mode=
     col=mix(col,[255,255,255],light*(mode==='chrome'?.42:mode==='glass'?.55:.3));
     if(mode==='iridescent') col=mix(col,accent,Math.max(0,1-Math.abs(ny-(.2+nx*.18))*22)*.24);
     a=mode==='glass'?218:mode==='liquid'?226:255;
-    if(inStroke(body,x,y,5)){col=mix(col,c2,.5);a=255;}
+    if(inStroke(body,x,y,12)){col=mix(col,c2,.5);a=255;}
   } else if(side){col=mix(c2,[15,28,52],.22);a=255;}
   else if(shadow){const d=Math.hypot((x-(SIZE*.5+38))/SIZE,(y-(SIZE*.5+54))/SIZE);a=Math.round(50*Math.max(0,1-d*3));col=[25,50,90];}
   {for(const d of shape.details){let hit=false;if(d.type==='poly')hit=d.fill?inside(d.p,x,y):inStroke(d.p,x,y,7);else if(d.type==='line')hit=lineHit(d.p,x,y,8);else if(d.type==='circle'){const dist=Math.hypot(x-SIZE*d.cx,y-SIZE*d.cy);hit=d.fill?dist<SIZE*d.r:Math.abs(dist-SIZE*d.r)<8;}else if(d.type==='star'){const pts=[];for(let i=0;i<10;i++){const an=-Math.PI/2+i*Math.PI/5,r=SIZE*d.r*(i%2?.45:1);pts.push([SIZE*d.cx+Math.cos(an)*r,SIZE*d.cy+Math.sin(an)*r]);}hit=inside(pts,x,y);}

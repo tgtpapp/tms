@@ -776,7 +776,9 @@ export function activityDailyCounts(entries: ActivityEntry[], fromMs: number, no
 export function buildOverview(
   sources: OverviewSources,
   limits: { dbLimitMb: number; fileLimitMb: number },
-  nowMs: number = Date.now(),
+  // Dùng cùng mốc thời gian của snapshot đã fetch; không trộn telemetry cũ với Date.now()
+  // ở một thời điểm khác, gây trạng thái backup sai và unit test phụ thuộc đồng hồ runner.
+  nowMs: number = Number.isFinite(Date.parse(sources.now)) ? Date.parse(sources.now) : Date.now(),
 ): OverviewData {
   const nowIso = sources.now;
   const statsMap = new Map<string, unknown>();

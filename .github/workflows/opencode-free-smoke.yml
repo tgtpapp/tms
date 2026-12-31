@@ -114,7 +114,7 @@ jobs:
           if not rules or rules[0] != {"action": "*", "resource": "*", "effect": "deny"}:
               raise SystemExit("Read-only policy must deny every action by default.")
           allowed = [rule for rule in rules if rule.get("effect") == "allow"]
-          if any(rule.get("action") not in {"read", "glob", "grep"} for rule in allowed):
+          if any(rule.get("action") not in {"read", "glob", "grep", "list"} for rule in allowed):
               raise SystemExit("Read-only policy contains an unexpected allowed action.")
           if not any(rule.get("action") == "read" and rule.get("resource") == "*" for rule in allowed):
               raise SystemExit("Read-only policy must explicitly allow repository reads.")

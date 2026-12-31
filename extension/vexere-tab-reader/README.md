@@ -38,6 +38,19 @@ Tài khoản đăng nhập phải có quyền **xem chuyến** (trip.view) và q
 
 Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằng `key` trong `manifest.json`, trùng với `TAB_EXT_ID` trong `web/src/lib/tabBridge.ts`).
 
+
+
+## Quy tắc bắt buộc: tự động và Ctrl+A/C/V phải độc lập
+
+Tiện ích có hai cơ chế riêng biệt; mọi thay đổi phải tuân thủ CLAUDE.md mục 0.2.1:
+
+- **Tự động:** tự phát hiện thay đổi tab Vexere, đọc và đồng bộ khi snapshot đầy đủ, đúng ngày/tenant và xác minh được. Nếu dữ liệu thiếu hoặc xảy ra lỗi, dừng nhánh tự động an toàn và báo lỗi; tuyệt đối không gửi snapshot thiếu.
+- **Ctrl dự phòng:** giữ nguyên luồng Ctrl+A → Ctrl+C → Ctrl+V đang hoạt động, bao gồm hành vi, clipboard, điểm tích hợp và khả năng dùng độc lập. Không được xóa, thay thế, tái cấu trúc hoặc buộc Ctrl phụ thuộc vào auto nếu chưa có chỉ đạo riêng của Chủ đầu tư.
+- Hai cơ chế không được tranh chấp trạng thái, tab, clipboard, queue, retry hoặc quyền điều khiển; lỗi auto không được khóa, làm treo hoặc vô hiệu hóa Ctrl.
+- Mỗi cơ chế phải có kiểm thử riêng. Mọi thay đổi auto chỉ được chấp nhận khi kiểm thử auto và toàn bộ hồi quy Ctrl liên quan đều PASS; test chưa chạy không được coi là PASS.
+
+Mặc định: auto là chính, Ctrl+A/C/V là dự phòng luôn sẵn sàng.
+
 ## Cách hoạt động
 - **Đăng nhập**: dùng đúng cách đăng nhập của màn hình TMS (mã nhà xe + SĐT ghép thành email). Tiện ích chỉ giữ token phiên trong trình duyệt đó, tự làm mới, và xóa khi bấm **Đăng xuất** hoặc khi phiên không còn hiệu lực. Không có khóa bí mật trong tiện ích; `config.js` chỉ chứa địa chỉ máy chủ và khóa công khai (như bản web).
 - **Nhận lệnh**: tiện ích hỏi hàng đợi `extension_commands` mỗi vài giây khi đang thức, và được đánh thức lại mỗi 30 giây khi Chrome đã cho service worker ngủ. Lệnh cũ nhất được xử lý trước. Hai máy cùng nghe thì chỉ một máy giành được lệnh.

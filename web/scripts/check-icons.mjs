@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 const aliasesCss = readFileSync('src/iconPacks.css', 'utf8');
 const available = new Set([...aliasesCss.matchAll(/\.fi-rr-([a-z0-9-]+)::before/g)].map((m) => m[1]));
 const used = new Map();
@@ -94,7 +95,6 @@ if (missingAiKeys.length || missingAiShapes.length || legacyRendered.length || m
 }
 // Verify the exact 5 x 10 standalone artwork set, transparent alpha, PNG integrity,
 // manifest hashes, and absence of duplicate artwork bytes.
-import { createHash } from 'node:crypto';
 const coreGlyphs = ['home','ticket','bus','chart','settings'];
 const pngPacks = ['ai-outline','ai-solid','ai-3d-realistic','ai-glassy-pastel','ai-chrome-3d','ai-holographic','ai-liquid-glass','ai-sculpted-ceramic','ai-iridescent-titanium','ai-soft-clay-3d'];
 const root = 'public/assets/ai-icon-packs';

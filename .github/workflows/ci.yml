@@ -648,7 +648,7 @@ jobs:
 
   ci-gate:
     name: Cổng nghiệm thu CI tổng hợp
-    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-build, admin-build, admin-e2e, tenant-ci-gate, admin-ci-gate, shared-core-gate, shared-database-gate, shared-integration-gate, shared-ci-gate, shared-gates-gate]
+    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-build, admin-build, vexere-extension-build, admin-e2e, tenant-ci-gate, admin-ci-gate, shared-core-gate, shared-database-gate, shared-integration-gate, shared-ci-gate, shared-gates-gate]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -663,6 +663,7 @@ jobs:
           TENANT_BUILD_RESULT: ${{ needs.tenant-build.result }}
           ADMIN_BUILD_RESULT: ${{ needs.admin-build.result }}
           ADMIN_E2E_RESULT: ${{ needs.admin-e2e.result }}
+          VEXERE_RESULT: ${{ needs.vexere-extension-build.result }}
           TEST_RESULT: ${{ needs.test.result }}
           TENANT_GATE_RESULT: ${{ needs.tenant-ci-gate.result }}
           ADMIN_GATE_RESULT: ${{ needs.admin-ci-gate.result }}
@@ -677,6 +678,7 @@ jobs:
           UNKNOWN: ${{ needs.changes.outputs.unknown }}
           TENANT: ${{ needs.changes.outputs.tenant }}
           ADMIN: ${{ needs.changes.outputs.admin }}
+          VEXERE: ${{ needs.changes.outputs.vexere }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           [ "$CHANGES_RESULT" = success ] || fail "Không xác định được phạm vi thay đổi."
@@ -697,6 +699,9 @@ jobs:
           if [ "$ADMIN" = true ]; then
             [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $ADMIN_BUILD_RESULT"
             [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
+          fi
+          if [ "$VEXERE" = true ]; then
+            [ "$VEXERE_RESULT" = success ] || fail "Vexere extension build/unit/Chromium E2E không PASS: $VEXERE_RESULT"
           fi
           [ "$TENANT_GATE_RESULT" = success ] || [ "$TENANT_GATE_RESULT" = skipped ] || fail "Tenant app gate thất bại: $TENANT_GATE_RESULT"
           [ "$ADMIN_GATE_RESULT" = success ] || [ "$ADMIN_GATE_RESULT" = skipped ] || fail "Admin app gate thất bại: $ADMIN_GATE_RESULT"
@@ -785,26 +790,6 @@ jobs:
         uses: ./.github/actions/tms-node-setup
         with:
           install: 'true'
-      - name: Build bundle, ZIP và test extension khi M03/M10 thay đổi
-        if: needs.changes.outputs.vexere == 'true'
-        working-directory: web
-        run: |
-          # Generate extension artifacts from the current source before checking and testing them.
-          # This keeps the downloadable ZIP and extension bundle aligned with the code in this PR.
-          npm run build:ext
-          npm run build:zip
-          npm run build:ext -- --check
-          npm run build:zip -- --check
-          npm run test:extension:vexere
-      - name: Upload Vexere extension build outputs
-        if: needs.changes.outputs.vexere == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: vexere-extension-generated
-          path: |
-            extension/vexere-tab-reader/lib/tabImport.js
-            web/public/tms-doc-lich-tab.zip
-          if-no-files-found: error
       - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
         if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_ci == 'true'
         working-directory: web

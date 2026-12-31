@@ -347,23 +347,51 @@ jobs:
         uses: ./.github/actions/tms-node-setup
         with:
           install: 'true'
+      - name: Tính fingerprint regression Vexere
+        id: vexere-fingerprint
+        run: node .github/scripts/ci-stage-fingerprint.mjs vexere-regression >> "$GITHUB_OUTPUT"
+      - name: Khôi phục artifact và dấu PASS Vexere
+        id: vexere-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            extension/vexere-tab-reader/lib/tabImport.js
+            web/public/tms-doc-lich-tab.zip
+            ${{ runner.temp }}/vexere-regression.pass
+          key: ci-pass-vexere-${{ steps.vexere-fingerprint.outputs.hash }}
       # Bundle và ZIP là artifact sinh từ source. Build/test chúng trước khi preview;
       # không bắt buộc commit bản nhị phân/JS sinh sẵn vì CI/Pages đều build lại từ source.
       - name: Sinh bundle và ZIP chính thức từ source
+        if: steps.vexere-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: |
           npm run build:ext
           npm run build:zip
           unzip -t public/tms-doc-lich-tab.zip
       - name: Chạy regression extension trên bundle vừa sinh
+        if: steps.vexere-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: npm run test:extension:vexere
       - name: Cài Chromium cho E2E DOM Vexere
+        if: steps.vexere-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: npx playwright install --with-deps chromium
       - name: Chạy E2E DOM Vexere trên Chromium thật
+        if: steps.vexere-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: npm run test:e2e:vexere
+      - name: Ghi dấu PASS regression Vexere
+        if: success() && steps.vexere-cache.outputs.cache-hit != 'true'
+        run: touch "$RUNNER_TEMP/vexere-regression.pass"
+      - name: Lưu PASS regression Vexere
+        if: success() && steps.vexere-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            extension/vexere-tab-reader/lib/tabImport.js
+            web/public/tms-doc-lich-tab.zip
+            ${{ runner.temp }}/vexere-regression.pass
+          key: ci-pass-vexere-${{ steps.vexere-fingerprint.outputs.hash }}
       - name: Lưu bundle và ZIP đã sinh để kiểm tra/phát hành
         uses: actions/upload-artifact@v4
         with:
@@ -824,6 +852,17 @@ jobs:
         run: |
           node .github/scripts/test-env/cli.mjs health --expect-stack \
             --require supabase-api,supabase-db --api-port 54321 --db-port 55432
+      - name: Tính fingerprint regression database
+        id: db-test-fingerprint
+        if: steps.chg.outputs.db == 'true'
+        run: node .github/scripts/ci-stage-fingerprint.mjs shared-database >> "$GITHUB_OUTPUT"
+      - name: Khôi phục dấu PASS pgTAP + race test
+        id: db-test-cache
+        if: steps.chg.outputs.db == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/shared-database.pass
+          key: ci-pass-shared-database-${{ steps.db-test-fingerprint.outputs.hash }}
       - name: In lỗi khởi động Supabase ra chú thích
         if: failure()
         run: |
@@ -840,7 +879,7 @@ jobs:
           psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 \
             -f .github/scripts/test-env/sql/ci-bootstrap-allowlist.sql
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
-        if: steps.chg.outputs.db == 'true'
+        if: steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
         # Lỗi thì đưa đúng các dòng "not ok" ra chú thích của lần chạy (xem nhanh, không phải tải cả log)
         run: |
           set +e
@@ -856,8 +895,17 @@ jobs:
           fi
           exit "$code"
       - name: Kiểm thử race auto-apply và phiếu gửi bằng hai phiên PostgreSQL
-        if: steps.chg.outputs.db == 'true'
+        if: steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
         run: bash supabase/tests/integration/vexere-auto-apply-concurrency.sh
+      - name: Ghi dấu PASS database sau pgTAP và race test
+        if: success() && steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
+        run: touch "$RUNNER_TEMP/shared-database.pass"
+      - name: Lưu PASS database
+        if: success() && steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/shared-database.pass
+          key: ci-pass-shared-database-${{ steps.db-test-fingerprint.outputs.hash }}
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
         if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         run: |

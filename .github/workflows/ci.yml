@@ -200,6 +200,8 @@ jobs:
     if: needs.changes.outputs.tenant_modules != '[]'
     strategy:
       fail-fast: true
+      # Chạy tuần tự: module đầu tiên FAIL thì không khởi chạy module kế tiếp.
+      max-parallel: 1
       matrix:
         module: ${{ fromJSON(needs.changes.outputs.tenant_modules) }}
     runs-on: ubuntu-latest
@@ -259,6 +261,8 @@ jobs:
     if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-module-tests.result != 'failure' && needs.tenant-module-tests.result != 'cancelled' && needs.changes.outputs.admin_modules != '[]'
     strategy:
       fail-fast: true
+      # Chạy tuần tự: module đầu tiên FAIL thì không khởi chạy module kế tiếp.
+      max-parallel: 1
       matrix:
         module: ${{ fromJSON(needs.changes.outputs.admin_modules) }}
     runs-on: ubuntu-latest

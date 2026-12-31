@@ -124,6 +124,18 @@ const adminShell = classifyPaths(['web/admin.html'], manifest);
 assert.deepEqual(adminShell.modules, expectedModules.filter((scope) => scope.startsWith('SA')));
 assert.equal(adminShell.apps.includes('tms-tenant'), false);
 
+const iconArtwork = classifyPaths([
+  'web/src/components/IconPackArtwork.tsx',
+  'web/scripts/check-icons.mjs',
+  'web/scripts/generate-ai-icon-pngs.mjs'
+], manifest);
+has(iconArtwork, 'icon-artwork');
+lacks(iconArtwork, 'shared-core');
+lacks(iconArtwork, 'app-shell');
+assert.deepEqual(iconArtwork.modules, [], 'icon artwork must not trigger unrelated business-module suites');
+assert.deepEqual(iconArtwork.apps, ['super-admin', 'tms-tenant']);
+assert.equal(iconArtwork.unknown, false);
+
 const ci = classifyPaths(['.github/workflows/ci.yml'], manifest);
 has(ci, 'shared-ci');
 assert.deepEqual(ci.modules, [], 'Shared CI validation must not select business modules');

@@ -82,7 +82,7 @@ const manifest = {
     return {
       pack: packId,
       glyph,
-      path: path.replace(/^public\\//, ''),
+      path: path.slice('public/'.length),
       bytes: statSync(path).size,
       sha256: createHash('sha256').update(bytes).digest('hex'),
       width: SIZE,

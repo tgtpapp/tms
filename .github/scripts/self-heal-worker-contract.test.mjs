@@ -117,3 +117,13 @@ test('mọi khối run của worker có cú pháp bash hợp lệ (bash -n, here
     }
   }
 });
+
+test('worker cấp đủ timeout cho cả hai model miễn phí và dừng sớm khi deadline không đủ', () => {
+  const loop = stepBlock('Analyze, repair and retest until passing (bounded loop)');
+  const followUp = stepBlock('Theo dõi CI và đọc log để tự sửa tiếp');
+  for (const [name, block] of [['repair loop', loop], ['follow-up loop', followUp]]) {
+    assert.ok(block.includes('--model-timeout 150'), `${name}: mỗi model phải có tối đa 150 giây`);
+    assert.ok(block.includes('remaining < 420'), `${name}: phải giữ ít nhất 7 phút cho hai lượt model và biên an toàn`);
+  }
+  assert.doesNotMatch(worker, /--model-timeout 60\\b/, 'không được để timeout 60 giây gây cắt lượt model quá sớm');
+});

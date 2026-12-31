@@ -124,7 +124,7 @@ export function StaffScreen({ ctx, perms }: { ctx: AccountContext; perms: Permis
       supabase.from('vehicle_types').select('id, name').eq('is_active', true).order('name'),
       supabase.rpc('license_matrix'),
     ]);
-    const err = s.error ?? p.error ?? d.error ?? b.error ?? w.error ?? r.error ?? vt.error ?? lm.error;
+    const err = s.error ?? p.error ?? d.error ?? u.error ?? b.error ?? w.error ?? r.error ?? vt.error ?? lm.error;
     if (err) return toast('error', err.message);
     // Không có ô Xem tất cả (vd lái xe): chỉ thấy hồ sơ của chính mình
     setStaff(((s.data ?? []) as Staff[]).filter((x) => canView || x.user_id === ctx.user_id));

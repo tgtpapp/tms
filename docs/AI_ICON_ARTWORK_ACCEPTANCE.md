@@ -36,7 +36,7 @@
 - Output: `web/public/assets/ai-icon-packs/<pack>/<glyph>.png`.
 - Manifest: `web/public/assets/ai-icon-packs/manifest.json`.
 - Validator: `web/scripts/check-icons.mjs`.
-- Cả Tenant và Super Admin phải chạy generator + validator trước Vite build khi thay đổi thuộc phạm vi icon artwork.
+- Cả Tenant và Super Admin phải chạy validator trước Vite build; validator không được sinh hoặc chỉnh sửa artwork.
 - Preview và icon trong ứng dụng phải dùng cùng PNG master cho năm glyph cốt lõi.
 
 ## Cổng nghiệm thu tự động

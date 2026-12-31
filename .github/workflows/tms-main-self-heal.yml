@@ -444,7 +444,7 @@ jobs:
             set -e
             cat "$RUNNER_TEMP/opencode-rotation.log"
             if [[ "$rotation_status" -ne 0 ]]; then
-              echo "::error::OpenCode rotation failed; stop this repair run instead of repeating the same 10 models."
+              echo "::error::OpenCode rotation failed; stop this repair run instead of repeating the same 2 privacy-approved free models."
               exit "$rotation_status"
             fi
             git diff --check

@@ -68,7 +68,7 @@ const EXTRA_ICON_SHAPES = {
   headset: { body: 'M4 13V11a8 8 0 0 1 16 0v2', detail: ['M4 12h3v7H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2z','M20 12h-3v7h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2z'] },
 };
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);
-const CORE_ICON_GLYPHS = ['home','ticket','bus','chart','settings'];
+const CORE_ICON_GLYPHS = ['chart','bus','ticket','camera','settings'];
 // The investor's uploaded 10-pack board contains the exact 50 approved glyph artworks.
 // Each style card has five large glyph tiles; crop those tiles from the original board
 // rather than approximating these five core symbols with generic SVG geometry.

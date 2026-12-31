@@ -1278,3 +1278,21 @@ jobs:
           done
           echo "::error::Đã chạm giới hạn thời gian tổng; giữ Draft PR và nhánh sửa."
           exit 1
+      - name: Preserve sanitized self-heal failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-heal-evidence-${{ inputs.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/sanitized-ci.log
+            ${{ runner.temp }}/latest-failure.log
+            ${{ runner.temp }}/repair-history.log
+            ${{ runner.temp }}/test-failure.log
+            ${{ runner.temp }}/web-check.log
+            ${{ runner.temp }}/deno-check.log
+            ${{ runner.temp }}/python-check.log
+            ${{ runner.temp }}/module-unit-tests.log
+            ${{ runner.temp }}/module-test-scope.json
+            ${{ runner.temp }}/post-repair-scan.json
+          if-no-files-found: ignore
+          retention-days: 14

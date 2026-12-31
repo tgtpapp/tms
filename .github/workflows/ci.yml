@@ -813,8 +813,19 @@ jobs:
         if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true'
         working-directory: web
         run: npm run typecheck && npx vite build --mode ci
+      - name: Tính fingerprint unit test Shared Core
+        id: shared-core-fingerprint
+        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true'
+        run: node .github/scripts/ci-stage-fingerprint.mjs shared-core >> "$GITHUB_OUTPUT"
+      - name: Khôi phục dấu PASS Shared Core
+        id: shared-core-cache
+        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/shared-core.pass
+          key: ci-pass-shared-core-${{ steps.shared-core-fingerprint.outputs.hash }}
       - name: Unit tests toàn bộ cho Shared Core / Shared CI
-        if: needs.changes.outputs.shared_core == 'true'
+        if: needs.changes.outputs.shared_core == 'true' && steps.shared-core-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: npm run test:unit
       - uses: supabase/setup-cli@v1
@@ -846,8 +857,17 @@ jobs:
         if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true'
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
       - name: Kiểm thử Deno toàn bộ cho Shared Core / Shared CI
-        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true'
+        if: (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true') && steps.shared-core-cache.outputs.cache-hit != 'true'
         run: deno test supabase/tests/unit/
+      - name: Ghi dấu PASS Shared Core
+        if: success() && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true') && steps.shared-core-cache.outputs.cache-hit != 'true'
+        run: touch "$RUNNER_TEMP/shared-core.pass"
+      - name: Lưu PASS Shared Core
+        if: success() && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true') && steps.shared-core-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/shared-core.pass
+          key: ci-pass-shared-core-${{ steps.shared-core-fingerprint.outputs.hash }}
       - name: Cấu hình Supabase riêng cho CI (một nguồn duy nhất)
         if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         # Thay cho `sed` rải rác trong từng workflow: sinh cấu hình từ cùng một quy tắc
@@ -1001,16 +1021,36 @@ jobs:
           # Chỉ build TMS tenant tại job này; Super Admin có build + E2E độc lập.
           npm run typecheck
           npx vite build --mode ci
-      - name: Chạy kiểm thử giao diện theo spec module
+      - name: Tính fingerprint E2E TMS tenant
+        id: tenant-e2e-fingerprint
         if: needs.changes.outputs.e2e == 'true'
+        run: node .github/scripts/ci-stage-fingerprint.mjs tenant-e2e >> "$GITHUB_OUTPUT"
+      - name: Khôi phục dấu PASS E2E TMS tenant
+        id: tenant-e2e-cache
+        if: needs.changes.outputs.e2e == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/tenant-e2e.pass
+          key: ci-pass-tenant-e2e-${{ steps.tenant-e2e-fingerprint.outputs.hash }}
+      - name: Chạy kiểm thử giao diện theo spec module
+        if: needs.changes.outputs.e2e == 'true' && steps.tenant-e2e-cache.outputs.cache-hit != 'true'
         working-directory: web
         env:
           TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
         run: |
           specs="$(node ../.github/scripts/list-module-e2e.mjs '${{ needs.changes.outputs.modules }}')"
           if [ -z "$specs" ]; then echo "Không có Playwright spec cho module đã chọn."; exit 0; fi
-          printf '%s\n' "$specs"
+          printf '%s\\n' "$specs"
           npx playwright test $specs
+      - name: Ghi dấu PASS E2E TMS tenant
+        if: success() && needs.changes.outputs.e2e == 'true' && steps.tenant-e2e-cache.outputs.cache-hit != 'true'
+        run: touch "$RUNNER_TEMP/tenant-e2e.pass"
+      - name: Lưu PASS E2E TMS tenant
+        if: success() && needs.changes.outputs.e2e == 'true' && steps.tenant-e2e-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/tenant-e2e.pass
+          key: ci-pass-tenant-e2e-${{ steps.tenant-e2e-fingerprint.outputs.hash }}
       - name: Tóm tắt lỗi kiểm thử giao diện (call-site, bước cuối, ảnh cuối)
         if: failure() && hashFiles('web/test-results/ket-qua.json') != ''
         working-directory: web

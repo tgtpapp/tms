@@ -100,6 +100,14 @@ const pngPacks = ['ai-outline','ai-solid','ai-3d-realistic','ai-glassy-pastel','
 const root = 'public/assets/ai-icon-packs';
 const manifestPath = join(root, 'manifest.json');
 const errors = [];
+const crc32 = (buffer) => {
+  let crc = 0xffffffff;
+  for (const byte of buffer) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+};
 let manifest;
 try { manifest = JSON.parse(readFileSync(manifestPath, 'utf8')); }
 catch (error) { errors.push(`Manifest missing or invalid JSON: ${error.message}`); }
@@ -130,6 +138,10 @@ for (const path of expectedPaths) {
       const length = bytes.readUInt32BE(offset);
       const type = bytes.toString('ascii', offset + 4, offset + 8);
       if (offset + 12 + length > bytes.length) { errors.push(`Truncated PNG chunk: ${path}`); break; }
+      const chunkData = bytes.subarray(offset + 4, offset + 8 + length);
+      if (bytes.readUInt32BE(offset + 8 + length) !== crc32(chunkData)) {
+        errors.push(`PNG CRC mismatch in ${type}: ${path}`); break;
+      }
       if (type === 'IDAT') idat.push(bytes.subarray(offset + 8, offset + 8 + length));
       if (type === 'IEND') { hasIend = true; break; }
       offset += 12 + length;
@@ -161,6 +173,15 @@ for (const path of expectedPaths) {
     }
   } catch (error) { errors.push(`Missing/unreadable/invalid PNG ${path}: ${error.message}`); }
 }
+const actualPngs = [];
+const walkPngs = (dir) => readdirSync(dir, { withFileTypes: true }).forEach((entry) => {
+  const path = join(dir, entry.name);
+  if (entry.isDirectory()) walkPngs(path);
+  else if (entry.isFile() && path.endsWith('.png')) actualPngs.push(path);
+});
+walkPngs(root);
+for (const path of actualPngs) if (!expectedPaths.has(path)) errors.push(`Unexpected PNG file outside the 50-icon contract: ${path}`);
+for (const path of expectedPaths) if (!actualPngs.includes(path)) errors.push(`PNG file missing from generated asset inventory: ${path}`);
 if (manifest) for (const path of manifestByPath.keys()) if (!expectedPaths.has(path)) errors.push(`Unexpected manifest asset: ${path}`);
 if (errors.length) { console.error('AI artwork acceptance FAILED:\\n' + errors.map(e => ` - ${e}`).join('\\n')); process.exit(1); }
 console.log(`AI artwork acceptance PASS: 50/50 standalone 1024x1024 RGBA PNGs, true transparent alpha, unique SHA-256, valid manifest integrity.`);

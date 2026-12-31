@@ -80,7 +80,7 @@ if (missingAiKeys.length || missingAiShapes.length || legacyRendered.length || m
 }
 // Verify the exact 5 x 10 standalone artwork set, transparent alpha, PNG integrity,
 // manifest hashes, and absence of duplicate artwork bytes.
-const coreGlyphs = ['chart','bus','ticket','camera','settings'];
+const coreGlyphs = ['home','ticket','bus','chart','settings'];
 const pngPacks = ['ai-3d-realistic','ai-glassy-pastel','ai-holographic','ai-liquid-glass','ai-solid','ai-outline','ai-soft-clay-3d','ai-sculpted-ceramic','ai-chrome-3d','ai-iridescent-titanium'];
 const root = 'public/assets/ai-icon-packs';
 const manifestPath = join(root, 'manifest.json');
@@ -104,7 +104,7 @@ if (manifest) {
   if (manifest.expectedCount !== 50 || manifest.assets?.length !== 50) errors.push('Manifest must contain exactly 50 assets.');
   if (JSON.stringify(manifest.packs) !== JSON.stringify(pngPacks)) errors.push('Manifest pack order/list does not match the required 10 styles.');
   if (JSON.stringify(manifest.glyphs) !== JSON.stringify(coreGlyphs)) errors.push('Manifest glyph order/list does not match the 5 core icons.');
-  if (!String(manifest.artworkSource || '').includes('no sprite-sheet crops')) errors.push('Manifest must attest geometry-based artwork, not sprite-sheet crops.');
+  if (!String(manifest.artworkSource || '').includes('AI-generated independent PNG artwork') || String(manifest.artworkSource).includes('geometry')) errors.push('Manifest must attest genuinely AI-generated independent artwork, not procedural geometry.');
 }
 const expectedPaths = new Set(pngPacks.flatMap(pack => coreGlyphs.map(glyph => `${root}/${pack}/${glyph}.png`)));
 const manifestByPath = new Map((manifest?.assets ?? []).map(asset => [`public/${asset.path}`, asset]));
@@ -154,7 +154,7 @@ for (const path of expectedPaths) {
     const entry = manifestByPath.get(path);
     if (!entry || entry.sha256 !== sha256 || entry.bytes !== bytes.length ||
         entry.width !== 1024 || entry.height !== 1024 || entry.colorType !== 'RGBA' ||
-        entry.alphaChannel !== true || entry.generatedFromGeometry !== true) {
+        entry.alphaChannel !== true || entry.generatedByAI !== true || entry.generatedFromGeometry === true) {
       errors.push(`Manifest integrity mismatch: ${path}`);
     }
   } catch (error) { errors.push(`Missing/unreadable/invalid PNG ${path}: ${error.message}`); }

@@ -57,6 +57,7 @@ jobs:
       shared_database: ${{ steps.chg.outputs.shared_database }}
       shared_integration: ${{ steps.chg.outputs.shared_integration }}
       shared_ci: ${{ steps.chg.outputs.shared_ci }}
+      icon_assets: ${{ steps.chg.outputs.icon_assets }}
       e2e: ${{ steps.chg.outputs.e2e }}
       auth_e2e: ${{ steps.chg.outputs.auth_e2e }}
       vexere: ${{ steps.chg.outputs.vexere }}
@@ -151,11 +152,12 @@ jobs:
           echo "vexere=$vexere" >> "$GITHUB_OUTPUT"
           modules="$(jq -c '.modules' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
-          shared_core=false; shared_database=false; shared_integration=false; shared_ci=false
+          shared_core=false; shared_database=false; shared_integration=false; shared_ci=false; icon_assets=false
           printf '%s\n' "$scopes" | grep -qx 'shared-core' && shared_core=true || true
           printf '%s\n' "$scopes" | grep -qx 'shared-database' && shared_database=true || true
           printf '%s\n' "$scopes" | grep -qx 'shared-edge' && shared_integration=true || true
           printf '%s\n' "$scopes" | grep -qx 'shared-ci' && shared_ci=true || true
+          printf '%s\n' "$scopes" | grep -qx 'icon-artwork' && icon_assets=true || true
           # Không ép mọi push main thành full regression: dùng đúng diff + ownership map.
           # Chỉ Shared Core/CI/DB/Edge hoặc unknown mới mở rộng toàn ma trận.
           e2e_specs="$(node .github/scripts/list-module-e2e.mjs "$modules")"
@@ -175,6 +177,7 @@ jobs:
           echo "shared_database=$shared_database" >> "$GITHUB_OUTPUT"
           echo "shared_integration=$shared_integration" >> "$GITHUB_OUTPUT"
           echo "shared_ci=$shared_ci" >> "$GITHUB_OUTPUT"
+          echo "icon_assets=$icon_assets" >> "$GITHUB_OUTPUT"
           echo "e2e=$e2e" >> "$GITHUB_OUTPUT"
           echo "auth_e2e=$auth_e2e" >> "$GITHUB_OUTPUT"
           echo "Classification: $classification"
@@ -320,7 +323,7 @@ jobs:
   tenant-build:
     name: Build riêng TMS tenant app
     needs: [changes, scope-validation, tenant-module-tests, admin-module-tests]
-    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-module-tests.result != 'failure' && needs.tenant-module-tests.result != 'cancelled' && needs.admin-module-tests.result != 'failure' && needs.admin-module-tests.result != 'cancelled' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-module-tests.result != 'failure' && needs.tenant-module-tests.result != 'cancelled' && needs.admin-module-tests.result != 'failure' && needs.admin-module-tests.result != 'cancelled' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && (needs.changes.outputs.shared_ci != 'true' || needs.changes.outputs.icon_assets == 'true') && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -504,6 +507,7 @@ jobs:
           SHARED_DATABASE: ${{ needs.changes.outputs.shared_database }}
           SHARED_INTEGRATION: ${{ needs.changes.outputs.shared_integration }}
           SHARED_CI: ${{ needs.changes.outputs.shared_ci }}
+          ICON_ASSETS: ${{ needs.changes.outputs.icon_assets }}
           E2E: ${{ needs.changes.outputs.e2e }}
           BACKEND: ${{ needs.changes.outputs.backend }}
           UNKNOWN: ${{ needs.changes.outputs.unknown }}
@@ -517,7 +521,9 @@ jobs:
           else
             [ "$TEST_RESULT" = skipped ] || [ "$TEST_RESULT" = success ] || fail "Tenant test gate không hợp lệ: $TEST_RESULT"
           fi
-          if [ "$SHARED_CORE" != true ] && [ "$SHARED_DATABASE" != true ] && [ "$SHARED_INTEGRATION" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ]; then
+          if [ "$ICON_ASSETS" = true ]; then
+            [ "$BUILD_RESULT" = success ] || fail "Icon artwork tenant build không PASS: $BUILD_RESULT"
+          elif [ "$SHARED_CORE" != true ] && [ "$SHARED_DATABASE" != true ] && [ "$SHARED_INTEGRATION" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ]; then
             [ "$BUILD_RESULT" = success ] || fail "TMS tenant build không PASS: $BUILD_RESULT"
           fi
 

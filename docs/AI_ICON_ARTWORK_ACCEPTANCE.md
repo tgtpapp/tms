@@ -1,62 +1,69 @@
-# AI icon artwork — tiêu chí nghiệm thu
+# AI icon artwork — tiêu chí nghiệm thu chính thức
 
-## Ảnh chuẩn nhà đầu tư đã xác minh
-- `10 Phong Cách Icon AI Cho TMS.png`: bảng tổng thể 10 bộ, đúng thứ tự 01–10.
-- `Bộ biểu tượng giao thông đa phong cách.png`: bảng artwork riêng của 5 glyph, nền trong suốt; 5 cột là Trang chủ, Vé, Xe, Báo cáo, Cài đặt.
-- Đã đối chiếu trực tiếp ảnh gốc: Vé phải có ngôi sao ở giữa; Xe là xe khách nhìn chính diện; Báo cáo có mũi tên tăng trưởng; Trang chủ có cửa và cửa sổ; Cài đặt là bánh răng có lỗ tâm.
+## Phạm vi được chốt
 
-## Phạm vi
-- Giữ nguyên 10 ID và thứ tự bộ icon AI đã chốt; không tự đổi bộ mặc định `material-rounded`.
-- Không tự chọn hoặc áp dụng pack vào tài khoản người dùng.
-- Bộ đang xem trước phải dùng cùng renderer với icon trong ứng dụng.
+- Đúng **10 phong cách × 5 icon cốt lõi = 50 ảnh PNG độc lập**.
+- Năm glyph cố định: `home`, `ticket`, `bus`, `chart`, `settings`.
+- Mỗi file là artwork riêng được raster hóa từ hình học glyph và chất liệu của pack tương ứng.
+- **Cấm** cắt ảnh từ bảng tổng hợp/sprite sheet, ghép 5 icon thành một ảnh, dùng ảnh crop, hoặc dùng một ảnh làm fallback cho nhiều glyph.
+- Không tự đổi thứ tự/ID 10 pack, không tự đổi pack mặc định `material-rounded`, không tự áp dụng pack vào tài khoản.
 
-## Các sửa đổi bắt buộc
-- Mỗi chất liệu phải đi qua nhánh render chuyên biệt; không dùng một hiệu ứng chung cho tất cả pack.
-- `ai-glassy-pastel` phải dùng material mode `glass`, không phải pastel opaque.
-- `ai-3d-realistic` phải đi qua material mode riêng, không dùng gradient mặc định.
-- Màn hình cài đặt phải cho phép rà soát toàn bộ glyph mà renderer hỗ trợ, không chỉ 5 icon minh họa.
+## 10 phong cách bắt buộc
 
-## Kiểm tra
-- Chạy `npm run check` trong thư mục `web`.
-- Xác minh 10 pack, toàn bộ glyph mapping, không có icon app-wide rơi về font icon ngoài chủ đích.
-- Kiểm tra trực quan ở desktop, tablet và mobile; kiểm tra kích thước lớn/nhỏ, tương phản nền và tính dễ nhận diện.
-- Đối chiếu trực tiếp với ảnh tham chiếu gốc của nhà đầu tư. CI xanh không thay thế visual QA.
-- Không merge hoặc triển khai production nếu chưa qua CI và đối chiếu trực quan.
+1. `ai-outline`: nét viền rõ, ruột rỗng và nền alpha thật.
+2. `ai-solid`: khối xanh đặc, silhouette nhận diện tốt ở 20–24 px.
+3. `ai-3d-realistic`: khối nổi, thành cạnh, sáng/tối và phản sáng.
+4. `ai-glassy-pastel`: kính pastel trong, highlight và viền sáng; không được thành màu opaque phẳng.
+5. `ai-chrome-3d`: chrome kim loại với dải phản chiếu rõ, không chỉ tô xám.
+6. `ai-holographic`: phổ màu lăng kính đổi sắc.
+7. `ai-liquid-glass`: kính xanh trong, phản sáng dạng chất lỏng.
+8. `ai-sculpted-ceramic`: gốm ngà/kem, khối điêu khắc và men sáng.
+9. `ai-iridescent-titanium`: titan đổi sắc và phản quang.
+10. `ai-soft-clay-3d`: đất sét mềm, khối bo tròn và bóng đổ dịu.
 
-## Visual acceptance theo từng pack
-1. AI Outline: nét xanh sạch, không đổ khối.
-2. AI Solid: silhouette xanh đặc, dễ nhận diện ở 20–24 px.
-3. AI 3D Realistic: vật liệu bóng, khối sâu, phản sáng và chi tiết xe/nhà/vé rõ.
-4. AI Glassy Pastel: kính trong, pastel, viền khúc xạ xanh/tím.
-5. AI Chrome 3D: kim loại chrome phản chiếu, không chỉ gradient xám.
-6. AI Holographic: dải phổ màu đổi sắc, ánh sáng lăng kính.
-7. AI Liquid Glass: thân kính xanh trong, highlight dạng chất lỏng.
-8. AI Sculpted Ceramic: gốm ngà/kem, men bóng và cạnh điêu khắc.
-9. AI Iridescent Titanium: titan đổi màu theo góc, phản quang cầu vồng.
-10. AI Soft Clay 3D: khối đất sét mềm, bo tròn, bóng đổ mềm.
+## Quy chuẩn file
 
-## Giới hạn cần ghi nhận
-50 tile artwork cốt lõi hiện lấy trực tiếp từ ảnh board nhà đầu tư đã tải lên và được hiển thị qua sprite crop ở runtime. Các icon nghiệp vụ phụ chưa có artwork riêng trong bộ ảnh tham chiếu nên vẫn dùng semantic silhouette với material renderer. Cần visual QA xác nhận tọa độ crop, viền nền tile và độ rõ ở kích thước nhỏ trước khi ký nghiệm thu.
+- Mỗi file: PNG độc lập, 1024×1024, RGBA 8-bit.
+- Nền ngoài artwork phải trong suốt thực (alpha = 0), không phải nền trắng/ô caro giả.
+- Artwork phải có pixel nhìn thấy, vùng alpha trong suốt, cạnh khử răng cưa bằng alpha bán phần; không chạm mép canvas.
+- Mỗi glyph trong mỗi pack phải có file riêng; không chấp nhận file rỗng, file hỏng, ảnh trùng byte hoặc ảnh sai pack/glyph.
+- Manifest phải liệt kê chính xác 50 asset, pack, glyph, đường dẫn, byte size, kích thước, color type và SHA-256.
+- Không được có PNG thừa ngoài 50 đường dẫn trong manifest.
 
+## Đường dẫn và thực thi
 
-Cập nhật vòng sửa này gắn 50 tile (10 pack × 5 glyph cốt lõi) từ ảnh board gốc vào `PreviewIcon`, được `AppIcon` sử dụng chung cho các semantic key tương ứng. Các glyph khác vẫn dùng SVG material simulation. Đây chưa phải chứng nhận artwork đạt 100%: cần visual QA trên desktop/tablet/mobile, xác nhận crop không lẫn nền/card bên cạnh và glyph nhận diện tốt ở 20–24 px.
+- Generator: `web/scripts/generate-ai-icon-pngs.mjs`.
+- Output: `web/public/assets/ai-icon-packs/<pack>/<glyph>.png`.
+- Manifest: `web/public/assets/ai-icon-packs/manifest.json`.
+- Validator: `web/scripts/check-icons.mjs`.
+- Cả Tenant và Super Admin phải chạy generator + validator trước Vite build khi thay đổi thuộc phạm vi icon artwork.
+- Preview và icon trong ứng dụng phải dùng cùng PNG master cho năm glyph cốt lõi.
 
-## Đồng bộ nhánh
-Nhánh nghiệm thu được đồng bộ trên commit main mới nhất trước khi chạy lại CI. Việc đồng bộ nhánh không thay thế kiểm tra trực quan artwork gốc và không tự động áp dụng bộ icon cho tài khoản.
+## Cổng nghiệm thu tự động
 
-## Independent PNG artwork generation — 2026-12-31
+CI phải kiểm tra:
+1. Đủ chính xác 10 pack × 5 glyph = 50 PNG và manifest hợp lệ.
+2. PNG signature, chunk bounds, CRC, IDAT/IEND và dữ liệu giải nén.
+3. Kích thước 1024×1024, RGBA, alpha thật, có vùng trong suốt và alpha bán phần khử răng cưa.
+4. Artwork không chạm mép canvas; mỗi ảnh có pixel nhìn thấy.
+5. SHA-256 khớp manifest, byte size khớp, không trùng file, không thiếu/thừa đường dẫn.
+6. Hai app build thành công; không chạy ma trận kiểm thử module nghiệp vụ không liên quan chỉ vì icon thay đổi.
 
-- Added a dependency-free Node generator at `web/scripts/generate-ai-icon-pngs.mjs`.
-- It independently rasterizes five approved core silhouettes (home, ticket with center star, front-facing passenger bus, rising chart, and center-aperture gear) into each of the ten approved material styles.
-- Output: `web/public/assets/ai-icon-packs/<pack>/<glyph>.png`; 50 separate 1024×1024 RGBA PNG files, no sprite sheet or composite-board crop.
-- Tenant and Super Admin build scripts run the generator before Vite; `check-icons.mjs` now blocks the build if any PNG is missing or has the wrong PNG signature, dimensions, or RGBA color type.
-- `PreviewIcon` uses the independent PNG files for the five core glyphs. The remaining semantic glyph catalog continues to use its dedicated vector material renderer; it is not being represented as completed PNG artwork.
-- Local generator output was verified: 50 files, 1024×1024, RGBA, non-empty alpha bounds, transparent canvas corner, and 50 unique file hashes.
-- Production acceptance remains blocked pending full CI/typecheck/unit/build validation and visual QA at 24–128px on light/dark surfaces and desktop/tablet/mobile. No merge or deployment is authorized by this checkpoint.
+## Visual QA bắt buộc trước nghiệm thu cuối
 
+- Kiểm tra đủ 50 ảnh riêng lẻ, không chỉ xem một bảng tổng hợp.
+- Xem ở 20–24 px, 42 px, 64 px và 128 px trên nền sáng và tối.
+- Xem riêng từng pack để kiểm tra chất liệu có khác biệt thực, không chỉ thay màu.
+- Kiểm tra đúng nhận diện: nhà có cửa/cửa sổ; vé có ngôi sao trung tâm; xe khách nhìn chính diện; biểu đồ có mũi tên tăng trưởng; cài đặt là bánh răng có lỗ tâm.
+- Kiểm tra Desktop, Tablet và Mobile.
+- CI xanh không thay thế visual QA. Không được đánh dấu PASS khi chưa có bằng chứng kiểm tra ảnh thực tế.
 
-### Raster validation refinement — 2026-12-31
+## Trạng thái nghiệm thu
 
-- Increased the core silhouette edge weight to preserve definition at 24px.
-- The PNG checker now inflates each generated RGBA file and verifies filter rows, non-empty visible alpha, and transparent top-left and bottom-right canvas pixels; it does not rely only on PNG metadata.
-- Re-ran the exact generator algorithm locally after this refinement: 50/50 files passed the 1024×1024 RGBA and alpha-transparency checks.
+**CHƯA NGHIỆM THU.** Generator đã được bổ sung raster supersampling 2× và validator đang được tăng cường để bắt buộc alpha bán phần, nền trong suốt, CRC, manifest và tính duy nhất. Những thay đổi này chỉ là cập nhật pipeline; không tự chứng minh 50 artwork đạt chất lượng thị giác.
+
+Còn phải chờ CI chạy trên commit mới nhất, xác nhận cả Tenant và Super Admin build, sau đó kiểm tra trực quan đủ 50 PNG ở các kích thước/nền/thiết bị nêu trên. Không merge và không triển khai Production trước khi hoàn tất các cổng này.
+
+## Phạm vi ngoài bộ 50 artwork
+
+Các glyph nghiệp vụ khác ngoài năm glyph cốt lõi không được tính vào bộ nghiệm thu 50 PNG này. Nếu còn renderer SVG hoặc fallback vector cho các glyph khác, không được tuyên bố rằng toàn bộ hệ icon của sản phẩm đã chuyển hoàn toàn sang PNG.

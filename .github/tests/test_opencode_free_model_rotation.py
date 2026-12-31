@@ -336,5 +336,54 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                     MODULE.run_rotation(task, model_timeout_seconds=1)
 
 
+    def test_real_subprocess_falls_back_after_first_model_quota_failure(self):
+        # Exercise the actual subprocess.Popen path with a deterministic fake CLI.
+        # This proves process invocation, exit-code handling and second-model fallback;
+        # it does not contact the external OpenCode provider.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            cli = bin_dir / "opencode"
+            cli.write_text(
+                "#!/usr/bin/env python3\n"
+                "import sys\n"
+                "args = sys.argv[1:]\n"
+                "model = args[args.index('--model') + 1]\n"
+                "if model == 'opencode/muse-ember-1.1-free':\n"
+                "    print('429 quota exceeded')\n"
+                "    raise SystemExit(1)\n"
+                "if model == 'opencode/deepseek-v4.1-flash-free':\n"
+                "    print('fallback model completed')\n"
+                "    raise SystemExit(0)\n"
+                "print('unexpected model invocation')\n"
+                "raise SystemExit(2)\n",
+                encoding="utf-8",
+            )
+            cli.chmod(0o755)
+            task = root / "task.md"
+            task.write_text("Read-only deterministic fallback test", encoding="utf-8")
+            calls = []
+            real_popen = MODULE.subprocess.Popen
+
+            def recording_popen(command, **kwargs):
+                calls.append(command)
+                return real_popen(command, **kwargs)
+
+            with unittest.mock.patch.dict(os.environ, {
+                "TMS_OPENCODE_TOKEN": "test-token",
+                "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
+            }):
+                self.assertEqual(
+                    MODULE.run_rotation(
+                        task, popen=recording_popen, require_changes=False,
+                    ),
+                    0,
+                )
+            self.assertEqual(len(calls), 2)
+            self.assertIn(MODULE.FREE_MODEL_PRIORITY[0], calls[0])
+            self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
+
+
 if __name__ == "__main__":
     unittest.main()

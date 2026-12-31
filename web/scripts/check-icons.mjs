@@ -154,7 +154,7 @@ for (const path of expectedPaths) {
     const entry = manifestByPath.get(path);
     if (!entry || entry.sha256 !== sha256 || entry.bytes !== bytes.length ||
         entry.width !== 1024 || entry.height !== 1024 || entry.colorType !== 'RGBA' ||
-        entry.alphaChannel !== true || entry.generatedByAI !== true || entry.generatedFromGeometry === true) {
+        entry.alphaChannel !== true || entry.generatedByAI !== true || entry.generatedFromGeometry !== false) {
       errors.push(`Manifest integrity mismatch: ${path}`);
     }
   } catch (error) { errors.push(`Missing/unreadable/invalid PNG ${path}: ${error.message}`); }

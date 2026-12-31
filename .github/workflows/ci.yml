@@ -322,7 +322,17 @@ jobs:
         uses: ./.github/actions/tms-node-setup
         with:
           install: 'true'
+      - name: Tính fingerprint build tenant
+        id: tenant-build-fingerprint
+        run: node .github/scripts/ci-stage-fingerprint.mjs tenant-build >> "$GITHUB_OUTPUT"
+      - name: Khôi phục artifact build tenant đã PASS
+        id: tenant-build-cache
+        uses: actions/cache@v4
+        with:
+          path: web/dist
+          key: ci-pass-tenant-build-${{ steps.tenant-build-fingerprint.outputs.hash }}
       - name: Build tenant app, không build Super Admin
+        if: steps.tenant-build-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: npx vite build
 
@@ -375,7 +385,17 @@ jobs:
         uses: ./.github/actions/tms-node-setup
         with:
           install: 'true'
+      - name: Tính fingerprint build Super Admin
+        id: admin-build-fingerprint
+        run: node .github/scripts/ci-stage-fingerprint.mjs admin-build >> "$GITHUB_OUTPUT"
+      - name: Khôi phục artifact build Super Admin đã PASS
+        id: admin-build-cache
+        uses: actions/cache@v4
+        with:
+          path: web/dist-admin
+          key: ci-pass-admin-build-${{ steps.admin-build-fingerprint.outputs.hash }}
       - name: Build Super Admin, không build TMS tenant
+        if: steps.admin-build-cache.outputs.cache-hit != 'true'
         working-directory: web
         env:
           VITE_APP_NAME: TMS AI · Preview

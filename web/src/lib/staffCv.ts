@@ -35,6 +35,8 @@ export async function staffCvPages(tenantId: string, staffId: string, me: { id: 
     supabase.from('staff_pay_months').select('month, has_bhxh, bhxh_pay, transfer_pay').eq('staff_id', staffId).order('month', { ascending: false }).limit(1),
     company(),
   ]);
+  const queryError = sm.error ?? pv.error ?? dc.error ?? rc.error ?? hd.error ?? pay.error;
+  if (queryError) throw new Error(queryError.message);
   if (!sm.data) throw new Error('Không tìm thấy nhân viên');
   const s = sm.data as { full_name: string; position: string; job_title: string | null; department: string | null; phone: string | null; joined_on: string; left_on: string | null; is_active: boolean; user_id: string | null };
   const p = (pv.data ?? null) as { birth_date: string | null; gender: string | null; address: string | null; current_address: string | null; hometown: string | null; contract_type: string | null; bhxh_no: string | null } | null;

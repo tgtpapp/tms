@@ -69,22 +69,7 @@ const EXTRA_ICON_SHAPES = {
 };
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);
 const CORE_ICON_GLYPHS = ['chart','bus','ticket','camera','settings'];
-// The investor's uploaded 10-pack board contains the exact 50 approved glyph artworks.
-// Each style card has five large glyph tiles; crop those tiles from the original board
-// rather than approximating these five core symbols with generic SVG geometry.
-const REFERENCE_SPRITE = '/assets/ai-icon-artwork/investor-reference.png';
-const REFERENCE_TILE_CENTERS: Record<string, Array<[number, number]>> = {
-  'ai-outline': [[62,318],[117,318],[172,318],[226,318],[279,318]],
-  'ai-solid': [[366,318],[421,318],[476,318],[531,318],[584,318]],
-  'ai-3d-realistic': [[667,318],[721,318],[777,318],[831,318],[886,318]],
-  'ai-glassy-pastel': [[967,318],[1021,318],[1076,318],[1131,318],[1186,318]],
-  'ai-chrome-3d': [[1268,318],[1322,318],[1376,318],[1430,318],[1483,318]],
-  'ai-holographic': [[61,693],[116,693],[171,693],[226,693],[279,693]],
-  'ai-liquid-glass': [[365,693],[420,693],[475,693],[530,693],[583,693]],
-  'ai-sculpted-ceramic': [[666,693],[720,693],[775,693],[829,693],[883,693]],
-  'ai-iridescent-titanium': [[967,693],[1020,693],[1075,693],[1129,693],[1183,693]],
-  'ai-soft-clay-3d': [[1267,693],[1321,693],[1375,693],[1429,693],[1483,693]],
-};
+// Core glyph artwork is loaded only from the 50 standalone transparent PNG masters.
 export const ICON_ARTWORK_GALLERY = [...CORE_ICON_GLYPHS, ...Object.keys(ICON_SHAPES).filter((name) => !CORE_ICON_GLYPHS.includes(name)).sort()];
 export const PACK: Record<string, { top: string; mid: string; side: string; edge: string; bg: string; glow: string; mode: string }> = {
   'ai-outline': { top:'#ffffff', mid:'#dcecff', side:'#9bb9e9', edge:'#0756d9', bg:'#edf5ff', glow:'#8ebaff', mode:'outline' },
@@ -109,25 +94,6 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
   if (CORE_ICON_GLYPHS.includes(name)) return <img src={`/assets/ai-icon-packs/${assetPack}/${name}.png`} width={size} height={size} alt="" aria-hidden="true" draggable={false} style={{ objectFit: 'contain', flex: '0 0 auto' }} />;
   // SVG fragment IDs must be unique per rendered instance, not just per pack/glyph.
   const uid = `ip-${pack}-${name}-${instanceId}`.replace(/[^a-z0-9-]/gi,'');
-  const coreGlyphIndex = CORE_ICON_GLYPHS.indexOf(name);
-  const referenceCenter = REFERENCE_TILE_CENTERS[pack]?.[coreGlyphIndex];
-  if (coreGlyphIndex >= 0 && referenceCenter) {
-    const crop = 54;
-    const scale = size / crop;
-    const left = referenceCenter[0] - crop / 2;
-    const top = referenceCenter[1] - crop / 2;
-    return <span
-      aria-hidden="true"
-      data-investor-artwork={`${pack}:${name}`}
-      style={{
-        display: 'inline-block', width: size, height: size, flex: '0 0 auto',
-        borderRadius: Math.max(5, Math.round(size * .18)),
-        backgroundImage: `url(${REFERENCE_SPRITE})`, backgroundRepeat: 'no-repeat',
-        backgroundSize: `${1536 * scale}px ${1024 * scale}px`,
-        backgroundPosition: `${-left * scale}px ${-top * scale}px`,
-      }}
-    />;
-  }
   const faceOpacity = p.mode === 'liquid' ? .68 : 1;
   if (p.mode === 'outline') return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={p.edge} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{filter:'drop-shadow(0 2px 2px #8ebaff)',flex:'0 0 auto'}} aria-hidden="true"><path d={shape.body}/>{shape.detail.map((d,i)=><path key={i} d={d}/>)}</svg>;
   if (p.mode === 'solid') {

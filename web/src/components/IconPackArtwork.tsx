@@ -76,10 +76,10 @@ export const PACK: Record<string, { top: string; mid: string; side: string; edge
   'ai-solid': { top:'#4d8dff', mid:'#1456df', side:'#082f9d', edge:'#063ba8', bg:'#e5edff', glow:'#5b8cff', mode:'solid' },
   'ai-3d-realistic': { top:'#b5f2ff', mid:'#20baff', side:'#07518f', edge:'#043c70', bg:'#d9f1ff', glow:'#3dcbff', mode:'realistic' },
   'ai-glassy-pastel': { top:'#ffffff', mid:'#a8e9ff', side:'#b79aff', edge:'#76caff', bg:'#f0eaff', glow:'#c4a7ff', mode:'glass' },
-  'ai-chrome-3d': { top:'#ffffff', mid:'#c7d6e8', side:'#52677f', edge:'#243b58', bg:'#e3eaf3', glow:'#ffffff', mode:'chrome' },
+  'ai-chrome-3d': { top:'#fff0a6', mid:'#d49a25', side:'#74430b', edge:'#5a3308', bg:'#fff3c4', glow:'#ffe08a', mode:'chrome' },
   'ai-holographic': { top:'#73ffff', mid:'#275aff', side:'#9b43ff', edge:'#00eaff', bg:'#061d55', glow:'#00f0ff', mode:'holo' },
-  'ai-liquid-glass': { top:'#ffffff', mid:'#9ce8ff', side:'#398ddc', edge:'#1674d2', bg:'#e1f5ff', glow:'#a6e7ff', mode:'liquid' },
-  'ai-sculpted-ceramic': { top:'#fffdf7', mid:'#f0e3d2', side:'#b9a38e', edge:'#8d7967', bg:'#eee2d5', glow:'#fff7e9', mode:'ceramic' },
+  'ai-liquid-glass': { top:'#f2b4ff', mid:'#45a5ff', side:'#1b4bd8', edge:'#1635a6', bg:'#eaf1ff', glow:'#55f3e6', mode:'liquid' },
+  'ai-sculpted-ceramic': { top:'#26364d', mid:'#101827', side:'#050a14', edge:'#4aa3ff', bg:'#080f1c', glow:'#4aa3ff', mode:'ceramic' },
   'ai-iridescent-titanium': { top:'#8bffff', mid:'#8b72ff', side:'#ec63f4', edge:'#4c3db5', bg:'#241b65', glow:'#e879ff', mode:'iridescent' },
   'ai-soft-clay-3d': { top:'#ffe17b', mid:'#ff9b35', side:'#dc641f', edge:'#b94b16', bg:'#e8f1fa', glow:'#ffd66b', mode:'clay' },
 };

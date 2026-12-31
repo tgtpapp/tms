@@ -343,7 +343,7 @@ jobs:
       - name: Build tenant app, không build Super Admin
         if: steps.tenant-build-cache.outputs.cache-hit != 'true'
         working-directory: web
-        run: npx vite build
+        run: npm run build:icons && node scripts/check-icons.mjs && npx vite build
 
   vexere-extension-build:
     name: Build + test Vexere extension (sau các build/module gate)

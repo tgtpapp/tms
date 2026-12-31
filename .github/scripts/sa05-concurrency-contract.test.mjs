@@ -18,6 +18,38 @@ const ALL_SA05_WORKFLOWS = [
   "opencode-issue-agent.yml",
 ];
 
+test("worker phải chốt trạng thái run khi workflow kết thúc kể cả khi UI đã đóng", () => {
+  const finalizeStart = edgeFunction.indexOf('if (action === "worker_finalize") {');
+  const finalizeEnd = edgeFunction.indexOf('if (action === "cron") {', finalizeStart);
+  const finalize = edgeFunction.slice(finalizeStart, finalizeEnd);
+  assert.ok(finalize.includes("https://api.github.com/repos/${REPO}/actions/runs/${workerRunId}"),
+    "finalize phải xác minh metadata của GitHub run ID");
+  assert.match(finalize, /display_title.*endsWith/,
+    "finalize phải ràng buộc display_title với run_id SA05");
+  assert.match(finalize, /isTrustedSelfHealWorkerRun\(oidcToken, workerRunId\)/,
+    "finalize phải ràng buộc worker_run_id với run_id trong GitHub OIDC");
+  assert.match(finalize, /isTrustedSelfHealWorker/,
+    "finalize phải xác minh GitHub OIDC worker");
+  assert.match(finalize, /\.in\("status", \["queued", "dispatching", "running"\]\)/,
+    "finalize phải CAS và bảo toàn terminal state như Emergency Stop");
+  assert.match(finalize, /terminal_state_preserved: true/,
+    "finalize phải phản hồi khi trạng thái terminal đã được chốt trước đó");
+  const statusStart = edgeFunction.indexOf('if (action === "status") {');
+  const statusEnd = edgeFunction.indexOf('if (action === "scan") {', statusStart);
+  const status = edgeFunction.slice(statusStart, statusEnd);
+  assert.match(status, /\.in\("status", \["queued", "dispatching", "running"\]\)/,
+    "status poll không được ghi đè terminal state do finalize/Stop đã chốt");
+  assert.match(status, /terminal_state_preserved: true/,
+    "status poll phải đọc lại và bảo toàn terminal state khi thua race");
+  const workflow = readFileSync(`${root}.github/workflows/tms-self-heal-worker.yml`, "utf8");
+  assert.match(workflow, /name: Report terminal worker status to SA05\s+if: always\(\)/,
+    "workflow phải gọi finalize kể cả khi repair job thất bại/hủy");
+  assert.match(workflow, /action:"worker_finalize"/,
+    "workflow phải gửi callback terminal tới SA05");
+  assert.match(workflow, /WORKER_RESULT: \$\{\{ job\.status \}\}/,
+    "callback phải chuyển trạng thái thực tế của job");
+});
+
 test("Emergency Stop hủy TẤT CẢ workflow SA05 (kể cả OpenCode) và trả bằng chứng thực trạng thái", () => {
   const stopStart = edgeFunction.indexOf('if (action === "stop") {');
   assert.ok(stopStart > 0, "phải có action stop");

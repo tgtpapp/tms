@@ -61,6 +61,23 @@ async function isTrustedSelfHealWorker(token: string): Promise<boolean> {
     return false;
   }
 }
+async function isTrustedSelfHealWorkerRun(token: string, expectedRunId: string): Promise<boolean> {
+  try {
+    const { payload } = await jwtVerify(token, GITHUB_OIDC_JWKS, {
+      issuer: "https://token.actions.githubusercontent.com",
+      audience: "urn:tms:self-heal:worker",
+    });
+    const workflowRef = String(payload.workflow_ref ?? payload.job_workflow_ref ?? "");
+    return payload.repository === REPO
+      && payload.ref === "refs/heads/main"
+      && acceptableSelfHealSubs(payload).includes(String(payload.sub))
+      && payload.event_name === "workflow_dispatch"
+      && String(payload.run_id ?? "") === expectedRunId
+      && workflowRef === "tgtpapp/tms/.github/workflows/tms-self-heal-worker.yml@refs/heads/main";
+  } catch {
+    return false;
+  }
+}
 async function isTrustedMainSelfHealWorker(token: string): Promise<boolean> {
   try {
     const { payload } = await jwtVerify(token, GITHUB_OIDC_JWKS, {
@@ -1591,8 +1608,8 @@ async function handleRequest(req: Request) {
     return json(503, { error: "Thiếu cấu hình Supabase hoặc GITHUB_AGENT_TOKEN trong Edge Function Secrets." });
   }
 
-  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; force_fresh?: unknown; module?: unknown; prompt?: unknown; issue_number?: unknown; task_id?: unknown; module_code?: unknown; branch_strategy?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "stop_status" ? "stop_status" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : body?.action === "module_task_dispatch" ? "module_task_dispatch" : body?.action === "module_task_status" ? "module_task_status" : body?.action === "scan_pause" ? "scan_pause" : body?.action === "scan_resume" ? "scan_resume" : body?.action === "scan_cancel" ? "scan_cancel" : "dispatch";
+  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; force_fresh?: unknown; module?: unknown; prompt?: unknown; issue_number?: unknown; task_id?: unknown; module_code?: unknown; branch_strategy?: unknown; result?: unknown; worker_run_id?: unknown } | null;
+  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "worker_finalize" ? "worker_finalize" : body?.action === "stop" ? "stop" : body?.action === "stop_status" ? "stop_status" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : body?.action === "module_task_dispatch" ? "module_task_dispatch" : body?.action === "module_task_status" ? "module_task_status" : body?.action === "scan_pause" ? "scan_pause" : body?.action === "scan_resume" ? "scan_resume" : body?.action === "scan_cancel" ? "scan_cancel" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === "main_worker_claim" || action === "main_worker_claim_v2") {
@@ -1641,6 +1658,40 @@ async function handleRequest(req: Request) {
     if (claimError) return json(500, { error: "Không xác minh được quyền chạy worker; từ chối fail-closed." });
     if (claimed !== true) return json(409, { error: "Yêu cầu đã dừng hoặc không còn quyền chạy worker." });
     return json(200, { claimed: true, run_id: runId });
+  }
+
+  if (action === "worker_finalize") {
+    const runId = typeof body?.run_id === "string" ? body.run_id : "";
+    const workerResult = body?.result;
+    const workerRunId = typeof body?.worker_run_id === "string" && /^\d{1,20}$/.test(body.worker_run_id)
+      ? body.worker_run_id : "";
+    if (!isUuid(runId) || !workerRunId || (workerResult !== "success" && workerResult !== "failure" && workerResult !== "cancelled")) return json(400, { error: "Thông tin kết thúc worker không hợp lệ." });
+    const authorization = req.headers.get("Authorization") ?? "";
+    const oidcToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
+    if (!oidcToken || !await isTrustedSelfHealWorkerRun(oidcToken, workerRunId)) {
+      return json(401, { error: "GitHub Actions OIDC identity/run_id không hợp lệ; từ chối finalize worker." });
+    }
+    const githubRunResponse = await ghFetch(`https://api.github.com/repos/${REPO}/actions/runs/${workerRunId}`, { headers: ghHeaders });
+    if (!githubRunResponse.ok) return json(502, { error: "Không xác minh được GitHub worker run trước khi finalize." });
+    const githubRun = await githubRunResponse.json() as {
+      path?: string; event?: string; head_branch?: string; display_title?: string;
+    };
+    if (githubRun.path !== `.github/workflows/${WORKFLOW}`
+      || githubRun.event !== "workflow_dispatch"
+      || githubRun.head_branch !== "main"
+      || !String(githubRun.display_title ?? "").endsWith(` · ${runId}`)) {
+      return json(403, { error: "GitHub worker run không khớp workflow/run_id được yêu cầu; từ chối finalize." });
+    }
+    const { data: finalized, error: finalizeError } = await service.from("platform_self_heal_runs")
+      .update({ status: workerResult })
+      .eq("id", runId).in("status", ["queued", "dispatching", "running"])
+      .select("id,status").maybeSingle();
+    if (finalizeError) return json(500, { error: "Không ghi được kết quả cuối của worker." });
+    if (finalized) return json(200, { finalized: true, status: finalized.status, run_id: runId });
+    const { data: latest, error: latestError } = await service.from("platform_self_heal_runs")
+      .select("status").eq("id", runId).maybeSingle();
+    if (latestError || !latest) return json(502, { error: "Không xác minh được trạng thái cuối của yêu cầu." });
+    return json(200, { finalized: false, status: latest.status, terminal_state_preserved: true, run_id: runId });
   }
 
   if (action === "cron") {
@@ -1945,8 +1996,17 @@ async function handleRequest(req: Request) {
         };
       }),
     };
-    await service.from("platform_self_heal_runs").update({ status: finalStatus, details }).eq("id", runId);
-    return json(200, { status: finalStatus, found: true, worker_runs: details.worker_runs });
+    const { data: statusUpdated, error: statusUpdateError } = await service.from("platform_self_heal_runs")
+      .update({ status: finalStatus, details }).eq("id", runId)
+      .in("status", ["queued", "dispatching", "running"]).select("id,status").maybeSingle();
+    if (statusUpdateError) return json(500, { error: "Không ghi được trạng thái worker đã đối soát." });
+    if (!statusUpdated) {
+      const { data: latest, error: latestError } = await service.from("platform_self_heal_runs")
+        .select("status").eq("id", runId).maybeSingle();
+      if (latestError || !latest) return json(502, { error: "Không xác minh được trạng thái cuối của worker." });
+      return json(200, { status: latest.status, found: true, terminal_state_preserved: true, worker_runs: details.worker_runs });
+    }
+    return json(200, { status: statusUpdated.status, found: true, worker_runs: details.worker_runs });
   }
 
   if (action === "scan") {

@@ -1503,6 +1503,13 @@
       "paths": [
         "web/playwright.vexere.config.ts"
       ]
+    },
+    {
+      "scope": "shared-ci",
+      "app": "shared-ci",
+      "paths": [
+        ".github/scripts/ci-stage-fingerprint.mjs"
+      ]
     }
   ]
 }

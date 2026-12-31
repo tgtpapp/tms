@@ -80,6 +80,31 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
     'Shared CI-only PR không được chọn TMS tenant build/Preview');
 });
 
+test('Playwright E2E stops at the first failure and does not cache an empty suite as PASS', () => {
+  for (const configPath of ['playwright.config.ts', 'playwright.admin.config.ts', 'playwright.vexere.config.ts']) {
+    const config = fs.readFileSync(path.join(repoRoot, 'web', configPath), 'utf8');
+    assert.match(config, /fullyParallel: false/,
+      `${configPath} must not start browser tests in parallel after a failure`);
+    assert.match(config, /retries: 0/,
+      `${configPath} must not retry a failed test and hide the first failure`);
+    assert.match(config, /workers: process\.env\.CI \? 1 : undefined/,
+      `${configPath} must use one worker in CI`);
+    assert.match(config, /maxFailures: process\.env\.CI \? 1 : 0/,
+      `${configPath} must stop the suite after the first failed test in CI`);
+  }
+
+  const ci = fs.readFileSync(ciPath, 'utf8');
+  const start = ci.indexOf('      - name: Chạy kiểm thử giao diện theo spec module');
+  const end = ci.indexOf('      - name: Tóm tắt lỗi kiểm thử giao diện', start);
+  const e2eBlock = ci.slice(start, end);
+  assert.match(e2eBlock, /id: tenant-e2e-specs[\s\S]*?selected=false[\s\S]*?exit 0/,
+    'empty module E2E selection must be explicitly N/A');
+  assert.match(e2eBlock, /Ghi dấu PASS E2E TMS tenant\n        if: [^\n]*tenant-e2e-specs\.outputs\.selected == 'true'/,
+    'an empty E2E selection must never create a PASS marker');
+  assert.match(e2eBlock, /Lưu PASS E2E TMS tenant\n        if: [^\n]*tenant-e2e-specs\.outputs\.selected == 'true'/,
+    'an empty E2E selection must never create a reusable PASS cache');
+});
+
 test('Shared gate aggregate references each independent gate without self-reference', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
   assert.ok(ci.includes("SHARED_CI_RESULT: ${{ needs.shared-ci-gate.result }}"),

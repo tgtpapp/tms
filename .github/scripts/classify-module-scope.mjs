@@ -65,15 +65,20 @@ export function classifyPaths(paths, manifest) {
     for (const scope of ['M07', 'SA03', 'SA08']) scopes.add(scope), modules.add(scope);
   }
 
-  // Shared contracts can affect every dependent module, so expand their matrix.
+  // Shared Core chỉ mở rộng các module thuộc app thực sự bị ảnh hưởng.
+  // Không được để thay đổi shared-core của Super Admin kéo theo M01–M10 (hoặc ngược lại).
   if (scopes.has('shared-core')) {
-    for (let i = 1; i <= 10; i += 1) {
-      const m = 'M' + String(i).padStart(2, '0');
-      scopes.add(m); modules.add(m);
+    if (apps.has('tms-tenant')) {
+      for (let i = 1; i <= 10; i += 1) {
+        const m = 'M' + String(i).padStart(2, '0');
+        scopes.add(m); modules.add(m);
+      }
     }
-    for (let i = 1; i <= 11; i += 1) {
-      const sa = 'SA' + String(i).padStart(2, '0');
-      scopes.add(sa); modules.add(sa);
+    if (apps.has('super-admin')) {
+      for (let i = 1; i <= 11; i += 1) {
+        const sa = 'SA' + String(i).padStart(2, '0');
+        scopes.add(sa); modules.add(sa);
+      }
     }
   }
 

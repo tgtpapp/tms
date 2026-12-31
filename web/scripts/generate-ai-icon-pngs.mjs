@@ -21,7 +21,7 @@ const assets = expected.map(path => {
       bytes.readUInt32BE(16) !== 1024 || bytes.readUInt32BE(20) !== 1024 || bytes[24] !== 8 || bytes[25] !== 6) {
     throw new Error('Expected valid 1024x1024 RGBA8 PNG: '+path);
   }
-  return {pack:path.split('/').at(-2),glyph:path.split('/').at(-1).replace(/\.png$/i,''),path:path.replaceAll('\\','/').replace(/^public\//,''),bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),width:1024,height:1024,colorType:'RGBA',alphaChannel:true,generatedByAI:true,generatedFromGeometry:false};
+  return {pack:path.split('/').at(-2),glyph:path.split('/').at(-1).replace(/\.png$/i,''),path:path.replaceAll('\\','/').replace(/^public\//,''),format:'PNG',bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),width:1024,height:1024,colorType:'RGBA',alphaChannel:true,generatedByAI:true,generatedFromGeometry:false};
 });
 const actual=[];
 const walk=dir=>readdirSync(dir,{withFileTypes:true}).forEach(entry=>{const p=join(dir,entry.name);if(entry.isDirectory())walk(p);else if(entry.isFile()&&p.toLowerCase().endsWith('.png'))actual.push(p.replaceAll('\\','/'));});

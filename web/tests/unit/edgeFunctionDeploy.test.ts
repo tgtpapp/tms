@@ -33,24 +33,24 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
 test('module và app build chạy độc lập trên PR/main/dispatch; shared scopes đi qua shared regression', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
   const independentBuildEvents = "(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-'))))";
-  assert.ok(ci.includes(`if: ${independentBuildEvents} && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'`),
+  assert.ok(ci.includes(`${independentBuildEvents} && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'`),
     'tenant-build phải chạy độc lập trên PR, main và nhánh repair ai/self-heal-* khi tenant đổi, không kéo shared scopes');
-  assert.ok(ci.includes(`if: ${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),
+  assert.ok(ci.includes(`${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),
     'admin-build phải chạy riêng mỗi khi Super Admin nằm trong phạm vi, kể cả khi shared/E2E tenant cũng chạy');
-  assert.ok(ci.includes("if: needs.changes.outputs.tenant_modules != '[]'"),
+  assert.ok(ci.includes("needs.changes.outputs.tenant_modules != '[]'"),
     'tenant module matrix phải chạy trên mọi event chỉ với module tenant đã phân loại');
-  assert.ok(ci.includes("if: needs.changes.outputs.admin_modules != '[]'"),
+  assert.ok(ci.includes("needs.changes.outputs.admin_modules != '[]'"),
     'Super Admin module matrix phải chạy trên mọi event chỉ với module Super Admin đã phân loại');
   const adminE2eStart = ci.indexOf('  admin-e2e:');
   const adminE2eEnd = ci.indexOf('  tenant-ci-gate:', adminE2eStart);
   const adminE2eJob = ci.slice(adminE2eStart, adminE2eEnd);
-  assert.ok(adminE2eJob.includes(`if: ${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),
+  assert.ok(adminE2eJob.includes(`${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),
     'Super Admin smoke E2E phải chạy riêng khi Super Admin nằm trong phạm vi, không bị bỏ qua vì tenant/shared E2E');
-  assert.ok(adminE2eJob.includes('needs: [changes, scope-validation, admin-build]'),
-    'Super Admin smoke E2E chỉ phụ thuộc build Super Admin, không phụ thuộc tenant');
+  assert.ok(adminE2eJob.includes('needs: [changes, scope-validation, admin-build, test]'),
+    'Super Admin smoke E2E phải đợi build Super Admin và shared regression để áp dụng stop-on-first-failure toàn app; runtime/build vẫn tách riêng');
   assert.ok(ci.includes('needs.admin-e2e.result'),
     'aggregate gate phải đợi và xác minh Super Admin smoke E2E trên main');
-  assert.ok(ci.includes("if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'"),
+  assert.ok(ci.includes("needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'"),
     'shared regression chỉ chạy khi diff chạm shared scope, E2E, backend hoặc unknown');
   assert.ok(ci.includes('needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-build, admin-build,'),
     'aggregate gate phải đợi đúng các module/app build jobs trước khi tổng hợp');

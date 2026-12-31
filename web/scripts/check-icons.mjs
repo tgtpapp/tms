@@ -81,7 +81,7 @@ if (missingAiKeys.length || missingAiShapes.length || legacyRendered.length || m
 // Verify the exact 5 x 10 standalone artwork set, transparent alpha, PNG integrity,
 // manifest hashes, and absence of duplicate artwork bytes.
 const coreGlyphs = ['chart','bus','ticket','camera','settings'];
-const pngPacks = ['ai-outline','ai-solid','ai-3d-realistic','ai-glassy-pastel','ai-chrome-3d','ai-holographic','ai-liquid-glass','ai-sculpted-ceramic','ai-iridescent-titanium','ai-soft-clay-3d'];
+const pngPacks = ['ai-3d-realistic','ai-glassy-pastel','ai-holographic','ai-liquid-glass','ai-solid','ai-outline','ai-soft-clay-3d','ai-sculpted-ceramic','ai-chrome-3d','ai-iridescent-titanium'];
 const root = 'public/assets/ai-icon-packs';
 const manifestPath = join(root, 'manifest.json');
 const errors = [];

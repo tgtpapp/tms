@@ -293,6 +293,56 @@ async function handle(s, cmd) {
   }
 }
 
+
+// Auto sync có state/lock/log riêng, không dùng chung queue command hay luồng clipboard Ctrl+A/C/V.
+const AUTO_SNAPSHOTS = 'autoSnapshots';
+const AUTO_LAST = 'autoLastLog';
+const autoInFlight = new Set();
+
+async function autoLog(text) {
+  await chrome.storage.local.set({ [AUTO_LAST]: { at: new Date().toISOString(), text } });
+}
+export async function getAutoLastLog() {
+  return (await chrome.storage.local.get(AUTO_LAST))[AUTO_LAST] ?? null;
+}
+
+/** Đồng bộ tự động một tab Vexere sau khi watcher phát hiện DOM ổn định. */
+export async function autoSyncFromTab(tabId, signature) {
+  if (!Number.isInteger(tabId) || !signature || autoInFlight.has(tabId)) return;
+  autoInFlight.add(tabId);
+  try {
+    const s = await validSession();
+    if (!s) {
+      await autoLog('Tự động đang chờ đăng nhập tiện ích; luồng Ctrl+A/C/V không bị ảnh hưởng.');
+      return;
+    }
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!tab || !/(^|\\.)vexere\\.com$/i.test(new URL(tab.url ?? '').hostname)) return;
+    const ngay = todayVn();
+    const read = await readTab(tab, ngay);
+    if (read.complete !== true || read.pageDate !== ngay || read.allRoutesVerified !== true) {
+      throw fail('incomplete', 'Tự động dừng: snapshot Vexere chưa xác minh đầy đủ ngày, tất cả tuyến và phân trang.');
+    }
+    const saved = (await chrome.storage.local.get(AUTO_SNAPSHOTS))[AUTO_SNAPSHOTS] ?? {};
+    if (saved[String(tabId)] === signature) return;
+    const result = await importNewTrips(read.text, makeDb(s), ngay, {
+      huyChuyenCon: true, requireDateMatch: true, verifiedDate: read.pageDate,
+    });
+    if (result?.loi?.length) {
+      await autoLog(`Tự động cập nhật một phần: ${result.loi.length} lỗi — ${result.loi[0]}. Ctrl+A/C/V vẫn độc lập.`);
+      return; // Không đánh dấu fingerprint đã xử lý; lần thay đổi kế tiếp có thể thử lại.
+    }
+    await chrome.storage.local.set({ [AUTO_SNAPSHOTS]: { ...saved, [String(tabId)]: signature } });
+    await autoLog(result?.chua_co_lich
+      ? `Tự động: Vexere chưa có lịch ngày ${ngay}; không ghi dữ liệu.`
+      : `Tự động đồng bộ xong ngày ${ngay}: thêm ${result?.moi ?? 0}, cập nhật ${result?.cap_nhat ?? 0}, bỏ qua ${result?.da_co ?? 0} chuyến.`);
+  } catch (e) {
+    await autoLog(`Tự động dừng an toàn: ${e instanceof Error ? e.message : String(e)}. Ctrl+A/C/V vẫn độc lập.`);
+  } finally {
+    autoInFlight.delete(tabId);
+  }
+}
+
 let busy = false;
 
 /** Một vòng kiểm tra hàng đợi. Gọi định kỳ từ background.js. */

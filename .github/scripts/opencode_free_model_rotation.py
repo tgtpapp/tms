@@ -96,13 +96,21 @@ def _safe_cli_output(output: str) -> str:
     output = re.sub(r"AIza[0-9A-Za-z_-]{30,}", "[REDACTED_GEMINI_KEY]", output)
     return output[-12000:]
 
-def _write_summary(attempts: list[dict[str, object]], winner: str | None) -> None:
+def _write_summary(
+    attempts: list[dict[str, object]],
+    winner: str | None,
+    require_changes: bool = True,
+) -> None:
     target = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
     if not target:
         return
+    if require_changes:
+        outcome = f"Model tạo thay đổi mới: {winner}" if winner else "Không có model được xác minh tạo patch mới"
+    else:
+        outcome = f"Model hoàn thành smoke test chỉ đọc: {winner}" if winner else "Không có model hoàn thành smoke test chỉ đọc"
     lines = [
         "## OpenCode Free Model Rotation", "",
-        f"**Model tạo thay đổi mới:** {winner or 'Không có model được xác minh tạo patch mới'}", "",
+        f"**Kết quả:** {outcome}", "",
         "| Ưu tiên | Model | Kết quả | Thời gian (giây) |",
         "|---:|---|---|---:|",
     ]
@@ -208,7 +216,7 @@ def run_rotation(task_file: Path, agent: str = "build",
                     "priority": index, "model": model,
                     "result": "Dừng: lỗi xác thực/cấu hình", "elapsed": elapsed,
                 })
-                _write_summary(attempts, None)
+                _write_summary(attempts, None, require_changes)
                 raise NonRetryableProviderError(
                     "OpenCode gặp lỗi xác thực/quyền/cấu hình; dừng xoay model để không che lỗi gốc."
                 )
@@ -229,11 +237,12 @@ def run_rotation(task_file: Path, agent: str = "build",
                 )
                 if created_new_patch:
                     attempt["result"] = "Tạo thay đổi mới"
-                    print(
-                        f"[OpenCode rotation] {model} tạo thay đổi mới sau {elapsed:.1f}s.",
-                        flush=True,
-                    )
-                    _write_summary(attempts, model)
+                    if require_changes:
+                        message = f"{model} tạo thay đổi mới sau {elapsed:.1f}s."
+                    else:
+                        message = f"{model} hoàn thành smoke test chỉ đọc sau {elapsed:.1f}s."
+                    print(f"[OpenCode rotation] {message}", flush=True)
+                    _write_summary(attempts, model, require_changes)
                     return 0
                 attempt["result"] = "Không tạo thay đổi mới"
             else:

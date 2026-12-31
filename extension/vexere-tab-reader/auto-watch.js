@@ -10,13 +10,13 @@
   let timer = null;
   let lastSent = '';
   let lastObserved = '';
-  const normalize = (s) => String(s ?? '').replace(/\\s+/g, ' ').trim();
+  const normalize = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
   function fingerprint() {
     const body = document.body;
     if (!body) return '';
     const text = normalize(body.innerText || body.textContent);
     // Chưa có nội dung đủ để nhận diện lịch thì không kích hoạt đồng bộ.
-    if (text.length < 100 || !/\\d{1,2}:\\d{2}/.test(text)) return '';
+    if (text.length < 100 || !/\d{1,2}:\d{2}/.test(text)) return '';
     let hash = 2166136261;
     const input = location.pathname + '|' + text;
     for (let i = 0; i < input.length; i++) {

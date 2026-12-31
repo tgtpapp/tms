@@ -346,6 +346,11 @@ jobs:
       - name: Chạy regression extension trên bundle vừa sinh
         working-directory: web
         run: npm run test:extension:vexere
+      - name: Cài Chromium cho E2E DOM Vexere
+        run: npx playwright install --with-deps chromium
+      - name: Chạy E2E DOM Vexere trên Chromium thật
+        working-directory: web
+        run: npm run test:e2e:vexere
       - name: Lưu bundle và ZIP đã sinh để kiểm tra/phát hành
         uses: actions/upload-artifact@v4
         with:

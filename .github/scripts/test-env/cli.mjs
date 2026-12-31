@@ -377,7 +377,8 @@ function emitLogAnnotations(logFile, label) {
     ? lines.slice(Math.max(0, failure - 2), Math.min(lines.length, failure + 28))
     : hint > 0 ? lines.slice(Math.max(0, hint - 12), hint + 1) : lines.slice(0, 12);
   const tailLines = lines.slice(-6);
-  for (const line of [...new Set([...window, ...tailLines])].slice(-9)) {
+  const diagnostics = failure >= 0 ? window.slice(0, 9) : [...new Set([...window, ...tailLines])].slice(-9);
+  for (const line of diagnostics) {
     console.error(`::error::${label}: ${line.slice(0, 900)}`);
   }
 }

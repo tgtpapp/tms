@@ -1405,5 +1405,12 @@ select ok(
   'Mở lại chuyến chỉ vô hiệu hóa phân công cũ, không xóa vật lý lịch sử tổ lái'
 );
 
+select ok(
+  position('and t.departed_at is null' in lower(pg_catalog.pg_get_functiondef(
+    'app.vexere_import_assignment_conflict_guard()'::regprocedure
+  ))) = 0,
+  'Cảnh báo xung đột xe không bỏ qua chuyến đã xuất bến'
+);
+
 select * from finish();
 rollback;

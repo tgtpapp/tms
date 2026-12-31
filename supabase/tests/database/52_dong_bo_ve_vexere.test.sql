@@ -90,5 +90,45 @@ select is(public.sync_vexere_tickets((select v from t.ids where k = 'T'), jsonb_
 select is((select count(*)::int from public.seat_inventory where status in ('giu', 'dat', 'da_tt') and seat_label <> 'B01'), 0, 'Hết vé Vexere');
 reset role;
 
+-- Snapshot không đầy đủ: lỗi một dòng không được quét hủy vé Vexere đã có.
+select lives_ok($ select public.sync_vexere_tickets((select v from t.ids where k = 'T'), jsonb_build_array(
+  jsonb_build_object('id', '106', 'ghe', 'A1', 'tt', 'tt', 'gia', '150000', 'sdt', '0906111111')
+)) $, 'Tạo vé Vexere 106 làm fixture cho snapshot lỗi');
+select is(
+  (public.sync_vexere_tickets((select v from t.ids where k = 'T'), jsonb_build_array(
+    jsonb_build_object('id', '107', 'ghe', 'X9', 'tt', 'tt', 'gia', '150000', 'sdt', '0907111111')
+  )) ->> 'quet_huy_bo_qua')::boolean,
+  true,
+  'Snapshot có ghế không hợp lệ phải bỏ qua quét hủy'
+);
+select is((
+  select s.status from public.seat_inventory s
+  join public.bookings b on b.tenant_id = s.tenant_id and b.id = s.booking_id
+  where b.tenant_id = (select id from public.tenants where code = 'nha-xe-a')
+    and b.ext_ref = 'vexere:106'
+  order by s.created_at desc limit 1
+), 'da_tt', 'Vé 106 vẫn nguyên trạng khi snapshot có dòng lỗi');
+
+select throws_ok($ select public.sync_vexere_tickets((select v from t.ids where k = 'T'), jsonb_build_array(
+  jsonb_build_object('id', '108', 'ghe', 'A1', 'tt', 'tt'),
+  jsonb_build_object('id', '108', 'ghe', 'A02', 'tt', 'tt')
+)) $, '22023', null, 'Snapshot trùng định danh phải bị từ chối trước khi ghi');
+
+-- Khóa xuất bến: không cho đồng bộ vé hoặc chạy sweep sau khi chuyến đã rời bến.
+reset role;
+update public.trips set departed_at = now() where id = (select v from t.ids where k = 'T');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
+select throws_ok($ select public.sync_vexere_tickets((select v from t.ids where k = 'T'), '[]'::jsonb) $,
+  '22023', null, 'Chuyến đã xuất bến phải từ chối đồng bộ vé');
+select is((
+  select s.status from public.seat_inventory s
+  join public.bookings b on b.tenant_id = s.tenant_id and b.id = s.booking_id
+  where b.tenant_id = (select id from public.tenants where code = 'nha-xe-a')
+    and b.ext_ref = 'vexere:106'
+  order by s.created_at desc limit 1
+), 'da_tt', 'Vé hiện hữu không bị quét hủy khi chuyến đã xuất bến');
+reset role;
+
 select * from finish();
 rollback;

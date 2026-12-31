@@ -53,7 +53,8 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
   const adminE2eStart = ci.indexOf('  admin-e2e:');
   const adminE2eEnd = ci.indexOf('  tenant-ci-gate:', adminE2eStart);
   const adminE2eJob = ci.slice(adminE2eStart, adminE2eEnd);
-  assert.ok(adminE2eJob.includes(`${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),
+  const adminE2eEvents = "(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-'))))";
+  assert.ok(adminE2eJob.includes(`${adminE2eEvents} && needs.changes.outputs.admin == 'true'`),
     'Super Admin smoke E2E phải chạy riêng khi Super Admin nằm trong phạm vi, không bị bỏ qua vì tenant/shared E2E');
   assert.ok(adminE2eJob.includes('needs: [changes, scope-validation, admin-build, test]'),
     'Super Admin smoke E2E phải đợi build Super Admin và shared regression để áp dụng stop-on-first-failure toàn app; runtime/build vẫn tách riêng');

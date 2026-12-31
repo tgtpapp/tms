@@ -92,6 +92,9 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
   const instanceId = useId();
   const shape = ICON_SHAPES[name];
   if (!shape) return null;
+  // Five approved core glyphs use independent, generated transparent PNG masters.
+  const assetPack = PACK[pack] ? pack : 'ai-outline';
+  if (CORE_ICON_GLYPHS.includes(name)) return <img src={\`/assets/ai-icon-packs/\${assetPack}/\${name}.png\`} width={size} height={size} alt="" aria-hidden="true" draggable={false} style={{ objectFit: 'contain', flex: '0 0 auto' }} />;
   // SVG fragment IDs must be unique per rendered instance, not just per pack/glyph.
   const uid = `ip-${pack}-${name}-${instanceId}`.replace(/[^a-z0-9-]/gi,'');
   const faceOpacity = p.mode === 'liquid' ? .68 : 1;

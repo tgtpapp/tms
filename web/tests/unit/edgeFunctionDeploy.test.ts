@@ -49,7 +49,8 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
     const job = ci.slice(start, nextJob ? nextJob.index : undefined);
     assert.match(job, /strategy:\n      fail-fast: true\n      #[^\n]*\n      max-parallel: 1\n      matrix:/,
       `${jobName} phải chạy tuần tự để không khởi chạy module mới sau lỗi đầu tiên`);
-  }  const adminE2eStart = ci.indexOf('  admin-e2e:');
+  }
+  const adminE2eStart = ci.indexOf('  admin-e2e:');
   const adminE2eEnd = ci.indexOf('  tenant-ci-gate:', adminE2eStart);
   const adminE2eJob = ci.slice(adminE2eStart, adminE2eEnd);
   assert.ok(adminE2eJob.includes(`${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),

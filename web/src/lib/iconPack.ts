@@ -1,16 +1,16 @@
 import { supabase } from './supabase.ts';
 // Danh mục 10 bộ icon theo đúng ảnh phác họa do người dùng cung cấp.
 export const ICON_PACKS = [
-  { id: 'ai-outline', name: '01 · AI Outline', desc: 'Tinh tế, tối giản, hiện đại.' },
-  { id: 'ai-solid', name: '02 · AI Solid', desc: 'Mạnh mẽ, rõ nét.' },
-  { id: 'ai-3d-realistic', name: '03 · AI 3D Realistic', desc: 'Sống động, chân thực.' },
-  { id: 'ai-glassy-pastel', name: '04 · AI Glassy Pastel', desc: 'Dịu mắt, sang trọng.' },
-  { id: 'ai-chrome-3d', name: '05 · AI Chrome 3D', desc: 'Đẳng cấp, kim loại bóng.' },
-  { id: 'ai-holographic', name: '06 · AI Holographic', desc: 'Công nghệ, tương lai.' },
-  { id: 'ai-liquid-glass', name: '07 · AI Liquid Glass', desc: 'Trong suốt, uyển chuyển.' },
-  { id: 'ai-sculpted-ceramic', name: '08 · AI Sculpted Ceramic', desc: 'Tinh xảo, nghệ thuật.' },
-  { id: 'ai-iridescent-titanium', name: '09 · AI Iridescent Titanium', desc: 'Độc đáo, đổi màu.' },
-  { id: 'ai-soft-clay-3d', name: '10 · AI Soft Clay 3D', desc: 'Thân thiện, dễ thương.' },
+  { id: 'ai-3d-realistic', name: '01 · Modern 3D', desc: 'Khối nổi, chiều sâu và phản sáng chân thực.' },
+  { id: 'ai-glassy-pastel', name: '02 · Glassmorphism', desc: 'Kính mờ trong suốt, highlight mềm.' },
+  { id: 'ai-holographic', name: '03 · Neon Glow', desc: 'Ánh neon phát sáng, tương phản mạnh.' },
+  { id: 'ai-liquid-glass', name: '04 · Gradient Color', desc: 'Chuyển sắc nhiều lớp, liền mạch.' },
+  { id: 'ai-solid', name: '05 · Minimalist', desc: 'Hình khối gọn, rõ ở kích thước nhỏ.' },
+  { id: 'ai-outline', name: '06 · Outline Style', desc: 'Nét viền thanh, nền trong suốt.' },
+  { id: 'ai-soft-clay-3d', name: '07 · Soft 3D', desc: 'Khối mềm, bo tròn và bóng dịu.' },
+  { id: 'ai-sculpted-ceramic', name: '08 · Dark Mode', desc: 'Nền tối sâu, điểm sáng công nghệ.' },
+  { id: 'ai-chrome-3d', name: '09 · Luxury Gold', desc: 'Kim loại vàng sang trọng, phản chiếu.' },
+  { id: 'ai-iridescent-titanium', name: '10 · Futuristic AI', desc: 'Titan ánh sắc, cảm giác tương lai.' },
 ] as const;
 export type IconPackId = typeof ICON_PACKS[number]['id'] | 'material-rounded';
 export const ICON_PACK_CHANGED_EVENT = 'tms-icon-pack-changed';

@@ -301,6 +301,14 @@ def run_rotation(task_file: Path, agent: str = "build",
             f"BLOCKED_QUOTA: cả {quota_failures} lượt model miễn phí đều bị giới hạn quota/rate limit. "
             "Dừng giao việc; không chuyển sang model trả phí."
         )
+    provider_blocked = quota_failures + no_route_failures
+    if provider_blocked == len(attempts) and provider_blocked > 0:
+        raise RuntimeError(
+            f"BLOCKED_PROVIDER_LIMIT: {quota_failures} model bị quota/rate limit, "
+            f"{no_route_failures} model không có route khả dụng. "
+            "Danh mục miễn phí hiện không có model khả dụng để chạy; "
+            "không chuyển sang provider hoặc model trả phí."
+        )
     raise RuntimeError(
         f"Cả {len(FREE_MODEL_PRIORITY)} model OpenCode miễn phí đều không tạo được "
         "patch mới có thể xác minh. Patch dở vẫn được giữ trong workspace để điều tra; "

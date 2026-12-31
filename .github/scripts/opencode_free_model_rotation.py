@@ -10,21 +10,21 @@ import time
 from pathlib import Path
 from typing import Callable
 
-# OpenCode Console free catalog. Keep this list coding-chat models only.
-FREE_MODEL_PRIORITY = (
-    # First priority: this model was confirmed by a prior read-only provider smoke;
-    # the current-commit workflow below independently revalidates the full rotation.
-    "opencode/muse-ember-1.1-free",
+# Fail-closed privacy allowlist for tasks that may contain proprietary TMS source.
+# Only models whose current OpenCode Console privacy documentation explicitly
+# states BOTH zero retention and no model training are eligible for source code.
+# Re-check this upstream policy before adding any model:
+# https://opencode.ai/docs/console/models/#privacy
+PRIVACY_POLICY_ALLOWLIST = frozenset({
     "opencode/deepseek-v4.1-flash-free",
-    "opencode/mimo-v2.6-flash-free",
     "opencode/hy4-flash-free",
-    "opencode/nemotron-3.5-lightning-free",
-    "opencode/big-pickle",
-    "opencode/flint-v1.1-free",
-    "opencode/iceman-free",
-    "opencode/tidepool-alpha-free",
-    "opencode/nemotron-3.5-super-vl-free",
+})
+FREE_MODEL_PRIORITY = (
+    "opencode/deepseek-v4.1-flash-free",
+    "opencode/hy4-flash-free",
 )
+if not FREE_MODEL_PRIORITY or not set(FREE_MODEL_PRIORITY).issubset(PRIVACY_POLICY_ALLOWLIST):
+    raise RuntimeError("Free model rotation contains a model without explicit zero-retention/no-training approval.")
 DEFAULT_MODEL_TIMEOUT_SECONDS = 150
 IGNORED_UNTRACKED = {
     "opencode.json", "agent-instructions.md", "task-context.md",

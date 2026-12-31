@@ -37,6 +37,8 @@ env:
   SUPABASE_CLI_VERSION: 3.2.0
 
 # Module unit/build chạy độc lập theo ma trận; shared DB/Edge/CI chỉ chạy khi diff chạm đúng ownership scope.
+# Khi một module FAIL, hủy các nhánh matrix song song còn lại để tập trung vòng lặp sửa lỗi;
+# các kết quả PASS hợp lệ được fingerprint/cache giữ lại ở lần chạy tiếp theo.
 jobs:
   changes:
     name: Xác định phạm vi thay đổi để chọn đường triển khai
@@ -197,7 +199,7 @@ jobs:
     needs: [changes, scope-validation]
     if: needs.changes.outputs.tenant_modules != '[]'
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         module: ${{ fromJSON(needs.changes.outputs.tenant_modules) }}
     runs-on: ubuntu-latest
@@ -256,7 +258,7 @@ jobs:
     needs: [changes, scope-validation]
     if: needs.changes.outputs.admin_modules != '[]'
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         module: ${{ fromJSON(needs.changes.outputs.admin_modules) }}
     runs-on: ubuntu-latest

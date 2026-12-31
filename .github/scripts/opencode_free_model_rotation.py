@@ -272,7 +272,7 @@ def run_rotation(task_file: Path, agent: str = "build",
                 "priority": index, "model": model,
                 "result": f"Dừng: {type(error).__name__}", "elapsed": elapsed,
             })
-            _write_summary(attempts, None)
+            _write_summary(attempts, None, require_changes)
             raise RuntimeError(
                 f"Không khởi chạy được OpenCode CLI ({type(error).__name__}); không xoay model."
             ) from error
@@ -288,7 +288,7 @@ def run_rotation(task_file: Path, agent: str = "build",
                 flush=True,
             )
 
-    _write_summary(attempts, None)
+    _write_summary(attempts, None, require_changes)
     if no_route_failures == len(attempts) and no_route_failures > 0:
         raise RuntimeError(
             f"BLOCKED_NO_ROUTE: cả {no_route_failures} lượt model đều không có route khả dụng. "

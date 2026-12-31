@@ -42,10 +42,11 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
   assert.ok(ci.includes("needs.changes.outputs.admin_modules != '[]'"),
     'Super Admin module matrix phải chạy trên mọi event chỉ với module Super Admin đã phân loại');
   for (const jobName of ['tenant-module-tests', 'admin-module-tests']) {
-    const start = ci.indexOf(`  ${jobName}:`);
-    const end = ci.indexOf('\n  ', start + 3);
-    const job = ci.slice(start, end === -1 ? undefined : end);
-    assert.match(job, /fail-fast: true[\s\S]*?max-parallel: 1/,
+    const jobHeader = `  ${jobName}:\n`;
+    const start = ci.indexOf(jobHeader);
+    const nextJob = ci.indexOf('\n  ', ci.indexOf('\n  ', start + jobHeader.length) + 3);
+    const job = ci.slice(start, nextJob === -1 ? undefined : nextJob);
+    assert.match(job, /strategy:\n      fail-fast: true\n      #[^\n]*\n      max-parallel: 1\n      matrix:/,
       `${jobName} phải chạy tuần tự để không khởi chạy module mới sau lỗi đầu tiên`);
   }
   const adminE2eStart = ci.indexOf('  admin-e2e:');

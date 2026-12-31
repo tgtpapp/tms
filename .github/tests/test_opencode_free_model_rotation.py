@@ -98,6 +98,26 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             self.assertIn("hoàn thành smoke test chỉ đọc", output)
             self.assertNotIn("Model tạo thay đổi mới", output)
 
+    def test_failed_read_only_rotation_summary_does_not_claim_patch_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            summary = Path(directory) / "summary.md"
+            process = Mock()
+            process.returncode = 1
+            process.communicate.return_value = ("temporary provider failure", None)
+            with unittest.mock.patch.dict(os.environ, {
+                "TMS_OPENCODE_TOKEN": "test-token",
+                "GITHUB_STEP_SUMMARY": str(summary),
+            }):
+                with self.assertRaisesRegex(RuntimeError, "10 model"):
+                    MODULE.run_rotation(
+                        task, popen=lambda *args, **kwargs: process,
+                        require_changes=False,
+                    )
+            output = summary.read_text(encoding="utf-8")
+            self.assertIn("Không có model hoàn thành smoke test chỉ đọc", output)
+            self.assertNotIn("Không có model được xác minh tạo patch mới", output)
+
     def test_default_model_timeout_preserves_reasonable_model_runtime(self):
         self.assertEqual(MODULE.DEFAULT_MODEL_TIMEOUT_SECONDS, 150)
 

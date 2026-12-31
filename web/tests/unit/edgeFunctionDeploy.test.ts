@@ -81,6 +81,17 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
 });
 
 test('Playwright E2E stops at the first failure and does not cache an empty suite as PASS', () => {
+  const moduleRunner = fs.readFileSync(path.join(repoRoot, '.github/scripts/run-module-unit-tests.mjs'), 'utf8');
+  assert.match(moduleRunner, /if \(!selected\.length\)[\s\S]*process\.exit\(1\)/,
+    'a changed module without an owned unit test must fail closed, never report a successful empty test run');
+  const moduleFingerprint = fs.readFileSync(path.join(repoRoot, '.github/scripts/module-test-fingerprint.mjs'), 'utf8');
+  for (const input of ['.github/actions/tms-node-setup/action.yml', 'web/package.json', 'deno.json', 'deno.lock']) {
+    assert.ok(moduleFingerprint.includes(input),
+      `module PASS fingerprint must include test execution input ${input}`);
+  }
+  assert.match(moduleFingerprint, /process\.version[\s\S]*process\.platform[\s\S]*process\.arch/,
+    'module PASS fingerprint must include runtime identity');
+
   for (const configPath of ['playwright.config.ts', 'playwright.admin.config.ts', 'playwright.vexere.config.ts']) {
     const config = fs.readFileSync(path.join(repoRoot, 'web', configPath), 'utf8');
     assert.match(config, /fullyParallel: false/,

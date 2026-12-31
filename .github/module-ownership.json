@@ -3,9 +3,10 @@
   "description": "Explicit ownership map for selective CI. Unmatched paths must never be skipped; they set unknown=true.",
   "rules": [
     {
-      "scope": "app-shell",
-      "app": "tms-tenant",
+      "scope": "icon-artwork",
+      "apps": ["tms-tenant", "super-admin"],
       "paths": [
+        "web/src/components/IconPackArtwork.tsx",
         "web/scripts/check-icons.mjs",
         "web/scripts/generate-ai-icon-pngs.mjs"
       ]
@@ -544,7 +545,6 @@
         "web/src/components/DeleteButton.tsx",
         "web/src/components/InstallApp.tsx",
         "web/src/components/MenuIcon.tsx",
-        "web/src/components/IconPackArtwork.tsx",
         "web/src/components/MiniCal.tsx",
         "web/src/components/MobileTabBar.tsx",
         "web/src/components/MonthPicker.tsx",

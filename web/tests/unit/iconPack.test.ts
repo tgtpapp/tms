@@ -58,8 +58,8 @@ test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện kh
 
 
 test('icon pack: giữ Material Symbols làm mặc định và đủ 10 bộ preview theo đúng thứ tự', () => {
-  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ['ai-outline','ai-solid','ai-3d-realistic','ai-glassy-pastel','ai-chrome-3d','ai-holographic','ai-liquid-glass','ai-sculpted-ceramic','ai-iridescent-titanium','ai-soft-clay-3d']);
-  assert.deepEqual(ICON_PACKS.map((pack) => pack.name), ['AI Outline','AI Solid','AI 3D Realistic','AI Glassy Pastel','AI Chrome 3D','AI Holographic','AI Liquid Glass','AI Sculpted Ceramic','AI Iridescent Titanium','AI Soft Clay 3D']);
+  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ["ai-3d-realistic","ai-glassy-pastel","ai-holographic","ai-liquid-glass","ai-solid","ai-outline","ai-soft-clay-3d","ai-sculpted-ceramic","ai-chrome-3d","ai-iridescent-titanium"]);
+  assert.deepEqual(ICON_PACKS.map((pack) => pack.name), ["Modern 3D","Glassmorphism","Neon Glow","Gradient Color","Minimalist","Outline Style","Soft 3D","Dark Mode","Luxury Gold","Futuristic AI"]);
   const artworkSource = readFileSync(new URL('../../src/components/IconPackArtwork.tsx', import.meta.url), 'utf8');
   assert.match(artworkSource, /CORE_ICON_GLYPHS\s*:\s*string\[\]\s*=\s*\['home','ticket','bus','chart','settings'\]/);
   assert.doesNotMatch(artworkSource.match(/CORE_ICON_GLYPHS[^;]+;/)?.[0] ?? '', /camera/);

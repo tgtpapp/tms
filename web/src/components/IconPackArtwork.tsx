@@ -76,10 +76,10 @@ export const PACK: Record<string, { top: string; mid: string; side: string; edge
   'ai-solid': { top:'#4d8dff', mid:'#1456df', side:'#082f9d', edge:'#063ba8', bg:'#e5edff', glow:'#5b8cff', mode:'solid' },
   'ai-3d-realistic': { top:'#b5f2ff', mid:'#20baff', side:'#07518f', edge:'#043c70', bg:'#d9f1ff', glow:'#3dcbff', mode:'realistic' },
   'ai-glassy-pastel': { top:'#ffffff', mid:'#a8e9ff', side:'#b79aff', edge:'#76caff', bg:'#f0eaff', glow:'#c4a7ff', mode:'glass' },
-  'ai-chrome-3d': { top:'#ffffff', mid:'#9aaabd', side:'#263b55', edge:'#52677f', bg:'#edf2f8', glow:'#c8d8eb', mode:'chrome' },
+  'ai-chrome-3d': { top:'#fff6d8', mid:'#d9a52e', side:'#8b5a12', edge:'#6b430b', bg:'#fff1c2', glow:'#f5cf68', mode:'chrome' },
   'ai-holographic': { top:'#73ffff', mid:'#275aff', side:'#9b43ff', edge:'#00eaff', bg:'#061d55', glow:'#00f0ff', mode:'holo' },
   'ai-liquid-glass': { top:'#f2b4ff', mid:'#45a5ff', side:'#1b4bd8', edge:'#1635a6', bg:'#eaf1ff', glow:'#55f3e6', mode:'liquid' },
-  'ai-sculpted-ceramic': { top:'#fffdf8', mid:'#eee1d0', side:'#c5b09a', edge:'#b79c80', bg:'#f4eee7', glow:'#e6caa9', mode:'ceramic' },
+  'ai-sculpted-ceramic': { top:'#b9d9ff', mid:'#29466f', side:'#101d35', edge:'#75baff', bg:'#071326', glow:'#39b8ff', mode:'ceramic' },
   'ai-iridescent-titanium': { top:'#8bffff', mid:'#8b72ff', side:'#ec63f4', edge:'#4c3db5', bg:'#241b65', glow:'#e879ff', mode:'iridescent' },
   'ai-soft-clay-3d': { top:'#ffe17b', mid:'#ff9b35', side:'#dc641f', edge:'#b94b16', bg:'#e8f1fa', glow:'#ffd66b', mode:'clay' },
 };
@@ -89,7 +89,7 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
   const instanceId = useId();
   const shape = ICON_SHAPES[name];
   if (!shape) return null;
-  // Five approved core glyphs use independent, generated transparent PNG masters.
+  // Five approved core glyphs load independent AI-generated transparent PNG masters.
   const assetPack = PACK[pack] ? pack : 'ai-outline';
   if (CORE_ICON_GLYPHS.includes(name)) return <img src={`/assets/ai-icon-packs/${assetPack}/${name}.png`} width={size} height={size} alt="" aria-hidden="true" draggable={false} style={{ objectFit: 'contain', flex: '0 0 auto' }} />;
   // SVG fragment IDs must be unique per rendered instance, not just per pack/glyph.
@@ -122,12 +122,12 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
           <stop offset=".72" stopColor={p.mode === 'holo' ? '#43e8df' : '#f4c36a'}/>
           <stop offset="1" stopColor={p.mode === 'holo' ? '#2262d8' : '#55b7ff'}/>
         </> : p.mode === 'chrome' ? <>
-          <stop offset="0" stopColor="#ffffff"/><stop offset=".16" stopColor="#71849a"/>
-          <stop offset=".3" stopColor="#f8fbff"/><stop offset=".52" stopColor="#9aabba"/>
-          <stop offset=".68" stopColor="#ffffff"/><stop offset=".84" stopColor="#52677f"/>
-          <stop offset="1" stopColor="#e8f0f8"/>
+          <stop offset="0" stopColor="#fff8dc"/><stop offset=".16" stopColor="#b77a12"/>
+          <stop offset=".3" stopColor="#fff2b8"/><stop offset=".52" stopColor="#d9a52e"/>
+          <stop offset=".68" stopColor="#fff8dc"/><stop offset=".84" stopColor="#8b5a12"/>
+          <stop offset="1" stopColor="#f5cf68"/>
         </> : p.mode === 'ceramic' ? <>
-          <stop offset="0" stopColor="#fffdf8"/><stop offset=".55" stopColor="#eee1d0"/><stop offset="1" stopColor="#c5b09a"/>
+          <stop offset="0" stopColor="#b9d9ff"/><stop offset=".55" stopColor="#29466f"/><stop offset="1" stopColor="#101d35"/>
         </> : p.mode === 'clay' ? <>
           <stop offset="0" stopColor="#fff0a8"/><stop offset=".45" stopColor="#ffad45"/><stop offset="1" stopColor="#df6b25"/>
         </> : p.mode === 'liquid' ? <>
@@ -137,7 +137,7 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
         </>}
       </linearGradient>
       <linearGradient id={uid+'-side'} x1="0" y1="0" x2="0" y2="1">
-        {p.mode === 'realistic' ? <><stop offset="0" stopColor={p.mid}/><stop offset=".35" stopColor={p.side}/><stop offset="1" stopColor="#061e39"/></> : p.mode === 'chrome' ? <><stop offset="0" stopColor="#9aaabd"/><stop offset=".45" stopColor="#263b55"/><stop offset="1" stopColor="#dce6f1"/></> :
+        {p.mode === 'realistic' ? <><stop offset="0" stopColor={p.mid}/><stop offset=".35" stopColor={p.side}/><stop offset="1" stopColor="#061e39"/></> : p.mode === 'chrome' ? <><stop offset="0" stopColor="#d9a52e"/><stop offset=".45" stopColor="#8b5a12"/><stop offset="1" stopColor="#fff1c2"/></> :
          p.mode === 'holo' || p.mode === 'iridescent' ? <><stop offset="0" stopColor="#2c6ee9"/><stop offset=".5" stopColor="#7b36c9"/><stop offset="1" stopColor="#13b9c7"/></> :
          <><stop offset="0" stopColor={p.mid}/><stop offset="1" stopColor={p.side}/></>}
       </linearGradient>

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 const root = 'public/assets/ai-icon-packs';
-const packs = ['ai-outline','ai-solid','ai-3d-realistic','ai-glassy-pastel','ai-chrome-3d','ai-holographic','ai-liquid-glass','ai-sculpted-ceramic','ai-iridescent-titanium','ai-soft-clay-3d'];
+const packs = ["ai-3d-realistic","ai-glassy-pastel","ai-holographic","ai-liquid-glass","ai-solid","ai-outline","ai-soft-clay-3d","ai-sculpted-ceramic","ai-chrome-3d","ai-iridescent-titanium"];
 const glyphs = ['home','ticket','bus','chart','settings'];
 const expected = packs.flatMap(pack => glyphs.map(glyph => join(root,pack,glyph+'.png')));
 const missing = expected.filter(path => !existsSync(path));

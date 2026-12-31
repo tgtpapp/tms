@@ -81,7 +81,7 @@ if (missingAiKeys.length || missingAiShapes.length || legacyRendered.length || m
 // Verify the exact 5 x 10 standalone artwork set, transparent alpha, PNG integrity,
 // manifest hashes, and absence of duplicate artwork bytes.
 const coreGlyphs = ['home','ticket','bus','chart','settings'];
-const pngPacks = ['ai-outline','ai-solid','ai-3d-realistic','ai-glassy-pastel','ai-chrome-3d','ai-holographic','ai-liquid-glass','ai-sculpted-ceramic','ai-iridescent-titanium','ai-soft-clay-3d'];
+const pngPacks = ["ai-3d-realistic","ai-glassy-pastel","ai-holographic","ai-liquid-glass","ai-solid","ai-outline","ai-soft-clay-3d","ai-sculpted-ceramic","ai-chrome-3d","ai-iridescent-titanium"];
 const root = 'public/assets/ai-icon-packs';
 const manifestPath = join(root, 'manifest.json');
 const errors = [];
@@ -113,12 +113,15 @@ const digestOwners = new Map();
 for (const path of expectedPaths) {
   try {
     const bytes = readFileSync(path);
-    const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
-    if (bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
-        width !== 1024 || height !== 1024 || bytes[25] !== 6) {
-      errors.push(`Invalid PNG signature/dimensions/RGBA color type: ${path}`); continue;
+    if (bytes.length < 33 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
+      errors.push(`Invalid PNG signature or truncated IHDR: ${path}`); continue;
     }
-    let offset = 8, idat = [], hasIend = false;
+    const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
+    if (width !== 1024 || height !== 1024 || bytes[24] !== 8 || bytes[25] !== 6 ||
+        bytes[26] !== 0 || bytes[27] !== 0 || bytes[28] !== 0) {
+      errors.push(`PNG must be 1024x1024, RGBA8, non-interlaced: ${path}`); continue;
+    }
+    let offset = 8, idat = [], hasIend = false, firstChunk = true;
     while (offset + 12 <= bytes.length) {
       const length = bytes.readUInt32BE(offset);
       const type = bytes.toString('ascii', offset + 4, offset + 8);
@@ -127,20 +130,43 @@ for (const path of expectedPaths) {
       if (bytes.readUInt32BE(offset + 8 + length) !== crc32(chunkData)) {
         errors.push(`PNG CRC mismatch in ${type}: ${path}`); break;
       }
+      if (firstChunk && type !== 'IHDR') { errors.push(`PNG IHDR must be the first chunk: ${path}`); break; }
+      firstChunk = false;
       if (type === 'IDAT') idat.push(bytes.subarray(offset + 8, offset + 8 + length));
-      if (type === 'IEND') { hasIend = true; break; }
+      if (type === 'IEND') {
+        hasIend = length === 0 && offset + 12 === bytes.length;
+        break;
+      }
       offset += 12 + length;
     }
-    if (!hasIend || !idat.length) { errors.push(`PNG missing IDAT/IEND: ${path}`); continue; }
-    const raw = inflateSync(Buffer.concat(idat));
-    const rowBytes = 1 + 1024 * 4;
-    if (raw.length !== rowBytes * 1024) { errors.push(`Unexpected decoded RGBA byte length: ${path}`); continue; }
+    if (!hasIend || !idat.length) { errors.push(`PNG missing/invalid IDAT or IEND: ${path}`); continue; }
+    const filtered = inflateSync(Buffer.concat(idat));
+    const stride = 1024 * 4;
+    if (filtered.length !== (stride + 1) * 1024) { errors.push(`Unexpected decoded RGBA byte length: ${path}`); continue; }
+    const raw = Buffer.alloc(stride * 1024);
+    const paeth = (a, b, c) => {
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+    };
+    let sourceOffset = 0, filterError = false;
+    for (let y = 0; y < 1024; y++) {
+      const filter = filtered[sourceOffset++], row = y * stride, previous = row - stride;
+      if (filter > 4) { errors.push(`Unsupported PNG filter ${filter}: ${path}`); filterError = true; break; }
+      for (let x = 0; x < stride; x++) {
+        const value = filtered[sourceOffset++];
+        const left = x >= 4 ? raw[row + x - 4] : 0;
+        const up = y > 0 ? raw[previous + x] : 0;
+        const upperLeft = y > 0 && x >= 4 ? raw[previous + x - 4] : 0;
+        const predictor = filter === 0 ? 0 : filter === 1 ? left : filter === 2 ? up : filter === 3 ? Math.floor((left + up) / 2) : paeth(left, up, upperLeft);
+        raw[row + x] = (value + predictor) & 255;
+      }
+    }
+    if (filterError) continue;
     let visible = 0, transparent = 0, partialAlpha = 0, edgeVisible = false;
     for (let y = 0; y < 1024; y++) {
-      const row = y * rowBytes;
-      if (raw[row] !== 0) { errors.push(`Unsupported/corrupt PNG row filter: ${path}`); break; }
+      const row = y * stride;
       for (let x = 0; x < 1024; x++) {
-        const alpha = raw[row + 1 + x * 4 + 3];
+        const alpha = raw[row + x * 4 + 3];
         if (alpha) visible++;
         else transparent++;
         if (alpha > 0 && alpha < 255) partialAlpha++;
@@ -152,8 +178,8 @@ for (const path of expectedPaths) {
     if (digestOwners.has(sha256)) errors.push(`Duplicate PNG artwork: ${path} duplicates ${digestOwners.get(sha256)}`);
     else digestOwners.set(sha256, path);
     const entry = manifestByPath.get(path);
-    if (!entry || entry.sha256 !== sha256 || entry.bytes !== bytes.length ||
-        entry.width !== 1024 || entry.height !== 1024 || entry.colorType !== 'RGBA' ||
+    if (!entry || entry.pack !== path.split('/').at(-2) || entry.glyph !== path.split('/').at(-1).replace(/\\.png$/i, '') ||
+        entry.sha256 !== sha256 || entry.bytes !== bytes.length || entry.width !== 1024 || entry.height !== 1024 || entry.format !== 'PNG' || entry.colorType !== 'RGBA' ||
         entry.alphaChannel !== true || entry.generatedByAI !== true || entry.generatedFromGeometry !== false) {
       errors.push(`Manifest integrity mismatch: ${path}`);
     }

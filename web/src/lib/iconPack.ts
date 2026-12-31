@@ -1,16 +1,16 @@
 import { supabase } from './supabase.ts';
-// 10 phong cách theo đúng tên và thứ tự trên ảnh tham chiếu TMS.
+// Approved styles and pack IDs follow docs/AI_ICON_ARTWORK_ACCEPTANCE.md exactly.
 export const ICON_PACKS = [
-  { id: 'ai-outline', name: 'AI Outline', desc: 'Tinh tế, tối giản, hiện đại.' },
-  { id: 'ai-solid', name: 'AI Solid', desc: 'Mạnh mẽ, rõ nét.' },
-  { id: 'ai-3d-realistic', name: 'AI 3D Realistic', desc: 'Sống động, chân thực.' },
-  { id: 'ai-glassy-pastel', name: 'AI Glassy Pastel', desc: 'Dịu mắt, sang trọng.' },
-  { id: 'ai-chrome-3d', name: 'AI Chrome 3D', desc: 'Đẳng cấp, kim loại bóng.' },
-  { id: 'ai-holographic', name: 'AI Holographic', desc: 'Công nghệ, tương lai.' },
-  { id: 'ai-liquid-glass', name: 'AI Liquid Glass', desc: 'Trong suốt, uyển chuyển.' },
-  { id: 'ai-sculpted-ceramic', name: 'AI Sculpted Ceramic', desc: 'Tinh xảo, nghệ thuật.' },
-  { id: 'ai-iridescent-titanium', name: 'AI Iridescent Titanium', desc: 'Độc đáo, đổi màu.' },
-  { id: 'ai-soft-clay-3d', name: 'AI Soft Clay 3D', desc: 'Thân thiện, dễ thương.' },
+  { id: 'ai-3d-realistic', name: 'Modern 3D', desc: 'Khối 3D chân thực, chiều sâu và ánh sáng vật liệu.' },
+  { id: 'ai-glassy-pastel', name: 'Glassmorphism', desc: 'Kính mờ trong suốt, dịu nhẹ và phản chiếu mềm.' },
+  { id: 'ai-holographic', name: 'Neon Glow', desc: 'Ánh sáng neon rực rỡ, viền phát quang công nghệ.' },
+  { id: 'ai-liquid-glass', name: 'Gradient Color', desc: 'Dải chuyển sắc đa màu, mượt và giàu năng lượng.' },
+  { id: 'ai-solid', name: 'Minimalist', desc: 'Hình khối tối giản, màu đặc, tương phản rõ.' },
+  { id: 'ai-outline', name: 'Outline Style', desc: 'Nét viền gọn, tinh tế và dễ nhận diện.' },
+  { id: 'ai-soft-clay-3d', name: 'Soft 3D', desc: 'Khối đất sét mềm, bo tròn, thân thiện.' },
+  { id: 'ai-sculpted-ceramic', name: 'Dark Mode', desc: 'Nền tối, tương phản cao, ánh sáng lạnh.' },
+  { id: 'ai-chrome-3d', name: 'Luxury Gold', desc: 'Kim loại vàng sang trọng, phản chiếu bóng.' },
+  { id: 'ai-iridescent-titanium', name: 'Futuristic AI', desc: 'Kim loại ánh sắc tương lai, chuyển màu đa sắc.' },
 ] as const;
 export type IconPackId = typeof ICON_PACKS[number]['id'] | 'material-rounded';
 export const ICON_PACK_CHANGED_EVENT = 'tms-icon-pack-changed';

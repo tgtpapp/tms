@@ -255,8 +255,8 @@ jobs:
 
   admin-module-tests:
     name: Kiểm thử Super Admin ${{ matrix.module }}
-    needs: [changes, scope-validation]
-    if: needs.changes.outputs.admin_modules != '[]'
+    needs: [changes, scope-validation, tenant-module-tests]
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-module-tests.result != 'failure' && needs.tenant-module-tests.result != 'cancelled' && needs.changes.outputs.admin_modules != '[]'
     strategy:
       fail-fast: true
       matrix:
@@ -313,8 +313,8 @@ jobs:
           key: module-unit-${{ matrix.module }}-${{ steps.fingerprint.outputs.hash }}
   tenant-build:
     name: Build riêng TMS tenant app
-    needs: [changes, scope-validation]
-    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
+    needs: [changes, scope-validation, tenant-module-tests, admin-module-tests]
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-module-tests.result != 'failure' && needs.tenant-module-tests.result != 'cancelled' && needs.admin-module-tests.result != 'failure' && needs.admin-module-tests.result != 'cancelled' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -337,9 +337,9 @@ jobs:
         run: npx vite build
 
   vexere-extension-build:
-    name: Build + test Vexere extension (độc lập tenant-build)
-    needs: [changes, scope-validation]
-    if: needs.changes.outputs.vexere == 'true'
+    name: Build + test Vexere extension (sau các build/module gate)
+    needs: [changes, scope-validation, admin-build]
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.admin-build.result != 'failure' && needs.admin-build.result != 'cancelled' && needs.changes.outputs.vexere == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -404,8 +404,8 @@ jobs:
 
   admin-build:
     name: Build riêng Super Admin app
-    needs: [changes, scope-validation]
-    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.admin == 'true'
+    needs: [changes, scope-validation, tenant-build, tenant-module-tests, admin-module-tests]
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-build.result != 'failure' && needs.tenant-build.result != 'cancelled' && needs.tenant-module-tests.result != 'failure' && needs.tenant-module-tests.result != 'cancelled' && needs.admin-module-tests.result != 'failure' && needs.admin-module-tests.result != 'cancelled' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -442,8 +442,8 @@ jobs:
 
   admin-e2e:
     name: E2E riêng Super Admin (không khởi động TMS tenant)
-    needs: [changes, scope-validation, admin-build]
-    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.admin == 'true'
+    needs: [changes, scope-validation, admin-build, test]
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.admin-build.result != 'failure' && needs.admin-build.result != 'cancelled' && needs.test.result != 'failure' && needs.test.result != 'cancelled' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -715,8 +715,8 @@ jobs:
 
   test:
     name: Shared dependency regression (shared scopes only)
-    needs: [changes, scope-validation]
-    if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'
+    needs: [changes, scope-validation, tenant-build, admin-build, vexere-extension-build]
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-build.result != 'failure' && needs.tenant-build.result != 'cancelled' && needs.admin-build.result != 'failure' && needs.admin-build.result != 'cancelled' && needs.vexere-extension-build.result != 'failure' && needs.vexere-extension-build.result != 'cancelled' && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true')
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}

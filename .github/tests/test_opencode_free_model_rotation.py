@@ -84,6 +84,20 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[0], calls[0])
             self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
 
+    def test_read_only_smoke_summary_does_not_claim_a_code_patch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            summary = Path(directory) / "summary.md"
+            with unittest.mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}):
+                MODULE._write_summary(
+                    [{"priority": 1, "model": MODULE.FREE_MODEL_PRIORITY[0],
+                      "result": "Smoke test chỉ đọc thành công", "elapsed": 1.0}],
+                    MODULE.FREE_MODEL_PRIORITY[0],
+                    require_changes=False,
+                )
+            output = summary.read_text(encoding="utf-8")
+            self.assertIn("hoàn thành smoke test chỉ đọc", output)
+            self.assertNotIn("Model tạo thay đổi mới", output)
+
     def test_default_model_timeout_preserves_reasonable_model_runtime(self):
         self.assertEqual(MODULE.DEFAULT_MODEL_TIMEOUT_SECONDS, 150)
 

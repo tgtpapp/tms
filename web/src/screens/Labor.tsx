@@ -40,20 +40,24 @@ export function LaborScreen({ ctx, perms }: { ctx: AccountContext; perms: Permis
   const setKieu = (v: 'bang' | 'the') => { setKieuS(v); try { localStorage.setItem('tms.hdld.kieu', v); } catch { /* chỉ đổi trong phiên */ } };
 
   const load = useCallback(async () => {
-    const [s, c, p, m, t] = await Promise.all([
-      supabase.from('staff_members').select('id, user_id, full_name, position, job_title, joined_on, left_on, is_active'),
-      supabase.from('labor_contracts').select(CONTRACT_COLS).eq('year', year).order('seq'),
-      supabase.from('staff_private').select('staff_id, contract_type'),
-      loadPay(year),
-      loadTerms(),
-    ]);
-    const queryError = s.error ?? c.error ?? p.error;
-    if (queryError) return toast('error', queryError.message);
-    setStaff(((s.data ?? []) as Staff[]).sort((a, b) => a.full_name.localeCompare(b.full_name, 'vi')));
-    setList((c.data ?? []) as Contract[]);
-    setKinds(Object.fromEntries(((p.data ?? []) as { staff_id: string; contract_type: string | null }[]).map((x) => [x.staff_id, x.contract_type ?? ''])));
-    setPay(m);
-    setTerms(t);
+    try {
+      const [s, c, p, m, t] = await Promise.all([
+        supabase.from('staff_members').select('id, user_id, full_name, position, job_title, joined_on, left_on, is_active'),
+        supabase.from('labor_contracts').select(CONTRACT_COLS).eq('year', year).order('seq'),
+        supabase.from('staff_private').select('staff_id, contract_type'),
+        loadPay(year),
+        loadTerms(),
+      ]);
+      const queryError = s.error ?? c.error ?? p.error;
+      if (queryError) throw new Error(queryError.message);
+      setStaff(((s.data ?? []) as Staff[]).sort((a, b) => a.full_name.localeCompare(b.full_name, 'vi')));
+      setList((c.data ?? []) as Contract[]);
+      setKinds(Object.fromEntries(((p.data ?? []) as { staff_id: string; contract_type: string | null }[]).map((x) => [x.staff_id, x.contract_type ?? ''])));
+      setPay(m);
+      setTerms(t);
+    } catch (e) {
+      toast('error', errMsg(e));
+    }
   }, [year, toast]);
   useEffect(() => { void load(); }, [load]);
 

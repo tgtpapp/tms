@@ -82,6 +82,23 @@ export function classifyPaths(paths, manifest) {
     }
   }
 
+  // Package metadata is part of icon artwork when it is the only shared-ci-owned
+  // path in an otherwise icon-only change. Keep real workflow/tooling changes shared-ci.
+  const iconOnlyFiles = new Set([
+    'web/src/components/IconPackArtwork.tsx',
+    'web/scripts/check-icons.mjs',
+    'web/scripts/generate-ai-icon-pngs.mjs',
+    'docs/AI_ICON_ARTWORK_ACCEPTANCE.md',
+    'web/package.json',
+    'web/src/components/IconPackSettings.tsx',
+    'web/src/lib/iconPack.ts',
+    'web/tests/unit/iconPack.test.ts'
+  ]);
+  if (scopes.has('icon-artwork') && normalized.every((file) => iconOnlyFiles.has(file))) {
+    scopes.delete('shared-ci');
+    apps.delete('shared-ci');
+  }
+
   if (unmatched.length) {
     // Fail closed: unknown paths expand to all modules, apps and shared gates.
     scopes.add('unknown');

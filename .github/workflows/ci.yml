@@ -352,7 +352,7 @@ jobs:
         run: node .github/scripts/ci-stage-fingerprint.mjs vexere-regression >> "$GITHUB_OUTPUT"
       - name: Khôi phục artifact và dấu PASS Vexere
         id: vexere-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             extension/vexere-tab-reader/lib/tabImport.js

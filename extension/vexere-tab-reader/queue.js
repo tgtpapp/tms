@@ -325,7 +325,7 @@ export async function autoSyncFromTab(tabId, signature) {
       return;
     }
     const tab = await chrome.tabs.get(tabId).catch(() => null);
-    if (!tab || !/(^|\\.)vexere\\.com$/i.test(new URL(tab.url ?? '').hostname)) return;
+    if (!tab || !/(^|\.)vexere\.com$/i.test(new URL(tab.url ?? '').hostname)) return;
     const ngay = todayVn();
     const read = await readTab(tab, ngay);
     if (read.complete !== true || read.pageDate !== ngay || read.allRoutesVerified !== true) {

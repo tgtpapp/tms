@@ -1496,6 +1496,13 @@
         "web/tests/unit/platformWallet.test.ts",
         "supabase/tests/sa11_wallet_rls_test.sql"
       ]
+    },
+    {
+      "scope": "shared-ci",
+      "app": "shared-ci",
+      "paths": [
+        "web/playwright.vexere.config.ts"
+      ]
     }
   ]
 }

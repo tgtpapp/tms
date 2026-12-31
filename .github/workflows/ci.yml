@@ -347,6 +347,7 @@ jobs:
         working-directory: web
         run: npm run test:extension:vexere
       - name: Cài Chromium cho E2E DOM Vexere
+        working-directory: web
         run: npx playwright install --with-deps chromium
       - name: Chạy E2E DOM Vexere trên Chromium thật
         working-directory: web

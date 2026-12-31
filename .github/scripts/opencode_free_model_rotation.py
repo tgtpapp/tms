@@ -12,15 +12,17 @@ from typing import Callable
 
 # OpenCode Console free catalog. Keep this list coding-chat models only.
 FREE_MODEL_PRIORITY = (
+    # Promoted after the 2026-12-31 read-only runtime smoke test completed
+    # successfully on this model; keep the remaining free models as fallbacks.
+    "opencode/muse-ember-1.1-free",
     "opencode/deepseek-v4.1-flash-free",
     "opencode/mimo-v2.6-flash-free",
     "opencode/hy4-flash-free",
     "opencode/nemotron-3.5-lightning-free",
     "opencode/big-pickle",
-    "opencode/tidepool-alpha-free",
     "opencode/flint-v1.1-free",
     "opencode/iceman-free",
-    "opencode/muse-ember-1.1-free",
+    "opencode/tidepool-alpha-free",
     "opencode/nemotron-3.5-super-vl-free",
 )
 DEFAULT_MODEL_TIMEOUT_SECONDS = 150

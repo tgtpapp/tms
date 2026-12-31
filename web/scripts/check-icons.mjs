@@ -91,4 +91,23 @@ if (missingAiKeys.length || missingAiShapes.length || legacyRendered.length || m
   if (legacyRendered.length) console.error('Legacy rendered font icons remain:', legacyRendered.join(', '));
   process.exit(1);
 }
+// Verify all 50 standalone 1024px RGBA PNG masters are generated before app build.
+const coreGlyphs = ['home','ticket','bus','chart','settings'];
+const pngPacks = ['ai-outline','ai-solid','ai-3d-realistic','ai-glassy-pastel','ai-chrome-3d','ai-holographic','ai-liquid-glass','ai-sculpted-ceramic','ai-iridescent-titanium','ai-soft-clay-3d'];
+const missingPngs = [];
+const invalidPngs = [];
+for (const pack of pngPacks) for (const glyph of coreGlyphs) {
+  const path = join('public/assets/ai-icon-packs', pack, `${glyph}.png`);
+  try {
+    const bytes = readFileSync(path);
+    if (bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
+        bytes.readUInt32BE(16) !== 1024 || bytes.readUInt32BE(20) !== 1024 ||
+        bytes[25] !== 6 || bytes.length < 1024) invalidPngs.push(path);
+  } catch { missingPngs.push(path); }
+}
+if (missingPngs.length || invalidPngs.length) {
+  if (missingPngs.length) console.error('Standalone AI PNG assets missing:', missingPngs.join(', '));
+  if (invalidPngs.length) console.error('AI PNG assets must be 1024x1024 RGBA PNG:', invalidPngs.join(', '));
+  process.exit(1);
+}
 console.log(`Icons OK: ${mapped.size} Material Symbols mappings, ${aiMap.size} AI mappings, ${shapeKeys.size} artwork glyphs, ${menuIcons.size} navigation icons, ${appIconNames.size} app-wide AppIcon usages, ${used.size} legacy aliases.`);

@@ -1,4 +1,4 @@
-// Preview vector SVG riêng cho 10 bộ icon AI theo ảnh tham chiếu. Không phụ thuộc font icon.
+// Preview 50 PNG độc lập cho 10 bộ icon AI; các artwork lõi không cắt từ sprite sheet.
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { ICON_ARTWORK_GALLERY, PACK, PreviewIcon } from './IconPackArtwork';
 import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, loadIconPackForAccount, saveIconPackForAccount, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
@@ -54,7 +54,7 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
   return <section className="card form ip-wrap">
     <header className="ip-heading">
       <div className="ip-heading-row"><h2>10 bộ icon AI</h2><button type="button" className="btn small" onClick={() => void reset()} disabled={saving}>Khôi phục bộ đang dùng</button></div>
-      <p className="muted small">Bản xem trước vector SVG theo đúng 10 phong cách trong ảnh tham chiếu. Chọn thẻ muốn dùng rồi xác nhận để áp dụng đồng bộ cho toàn bộ icon trong ứng dụng.</p>
+      <p className="muted small">Bản xem trước 5 artwork PNG độc lập trong từng phong cách. Chọn thẻ muốn dùng rồi xác nhận để áp dụng đồng bộ cho 5 icon chính trong ứng dụng.</p>
       <p className="small"><b>Đang áp dụng:</b> {ICON_PACKS.find((p) => p.id === current)?.name ?? 'Material Symbols Rounded'}</p>
     </header>
     <div className="ip-grid" role="group" aria-label="10 bộ icon AI">
@@ -73,7 +73,7 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
     </div>
     <section className="ip-full-gallery" aria-label="Toàn bộ biểu tượng trong bộ đang chọn" style={{marginTop:22,padding:16,borderRadius:18,background:'var(--surface, #fff)',border:'1px solid var(--border, #e2e8f0)'}}>
       <h3 style={{margin:'0 0 6px'}}>Kiểm tra toàn bộ artwork · {ICON_ARTWORK_GALLERY.length} biểu tượng</h3>
-      <p className="small muted" style={{margin:'0 0 14px'}}>Lưới này dùng đúng renderer đang được ứng dụng gọi, theo bộ đang chọn. Kiểm tra cả icon nghiệp vụ và icon thao tác trước khi xác nhận.</p>
+      <p className="small muted" style={{margin:'0 0 14px'}}>Lưới này dùng đúng artwork PNG độc lập đang được ứng dụng gọi, theo bộ đang chọn. Kiểm tra 5 icon chính trước khi xác nhận.</p>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(76px,1fr))',gap:8}}>
         {ICON_ARTWORK_GALLERY.map(name=><div key={name} title={name} style={{minWidth:0,minHeight:70,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:5,borderRadius:12,background:PACK[selected]?.bg??'#f8fafc',padding:7}}><PreviewIcon pack={selected} name={name} size={28}/><span style={{fontSize:10,lineHeight:1.2,textAlign:'center',overflowWrap:'anywhere',color:selected==='ai-holographic'||selected==='ai-iridescent-titanium'?'#fff':'#334155'}}>{name}</span></div>)}
       </div>

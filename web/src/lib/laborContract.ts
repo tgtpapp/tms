@@ -32,7 +32,8 @@ export interface LaborCtx {
 }
 
 export async function loadTerms(): Promise<Terms> {
-  const { data } = await supabase.from('tenant_settings').select('key, value').in('key', TERMS_KEYS);
+  const { data, error } = await supabase.from('tenant_settings').select('key, value').in('key', TERMS_KEYS);
+  if (error) throw new Error(error.message);
   const v = (k: string) => ((data ?? []) as { key: string; value: unknown }[]).find((x) => x.key === k)?.value;
   return { payDay: Number(v('hdld.ngay_tra_luong')) || 5, hours: Number(v('hdld.gio_ngay')) || 8, off: v('hdld.ngay_nghi') === 'T7CN' ? 'T7CN' : 'CN' };
 }

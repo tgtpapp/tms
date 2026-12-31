@@ -41,6 +41,13 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
     'tenant module matrix phải chạy trên mọi event chỉ với module tenant đã phân loại');
   assert.ok(ci.includes("needs.changes.outputs.admin_modules != '[]'"),
     'Super Admin module matrix phải chạy trên mọi event chỉ với module Super Admin đã phân loại');
+  for (const jobName of ['tenant-module-tests', 'admin-module-tests']) {
+    const start = ci.indexOf(`  ${jobName}:`);
+    const end = ci.indexOf('\n  ', start + 3);
+    const job = ci.slice(start, end === -1 ? undefined : end);
+    assert.match(job, /fail-fast: true[\s\S]*?max-parallel: 1/,
+      `${jobName} phải chạy tuần tự để không khởi chạy module mới sau lỗi đầu tiên`);
+  }
   const adminE2eStart = ci.indexOf('  admin-e2e:');
   const adminE2eEnd = ci.indexOf('  tenant-ci-gate:', adminE2eStart);
   const adminE2eJob = ci.slice(adminE2eStart, adminE2eEnd);

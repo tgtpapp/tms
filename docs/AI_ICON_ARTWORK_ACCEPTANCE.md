@@ -3,7 +3,7 @@
 ## Phạm vi được chốt
 
 - Đúng **10 phong cách × 5 icon cốt lõi = 50 ảnh PNG độc lập**.
-- Năm glyph cố định: `home`, `ticket`, `bus`, `chart`, `settings`.
+- Năm glyph cố định theo ảnh mẫu: `chart` (Dashboard), `bus` (xe khách), `ticket` (vé), `camera` (camera), `settings` (bánh răng).
 - Mỗi file là artwork riêng được raster hóa từ hình học glyph và chất liệu của pack tương ứng.
 - **Cấm** cắt ảnh từ bảng tổng hợp/sprite sheet, ghép 5 icon thành một ảnh, dùng ảnh crop, hoặc dùng một ảnh làm fallback cho nhiều glyph.
 - Không tự đổi thứ tự/ID 10 pack, không tự đổi pack mặc định `material-rounded`, không tự áp dụng pack vào tài khoản.
@@ -54,7 +54,7 @@ CI phải kiểm tra:
 - Kiểm tra đủ 50 ảnh riêng lẻ, không chỉ xem một bảng tổng hợp.
 - Xem ở 20–24 px, 42 px, 64 px và 128 px trên nền sáng và tối.
 - Xem riêng từng pack để kiểm tra chất liệu có khác biệt thực, không chỉ thay màu.
-- Kiểm tra đúng nhận diện: nhà có cửa/cửa sổ; vé có ngôi sao trung tâm; xe khách nhìn chính diện; biểu đồ có mũi tên tăng trưởng; cài đặt là bánh răng có lỗ tâm.
+- Kiểm tra đúng nhận diện theo ảnh mẫu: Dashboard dạng màn hình/bảng điều khiển; xe khách có thân xe và cửa kính dễ nhận biết; vé có hình vé; camera có thân và ống kính; cài đặt là bánh răng có lỗ tâm.
 - Kiểm tra Desktop, Tablet và Mobile.
 - CI xanh không thay thế visual QA. Không được đánh dấu PASS khi chưa có bằng chứng kiểm tra ảnh thực tế.
 

@@ -29,7 +29,8 @@ export type PayMap = Record<string, number>;
 export async function loadPay(year: number, staffId?: string): Promise<PayMap> {
   let q = supabase.from('staff_pay_months').select('staff_id, month, transfer_pay').gte('month', `${year}-01-01`).lte('month', `${year}-12-01`);
   if (staffId) q = q.eq('staff_id', staffId);
-  const { data } = await q;
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
   return Object.fromEntries(((data ?? []) as { staff_id: string; month: string; transfer_pay: number }[]).map((x) => [`${x.staff_id}|${x.month.slice(0, 7)}`, Number(x.transfer_pay)]));
 }
 

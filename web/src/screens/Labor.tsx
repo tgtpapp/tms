@@ -47,7 +47,8 @@ export function LaborScreen({ ctx, perms }: { ctx: AccountContext; perms: Permis
       loadPay(year),
       loadTerms(),
     ]);
-    if (c.error) return toast('error', c.error.message);
+    const queryError = s.error ?? c.error ?? p.error;
+    if (queryError) return toast('error', queryError.message);
     setStaff(((s.data ?? []) as Staff[]).sort((a, b) => a.full_name.localeCompare(b.full_name, 'vi')));
     setList((c.data ?? []) as Contract[]);
     setKinds(Object.fromEntries(((p.data ?? []) as { staff_id: string; contract_type: string | null }[]).map((x) => [x.staff_id, x.contract_type ?? ''])));

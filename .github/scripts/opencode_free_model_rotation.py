@@ -212,8 +212,10 @@ def run_rotation(task_file: Path, agent: str = "build",
                 raise NonRetryableProviderError(
                     "OpenCode gặp lỗi xác thực/quyền/cấu hình; dừng xoay model để không che lỗi gốc."
                 )
-            is_quota = return_code != 0 and _is_quota_error(output)
-            is_no_route = return_code != 0 and _is_no_route_error(output)
+            # Providers may emit a quota/routing error in a successful CLI envelope.
+            # Treat the semantic error as authoritative, not only the process exit code.
+            is_quota = _is_quota_error(output)
+            is_no_route = _is_no_route_error(output)
             if is_quota:
                 quota_failures += 1
             if is_no_route:
@@ -221,6 +223,13 @@ def run_rotation(task_file: Path, agent: str = "build",
             result = ("BLOCKED_QUOTA" if is_quota else "BLOCKED_NO_ROUTE" if is_no_route else "Lỗi tiến trình") if return_code else "Đã chạy; đang xác minh patch"
             attempt = {"priority": index, "model": model, "result": result, "elapsed": elapsed}
             attempts.append(attempt)
+            if is_quota or is_no_route:
+                print(
+                    f"[OpenCode rotation] {model}: {attempt['result']}; "
+                    "chuyển model tiếp theo.",
+                    flush=True,
+                )
+                continue
             if return_code == 0:
                 after = _workspace_fingerprint() if require_changes else before
                 created_new_patch = (

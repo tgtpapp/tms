@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import { supabase } from '../../src/lib/supabase.ts';
 import assert from 'node:assert/strict';
 import { ICON_PACKS, ICON_PACK_DEF, ICON_PACK_CHANGED_EVENT, getIconPack, resetIconPack, setIconPack, type IconPackChangeDetail } from '../../src/lib/iconPack.ts';
+import { CORE_ICON_GLYPHS } from '../../src/components/IconPackArtwork.tsx';
 
 test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện khi chọn/khôi phục', () => {
   const originalGlobals = new Map<string, PropertyDescriptor | undefined>();
@@ -57,10 +58,12 @@ test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện kh
 
 
 test('icon pack: giữ Material Symbols làm mặc định và đủ 10 bộ preview theo đúng thứ tự', () => {
-  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ['ai-3d-realistic', 'ai-glassy-pastel', 'ai-holographic', 'ai-liquid-glass', 'ai-solid', 'ai-outline', 'ai-soft-clay-3d', 'ai-sculpted-ceramic', 'ai-chrome-3d', 'ai-iridescent-titanium']);
+  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ['ai-outline','ai-solid','ai-3d-realistic','ai-glassy-pastel','ai-chrome-3d','ai-holographic','ai-liquid-glass','ai-sculpted-ceramic','ai-iridescent-titanium','ai-soft-clay-3d']);
+  assert.deepEqual(ICON_PACKS.map((pack) => pack.name), ['AI Outline','AI Solid','AI 3D Realistic','AI Glassy Pastel','AI Chrome 3D','AI Holographic','AI Liquid Glass','AI Sculpted Ceramic','AI Iridescent Titanium','AI Soft Clay 3D']);
+  assert.deepEqual([...CORE_ICON_GLYPHS], ['home','ticket','bus','chart','settings']);
+  assert.equal(CORE_ICON_GLYPHS.includes('camera' as never), false);
   assert.equal(ICON_PACK_DEF, 'material-rounded');
   assert.equal(ICON_PACKS.length, 10);
-  assert.equal(ICON_PACKS[0]!.name, '01 · Modern 3D');
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const legacyPacks = ['outline', 'solid', 'rounded', 'colored', 'ai-neural', 'glassy'];
   const values = new Map<string, string>(legacyPacks.map((pack) => [`tms_icon_pack_${pack}-user`, pack] as const));

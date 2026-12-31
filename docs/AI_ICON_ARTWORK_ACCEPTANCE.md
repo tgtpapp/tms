@@ -1,69 +1,54 @@
 # AI icon artwork — tiêu chí nghiệm thu chính thức
 
-## Phạm vi được chốt
+## Phạm vi
 
-- Đúng **10 phong cách × 5 icon cốt lõi = 50 ảnh PNG độc lập**.
-- Năm glyph cố định theo ảnh mẫu: `home` (Trang chủ), `ticket` (vé), `bus` (xe khách), `chart` (Thống kê), `settings` (bánh răng).
-- Mỗi file phải là artwork được tạo độc lập bằng AI; không được dựng lại bằng polygon, SVG, canvas, thuật toán tô màu hay hình học lập trình.
-- **Cấm** cắt ảnh từ bảng tổng hợp/sprite sheet, ghép 5 icon thành một ảnh, dùng ảnh crop, hoặc dùng một ảnh làm fallback cho nhiều glyph.
-- Không tự đổi thứ tự/ID 10 pack, không tự đổi pack mặc định `material-rounded`, không tự áp dụng pack vào tài khoản.
+- Chính xác **10 phong cách × 5 biểu tượng cốt lõi = 50 PNG độc lập**.
+- Năm biểu tượng theo đúng thứ tự ảnh tham chiếu: `home` (Trang chủ), `ticket` (Vé), `bus` (Xe khách), `chart` (Thống kê), `settings` (Cài đặt).
+- `camera` không thuộc bộ 5 biểu tượng cốt lõi và không được xuất hiện trong manifest 50 ảnh.
+- Tên và thứ tự phong cách được giữ nguyên theo ảnh “10 Bộ Icon AI Đẹp Nhất Thế Giới”.
 
-## 10 phong cách bắt buộc
+## 10 phong cách theo đúng thứ tự ảnh tham chiếu
 
-1. `ai-3d-realistic` — **Modern 3D**: khối nổi, chiều sâu và phản sáng chân thực.
-2. `ai-glassy-pastel` — **Glassmorphism**: kính mờ trong suốt, highlight mềm.
-3. `ai-holographic` — **Neon Glow**: ánh neon phát sáng, tương phản mạnh.
-4. `ai-liquid-glass` — **Gradient Color**: chuyển sắc nhiều lớp, liền mạch.
-5. `ai-solid` — **Minimalist**: hình khối gọn, rõ ở kích thước nhỏ.
-6. `ai-outline` — **Outline Style**: nét viền thanh, nền trong suốt.
-7. `ai-soft-clay-3d` — **Soft 3D**: khối mềm, bo tròn và bóng dịu.
-8. `ai-sculpted-ceramic` — **Dark Mode**: nền tối sâu, điểm sáng công nghệ.
-9. `ai-chrome-3d` — **Luxury Gold**: kim loại vàng sang trọng, phản chiếu.
-10. `ai-iridescent-titanium` — **Futuristic AI**: titan ánh sắc, cảm giác tương lai.
+1. **AI Outline** (`ai-outline`) — Tinh tế, tối giản, hiện đại.
+2. **AI Solid** (`ai-solid`) — Mạnh mẽ, rõ nét.
+3. **AI 3D Realistic** (`ai-3d-realistic`) — Sống động, chân thực.
+4. **AI Glassy Pastel** (`ai-glassy-pastel`) — Dịu mắt, sang trọng.
+5. **AI Chrome 3D** (`ai-chrome-3d`) — Đẳng cấp, kim loại bóng.
+6. **AI Holographic** (`ai-holographic`) — Công nghệ, tương lai.
+7. **AI Liquid Glass** (`ai-liquid-glass`) — Trong suốt, uyển chuyển.
+8. **AI Sculpted Ceramic** (`ai-sculpted-ceramic`) — Tinh xảo, nghệ thuật.
+9. **AI Iridescent Titanium** (`ai-iridescent-titanium`) — Độc đáo, đổi màu.
+10. **AI Soft Clay 3D** (`ai-soft-clay-3d`) — Thân thiện, dễ thương.
 
-## Quy chuẩn file
+## Quy chuẩn đầu ra
 
-- Mỗi file: PNG độc lập, 1024×1024, RGBA 8-bit.
-- Nền ngoài artwork phải trong suốt thực (alpha = 0), không phải nền trắng/ô caro giả.
-- Artwork phải có pixel nhìn thấy, vùng alpha trong suốt, cạnh khử răng cưa bằng alpha bán phần; không chạm mép canvas.
-- Mỗi glyph trong mỗi pack phải có file riêng; không chấp nhận file rỗng, file hỏng, ảnh trùng byte hoặc ảnh sai pack/glyph.
-- Manifest phải liệt kê chính xác 50 asset, pack, glyph, đường dẫn, byte size, kích thước, color type và SHA-256.
-- Không được có PNG thừa ngoài 50 đường dẫn trong manifest.
+- Mỗi cặp phong cách/biểu tượng có một artwork AI độc lập; tổng cộng 50 file.
+- PNG 1024×1024, RGBA 8-bit, alpha trong suốt thực.
+- Không dùng ảnh ghép, sprite sheet, crop infographic, bản sao đổi màu, SVG/hình học lập trình hoặc generator procedural để giả AI artwork.
+- Mỗi ảnh có nội dung riêng đúng biểu tượng và chất liệu phong cách, khử răng cưa alpha, không chạm mép canvas.
+- Manifest ghi đường dẫn, byte size, SHA-256, kích thước và loại màu từng file.
 
-## Đường dẫn và thực thi
+## Đường dẫn và công cụ
 
-- Không có generator hình học. PNG AI là asset nguồn được commit trực tiếp vào repository; `web/scripts/check-icons.mjs` chỉ kiểm định, tuyệt đối không tạo hoặc sửa ảnh.
-- Output: `web/public/assets/ai-icon-packs/<pack>/<glyph>.png`.
-- Manifest: `web/public/assets/ai-icon-packs/manifest.json`.
+- Artwork: `web/public/assets/ai-icon-packs/<pack-id>/<glyph>.png`
+- Manifest: `web/public/assets/ai-icon-packs/manifest.json`
+- Generator: `web/scripts/generate-ai-icon-pngs.mjs` — chỉ kiểm tra và lập manifest từ PNG AI đã có; tuyệt đối không tạo/vẽ/raster hóa artwork.
 - Validator: `web/scripts/check-icons.mjs`.
-- Cả Tenant và Super Admin phải chạy validator trước Vite build; validator không được sinh hoặc chỉnh sửa artwork.
-- Preview và icon trong ứng dụng phải dùng cùng PNG master cho năm glyph cốt lõi.
 
-## Cổng nghiệm thu tự động
+Generator phải dừng và liệt kê đầy đủ file thiếu nếu chưa có 50 PNG thật. Không tự tạo ảnh thay thế.
 
-CI phải kiểm tra:
-1. Đủ chính xác 10 pack × 5 glyph = 50 PNG và manifest hợp lệ.
-2. PNG signature, chunk bounds, CRC, IDAT/IEND và dữ liệu giải nén.
-3. Kích thước 1024×1024, RGBA, alpha thật, có vùng trong suốt và alpha bán phần khử răng cưa.
-4. Artwork không chạm mép canvas; mỗi ảnh có pixel nhìn thấy.
-5. SHA-256 khớp manifest, byte size khớp, không trùng file, không thiếu/thừa đường dẫn.
-6. Hai app build thành công; không chạy ma trận kiểm thử module nghiệp vụ không liên quan chỉ vì icon thay đổi.
+## Kiểm định tự động
 
-## Visual QA bắt buộc trước nghiệm thu cuối
+CI xác minh chính xác 50 đường dẫn; PNG signature/chunk/CRC/IDAT/IEND hợp lệ; 1024×1024 RGBA; alpha trong suốt và bán phần; không chạm mép; không trùng SHA-256; byte size và SHA-256 khớp manifest; không có PNG thừa. Cả Tenant và Super Admin build phải PASS.
 
-- Kiểm tra đủ 50 ảnh riêng lẻ, không chỉ xem một bảng tổng hợp.
-- Xem ở 20–24 px, 42 px, 64 px và 128 px trên nền sáng và tối.
-- Xem riêng từng pack để kiểm tra chất liệu có khác biệt thực, không chỉ thay màu.
-- Kiểm tra đúng nhận diện theo ảnh mẫu: Trang chủ có mái/khối nhà nhận diện rõ; vé có hình vé; xe khách có thân xe và cửa kính; thống kê có biểu đồ; cài đặt là bánh răng có lỗ tâm.
-- Kiểm tra Desktop, Tablet và Mobile.
-- CI xanh không thay thế visual QA. Không được đánh dấu PASS khi chưa có bằng chứng kiểm tra ảnh thực tế.
+## Kiểm định trực quan
 
-## Trạng thái nghiệm thu
+- Xem riêng đủ 50 ảnh, không chỉ xem bảng tổng hợp.
+- Đánh giá ở 20–24 px, 42 px, 64 px và 128 px trên nền sáng/tối.
+- Xác minh home có mái nhà/cửa; ticket có hình vé và rãnh; bus là xe khách chính diện có kính; chart là biểu đồ tăng trưởng; settings là bánh răng có lỗ tâm.
+- Xác minh chất liệu của 10 phong cách khác biệt thực sự.
+- CI xanh không thay thế visual QA.
 
-**CHƯA NGHIỆM THU.** Generator hình học bị loại bỏ. Chỉ chấp nhận 50 ảnh AI độc lập được commit thật; validator chỉ kiểm tra PNG, alpha, CRC, manifest, hash và tính duy nhất. Mã nguồn/pipeline không phải bằng chứng đã có artwork AI.
+## Trạng thái
 
-Còn phải chờ CI chạy trên commit mới nhất, xác nhận cả Tenant và Super Admin build, sau đó kiểm tra trực quan đủ 50 PNG ở các kích thước/nền/thiết bị nêu trên. Không merge và không triển khai Production trước khi hoàn tất các cổng này.
-
-## Phạm vi ngoài bộ 50 artwork
-
-Các glyph nghiệp vụ khác ngoài năm glyph cốt lõi không được tính vào bộ nghiệm thu 50 PNG này. Manifest phải khai báo `generatedByAI: true` và `generatedFromGeometry: false` cho từng asset. Nếu còn renderer SVG hoặc fallback vector cho các glyph khác, không được tuyên bố rằng toàn bộ hệ icon của sản phẩm đã chuyển hoàn toàn sang PNG.
+**CHƯA NGHIỆM THU.** Không merge hoặc deploy cho đến khi có đủ 50 AI artwork độc lập, validator PASS, cả hai app build PASS và visual QA được duyệt.

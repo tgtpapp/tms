@@ -68,7 +68,7 @@ const EXTRA_ICON_SHAPES = {
   headset: { body: 'M4 13V11a8 8 0 0 1 16 0v2', detail: ['M4 12h3v7H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2z','M20 12h-3v7h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2z'] },
 };
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);
-const CORE_ICON_GLYPHS = ['home','ticket','bus','chart','settings'];
+export const CORE_ICON_GLYPHS = ['home','ticket','bus','chart','settings'] as const;
 // Core glyph artwork is loaded only from the 50 standalone transparent PNG masters.
 export const ICON_ARTWORK_GALLERY = [...CORE_ICON_GLYPHS, ...Object.keys(ICON_SHAPES).filter((name) => !CORE_ICON_GLYPHS.includes(name)).sort()];
 export const PACK: Record<string, { top: string; mid: string; side: string; edge: string; bg: string; glow: string; mode: string }> = {
@@ -76,10 +76,10 @@ export const PACK: Record<string, { top: string; mid: string; side: string; edge
   'ai-solid': { top:'#4d8dff', mid:'#1456df', side:'#082f9d', edge:'#063ba8', bg:'#e5edff', glow:'#5b8cff', mode:'solid' },
   'ai-3d-realistic': { top:'#b5f2ff', mid:'#20baff', side:'#07518f', edge:'#043c70', bg:'#d9f1ff', glow:'#3dcbff', mode:'realistic' },
   'ai-glassy-pastel': { top:'#ffffff', mid:'#a8e9ff', side:'#b79aff', edge:'#76caff', bg:'#f0eaff', glow:'#c4a7ff', mode:'glass' },
-  'ai-chrome-3d': { top:'#fff0a6', mid:'#d49a25', side:'#74430b', edge:'#5a3308', bg:'#fff3c4', glow:'#ffe08a', mode:'chrome' },
+  'ai-chrome-3d': { top:'#ffffff', mid:'#9aaabd', side:'#263b55', edge:'#52677f', bg:'#edf2f8', glow:'#c8d8eb', mode:'chrome' },
   'ai-holographic': { top:'#73ffff', mid:'#275aff', side:'#9b43ff', edge:'#00eaff', bg:'#061d55', glow:'#00f0ff', mode:'holo' },
   'ai-liquid-glass': { top:'#f2b4ff', mid:'#45a5ff', side:'#1b4bd8', edge:'#1635a6', bg:'#eaf1ff', glow:'#55f3e6', mode:'liquid' },
-  'ai-sculpted-ceramic': { top:'#26364d', mid:'#101827', side:'#050a14', edge:'#4aa3ff', bg:'#080f1c', glow:'#4aa3ff', mode:'ceramic' },
+  'ai-sculpted-ceramic': { top:'#fffdf8', mid:'#eee1d0', side:'#c5b09a', edge:'#b79c80', bg:'#f4eee7', glow:'#e6caa9', mode:'ceramic' },
   'ai-iridescent-titanium': { top:'#8bffff', mid:'#8b72ff', side:'#ec63f4', edge:'#4c3db5', bg:'#241b65', glow:'#e879ff', mode:'iridescent' },
   'ai-soft-clay-3d': { top:'#ffe17b', mid:'#ff9b35', side:'#dc641f', edge:'#b94b16', bg:'#e8f1fa', glow:'#ffd66b', mode:'clay' },
 };

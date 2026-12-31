@@ -1,16 +1,16 @@
 import { supabase } from './supabase.ts';
-// Danh mục 10 bộ icon theo đúng ảnh phác họa do người dùng cung cấp.
+// 10 phong cách theo đúng tên và thứ tự trên ảnh tham chiếu TMS.
 export const ICON_PACKS = [
-  { id: 'ai-3d-realistic', name: '01 · Modern 3D', desc: 'Khối nổi, chiều sâu và phản sáng chân thực.' },
-  { id: 'ai-glassy-pastel', name: '02 · Glassmorphism', desc: 'Kính mờ trong suốt, highlight mềm.' },
-  { id: 'ai-holographic', name: '03 · Neon Glow', desc: 'Ánh neon phát sáng, tương phản mạnh.' },
-  { id: 'ai-liquid-glass', name: '04 · Gradient Color', desc: 'Chuyển sắc nhiều lớp, liền mạch.' },
-  { id: 'ai-solid', name: '05 · Minimalist', desc: 'Hình khối gọn, rõ ở kích thước nhỏ.' },
-  { id: 'ai-outline', name: '06 · Outline Style', desc: 'Nét viền thanh, nền trong suốt.' },
-  { id: 'ai-soft-clay-3d', name: '07 · Soft 3D', desc: 'Khối mềm, bo tròn và bóng dịu.' },
-  { id: 'ai-sculpted-ceramic', name: '08 · Dark Mode', desc: 'Nền tối sâu, điểm sáng công nghệ.' },
-  { id: 'ai-chrome-3d', name: '09 · Luxury Gold', desc: 'Kim loại vàng sang trọng, phản chiếu.' },
-  { id: 'ai-iridescent-titanium', name: '10 · Futuristic AI', desc: 'Titan ánh sắc, cảm giác tương lai.' },
+  { id: 'ai-outline', name: 'AI Outline', desc: 'Tinh tế, tối giản, hiện đại.' },
+  { id: 'ai-solid', name: 'AI Solid', desc: 'Mạnh mẽ, rõ nét.' },
+  { id: 'ai-3d-realistic', name: 'AI 3D Realistic', desc: 'Sống động, chân thực.' },
+  { id: 'ai-glassy-pastel', name: 'AI Glassy Pastel', desc: 'Dịu mắt, sang trọng.' },
+  { id: 'ai-chrome-3d', name: 'AI Chrome 3D', desc: 'Đẳng cấp, kim loại bóng.' },
+  { id: 'ai-holographic', name: 'AI Holographic', desc: 'Công nghệ, tương lai.' },
+  { id: 'ai-liquid-glass', name: 'AI Liquid Glass', desc: 'Trong suốt, uyển chuyển.' },
+  { id: 'ai-sculpted-ceramic', name: 'AI Sculpted Ceramic', desc: 'Tinh xảo, nghệ thuật.' },
+  { id: 'ai-iridescent-titanium', name: 'AI Iridescent Titanium', desc: 'Độc đáo, đổi màu.' },
+  { id: 'ai-soft-clay-3d', name: 'AI Soft Clay 3D', desc: 'Thân thiện, dễ thương.' },
 ] as const;
 export type IconPackId = typeof ICON_PACKS[number]['id'] | 'material-rounded';
 export const ICON_PACK_CHANGED_EVENT = 'tms-icon-pack-changed';
@@ -35,7 +35,6 @@ function emitIconPackChange(userId: string, pack: IconPackId) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<IconPackChangeDetail>(ICON_PACK_CHANGED_EVENT, { detail: { userId, pack } }));
 }
 export function setIconPack(uid: string, id: IconPackId): void {
-  // Chỉ lưu bộ sau khi người dùng nhấn nút xác nhận trong màn hình cài đặt.
   try { localStorage.setItem(keyOf(uid), id); } catch { /* đổi trong phiên hiện tại */ }
   applyIconPack(id); emitIconPackChange(uid, id);
 }
@@ -43,11 +42,6 @@ export function resetIconPack(uid: string): void {
   try { localStorage.removeItem(keyOf(uid)); } catch { /* đổi trong phiên hiện tại */ }
   applyIconPack(ICON_PACK_DEF); emitIconPackChange(uid, ICON_PACK_DEF);
 }
-
-
-/** Đọc lựa chọn từ metadata của tài khoản để đồng bộ giữa các thiết bị.
- * Local storage chỉ là cache/offline fallback, không còn là nguồn dữ liệu chính.
- */
 export async function loadIconPackForAccount(uid: string): Promise<IconPackId> {
   try {
     const { data, error } = await supabase.auth.getUser();
@@ -59,29 +53,19 @@ export async function loadIconPackForAccount(uid: string): Promise<IconPackId> {
       setIconPack(uid, pack);
       return pack;
     }
-    // Tự nâng cấp lựa chọn cũ từ localStorage lên tài khoản một lần.
     const local = getIconPack(uid);
     if (local !== ICON_PACK_DEF) {
-      const { error: saveError } = await supabase.auth.updateUser({
-        data: { ...(data.user.user_metadata ?? {}), tms_icon_pack: local },
-      });
+      const { error: saveError } = await supabase.auth.updateUser({ data: { ...(data.user.user_metadata ?? {}), tms_icon_pack: local } });
       if (saveError) throw saveError;
     }
     return local;
-  } catch {
-    // Khi mất mạng, tiếp tục dùng cache cục bộ và không làm hỏng giao diện.
-    return getIconPack(uid);
-  }
+  } catch { return getIconPack(uid); }
 }
-
-/** Ghi vào metadata tài khoản trước, chỉ cập nhật giao diện sau khi server xác nhận. */
 export async function saveIconPackForAccount(uid: string, pack: IconPackId): Promise<void> {
   const { data, error } = await supabase.auth.getUser();
   if (error) throw error;
   if (!data.user || data.user.id !== uid) throw new Error('Phiên đăng nhập đã thay đổi. Vui lòng tải lại trang.');
-  const { error: saveError } = await supabase.auth.updateUser({
-    data: { ...(data.user.user_metadata ?? {}), tms_icon_pack: pack },
-  });
+  const { error: saveError } = await supabase.auth.updateUser({ data: { ...(data.user.user_metadata ?? {}), tms_icon_pack: pack } });
   if (saveError) throw saveError;
   if (pack === ICON_PACK_DEF) resetIconPack(uid);
   else setIconPack(uid, pack);

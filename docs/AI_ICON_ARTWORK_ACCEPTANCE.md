@@ -53,3 +53,10 @@ Nhánh nghiệm thu được đồng bộ trên commit main mới nhất trướ
 - `PreviewIcon` uses the independent PNG files for the five core glyphs. The remaining semantic glyph catalog continues to use its dedicated vector material renderer; it is not being represented as completed PNG artwork.
 - Local generator output was verified: 50 files, 1024×1024, RGBA, non-empty alpha bounds, transparent canvas corner, and 50 unique file hashes.
 - Production acceptance remains blocked pending full CI/typecheck/unit/build validation and visual QA at 24–128px on light/dark surfaces and desktop/tablet/mobile. No merge or deployment is authorized by this checkpoint.
+
+
+### Raster validation refinement — 2026-12-31
+
+- Increased the core silhouette edge weight to preserve definition at 24px.
+- The PNG checker now inflates each generated RGBA file and verifies filter rows, non-empty visible alpha, and transparent top-left and bottom-right canvas pixels; it does not rely only on PNG metadata.
+- Re-ran the exact generator algorithm locally after this refinement: 50/50 files passed the 1024×1024 RGBA and alpha-transparency checks.

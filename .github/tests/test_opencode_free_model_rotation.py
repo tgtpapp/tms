@@ -374,7 +374,7 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
                 "import sys\n"
                 "args = sys.argv[1:]\n"
                 "model = args[args.index('--model') + 1]\n"
-                "if model == 'opencode/deepseek-v4.1-flash-free':\n"
+                "if model == 'opencode/hy4-flash-free':\n"
                 "    print('429 quota exceeded')\n"
                 "    raise SystemExit(1)\n"
                 "if model == 'opencode/deepseek-v4.1-flash-free':\n"

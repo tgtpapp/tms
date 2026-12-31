@@ -369,7 +369,7 @@ function emitLogAnnotations(logFile, label) {
     .filter(Boolean);
   // Ưu tiên in lỗi test thực tế (TAP/spec assertion + stack) thay vì chỉ in summary
   // pass/fail; nếu không có lỗi test thì mới dùng cửa sổ --debug như trước.
-  const tapFailure = lines.findIndex((line) => /^not ok \\d+\\b/.test(line));
+  const tapFailure = lines.findIndex((line) => /^not ok \d+\b/.test(line));
   const assertionFailure = lines.findIndex((line) => /AssertionError|ERR_ASSERTION|failureType:|error:/.test(line));
   const failure = tapFailure >= 0 ? tapFailure : assertionFailure;
   const hint = lines.findIndex((line) => /Try rerunning the command with --debug/i.test(line));

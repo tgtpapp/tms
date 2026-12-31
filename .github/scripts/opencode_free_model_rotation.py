@@ -12,8 +12,8 @@ from typing import Callable
 
 # OpenCode Console free catalog. Keep this list coding-chat models only.
 FREE_MODEL_PRIORITY = (
-    # Promoted after the 2026-12-31 read-only runtime smoke test completed
-    # successfully on this model; keep the remaining free models as fallbacks.
+    # First priority: this model was confirmed by a prior read-only provider smoke;
+    # the current-commit workflow below independently revalidates the full rotation.
     "opencode/muse-ember-1.1-free",
     "opencode/deepseek-v4.1-flash-free",
     "opencode/mimo-v2.6-flash-free",

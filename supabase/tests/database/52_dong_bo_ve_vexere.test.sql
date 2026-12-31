@@ -56,7 +56,7 @@ select is(public.sync_vexere_tickets((select v from t.ids where k = 'T'), jsonb_
                      'tu_ten', 'Bến xe Biên Hòa', 'den_ten', 'Bà Rịa'),
   jsonb_build_object('id', '103', 'ghe', 'Z9', 'tt', 'giu'),
   jsonb_build_object('id', '104', 'ghe', 'B1', 'tt', 'huy'))) - 'loi',
-  '{"moi": 2, "huy": 0, "cap_nhat": 0, "giu_nguyen": 0}'::jsonb, 'Tạo 2 vé; ghế lạ báo lỗi; vé hủy chưa có thì bỏ qua');
+  '{"moi": 2, "huy": 0, "cap_nhat": 0, "giu_nguyen": 0, "quet_huy_bo_qua": true}'::jsonb, 'Tạo 2 vé; ghế lạ báo lỗi; vé hủy chưa có thì bỏ qua');
 select is((select string_agg(seat_label || ':' || status || ':' || deposit, ',' order by seat_label) from public.seat_inventory),
   'A01:da_tt:0,A02:dat:50000', 'A1 → A01 đã thanh toán; ghế theo hàng/cột → A02 đặt chỗ có cọc');
 select is((select count(*)::int from public.bookings where channel = 'vexere' and code ~ '^[A-Z0-9]{6}$' and ext_ref like 'vexere:%'), 2,
@@ -72,7 +72,7 @@ select is(public.sync_vexere_tickets((select v from t.ids where k = 'T'), jsonb_
   jsonb_build_object('id', '101', 'ghe', 'A1', 'tt', 'tt', 'gia', '150000', 'ten', 'Khách Một', 'sdt', '0901 111 111', 'tu_ma', 'BXBH', 'den_ma', 'BXVT', 'don', 'VP Cty', 'tra', 'Phước Lộc', 'ghi_chu', 'TX thu'),
   jsonb_build_object('id', '102', 'ghe', 'X9', 'hang', '2', 'cot', '1', 'tt', 'tt', 'gia', '150000', 'sdt', '0902222222',
                      'tu_ten', 'Bến xe Biên Hòa', 'den_ten', 'Bà Rịa'))) - 'loi',
-  '{"moi": 0, "huy": 0, "cap_nhat": 1, "giu_nguyen": 1}'::jsonb, 'Chạy lại: không trùng, vé đã trả đủ thì cập nhật');
+  '{"moi": 0, "huy": 0, "cap_nhat": 1, "giu_nguyen": 1, "quet_huy_bo_qua": false}'::jsonb, 'Chạy lại: không trùng, vé đã trả đủ thì cập nhật');
 select is((select count(*)::int from public.bookings), 2, 'Vẫn 2 đơn');
 
 -- quầy TMS bán ghế B01 → Vexere báo vé cùng ghế: không ghi đè
@@ -81,13 +81,13 @@ select lives_ok($$ select public.hold_seat((select v from t.ids where k = 'T'), 
 select is(jsonb_array_length(public.sync_vexere_tickets((select v from t.ids where k = 'T'), jsonb_build_array(
   jsonb_build_object('id', '101', 'ghe', 'A1', 'tt', 'tt', 'gia', '150000', 'ten', 'Khách Một', 'sdt', '0901111111', 'tu_ma', 'BXBH', 'den_ma', 'BXVT'),
   jsonb_build_object('id', '105', 'ghe', 'B1', 'tt', 'giu'))) -> 'loi'), 1, 'Ghế quầy đang giữ: báo trùng');
-select is((select status from public.seat_inventory where seat_label = 'A02' order by updated_at desc limit 1), 'huy',
-  'Vé 102 không còn trên Vexere: hủy, nhả ghế');
+select is((select status from public.seat_inventory where seat_label = 'A02' order by updated_at desc limit 1), 'da_tt',
+  'Snapshot có vé xung đột ở quầy: không quét hủy vé 102');
 select is((select status from public.seat_inventory where seat_label = 'B01' order by created_at limit 1), 'giu', 'Ghế quầy giữ nguyên');
 
 select is(public.sync_vexere_tickets((select v from t.ids where k = 'T'), jsonb_build_array(
-  jsonb_build_object('id', '101', 'ghe', 'A1', 'tt', 'huy'))) -> 'huy', '1'::jsonb, 'Vé hủy trên Vexere: hủy trong TMS');
-select is((select count(*)::int from public.seat_inventory where status in ('giu', 'dat', 'da_tt') and seat_label <> 'B01'), 0, 'Hết vé Vexere');
+  jsonb_build_object('id', '101', 'ghe', 'A1', 'tt', 'huy'))) -> 'huy', '2'::jsonb, 'Vé 101 bị hủy và vé 102 vắng trong snapshot đầy đủ: hủy cả hai');
+select is((select count(*)::int from public.seat_inventory where status in ('giu', 'dat', 'da_tt') and seat_label <> 'B01'), 0, 'Snapshot đầy đủ đã hủy hết vé Vexere còn hiệu lực');
 reset role;
 
 -- Snapshot không đầy đủ: lỗi một dòng không được quét hủy vé Vexere đã có.

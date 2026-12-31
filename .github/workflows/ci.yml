@@ -459,9 +459,28 @@ jobs:
           path: web/dist-admin
       - name: Chuẩn bị entrypoint tĩnh cho Super Admin
         run: cp web/dist-admin/admin.html web/dist-admin/index.html
+      - name: Tính fingerprint E2E Super Admin
+        id: admin-e2e-fingerprint
+        run: node .github/scripts/ci-stage-fingerprint.mjs admin-e2e >> "$GITHUB_OUTPUT"
+      - name: Khôi phục dấu PASS E2E Super Admin
+        id: admin-e2e-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/admin-e2e.pass
+          key: ci-pass-admin-e2e-${{ steps.admin-e2e-fingerprint.outputs.hash }}
       - name: Chạy Super Admin smoke E2E độc lập
+        if: steps.admin-e2e-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: npx playwright test --config=playwright.admin.config.ts
+      - name: Ghi dấu PASS E2E Super Admin
+        if: success() && steps.admin-e2e-cache.outputs.cache-hit != 'true'
+        run: touch "$RUNNER_TEMP/admin-e2e.pass"
+      - name: Lưu PASS E2E Super Admin
+        if: success() && steps.admin-e2e-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/admin-e2e.pass
+          key: ci-pass-admin-e2e-${{ steps.admin-e2e-fingerprint.outputs.hash }}
   tenant-ci-gate:
     name: Cổng nghiệm thu riêng TMS tenant
     needs: [changes, scope-validation, test, tenant-module-tests, tenant-build]

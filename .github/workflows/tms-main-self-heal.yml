@@ -436,7 +436,7 @@ jobs:
               fi
             } > "$RUNNER_TEMP/full-repair-task.md"
             python .github/tests/test_opencode_free_model_rotation.py
-            # One full 10-model rotation is one repair attempt. Do not restart the
+            # One full two-model rotation is one repair attempt. Do not restart the
             # same rotation three times when credentials/provider availability fail.
             set +e
             python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 150 > "$RUNNER_TEMP/opencode-rotation.log" 2>&1

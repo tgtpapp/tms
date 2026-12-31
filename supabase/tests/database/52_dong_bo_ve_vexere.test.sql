@@ -95,6 +95,18 @@ select lives_ok($q$ select public.sync_vexere_tickets((select v from t.ids where
   jsonb_build_object('id', '106', 'ghe', 'A1', 'tt', 'tt', 'gia', '150000', 'sdt', '0906111111')
 )) $q$, 'Tạo vé Vexere 106 làm fixture cho snapshot lỗi');
 select is(
+  (public.sync_vexere_tickets((select v from t.ids where k = 'T'), '[]'::jsonb) ->> 'quet_huy_bo_qua')::boolean,
+  true,
+  'Snapshot rỗng không được hiểu là lệnh hủy toàn bộ vé hiện hữu'
+);
+select is((
+  select s.status from public.seat_inventory s
+  join public.bookings b on b.tenant_id = s.tenant_id and b.id = s.booking_id
+  where b.tenant_id = (select id from public.tenants where code = 'nha-xe-a')
+    and b.ext_ref = 'vexere:106'
+  order by s.created_at desc limit 1
+), 'da_tt', 'Snapshot rỗng vẫn bảo toàn vé 106');
+select is(
   (public.sync_vexere_tickets((select v from t.ids where k = 'T'), jsonb_build_array(
     jsonb_build_object('id', '107', 'ghe', 'X9', 'tt', 'tt', 'gia', '150000', 'sdt', '0907111111')
   )) ->> 'quet_huy_bo_qua')::boolean,

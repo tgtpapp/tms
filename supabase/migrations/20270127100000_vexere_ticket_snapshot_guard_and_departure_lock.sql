@@ -1,6 +1,7 @@
 -- Vexere ticket snapshot safety: serialize with trip departure, validate all source identities
 -- before writes, and never mass-cancel tickets from a partial/ambiguous snapshot.
--- Supersedes the ticket RPC body from 20270113150000 without touching existing ticket rows.
+-- Replaces the ticket RPC body originally introduced in 20261207000000.
+-- Existing ticket, booking, payment and shipment rows are never deleted by this migration.
 -- =====================================================================
 -- Khóa xuất bến cho đồng bộ vé Vexere (bổ sung cho 20261207000000):
 -- chuyến đã có departed_at thì sync_vexere_tickets phải từ chối toàn bộ,

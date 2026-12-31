@@ -1,5 +1,13 @@
 # TMS - Đọc lịch từ tab khác (Chrome Extension)
 
+## Phiên bản 1.2.46 – tự phát hiện thay đổi lịch, giữ riêng luồng Ctrl
+
+- Thêm watcher chạy độc lập trong isolated world, theo dõi thay đổi DOM Vexere và chỉ gửi fingerprint, không đọc clipboard hoặc bắt phím Ctrl.
+- Khi DOM ổn định, tiện ích tự đọc lại tab và chỉ đồng bộ snapshot đã xác minh đủ ngày, tất cả tuyến và phân trang. Snapshot thiếu/lỗi thì dừng an toàn.
+- Chống đồng bộ lặp bằng fingerprint nội dung snapshot đã xác minh; các thay đổi đến trong lúc đang đồng bộ được xếp lại để xử lý sau.
+- Trạng thái/log tự động được lưu riêng; lỗi auto không khóa hàng đợi và không ghi đè log luồng thủ công.
+- Giữ nguyên hoàn toàn cơ chế Ctrl+A → Ctrl+C → Ctrl+V; hai luồng không dùng chung clipboard hoặc trạng thái thao tác.
+
 ## Phiên bản 1.2.44 – giữ nguyên ranh giới cột khi đọc DOM Vexere
 
 - Ưu tiên bóc DOM đang hiển thị thay vì `document.body.innerText`; các ô bảng được nối bằng tab, hạn chế mất cấu trúc cột khi đưa dữ liệu sang bộ phân tích.
@@ -32,7 +40,7 @@
 2. Mở `chrome://extensions`, bật **Chế độ nhà phát triển**.
 3. Bấm **Tải tiện ích đã giải nén**, chọn thư mục vừa giải nén. Máy phát triển có thể chọn thẳng thư mục `extension/vexere-tab-reader` trong kho mã.
 4. Bấm biểu tượng tiện ích (ghim trên thanh công cụ nếu cần), nhập **mã nhà xe**, **số điện thoại hoặc email** và **mật khẩu** của tài khoản TMS, rồi bấm **Đăng nhập**.
-5. Giữ Chrome mở và tab Vexere ở trang **Điều hành xe**.
+5. Giữ Chrome mở và tab Vexere ở trang **Điều hành xe**. Khi đã đăng nhập tiện ích, tự động phát hiện thay đổi lịch và đồng bộ khi snapshot đầy đủ; không cần bấm nút. Luồng Ctrl+A/C/V vẫn là phương án dự phòng độc lập.
 
 Tài khoản đăng nhập phải có quyền **xem chuyến** (trip.view) và quyền điều hành/xếp xe (**order.add** hoặc **trip.edit**). Luồng Vexere không yêu cầu quyền thủ công **trip.add** để tạo chuyến nguồn; kiểm tra tenant và quyền điều hành vẫn được giữ.
 
@@ -53,7 +61,8 @@ Mặc định: auto là chính, Ctrl+A/C/V là dự phòng luôn sẵn sàng.
 
 ## Cách hoạt động
 - **Đăng nhập**: dùng đúng cách đăng nhập của màn hình TMS (mã nhà xe + SĐT ghép thành email). Tiện ích chỉ giữ token phiên trong trình duyệt đó, tự làm mới, và xóa khi bấm **Đăng xuất** hoặc khi phiên không còn hiệu lực. Không có khóa bí mật trong tiện ích; `config.js` chỉ chứa địa chỉ máy chủ và khóa công khai (như bản web).
-- **Nhận lệnh**: tiện ích hỏi hàng đợi `extension_commands` mỗi vài giây khi đang thức, và được đánh thức lại mỗi 30 giây khi Chrome đã cho service worker ngủ. Lệnh cũ nhất được xử lý trước. Hai máy cùng nghe thì chỉ một máy giành được lệnh.
+- **Tự động phát hiện**: `auto-watch.js` theo dõi DOM trong isolated world, chờ 2 giây yên rồi gửi fingerprint (không gửi nội dung trang/clipboard). Background xác thực nguồn tab Vexere; queue tự động đọc lại, xác minh snapshot đầy đủ và đồng bộ. Fingerprint snapshot nội dung ngăn ghi lặp; sự kiện đến khi đang xử lý được xếp hàng riêng.
+- **Nhận lệnh từ xa**: tiện ích hỏi hàng đợi `extension_commands` mỗi vài giây khi đang thức, và được đánh thức lại mỗi 30 giây khi Chrome đã cho service worker ngủ. Lệnh cũ nhất được xử lý trước. Hai máy cùng nghe thì chỉ một máy giành được lệnh.
 - **Chuẩn bị trang Vexere** (chỉ với tab Vexere, trước khi bóc chữ, cả khi bấm nút lẫn khi nhận lệnh từ xa):
   - Ngày: nếu trang không hiện hôm nay thì bấm nút **Hôm nay** (hoặc đặt ngày vào ô ngày). Ngày hiện tại được đọc từ ô ngày hoặc từ tham số `d=` trên địa chỉ trang.
   - Tuyến: nếu đang lọc một tuyến thì chọn **Tất cả tuyến**. Trang không có bộ lọc tuyến thì bỏ qua.
@@ -66,7 +75,7 @@ Mặc định: auto là chính, Ctrl+A/C/V là dự phòng luôn sẵn sàng.
 - **Xung đột lịch và sơ đồ ghế**: không được dùng xung đột xe/lái/giờ/sơ đồ ghế để chặn lịch Vexere. Giữ nguyên toàn bộ dữ liệu vé/ghế/giao dịch; nếu xe mới không tương thích sơ đồ vé, vẫn cập nhật xe vật lý theo Vexere, giữ sơ đồ ghế/vé hiện hữu và ghi cảnh báo seat_layout. Hủy/mở lại chỉ đổi trạng thái chuyến, không xóa bản ghi.
 - **Vùng khóa chủ đầu tư**: luồng Vexere là PROTECTED / OWNER-LOCKED theo CLAUDE.md mục 0.2 và docs/architecture/VEXERE-SOURCE-OF-TRUTH.md. AI/worker không được tự ý sửa ngoài nhiệm vụ có chỉ đạo trực tiếp của Chủ đầu tư.
 - **Phiên bản**: mọi phản hồi đọc tab và mọi lỗi trong hàng đợi đều ghi số phiên bản đang chạy. TMS yêu cầu bản tối thiểu `TAB_EXT_MIN_VERSION` (web/src/lib/tabBridge.ts); máy còn bản cũ sẽ được báo cài lại thay vì báo lỗi chung chung.
-- **Kết quả**: ghi vào chính dòng lệnh (`xong` kèm số chuyến thêm mới, bỏ qua, cần sửa tay; hoặc `loi` kèm lý do). Điện thoại nhận ngay qua realtime.
+- **Kết quả**: log tự động (`autoLastLog`) và log hàng đợi/thủ công (`lastLog`) được tách riêng trong popup; auto lỗi không ghi đè trạng thái hàng đợi. Luồng Ctrl+A/C/V không bị watcher can thiệp.
 
 ## Giới hạn cần biết
 - Chrome phải đang mở trên máy văn phòng. Nếu máy đang ngủ hoặc Chrome đóng, lệnh chờ đến khi Chrome mở lại.
@@ -91,7 +100,7 @@ Mặc định: auto là chính, Ctrl+A/C/V là dự phòng luôn sẵn sàng.
 - Sau khi sửa tiện ích: bấm nút làm mới tiện ích trong `chrome://extensions`, rồi tải lại TMS.
 - Khi báo lỗi: xem dòng "Gần nhất" trong popup của tiện ích.
 - `content.js` đổi bộ lọc trên trang thật. Khi sửa, kiểm thử trên trang mô phỏng hoặc trang thật trước khi đưa vào dùng.
-- Kiểm thử không cần trình duyệt (chạy từ `extension/vexere-tab-reader`): `node --experimental-default-type=module test/queue.test.mjs` (hàng đợi: đăng nhập, claim, đọc, nhập, lỗi, làm mới phiên) và `node --experimental-default-type=module test/background.test.mjs` (12 ca lệnh đọc từ app).
+- Kiểm thử không cần trình duyệt (chạy từ `extension/vexere-tab-reader`): `node --experimental-default-type=module test/queue.test.mjs` (hàng đợi: đăng nhập, claim, đọc, nhập, lỗi, làm mới phiên) và `node --experimental-default-type=module test/background.test.mjs` (các ca lệnh đọc từ app) và `node --experimental-default-type=module test/auto-watch.test.mjs` (watcher không truy cập clipboard/phím Ctrl).
 - Các lỗi đọc tại chỗ: chưa bật tiện ích (báo cách cài); không có tab khác; tab là `chrome://…`; không có bảng lịch; trang không cho đọc (PDF, cửa hàng tiện ích).
 
 

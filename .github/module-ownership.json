@@ -459,7 +459,6 @@
         "web/src/lib/safeActivity.ts",
         "web/src/lib/pwa.ts",
         "web/src/lib/theme.ts",
-        "web/src/lib/iconPack.ts",
         "web/src/components/DeviceGate.tsx",
         "web/src/lib/login.ts",
         "web/src/lib/adminMenu.ts"

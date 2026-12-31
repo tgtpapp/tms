@@ -1,54 +1,110 @@
-# AI icon artwork — tiêu chí nghiệm thu chính thức
+# AI icon artwork — tiêu chí nghiệm thu và bàn giao thực thi
 
-## Phạm vi
+## 1. Mục tiêu bắt buộc
 
-- Chính xác **10 phong cách × 5 biểu tượng cốt lõi = 50 PNG độc lập**.
-- Năm biểu tượng theo đúng thứ tự ảnh tham chiếu: `home` (Trang chủ), `ticket` (Vé), `bus` (Xe khách), `chart` (Thống kê), `settings` (Cài đặt).
-- `camera` không thuộc bộ 5 biểu tượng cốt lõi và không được xuất hiện trong manifest 50 ảnh.
-- Tên và thứ tự phong cách được giữ nguyên theo ảnh “10 Bộ Icon AI Đẹp Nhất Thế Giới”.
+Hoàn thiện đủ **50 icon AI độc lập**, gồm 10 bộ phong cách × 5 biểu tượng cốt lõi, tích hợp vào PR #729.
 
-## 10 phong cách theo đúng thứ tự ảnh tham chiếu
+Mỗi icon phải là một artwork AI riêng. Không dùng một ảnh tổng hợp rồi cắt thành nhiều file.
 
-1. **AI Outline** (`ai-outline`) — Tinh tế, tối giản, hiện đại.
-2. **AI Solid** (`ai-solid`) — Mạnh mẽ, rõ nét.
-3. **AI 3D Realistic** (`ai-3d-realistic`) — Sống động, chân thực.
-4. **AI Glassy Pastel** (`ai-glassy-pastel`) — Dịu mắt, sang trọng.
-5. **AI Chrome 3D** (`ai-chrome-3d`) — Đẳng cấp, kim loại bóng.
-6. **AI Holographic** (`ai-holographic`) — Công nghệ, tương lai.
-7. **AI Liquid Glass** (`ai-liquid-glass`) — Trong suốt, uyển chuyển.
-8. **AI Sculpted Ceramic** (`ai-sculpted-ceramic`) — Tinh xảo, nghệ thuật.
-9. **AI Iridescent Titanium** (`ai-iridescent-titanium`) — Độc đáo, đổi màu.
-10. **AI Soft Clay 3D** (`ai-soft-clay-3d`) — Thân thiện, dễ thương.
+## 2. Năm biểu tượng cốt lõi
 
-## Quy chuẩn đầu ra
+Theo đúng thứ tự:
 
-- Mỗi cặp phong cách/biểu tượng có một artwork AI độc lập; tổng cộng 50 file.
-- PNG 1024×1024, RGBA 8-bit, alpha trong suốt thực.
-- Không dùng ảnh ghép, sprite sheet, crop infographic, bản sao đổi màu, SVG/hình học lập trình hoặc generator procedural để giả AI artwork.
-- Mỗi ảnh có nội dung riêng đúng biểu tượng và chất liệu phong cách, khử răng cưa alpha, không chạm mép canvas.
-- Manifest ghi đường dẫn, byte size, SHA-256, kích thước và loại màu từng file.
+1. `home` — Trang chủ
+2. `ticket` — Vé
+3. `bus` — Xe khách
+4. `chart` — Thống kê
+5. `settings` — Cài đặt
 
-## Đường dẫn và công cụ
+`camera` không thuộc bộ 5 biểu tượng cốt lõi và không được xuất hiện trong manifest 50 ảnh.
 
+## 3. Mười phong cách đã duyệt — đúng thứ tự
+
+1. **Modern 3D** — `ai-3d-realistic`
+2. **Glassmorphism** — `ai-glassy-pastel`
+3. **Neon Glow** — `ai-holographic`
+4. **Gradient Color** — `ai-liquid-glass`
+5. **Minimalist** — `ai-solid`
+6. **Outline Style** — `ai-outline`
+7. **Soft 3D** — `ai-soft-clay-3d`
+8. **Dark Mode** — `ai-sculpted-ceramic`
+9. **Luxury Gold** — `ai-chrome-3d`
+10. **Futuristic AI** — `ai-iridescent-titanium`
+
+Không tự ý đổi tên, đổi thứ tự, gộp phong cách hoặc thay pack ID. Mỗi bộ phải thể hiện rõ chất liệu/ngôn ngữ thiết kế riêng, không chỉ đổi màu.
+
+## 4. Quy chuẩn đầu ra từng file
+
+- PNG 1024×1024, RGBA 8-bit, nền trong suốt thực sự bằng alpha channel.
+- Một file chỉ chứa một icon hoàn chỉnh, căn giữa, cân đối, không chạm mép canvas.
+- Nhận diện rõ ở kích thước nhỏ; đường nét và chi tiết không bị bết.
+- Năm icon trong cùng một bộ phải đồng nhất phong cách; mười bộ phải khác biệt thực sự.
+- Không chữ, watermark, khung bảng, nền giả caro hoặc nền màu đặc.
 - Artwork: `web/public/assets/ai-icon-packs/<pack-id>/<glyph>.png`
 - Manifest: `web/public/assets/ai-icon-packs/manifest.json`
-- Generator: `web/scripts/generate-ai-icon-pngs.mjs` — chỉ kiểm tra và lập manifest từ PNG AI đã có; tuyệt đối không tạo/vẽ/raster hóa artwork.
-- Validator: `web/scripts/check-icons.mjs`.
 
-Generator phải dừng và liệt kê đầy đủ file thiếu nếu chưa có 50 PNG thật. Không tự tạo ảnh thay thế.
+## 5. Quy trình tạo ảnh — tối ưu token và lượt tạo
 
-## Kiểm định tự động
+Mục tiêu là giảm tối đa token văn bản, lượt tạo dư thừa và chi phí; **không được giảm chất lượng hoặc vi phạm tính độc lập của 50 ảnh**.
 
-CI xác minh chính xác 50 đường dẫn; PNG signature/chunk/CRC/IDAT/IEND hợp lệ; 1024×1024 RGBA; alpha trong suốt và bán phần; không chạm mép; không trùng SHA-256; byte size và SHA-256 khớp manifest; không có PNG thừa. Cả Tenant và Super Admin build phải PASS.
+1. Đọc toàn bộ tài liệu và quy chuẩn này một lần trước khi tạo.
+2. Soạn một prompt nền ngắn, dùng chung cho cả 50 ảnh.
+3. Với mỗi ảnh chỉ thay hai biến: tên phong cách và glyph/mô tả hình tượng. Không lặp lại các chỉ dẫn dài giống nhau.
+4. Tạo theo từng bộ 5 icon để kiểm soát tính nhất quán và phát hiện lỗi sớm.
+5. Không tạo ảnh nháp, ảnh xem thử hoặc biến thể không cần thiết.
+6. Không tạo lại ảnh đã đạt tiêu chuẩn; chỉ tái tạo file lỗi hoặc không đạt QA.
+7. Tái sử dụng prompt nền và quy tắc đã thiết lập; không yêu cầu model phân tích lại toàn bộ brief cho từng ảnh.
+8. Ưu tiên công cụ tạo ảnh AI sẵn có và đã được cho phép. Không tự ý dùng API/model trả phí, dịch vụ tính phí hoặc phát sinh chi phí.
+9. Không tạo một sprite sheet/bảng tổng hợp rồi crop ra 5 hay 50 file. Mỗi đầu ra phải là ảnh độc lập.
+10. Nếu công cụ không hỗ trợ xuất ảnh trực tiếp thành file PNG có alpha vào workspace, báo rõ giới hạn và đề xuất đường chuyển file ngắn nhất. Không tuyên bố đã tích hợp khi chưa có file thực tế.
 
-## Kiểm định trực quan
+**Mẫu prompt nền ngắn để tái sử dụng:**
 
-- Xem riêng đủ 50 ảnh, không chỉ xem bảng tổng hợp.
-- Đánh giá ở 20–24 px, 42 px, 64 px và 128 px trên nền sáng/tối.
-- Xác minh home có mái nhà/cửa; ticket có hình vé và rãnh; bus là xe khách chính diện có kính; chart là biểu đồ tăng trưởng; settings là bánh răng có lỗ tâm.
-- Xác minh chất liệu của 10 phong cách khác biệt thực sự.
-- CI xanh không thay thế visual QA.
+"Tạo một icon ứng dụng TMS duy nhất mô tả [GLYPH], theo phong cách [STYLE]. Artwork cao cấp, rõ nghĩa, cân đối, căn giữa, silhouette dễ nhận diện ở 20–24 px, chi tiết tinh gọn, ánh sáng/chất liệu đúng phong cách, không chữ, không watermark, không khung, không vật thể phụ, nền trong suốt thực sự. Xuất một ảnh PNG độc lập 1024×1024 RGBA."
 
-## Trạng thái
+Có thể bổ sung một câu mô tả riêng cho glyph/phong cách khi cần để tránh hình tượng sai; không kéo dài prompt bằng cách lặp lại quy chuẩn chung.
 
-**CHƯA NGHIỆM THU.** Không merge hoặc deploy cho đến khi có đủ 50 AI artwork độc lập, validator PASS, cả hai app build PASS và visual QA được duyệt.
+## 6. Những cách làm bị cấm
+
+- Không dùng SVG, Canvas, CSS, polygon, hình học lập trình hoặc procedural generator để giả làm AI artwork.
+- Không dùng ảnh ghép, sprite sheet, crop infographic, ảnh stock, placeholder hoặc bản sao đổi màu.
+- Không khai báo AI-generated nếu ảnh không thực sự được tạo bằng AI.
+- Không dùng công cụ/model trả phí nếu chưa có chấp thuận rõ ràng.
+
+## 7. Manifest và kiểm định tự động
+
+Manifest phải ghi trung thực cho từng ảnh: pack ID, glyph, đường dẫn, kích thước, định dạng, byte size, SHA-256, `generatedByAI: true`, `generatedFromGeometry: false`.
+
+Validator phải kiểm tra:
+- Đủ chính xác 50 đường dẫn, không thiếu/thừa.
+- PNG signature và cấu trúc file hợp lệ.
+- 1024×1024, RGBA, alpha thực sự có vùng trong suốt.
+- Không trùng SHA-256.
+- Byte size và SHA-256 khớp manifest.
+- Không có file giả, file rỗng hoặc placeholder.
+
+Validator chỉ kiểm tra tài sản và manifest; không tự vẽ, tạo hoặc raster hóa artwork.
+
+## 8. Kiểm định trực quan
+
+- Mở và kiểm tra riêng từng ảnh trong đủ 50 ảnh; bảng tổng hợp chỉ dùng để đối chiếu, không thay thế kiểm tra từng file.
+- Kiểm tra ở 20–24 px, 42 px, 64 px và 128 px.
+- Kiểm tra trên nền sáng và tối; Desktop, Tablet và Mobile.
+- Xác minh hình tượng: home có mái nhà/cửa; ticket nhận diện rõ vé; bus là xe khách; chart là biểu đồ; settings là bánh răng.
+- Xác minh sự đồng nhất trong từng bộ và sự khác biệt thực sự giữa 10 phong cách.
+
+## 9. Kiểm thử, tích hợp và quyền hạn
+
+Sau khi đủ ảnh:
+- Chạy icon validator, typecheck, unit tests, Tenant build và Super Admin build.
+- Sửa các lỗi phát hiện được theo nhóm trong một lượt, chạy lại toàn bộ kiểm tra liên quan.
+- Commit ảnh, manifest và mã nguồn lên nhánh PR #729.
+- Báo cáo số lượng 50/50, danh sách tài sản, manifest, commit SHA, kết quả CI/test/build và bằng chứng visual QA.
+
+**Không merge, không deploy Production.** Chỉ thực hiện trong PR #729. Không tự ý phát sinh chi phí.
+
+## 10. Trạng thái nghiệm thu
+
+Chỉ đánh dấu hoàn thành khi có đủ 50 PNG AI độc lập, manifest trung thực, validator PASS, Tenant và Super Admin build PASS, CI PASS và visual QA đủ 50 ảnh.
+
+**CHƯA NGHIỆM THU nếu thiếu bất kỳ điều kiện nào ở trên.**

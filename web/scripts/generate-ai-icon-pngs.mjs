@@ -31,6 +31,7 @@ function inside(poly,x,y){let c=false;for(let i=0,j=poly.length-1;i<poly.length;
 function segDist(x,y,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);}
 function inStroke(poly,x,y,w){for(let i=0;i<poly.length;i++)if(segDist(x,y,poly[i],poly[(i+1)%poly.length])<w)return true;return false;}
 function lineHit(poly,x,y,w){for(let i=1;i<poly.length;i++)if(segDist(x,y,poly[i-1],poly[i])<w)return true;return false;}
+function edgeDistance(poly,x,y){let best=Infinity;for(let i=0;i<poly.length;i++)best=Math.min(best,segDist(x,y,poly[i],poly[(i+1)%poly.length]));return best;}
 function hex(h){const n=parseInt(h.slice(1),16);return [(n>>16)&255,(n>>8)&255,n&255];}
 function mix(a,b,t){return a.map((v,i)=>v*(1-t)+b[i]*t);}
 function crc32(buf){let c=0xffffffff;for(const b of buf){c^=b;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;}
@@ -60,17 +61,55 @@ function render(pack,glyph){const [c0,c1,c2,accent]=pack[1].map(hex);const mode=
     if(inStroke(body,x,y,10*SCALE)){col=mix(c2,accent,Math.max(0,1-ny));a=255;}
   } else if(face){
     const t=Math.max(0,Math.min(1,ny*1.1+nx*.12));
-    if(mode==='holo'||mode==='iridescent') col=rainbow((nx*.72+ny*.28+(mode==='iridescent'?.08:0))%1);
-    else if(mode==='chrome'){const band=(Math.sin(ny*42)+1)/2;col=mix(mix(c0,c1,t),[245,250,255],band*.58);}
-    else col=mix(c0,c1,t);
-    if(mode==='glass'||mode==='liquid') col=mix(col,[255,255,255],.12+Math.max(0,1-Math.hypot(nx-.34,ny-.25)*2)*.24);
-    if(mode==='ceramic') col=mix(col,[255,252,244],.12);
-    if(mode==='clay') col=mix(col,[255,222,163],.08);
+    const edge=edgeDistance(body,x,y);
+    const rim=Math.max(0,1-edge/(24*SCALE));
+    const bevel=Math.max(0,1-edge/(52*SCALE));
+    const t=Math.max(0,Math.min(1,ny*1.1+nx*.12));
     const light=Math.max(0,1-Math.hypot((nx-.34)*1.35,(ny-.22)*1.7)*2.4);
-    col=mix(col,[255,255,255],light*(mode==='chrome'?.42:mode==='glass'?.55:.3));
-    if(mode==='iridescent') col=mix(col,accent,Math.max(0,1-Math.abs(ny-(.2+nx*.18))*22)*.24);
-    a=mode==='glass'?218:mode==='liquid'?226:255;
-    if(inStroke(body,x,y,12*SCALE)){col=mix(col,c2,.5);a=255;}
+    const gloss=Math.max(0,1-Math.abs(ny-(.16+nx*.17+Math.sin(nx*8)*.012))*42);
+    if(mode==='holo'){
+      const band=(Math.sin((nx*.9+ny*.7)*34)+1)/2;
+      col=mix(rainbow((nx*.63+ny*.37)%1),[255,255,255],band*.3);
+      col=mix(col,[255,255,255],gloss*.38);
+    } else if(mode==='iridescent'){
+      const band=(Math.sin((nx*.45+ny*.9)*48)+1)/2;
+      col=mix(mix(c0,c1,t*.72),rainbow((nx*.32+ny*.68+.12)%1),.42+band*.18);
+      col=mix(col,[255,255,255],rim*.52+gloss*.22);
+      col=mix(col,c2,Math.max(0,1-edge/(38*SCALE))*.18);
+    } else if(mode==='chrome'){
+      const band=(Math.sin(ny*78+nx*11)+1)/2;
+      const stripe=Math.pow(Math.max(0,1-Math.abs(ny-(.2+nx*.09))/.055),2);
+      col=mix(c2,c1,band*.62);
+      col=mix(col,[250,253,255],stripe*.9+band*.12);
+      col=mix(col,[255,255,255],rim*.62);
+    } else if(mode==='realistic'){
+      col=mix(c0,c1,t);
+      col=mix(col,c2,Math.max(0,ny-.62)*.28);
+      col=mix(col,[255,255,255],light*.46+rim*.42);
+      col=mix(col,[12,35,65],bevel*.16*(1-light));
+      col=mix(col,accent,Math.max(0,1-Math.hypot(nx-.27,ny-.18)*5)*.12);
+    } else if(mode==='glass'){
+      col=mix(c0,c1,t*.7);
+      col=mix(col,[255,255,255],.16+light*.24+gloss*.42+rim*.5);
+    } else if(mode==='liquid'){
+      const swirl=Math.max(0,1-Math.hypot((nx-.35)*1.4,(ny-.28)*1.8)*2.2);
+      col=mix(c0,c1,t*.82);
+      col=mix(col,[255,255,255],swirl*.34+gloss*.5+rim*.42);
+      col=mix(col,c2,Math.max(0,ny-.72)*.22);
+    } else if(mode==='ceramic'){
+      col=mix(c0,c1,t*.86);
+      col=mix(col,[255,252,244],light*.3+rim*.2);
+      col=mix(col,c2,Math.max(0,ny-.55)*.18+bevel*.1);
+    } else if(mode==='clay'){
+      col=mix(c0,c1,t*.72);
+      col=mix(col,[255,239,197],light*.4+rim*.24);
+      col=mix(col,c2,Math.max(0,ny-.58)*.24);
+    } else {
+      col=mix(c0,c1,t);
+      col=mix(col,[255,255,255],light*.3);
+    }
+    a=mode==='glass'?190:mode==='liquid'?218:255;
+    if(edge<12*SCALE){col=mix(col,mode==='chrome'||mode==='holo'||mode==='iridescent'?[255,255,255]:c2,.42);a=255;}
   } else if(side && mode !== 'outline'){col=mix(c2,[15,28,52],.22);a=255;}
   else if(shadow && mode !== 'outline'){const d=Math.hypot((x-(WORK_SIZE*.5+38*SCALE))/SIZE,(y-(WORK_SIZE*.5+54*SCALE))/WORK_SIZE);a=Math.round(50*Math.max(0,1-d*3));col=[25,50,90];}
   {for(const d of shape.details){let hit=false;if(d.type==='poly')hit=d.fill?inside(d.p,x,y):inStroke(d.p,x,y,7*SCALE);else if(d.type==='line')hit=lineHit(d.p,x,y,8*SCALE);else if(d.type==='circle'){const dist=Math.hypot(x-WORK_SIZE*d.cx,y-WORK_SIZE*d.cy);hit=d.fill?dist<WORK_SIZE*d.r:Math.abs(dist-WORK_SIZE*d.r)<8*SCALE;}else if(d.type==='star'){const pts=[];for(let i=0;i<10;i++){const an=-Math.PI/2+i*Math.PI/5,r=SIZE*d.r*(i%2?.45:1);pts.push([SIZE*d.cx+Math.cos(an)*r,SIZE*d.cy+Math.sin(an)*r]);}hit=inside(pts,x,y);}

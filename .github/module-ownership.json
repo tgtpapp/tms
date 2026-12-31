@@ -699,7 +699,6 @@
       "app": "tms-tenant",
       "paths": [
         "web/src/components/AdminMenu.tsx",
-        "web/src/components/IconPackSettings.tsx",
         "web/src/components/UiSettings.tsx",
         "web/src/screens/Login.tsx",
         "web/src/screens/Support.tsx",
@@ -968,7 +967,6 @@
       "app": "tms-tenant",
       "paths": [
         "web/tests/unit/adminMenu.test.ts",
-        "web/tests/unit/iconPack.test.ts",
         "supabase/tests/database/03_cau_hinh_nha_xe.test.sql",
         "supabase/tests/database/12_cong_ty.test.sql",
         "supabase/tests/database/22_xoa_danh_muc.test.sql",
@@ -1062,7 +1060,6 @@
       "app": "tms-tenant",
       "paths": [
         "web/src/components/AdminMenu.tsx",
-        "web/src/components/IconPackSettings.tsx",
         "web/src/components/UiSettings.tsx",
         "web/src/screens/Login.tsx",
         "web/src/screens/Support.tsx",
@@ -1317,8 +1314,7 @@
       "app": "tms-tenant",
       "paths": [
         "web/e2e/z-camera-phong-ve.spec.ts",
-        "web/tests/unit/adminMenu.test.ts",
-        "web/tests/unit/iconPack.test.ts"
+        "web/tests/unit/adminMenu.test.ts"
       ]
     },
     {

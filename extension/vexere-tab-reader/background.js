@@ -2,7 +2,7 @@
 // (2) nghe hàng đợi điều khiển từ xa (extension_commands) và tự thực thi khi đã đăng nhập.
 // Chỉ trang TMS (khai báo trong externally_connectable + kiểm tra sender) mới gửi được lệnh đọc.
 import { pickTab, readTab } from './reader.js';
-import { tick } from './queue.js';
+import { autoSyncFromTab, tick } from './queue.js';
 
 // Tên miền TMS được phép gửi lệnh (phải khớp externally_connectable trong manifest.json)
 const APP_ORIGINS = ['https://thinhphat.pages.dev'];
@@ -38,6 +38,19 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
     return true;   // trả lời bất đồng bộ
   }
   sendResponse({ ok: false, version: VERSION, error: 'bad_request', message: 'Lệnh không hợp lệ.' });
+  return false;
+});
+
+// Nhận tín hiệu từ watcher chạy trong isolated world của đúng tab Vexere.
+// Không đọc clipboard, không gửi nội dung trang qua message; queue tự đọc lại snapshot đầy đủ.
+chrome.runtime.onMessage?.addListener((msg, sender) => {
+  if (msg?.type !== 'tms-vexere-auto-change') return false;
+  let host = '';
+  try { host = new URL(sender?.url ?? '').hostname; } catch { return false; }
+  if (!(host === 'vexere.com' || host.endsWith('.vexere.com')) || !Number.isInteger(sender?.tab?.id)) return false;
+  const signature = typeof msg.signature === 'string' ? msg.signature.slice(0, 80) : '';
+  if (!signature) return false;
+  void autoSyncFromTab(sender.tab.id, signature);
   return false;
 });
 

@@ -127,7 +127,12 @@ assert.equal(adminShell.apps.includes('tms-tenant'), false);
 const iconArtwork = classifyPaths([
   'web/src/components/IconPackArtwork.tsx',
   'web/scripts/check-icons.mjs',
-  'web/scripts/generate-ai-icon-pngs.mjs'
+  'web/scripts/generate-ai-icon-pngs.mjs',
+  'web/src/components/IconPackSettings.tsx',
+  'web/src/lib/iconPack.ts',
+  'web/tests/unit/iconPack.test.ts',
+  'web/package.json',
+  'docs/AI_ICON_ARTWORK_ACCEPTANCE.md'
 ], manifest);
 has(iconArtwork, 'icon-artwork');
 lacks(iconArtwork, 'shared-core');

@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
 const SIZE = 1024;
+const SCALE = 2;
+const WORK_SIZE = SIZE * SCALE;
 const ROOT = 'public/assets/ai-icon-packs';
 const packs = [
   ['ai-outline', ['#ffffff','#dcecff','#0756d9','#8ebaff'], 'outline'],
@@ -17,7 +19,7 @@ const packs = [
   ['ai-iridescent-titanium', ['#202b3c','#19dce5','#8060e9','#e879ff'], 'iridescent'],
   ['ai-soft-clay-3d', ['#fff0a8','#ffad45','#df6b25','#ffd66b'], 'clay'],
 ];
-const P = (a) => a.map(([x,y]) => [Math.round(x*SIZE), Math.round(y*SIZE)]);
+const P = (a) => a.map(([x,y]) => [Math.round(x*WORK_SIZE), Math.round(y*WORK_SIZE)]);
 const shapes = {
   home: { body:P([[.5,.12],[.86,.43],[.78,.52],[.72,.47],[.72,.86],[.28,.86],[.28,.47],[.22,.52],[.14,.43]]), details:[{type:'poly',p:P([[.43,.86],[.43,.62],[.57,.62],[.57,.86]]),fill:true},{type:'poly',p:P([[.32,.52],[.43,.52],[.43,.63],[.32,.63]]),fill:false},{type:'poly',p:P([[.57,.52],[.68,.52],[.68,.63],[.57,.63]]),fill:false}] },
   ticket: { body:P([[.22,.25],[.78,.25],[.78,.39],[.74,.42],[.74,.47],[.78,.5],[.78,.75],[.22,.75],[.22,.5],[.26,.47],[.26,.42],[.22,.39]]), details:[{type:'star',cx:.5,cy:.5,r:.15},{type:'line',p:P([[.5,.32],[.5,.38]])},{type:'line',p:P([[.5,.62],[.5,.68]])}] },
@@ -33,13 +35,29 @@ function hex(h){const n=parseInt(h.slice(1),16);return [(n>>16)&255,(n>>8)&255,n
 function mix(a,b,t){return a.map((v,i)=>v*(1-t)+b[i]*t);}
 function crc32(buf){let c=0xffffffff;for(const b of buf){c^=b;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;}
 function chunk(type,data){const t=Buffer.from(type),len=Buffer.alloc(4),crc=Buffer.alloc(4);len.writeUInt32BE(data.length);crc.writeUInt32BE(crc32(Buffer.concat([t,data])));return Buffer.concat([len,t,data,crc]);}
-function png(rgba){const raw=Buffer.alloc((SIZE*4+1)*SIZE);for(let y=0;y<SIZE;y++){const row=y*(SIZE*4+1);raw[row]=0;rgba.copy(raw,row+1,y*SIZE*4,(y+1)*SIZE*4);}const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(SIZE,0);ihdr.writeUInt32BE(SIZE,4);ihdr[8]=8;ihdr[9]=6;return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),chunk('IDAT',deflateSync(raw,{level:9})),chunk('IEND',Buffer.alloc(0))]);}
-function render(pack,glyph){const [c0,c1,c2,accent]=pack[1].map(hex);const mode=pack[2],shape=shapes[glyph],body=shape.body;const out=Buffer.alloc(SIZE*SIZE*4);const minX=Math.min(...body.map(p=>p[0]))-70,maxX=Math.max(...body.map(p=>p[0]))+70,minY=Math.min(...body.map(p=>p[1]))-70,maxY=Math.max(...body.map(p=>p[1]))+90;
+function png(workRgba){
+ const rgba=Buffer.alloc(SIZE*SIZE*4);
+ for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
+  let alpha=0,red=0,green=0,blue=0;
+  for(let sy=0;sy<SCALE;sy++)for(let sx=0;sx<SCALE;sx++){
+   const src=(((y*SCALE+sy)*WORK_SIZE)+(x*SCALE+sx))*4,a=workRgba[src+3];
+   alpha+=a;red+=workRgba[src]*a;green+=workRgba[src+1]*a;blue+=workRgba[src+2]*a;
+  }
+  const dst=(y*SIZE+x)*4,a=alpha/(SCALE*SCALE);
+  rgba[dst+3]=Math.round(a);
+  if(alpha){rgba[dst]=Math.round(red/alpha);rgba[dst+1]=Math.round(green/alpha);rgba[dst+2]=Math.round(blue/alpha);}
+ }
+ const raw=Buffer.alloc((SIZE*4+1)*SIZE);
+ for(let y=0;y<SIZE;y++){const row=y*(SIZE*4+1);raw[row]=0;rgba.copy(raw,row+1,y*SIZE*4,(y+1)*SIZE*4);}
+ const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(SIZE,0);ihdr.writeUInt32BE(SIZE,4);ihdr[8]=8;ihdr[9]=6;
+ return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),chunk('IDAT',deflateSync(raw,{level:9})),chunk('IEND',Buffer.alloc(0))]);
+}
+function render(pack,glyph){const [c0,c1,c2,accent]=pack[1].map(hex);const mode=pack[2],shape=shapes[glyph],body=shape.body;const out=Buffer.alloc(WORK_SIZE*WORK_SIZE*4);const minX=Math.min(...body.map(p=>p[0]))-70*SCALE,maxX=Math.max(...body.map(p=>p[0]))+70*SCALE,minY=Math.min(...body.map(p=>p[1]))-70*SCALE,maxY=Math.max(...body.map(p=>p[1]))+90*SCALE;
  const rainbow=(t)=>{const stops=[[0,hex('#19dce5')],[.25,hex('#3978ef')],[.5,hex('#8060e9')],[.75,hex('#c65bd8')],[1,hex('#43e8df')]];let i=1;while(i<stops.length&&t>stops[i][0])i++;const a=stops[i-1],b=stops[Math.min(i,stops.length-1)];return mix(a[1],b[1],(t-a[0])/(b[0]-a[0]||1));};
- for(let y=Math.max(0,minY);y<Math.min(SIZE,maxY);y++)for(let x=Math.max(0,minX);x<Math.min(SIZE,maxX);x++){
-  const idx=(y*SIZE+x)*4,nx=x/SIZE,ny=y/SIZE,face=inside(body,x,y),side=inside(body,x-22,y+28),shadow=inside(body,x-38,y+54);let col=null,a=0;
+ for(let y=Math.max(0,minY);y<Math.min(WORK_SIZE,maxY);y++)for(let x=Math.max(0,minX);x<Math.min(WORK_SIZE,maxX);x++){
+  const idx=(y*WORK_SIZE+x)*4,nx=x/WORK_SIZE,ny=y/WORK_SIZE,face=inside(body,x,y),side=inside(body,x-22*SCALE,y+28*SCALE),shadow=inside(body,x-38*SCALE,y+54*SCALE);let col=null,a=0;
   if(mode==='outline'){
-    if(inStroke(body,x,y,10)){col=mix(c2,accent,Math.max(0,1-ny));a=255;}
+    if(inStroke(body,x,y,10*SCALE)){col=mix(c2,accent,Math.max(0,1-ny));a=255;}
   } else if(face){
     const t=Math.max(0,Math.min(1,ny*1.1+nx*.12));
     if(mode==='holo'||mode==='iridescent') col=rainbow((nx*.72+ny*.28+(mode==='iridescent'?.08:0))%1);
@@ -52,10 +70,10 @@ function render(pack,glyph){const [c0,c1,c2,accent]=pack[1].map(hex);const mode=
     col=mix(col,[255,255,255],light*(mode==='chrome'?.42:mode==='glass'?.55:.3));
     if(mode==='iridescent') col=mix(col,accent,Math.max(0,1-Math.abs(ny-(.2+nx*.18))*22)*.24);
     a=mode==='glass'?218:mode==='liquid'?226:255;
-    if(inStroke(body,x,y,12)){col=mix(col,c2,.5);a=255;}
+    if(inStroke(body,x,y,12*SCALE)){col=mix(col,c2,.5);a=255;}
   } else if(side){col=mix(c2,[15,28,52],.22);a=255;}
-  else if(shadow){const d=Math.hypot((x-(SIZE*.5+38))/SIZE,(y-(SIZE*.5+54))/SIZE);a=Math.round(50*Math.max(0,1-d*3));col=[25,50,90];}
-  {for(const d of shape.details){let hit=false;if(d.type==='poly')hit=d.fill?inside(d.p,x,y):inStroke(d.p,x,y,7);else if(d.type==='line')hit=lineHit(d.p,x,y,8);else if(d.type==='circle'){const dist=Math.hypot(x-SIZE*d.cx,y-SIZE*d.cy);hit=d.fill?dist<SIZE*d.r:Math.abs(dist-SIZE*d.r)<8;}else if(d.type==='star'){const pts=[];for(let i=0;i<10;i++){const an=-Math.PI/2+i*Math.PI/5,r=SIZE*d.r*(i%2?.45:1);pts.push([SIZE*d.cx+Math.cos(an)*r,SIZE*d.cy+Math.sin(an)*r]);}hit=inside(pts,x,y);}
+  else if(shadow){const d=Math.hypot((x-(WORK_SIZE*.5+38*SCALE))/SIZE,(y-(WORK_SIZE*.5+54*SCALE))/SIZE);a=Math.round(50*Math.max(0,1-d*3));col=[25,50,90];}
+  {for(const d of shape.details){let hit=false;if(d.type==='poly')hit=d.fill?inside(d.p,x,y):inStroke(d.p,x,y,7*SCALE);else if(d.type==='line')hit=lineHit(d.p,x,y,8*SCALE);else if(d.type==='circle'){const dist=Math.hypot(x-WORK_SIZE*d.cx,y-WORK_SIZE*d.cy);hit=d.fill?dist<WORK_SIZE*d.r:Math.abs(dist-WORK_SIZE*d.r)<8*SCALE;}else if(d.type==='star'){const pts=[];for(let i=0;i<10;i++){const an=-Math.PI/2+i*Math.PI/5,r=SIZE*d.r*(i%2?.45:1);pts.push([SIZE*d.cx+Math.cos(an)*r,SIZE*d.cy+Math.sin(an)*r]);}hit=inside(pts,x,y);}
     if(hit){col=d.fill?[Math.max(0,c2[0]*.72),Math.max(0,c2[1]*.72),Math.max(0,c2[2]*.72)]:mix([255,255,255],c2,.42);a=255;}}
   }
   if(col&&a){out[idx]=Math.round(col[0]);out[idx+1]=Math.round(col[1]);out[idx+2]=Math.round(col[2]);out[idx+3]=a;}

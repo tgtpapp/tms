@@ -2,6 +2,9 @@ name: OpenCode Free Model Read-only Smoke Test
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - fix/opencode-free-rotation-consolidated-20261230
 
 permissions:
   contents: read

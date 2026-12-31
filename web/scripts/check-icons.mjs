@@ -183,5 +183,5 @@ walkPngs(root);
 for (const path of actualPngs) if (!expectedPaths.has(path)) errors.push(`Unexpected PNG file outside the 50-icon contract: ${path}`);
 for (const path of expectedPaths) if (!actualPngs.includes(path)) errors.push(`PNG file missing from generated asset inventory: ${path}`);
 if (manifest) for (const path of manifestByPath.keys()) if (!expectedPaths.has(path)) errors.push(`Unexpected manifest asset: ${path}`);
-if (errors.length) { console.error('AI artwork acceptance FAILED:\\n' + errors.map(e => ` - ${e}`).join('\\n')); process.exit(1); }
+if (errors.length) { console.error('AI artwork acceptance FAILED:' + String.fromCharCode(10) + errors.map(e => ` - ${e}`).join(String.fromCharCode(10))); process.exit(1); }
 console.log(`AI artwork acceptance PASS: 50/50 standalone 1024x1024 RGBA PNGs, true transparent alpha, unique SHA-256, valid manifest integrity.`);

@@ -131,7 +131,7 @@ reset role;
 update public.trips set departed_at = now() where id = (select v from t.ids where k = 'T');
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}';
-select throws_ok($q$ select public.sync_vexere_tickets((select v from t.ids where k = 'T'), '[]'::jsonb) $,
+select throws_ok($q$ select public.sync_vexere_tickets((select v from t.ids where k = 'T'), '[]'::jsonb) $q$,
   '22023', null, 'Chuyến đã xuất bến phải từ chối đồng bộ vé');
 select is((
   select s.status from public.seat_inventory s

@@ -58,7 +58,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (u.pathname.startsWith('/rest/v1/rpc/')) {
     const fn = u.pathname.split('/').pop(); rpcs.push(fn);
     if (fn === 'add_extra_trip') return json(`new-${++extra}`);
-    if (fn === 'sync_vexere_day') {
+    if (fn === 'sync_vexere_day_scoped') {
       const add = body.p_adds?.[0];
       if (add) {
         syncedTrip = { id: 'new-1', route_id: add.route_id, direction: add.direction, depart_at: new Date(`${body.p_service_date}T${add.depart_time}:00+07:00`).toISOString(), arrive_at: new Date(Date.parse(`${body.p_service_date}T${add.depart_time}:00+07:00`) + 7200000).toISOString(), vehicle_id: add.vehicle_id, status: 'mo', departed_at: null };
@@ -81,7 +81,10 @@ globalThis.fetch = async (url, opt = {}) => {
 };
 
 const q = await import(new URL('queue.js', 'file://' + EXT));
+assert.equal(q.postgrestFilter('trip_id', ['id-1', 'id-2']), 'trip_id=in.(id-1,id-2)');
+assert.equal(q.postgrestFilter('service_date', '2026-12-30'), 'service_date=eq.2026-12-30');
 let pass = 0; const ok = (name) => { pass++; console.log('ok -', name); };
+ok('PostgREST: mảng ID dùng in.(...) và scalar dùng eq.');
 
 // 1. Đăng nhập bằng SĐT: email ghép đúng cách web dùng
 let s = await q.signIn('Thinh-Phat', ' 090 123 4567 ', 'dung');
@@ -102,7 +105,7 @@ s = await q.signIn('thinh-phat', '0901234567', 'dung');
 store.__pending = true; patches.length = 0; rpcs.length = 0;
 await q.tick();
 const fin = patches.find((p) => p.body.status === 'xong');
-assert.ok(fin, 'phải ghi xong; patches=' + JSON.stringify(patches) + '; log=' + JSON.stringify(store.lastLog)); assert.equal(fin.body.result.moi, 1); assert.ok(rpcs.includes('sync_vexere_day'));
+assert.ok(fin, 'phải ghi xong; patches=' + JSON.stringify(patches) + '; log=' + JSON.stringify(store.lastLog)); assert.equal(fin.body.result.moi, 1); assert.ok(rpcs.includes('sync_vexere_day_scoped'));
 assert.ok(patches.some((p) => p.body.status === 'dang_xu_ly' && p.body.claimed_by === 'u1'));
 ok('nhận lệnh → đang xử lý → xong với kết quả');
 

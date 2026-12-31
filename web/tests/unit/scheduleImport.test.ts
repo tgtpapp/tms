@@ -102,7 +102,7 @@ test('Vexere departure status is not mistaken for the driver name', () => {
 
 test('only an explicit Vexere unassigned-driver marker authorizes cancellation', () => {
   assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: '', xacNhanChuaLai: true }), true);
-  assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: '', xacNhanChuaLai: false }), false);
+  assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: '', xacNhanChuaLai: false }), true, 'ô phân công trống của snapshot Vexere là NULL nguồn');
   assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: 'Nguyễn Văn A', xacNhanChuaLai: true }), false);
 });
 
@@ -113,19 +113,21 @@ test('auto-apply requires an explicit Vexere snapshot date matching the TMS day'
   assert.equal(isSafeAutoApplyDate('', '2026-12-27'), false);
 });
 
-test('auto-apply only accepts complete matched rows without protected trip state', async () => {
+test('Vexere auto-apply follows source assignments regardless of TMS trip state', async () => {
   const { isSafeAutoApplyRow } = await import('../../src/lib/scheduleImport.ts');
   const safe = { trip: { id: 't1', departed_at: null }, route: { id: 'r1' }, ok: true, same: false, del: false, v: { id: 'v1' }, e: { id: 'e1' } };
   assert.equal(isSafeAutoApplyRow(safe, new Set()), true);
-  assert.equal(isSafeAutoApplyRow({ ...safe, trip: { id: 't1', departed_at: '2026-12-26T01:00:00Z' } }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow(safe, new Set(['t1'])), false, 'chuyến có vé/hàng phải được giữ lại');
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: { id: 't1', departed_at: '2026-12-26T01:00:00Z' } }, new Set()), true);
+  assert.equal(isSafeAutoApplyRow(safe, new Set(['t1'])), true, 'vé/hàng không chặn cập nhật lịch nguồn');
   assert.equal(isSafeAutoApplyRow({ ...safe, route: { id: null } }, new Set()), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, ok: false }, new Set()), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, same: true }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, del: true }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, v: null }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, e: null }, new Set()), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, del: true }, new Set()), true, 'trạng thái hủy từ Vexere vẫn được áp dụng');
+  assert.equal(isSafeAutoApplyRow({ ...safe, v: null }, new Set()), true, 'xe trống trong nguồn phải xóa phân công cũ');
+  assert.equal(isSafeAutoApplyRow({ ...safe, e: null }, new Set()), true, 'lái trống trong nguồn phải xóa phân công cũ');
   assert.equal(isSafeAutoApplyRow({ ...safe, trip: null }, new Set()), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: null, reopen: { id: 'cancelled-trip', departed_at: '2026-12-26T01:00:00Z' } }, new Set()), true, 'chuyến Vexere mở lại được auto-apply dù có lịch sử xuất bến');
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: null, create: true }, new Set()), true, 'chuyến mới Vexere được auto-create khi đã ánh xạ tuyến');
 });
 
 test('identical Vexere source rows are deduplicated but conflicting assignments stay blocked', () => {

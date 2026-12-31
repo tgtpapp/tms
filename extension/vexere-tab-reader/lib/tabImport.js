@@ -130,8 +130,10 @@ function parseVexere(txt) {
   const routeNames = Object.keys(hdr);
   const routes = routeNames.length;
   if (routes && !ngay) warn.push("Kh\xF4ng th\u1EA5y ng\xE0y trong n\u1ED9i dung d\xE1n: d\xF9ng ng\xE0y \u0111ang xem.");
-  const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho, xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai }));
-  return { kind: routes ? "vexere" : "", items, warn, routes, routeNames, ngay, nHuy: out.length - items.length };
+  const toItem = (x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho, xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai });
+  const items = out.filter((x) => !x.huy).map(toItem);
+  const cancelledItems = out.filter((x) => x.huy).map(toItem);
+  return { kind: routes ? "vexere" : "", items, cancelledItems, warn, routes, routeNames, ngay, nHuy: cancelledItems.length };
 }
 
 // src/lib/routes.ts
@@ -174,12 +176,12 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   const out = { ngay, khong_huy: !huyChuyenCon, moi: 0, mo_lai: 0, da_co: 0, bo_sung: 0, cap_nhat: 0, doi_gio: 0, can_sua: [], khong_khop: [], loi: [], huy: [], giu_ve: [] };
   const items = P.items.filter((x) => (x.ngay || ngay) === ngay);
   const [routes, trips, vehicles, staff] = await Promise.all([
-    db.select("routes", "id, name, name_ve", { is_active: true }),
+    db.select("routes", "id, name, name_ve", {}),
     db.select("trips", "id, route_id, direction, depart_at, arrive_at, vehicle_id, status, departed_at, edit_unlocked_at", { service_date: ngay }),
-    db.select("vehicles", "id, plate", { is_active: true }),
-    db.select("staff_members", "id, full_name, position", { is_active: true })
+    db.select("vehicles", "id, plate", {}),
+    db.select("staff_members", "id, full_name, position", {})
   ]);
-  const crew = await db.select("trip_crew", "trip_id, staff_id", { role: "lai_xe_1", active: true });
+  const crew = await db.select("trip_crew", "trip_id, staff_id, role", { active: true });
   const opts = routes.flatMap((r) => ["di", "ve"].map((d) => ({ id: r.id, dir: d, k: routeKey(dirName(r, d)) })));
   const findRoute = (t) => {
     const found = opts.filter((o) => o.k === routeKey(t));
@@ -208,14 +210,6 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
   };
   const lai1 = (tripId) => crew.find((c) => c.trip_id === tripId)?.staff_id ?? null;
   const routeName = (routeId, d) => dirName(routes.find((x) => x.id === routeId), d);
-  const coVeCache = /* @__PURE__ */ new Map();
-  const coVe = async (tripId) => {
-    if (!coVeCache.has(tripId)) {
-      const ve = await db.select("seat_inventory", "status", { trip_id: tripId });
-      coVeCache.set(tripId, ve.some((x) => ["giu", "dat", "da_tt", "cho_xep"].includes(x.status)));
-    }
-    return coVeCache.get(tripId);
-  };
   const unknownRoutes = /* @__PURE__ */ new Set();
   for (const name of [...P.routeNames, ...items.map((x) => x.tuyen)]) {
     if (!findRoute(name)) unknownRoutes.add(name);
@@ -228,76 +222,41 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     const route = findRoute(name);
     if (route) seenRoutes.add(`${route.id}|${route.dir}`);
   }
+  const explicitCancelIds = /* @__PURE__ */ new Set();
+  for (const cancelled of P.cancelledItems ?? []) {
+    const route = findRoute(cancelled.tuyen);
+    if (!route) continue;
+    const matches = trips.filter((t) => t.route_id === route.id && t.direction === route.dir
+      && hhmm(t.depart_at) === cancelled.gio && (t.status === "mo" || t.status === "huy"));
+    if (matches.length > 1) throw new Error(`Dòng Hủy ${cancelled.gio} ${cancelled.tuyen} khớp nhiều chuyến TMS; không thể xác định duy nhất.`);
+    if (matches[0]?.status === "mo") explicitCancelIds.add(matches[0].id);
+  }
   const matched = /* @__PURE__ */ new Set();
-  const explicitUnassigned = /* @__PURE__ */ new Set();
-  const partialUnassignedTrips = /* @__PURE__ */ new Set();
   const hits = [];
   const reopens = [];
   const adds = [];
   for (const it of items) {
     const label = `${it.gio} ${it.tuyen}`;
     const route = findRoute(it.tuyen);
-    if (!route) {
-      out.khong_khop.push(label);
-      continue;
-    }
+    if (!route) { out.khong_khop.push(label); continue; }
     seenRoutes.add(`${route.id}|${route.dir}`);
-    const hasVehicle = !!it.bks.trim();
-    const hasDriver = !!it.lai.trim();
-    if (!hasVehicle && it.xacNhanChuaXe !== true) throw new Error(`${label}: kh\xF4ng c\xF3 bi\u1EC3n s\u1ED1 nh\u01B0ng VeXeRe ch\u01B0a x\xE1c nh\u1EADn "Ch\u01B0a x\u1EBFp xe". D\u1EEBng to\xE0n b\u1ED9 ng\xE0y.`);
-    if (!hasDriver && it.xacNhanChuaLai !== true) throw new Error(`${label}: kh\xF4ng c\xF3 l\xE1i xe nh\u01B0ng VeXeRe ch\u01B0a x\xE1c nh\u1EADn "Ch\u01B0a x\u1EBFp l\xE1i". D\u1EEBng to\xE0n b\u1ED9 ng\xE0y.`);
     const v = findVeh(it.bks);
     const e = findEmp(it.lai);
-    if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} ch\u01B0a \xE1nh x\u1EA1 duy nh\u1EA5t trong TMS. D\u1EEBng to\xE0n b\u1ED9 ng\xE0y tr\u01B0\u1EDBc khi ghi.`);
-    if (it.lai && !e) throw new Error(`${label}: l\xE1i xe ${it.lai} ch\u01B0a \xE1nh x\u1EA1 duy nh\u1EA5t trong TMS. D\u1EEBng to\xE0n b\u1ED9 ng\xE0y tr\u01B0\u1EDBc khi ghi.`);
-    const khongCoXe = !hasVehicle && it.xacNhanChuaXe === true;
-    const khongCoLai = !hasDriver && it.xacNhanChuaLai === true;
-    const hoanToanChuaPhanCong = khongCoXe && khongCoLai;
-    const chiThieuMotPhanCong = khongCoXe !== khongCoLai;
+    if (it.bks && !v) throw new Error(`${label}: xe ${it.bks} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
+    if (it.lai && !e) throw new Error(`${label}: lái xe ${it.lai} chưa ánh xạ duy nhất trong TMS. Dừng toàn bộ ngày trước khi ghi.`);
     const cung = (t) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio;
     const moMatches = trips.filter((t) => cung(t) && t.status === "mo");
     const huyMatches = trips.filter((t) => cung(t) && t.status === "huy");
-    if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS c\xF3 nhi\u1EC1u chuy\u1EBFn tr\xF9ng gi\u1EDD; d\u1EEBng \u0111\u1ED3ng b\u1ED9 \u0111\u1EC3 tr\xE1nh gh\xE9p/h\u1EE7y nh\u1EA7m.`);
+    if (moMatches.length + huyMatches.length > 1) throw new Error(`${label}: TMS có nhiều chuyến trùng giờ; dừng đồng bộ để tránh ghép/hủy nhầm.`);
     const mo = moMatches[0];
-    if (mo) {
-      if (hoanToanChuaPhanCong) {
-        explicitUnassigned.add(mo.id);
-        continue;
-      }
-      if (chiThieuMotPhanCong) {
-        matched.add(mo.id);
-        partialUnassignedTrips.add(mo.id);
-        out.can_sua.push(`${label} (ch\u1EC9 thi\u1EBFu xe ho\u1EB7c l\xE1i; gi\u1EEF nguy\xEAn ph\xE2n c\xF4ng hi\u1EC7n t\u1EA1i, c\u1EA7n ki\u1EC3m tra th\u1EE7 c\xF4ng)`);
-        continue;
-      }
-      matched.add(mo.id);
-      hits.push({ trip: mo, veh: v.id, drv: e.id, label });
-      continue;
-    }
+    if (mo) { matched.add(mo.id); hits.push({ trip: mo, veh: v?.id ?? null, drv: e?.id ?? null, label }); continue; }
     const huy = huyMatches[0];
-    if (huy) {
-      if (hoanToanChuaPhanCong) continue;
-      if (chiThieuMotPhanCong) {
-        partialUnassignedTrips.add(huy.id);
-        out.can_sua.push(`${label} (ch\u1EC9 thi\u1EBFu xe ho\u1EB7c l\xE1i; gi\u1EEF tr\u1EA1ng th\xE1i h\u1EE7y, kh\xF4ng t\u1EF1 m\u1EDF l\u1EA1i)`);
-        continue;
-      }
-      reopens.push({ trip: huy, veh: v.id, drv: e.id, label });
-      continue;
-    }
-    if (hoanToanChuaPhanCong) {
-      adds.push({ route, time: it.gio, veh: null, drv: null, label });
-      continue;
-    }
-    if (chiThieuMotPhanCong) {
-      out.can_sua.push(`${label} (ch\u1EC9 c\xF3 xe ho\u1EB7c l\xE1i; kh\xF4ng t\u1EF1 t\u1EA1o chuy\u1EBFn thi\u1EBFu ph\xE2n c\xF4ng)`);
-      continue;
-    }
-    adds.push({ route, time: it.gio, veh: v.id, drv: e.id, label });
+    if (huy) { reopens.push({ trip: huy, veh: v?.id ?? null, drv: e?.id ?? null, label }); continue; }
+    adds.push({ route, time: it.gio, veh: v?.id ?? null, drv: e?.id ?? null, label });
   }
   const nhom = /* @__PURE__ */ new Map();
   for (const t of trips) {
-    if (t.status !== "mo" || matched.has(t.id) || explicitUnassigned.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
+    if (!["mo", "huy"].includes(t.status) || matched.has(t.id) || explicitCancelIds.has(t.id) || !seenRoutes.has(`${t.route_id}|${t.direction}`)) continue;
     const k = `${t.route_id}|${t.direction}`;
     const g = nhom.get(k) ?? { trips: [], adds: [] };
     g.trips.push(t);
@@ -308,65 +267,39 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     if (g.trips.length > 0 && g.adds.length > 0) {
       const [routeId, direction] = groupKey.split("|");
       const routeLabel = routeName(routeId, direction);
-      throw new Error(`Kh\xF4ng x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c danh t\xEDnh chuy\u1EBFn \u1EDF tuy\u1EBFn/chi\u1EC1u ${routeLabel}: TMS c\xF2n ${g.trips.length} chuy\u1EBFn ch\u01B0a kh\u1EDBp gi\u1EDD v\xE0 VeXeRe c\xF3 ${g.adds.length} chuy\u1EBFn ch\u01B0a kh\u1EDBp. Kh\xF4ng c\xF3 m\xE3 chuy\u1EBFn \u1ED5n \u0111\u1ECBnh \u0111\u1EC3 x\xE1c nh\u1EADn \u0111\u1ED5i gi\u1EDD hay chuy\u1EBFn m\u1EDBi; \u0111\xE3 d\u1EEBng tr\u01B0\u1EDBc khi ghi d\u1EEF li\u1EC7u.`);
+      if (g.trips.length !== 1 || g.adds.length !== 1) throw new Error(`Không xác định duy nhất chuyến đổi giờ ở tuyến/chiều ${routeLabel}: TMS còn ${g.trips.length}, Vexere có ${g.adds.length} ứng viên. Không ghép gần nhất.`);
+      const oldTrip = g.trips[0], sourceTrip = g.adds[0];
+      const durationMs = new Date(oldTrip.arrive_at).getTime() - new Date(oldTrip.depart_at).getTime();
+      if (!Number.isFinite(durationMs) || durationMs <= 0) throw new Error(`Không xác minh được thời lượng chuyến cũ để cập nhật giờ Vexere: ${sourceTrip.label}`);
+      const depart = new Date(`${ngay}T${sourceTrip.time}:00+07:00`);
+      if (Number.isNaN(depart.getTime())) throw new Error(`Giờ Vexere không hợp lệ: ${sourceTrip.label}`);
+      const changedTime = { depart_at: depart.toISOString(), arrive_at: new Date(depart.getTime() + durationMs).toISOString() };
+      if (oldTrip.status === "huy") reopens.push({ trip: oldTrip, veh: sourceTrip.veh, drv: sourceTrip.drv, label: sourceTrip.label, ...changedTime });
+      else { hits.push({ trip: oldTrip, veh: sourceTrip.veh, drv: sourceTrip.drv, label: sourceTrip.label, ...changedTime }); matched.add(oldTrip.id); }
+      const addIndex = adds.indexOf(sourceTrip);
+      if (addIndex >= 0) adds.splice(addIndex, 1);
+      out.doi_gio++;
     }
   }
-  const protectedAssignmentKeys = /* @__PURE__ */ new Set();
-  for (const t of trips) {
-    if (partialUnassignedTrips.has(t.id)) protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
-  }
-  const missingCandidates = trips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`) && !matched.has(t.id) && !partialUnassignedTrips.has(t.id) && (huyChuyenCon || explicitUnassigned.has(t.id)));
-  const missing = [];
-  for (const t of missingCandidates) {
-    const label = `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`;
-    if (t.departed_at) {
-      out.can_sua.push(`${label} (\u0111\xE3 xu\u1EA5t b\u1EBFn; gi\u1EEF nguy\xEAn l\u1ECBch s\u1EED v\xE0 ph\xE2n c\xF4ng)`);
-      protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
-      continue;
-    }
-    if (await coVe(t.id)) {
-      out.giu_ve.push(`${label} (c\xF2n v\xE9; gi\u1EEF nguy\xEAn chuy\u1EBFn v\xE0 ph\xE2n c\xF4ng)`);
-      protectedAssignmentKeys.add(`${t.route_id}|${t.direction}|${hhmm(t.depart_at)}`);
-      continue;
-    }
-    missing.push(t);
-  }
+  const missingCandidates = trips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`)
+    && !matched.has(t.id) && (huyChuyenCon || explicitCancelIds.has(t.id)));
+  const missing = [...missingCandidates];
+  const reopenEligible = reopens;
   const plan = [];
-  const reopenEligible = [];
-  const protectedReopenKeys = /* @__PURE__ */ new Set();
-  for (const r of reopens) {
-    if (r.trip.departed_at) {
-      protectedReopenKeys.add(`${r.trip.route_id}|${r.trip.direction}|${hhmm(r.trip.depart_at)}`);
-      out.can_sua.push(`${r.label} (\u0111\xE3 xu\u1EA5t b\u1EBFn, kh\xF4ng t\u1EF1 m\u1EDF l\u1EA1i l\u1ECBch s\u1EED)`);
-      continue;
-    }
-    if (await coVe(r.trip.id)) {
-      out.giu_ve.push(r.label);
-      protectedReopenKeys.add(`${r.trip.route_id}|${r.trip.direction}|${hhmm(r.trip.depart_at)}`);
-      continue;
-    }
-    reopenEligible.push(r);
-  }
   for (const h of hits) {
-    if (h.trip.departed_at && !h.trip.edit_unlocked_at) {
-      out.can_sua.push(`${h.label} (\u0111\xE3 xu\u1EA5t b\u1EBFn; gi\u1EEF nguy\xEAn l\u1ECBch s\u1EED v\xE0 ph\xE2n c\xF4ng)`);
-      protectedAssignmentKeys.add(`${h.trip.route_id}|${h.trip.direction}|${hhmm(h.trip.depart_at)}`);
-      continue;
-    }
     const curV = h.trip.vehicle_id;
     const curD = lai1(h.trip.id);
-    const newV = h.veh ?? curV;
-    const newD = h.drv ?? curD;
-    const unchanged = newV === curV && newD === curD;
+    const newV = h.veh;
+    const newD = h.drv;
+    const hasUnprovidedCrew = crew.some((x) => x.trip_id === h.trip.id && !!x.role && x.role !== "lai_xe_1");
+    const unchanged = newV === curV && newD === curD && !hasUnprovidedCrew;
     if (unchanged) out.da_co++;
     const overwrite = !!curV && newV !== curV || !!curD && newD !== curD;
-    plan.push({ trip_id: h.trip.id, vehicle_id: newV, driver1: newD, label: h.label, kind: "hit", overwrite, unchanged });
+    plan.push({ trip_id: h.trip.id, route_id: h.trip.route_id, direction: h.trip.direction, vehicle_id: newV, driver1: newD, depart_at: h.depart_at, arrive_at: h.arrive_at, label: h.label, kind: "hit", overwrite, unchanged });
   }
   const reopenIds = reopenEligible.map((r) => r.trip.id);
   for (const r of reopenEligible) {
-    if (r.veh || r.drv) {
-      plan.push({ trip_id: r.trip.id, vehicle_id: r.veh, driver1: r.drv, label: r.label, kind: "mo_lai", overwrite: false });
-    }
+    plan.push({ trip_id: r.trip.id, route_id: r.trip.route_id, direction: r.trip.direction, vehicle_id: r.veh, driver1: r.drv, depart_at: r.depart_at, arrive_at: r.arrive_at, label: r.label, kind: "mo_lai", overwrite: false });
   }
   const addPayload = adds.map((a) => ({
     route_id: a.route.id,
@@ -376,15 +309,22 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     driver1: a.drv,
     note: null
   }));
-  const rows = plan.filter((p) => p.vehicle_id || p.driver1);
+  const rows = plan;
   const cancelIds = missing.map((t) => t.id);
   try {
-    const result = await db.rpc("sync_vexere_day", {
+    const result = await db.rpc("sync_vexere_day_scoped", {
       p_service_date: ngay,
       p_reopen_ids: reopenIds,
       p_adds: addPayload,
-      p_rows: rows.map(({ trip_id, vehicle_id, driver1 }) => ({ trip_id, vehicle_id, driver1 })),
-      p_cancel_ids: cancelIds
+      p_rows: rows.map(({ trip_id, route_id, direction, vehicle_id, driver1, depart_at, arrive_at }) => ({
+        trip_id, route_id, direction, vehicle_id, driver1,
+        ...(depart_at && arrive_at ? { depart_at, arrive_at } : {})
+      })),
+      p_cancel_ids: cancelIds,
+      p_scope: [...seenRoutes].map((key) => {
+        const [route_id, direction] = key.split("|");
+        return { route_id, direction };
+      })
     });
     if (!result?.atomic || result.service_date !== ngay) {
       throw new Error("RPC kh\xF4ng x\xE1c nh\u1EADn \u0111\xFAng ng\xE0y ho\u1EB7c kh\xF4ng x\xE1c nh\u1EADn t\xEDnh nguy\xEAn t\u1EED.");
@@ -393,8 +333,7 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
     const cancelledIds = new Set(result.cancelled_trip_ids ?? []);
     out.moi = (result.created_trip_ids ?? []).filter((id) => !cancelledIds.has(id)).length;
     out.huy = [
-      ...missing.filter((t) => cancelledIds.has(t.id)).map((t) => `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`),
-      ...adds.filter((a) => !a.veh || !a.drv).map((a) => a.label)
+      ...missing.filter((t) => cancelledIds.has(t.id)).map((t) => `${hhmm(t.depart_at)} ${routeName(t.route_id, t.direction)}`)
     ];
     for (const assigned of result.assignment_results ?? []) {
       if (!assigned.ok) throw new Error(`RPC tr\u1EA3 v\u1EC1 d\xF2ng x\u1EBFp xe/l\xE1i l\u1ED7i: ${assigned.error ?? assigned.trip_id}`);
@@ -423,34 +362,26 @@ async function importNewTrips(text, db, today, tuyChon = {}) {
       if (!route) continue;
       const key = `${route.id}|${route.dir}|${it.gio}`;
       sourceKeys.add(key);
-      if (protectedReopenKeys.has(key) || protectedAssignmentKeys.has(key)) continue;
       const matches = readBackTrips.filter((t) => t.route_id === route.id && t.direction === route.dir && hhmm(t.depart_at) === it.gio);
       if (matches.length !== 1) {
-        parityErrors.push(`${it.gio} ${it.tuyen}: TMS c\xF3 ${matches.length} chuy\u1EBFn, y\xEAu c\u1EA7u \u0111\xFAng 1`);
+        parityErrors.push(`${it.gio} ${it.tuyen}: TMS có ${matches.length} chuyến, yêu cầu đúng 1`);
         continue;
       }
       const trip = matches[0];
-      if (!it.bks || !it.lai) {
-        if (trip.status !== "huy" || !(trip.cancel_reason ?? "").startsWith("Kh\xF4ng c\xF3 trong l\u1ECBch Vexere")) {
-          parityErrors.push(`${it.gio} ${it.tuyen}: thi\u1EBFu xe/l\xE1i nh\u01B0ng chuy\u1EBFn ch\u01B0a \u0111\u01B0\u1EE3c h\u1EE7y m\u1EC1m/\u1EA9n`);
-        }
-        if (trip.vehicle_id !== null) parityErrors.push(`${it.gio} ${it.tuyen}: chuy\u1EBFn \u0111\xE3 \u1EA9n nh\u01B0ng xe ch\u01B0a \u0111\u01B0\u1EE3c g\u1EE1`);
-        if (readBackCrew.some((x) => x.trip_id === trip.id)) parityErrors.push(`${it.gio} ${it.tuyen}: chuy\u1EBFn \u0111\xE3 \u1EA9n nh\u01B0ng v\u1EABn c\xF2n l\xE1i xe ho\u1EA1t \u0111\u1ED9ng`);
-        continue;
-      }
       if (trip.status !== "mo") {
-        parityErrors.push(`${it.gio} ${it.tuyen}: chuy\u1EBFn \u0111\u1EE7 xe/l\xE1i nh\u01B0ng TMS ch\u01B0a m\u1EDF`);
+        parityErrors.push(`${it.gio} ${it.tuyen}: trạng thái chuyến không khớp nguồn đang hoạt động`);
         continue;
       }
       const vehicle = findVeh(it.bks);
       const driver = findEmp(it.lai);
-      if (vehicle && trip.vehicle_id !== vehicle.id) parityErrors.push(`${it.gio} ${it.tuyen}: sai xe sau khi ghi`);
-      if (driver && !readBackCrew.some((x) => x.trip_id === trip.id && x.staff_id === driver.id)) {
-        parityErrors.push(`${it.gio} ${it.tuyen}: sai t\xE0i x\u1EBF sau khi ghi`);
-      }
+      if (!it.bks && trip.vehicle_id !== null) parityErrors.push(`${it.gio} ${it.tuyen}: nguồn không xếp xe nhưng TMS còn xe cũ`);
+      if (it.bks && vehicle && trip.vehicle_id !== vehicle.id) parityErrors.push(`${it.gio} ${it.tuyen}: sai xe sau khi ghi`);
+      const activeCrew = readBackCrew.filter((x) => x.trip_id === trip.id);
+      if (!it.lai && activeCrew.length) parityErrors.push(`${it.gio} ${it.tuyen}: nguồn không xếp lái nhưng TMS còn lái cũ`);
+      if (it.lai && driver && !activeCrew.some((x) => (!x.role || x.role === "lai_xe_1") && x.staff_id === driver.id)) parityErrors.push(`${it.gio} ${it.tuyen}: sai tài xế sau khi ghi`);
     }
     if (huyChuyenCon) {
-      for (const trip of readBackTrips.filter((t) => t.status === "mo" && !t.departed_at && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
+      for (const trip of readBackTrips.filter((t) => t.status === "mo" && seenRoutes.has(`${t.route_id}|${t.direction}`))) {
         const key = `${trip.route_id}|${trip.direction}|${hhmm(trip.depart_at)}`;
         if (!sourceKeys.has(key)) parityErrors.push(`TMS c\xF2n chuy\u1EBFn th\u1EEBa ${hhmm(trip.depart_at)} ${routeName(trip.route_id, trip.direction)}`);
       }

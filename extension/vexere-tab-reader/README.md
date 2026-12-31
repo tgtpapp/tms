@@ -4,13 +4,13 @@
 
 - Ưu tiên bóc DOM đang hiển thị thay vì `document.body.innerText`; các ô bảng được nối bằng tab, hạn chế mất cấu trúc cột khi đưa dữ liệu sang bộ phân tích.
 - Chỉ dùng `innerText` làm dự phòng khi bộ bóc DOM không thu được nội dung.
-- TMS yêu cầu tối thiểu tiện ích `1.2.44`. Cài/làm mới tiện ích để dùng bản mới.
+- TMS yêu cầu tối thiểu tiện ích `1.2.45`. Cài/làm mới tiện ích để dùng bản mới.
 
 
 Đọc bảng lịch / vé trên tab Vexere đang mở và đưa vào TMS, không cần Ctrl+A / Ctrl+C. Có hai cách dùng:
 
 1. **Tại chỗ**: trong TMS, Điều hành → **Nhập lịch Vexere / Excel** → **Lấy từ tab Vexere đang mở**. Nội dung đi vào ô dán như dán tay.
-2. **Từ xa (Hỏi AI)**: trên điện thoại, mở **Hỏi AI** và nhắn, ví dụ *"lấy lịch vé xe hôm nay và điền vào app"*. Yêu cầu được đưa vào hàng đợi; tiện ích trên **máy tính văn phòng** nhận, đọc tab Vexere, nhập chuyến mới và báo kết quả về khung chat. Không cần mở TMS trên máy văn phòng. Có thể nói ngày cần đọc: *"cập nhật lịch ngày 06/12"* hoặc *"lấy lịch ngày mai"*. Ngày tương lai không hủy chuyến chỉ vì vắng khỏi snapshot; chuyến được Vexere hiển thị rõ nhưng cả xe và lái đều trống mới được xét hủy mềm khi chưa xuất bến và không còn vé hiệu lực. Nếu chỉ thiếu một phân công, giữ nguyên chuyến hiện có và báo kiểm tra thủ công; chuyến mới thiếu một phân công không tự tạo.
+2. **Từ xa (Hỏi AI)**: trên điện thoại, mở **Hỏi AI** và nhắn, ví dụ *"lấy lịch vé xe hôm nay và điền vào app"*. Yêu cầu được đưa vào hàng đợi; tiện ích trên **máy tính văn phòng** nhận, đọc tab Vexere, nhập chuyến mới và báo kết quả về khung chat. Không cần mở TMS trên máy văn phòng. Có thể nói ngày cần đọc: *"cập nhật lịch ngày 06/12"* hoặc *"lấy lịch ngày mai"*. Vexere là nguồn chuẩn: với snapshot đúng ngày, đầy đủ và xác minh được, TMS cập nhật đúng giờ/xe/lái của từng chuyến; trường phân công trống từ nguồn được ghi thành NULL, không giữ phân công TMS cũ. Chuyến mới vẫn được tạo dù thiếu xe hoặc lái. Chuyến Vexere đánh dấu Hủy, hoặc chuyến dư trong tuyến/chiều đã xác minh của snapshot đầy đủ, được chuyển trạng thái theo nguồn; chỉ gỡ phân công vận hành, không xóa vé, ghế, thanh toán, phiếu gửi hay lịch sử. Tuyến/ngày ngoài phạm vi snapshot không bị tác động.
 
 ## Phiên bản 1.2.42 – chuẩn hóa ngày Vexere và đồng bộ đối soát toàn bộ lịch trong ngày
 
@@ -18,10 +18,10 @@
 - Đọc tuần tự các trang lịch hoặc phần được mở rộng bằng nút "Xem thêm/Tải thêm".
 - Chỉ hoàn tất khi xác minh đã tới trang cuối, đúng ngày và chế độ tất cả tuyến.
 - Nếu phân trang không rõ, không chuyển trang được, dữ liệu lặp hoặc bị cắt, tiện ích báo lỗi và không gửi snapshot thiếu sang TMS.
-- Mỗi lượt đồng bộ gửi toàn bộ chuyến có phân công trong snapshot; backend giải phóng phân công cũ của cả lô rồi mới áp trạng thái cuối, tránh xung đột giả khi đổi xe/lái giữa các chuyến.
-- Chuyến được Vexere xác nhận rõ là đồng thời không có xe và không có lái chỉ được hủy mềm/ẩn khi chưa xuất bến và không còn vé hiệu lực (`giu`, `dat`, `da_tt`, `cho_xep`). Nếu còn vé, giữ nguyên chuyến và phân công để xử lý thủ công.
-- Ghi lịch, hủy mềm và phân công nằm trong một transaction; lỗi giữa chừng rollback toàn bộ. Sau ghi, TMS đọc lại để đối chiếu.
-- Kết quả chỉ tính là cập nhật thành công khi RPC xác nhận và đối chiếu lại sau ghi đạt; có bất kỳ lỗi nào, khung chat và log máy văn phòng phải báo "CHƯA HOÀN TẤT" ngay từ đầu thay vì báo thêm mới/đổi chuyến thành công.
+- Mỗi lượt đồng bộ gửi toàn bộ chuyến thuộc snapshot, kể cả dòng xe/lái trống và trạng thái hủy/mở lại. Backend xác minh tenant/ngày/tuyến/chiều; giải phóng phân công cũ trong batch trước khi áp trạng thái cuối, cô lập lỗi từng chuyến và tuyệt đối không gỡ phân công của chuyến khác ngoài snapshot.
+- Chuyến mới thiếu xe/lái vẫn được tạo; chuyến hiện hữu có phân công trống theo snapshot sẽ được cập nhật NULL. Chuyến hủy theo nguồn chỉ đổi trạng thái và vô hiệu hóa phân công, không xóa vé/ghế/giao dịch/phiếu gửi/lịch sử; không chặn vì chuyến đã xuất bến hoặc có vé.
+- Toàn bộ snapshot ngày chạy trong một transaction. Lỗi cấu trúc, tenant, ngày hoặc danh tính chuyến làm rollback toàn bộ; lỗi phân công riêng của một chuyến trả `ok=false`, khôi phục phân công cũ của chính chuyến đó và không ngăn các chuyến hợp lệ khác. Nếu không thể khôi phục an toàn, giao dịch phải rollback thay vì báo thành công giả.
+- TMS đọc lại sau khi ghi. Chỉ báo hoàn tất khi RPC và đối chiếu sau ghi đều đạt; lỗi riêng từng chuyến phải báo **ĐÃ CẬP NHẬT MỘT PHẦN** và liệt kê chuyến chưa áp dụng, không gộp thành lỗi toàn ngày; lỗi snapshot/toàn cục phải báo **CHƯA HOÀN TẤT**.
 - TMS yêu cầu tối thiểu tiện ích 1.2.42. Bản 1.2.41 sửa đối soát chuyến thiếu phân công và thông báo khi mất phản hồi sau ghi; bản 1.2.42 sửa chuẩn hóa và xác minh ngày trước khi đọc lịch.
 
 ## Tải và cài đặt (dùng nội bộ, một lần cho mỗi máy văn phòng)
@@ -34,7 +34,7 @@
 4. Bấm biểu tượng tiện ích (ghim trên thanh công cụ nếu cần), nhập **mã nhà xe**, **số điện thoại hoặc email** và **mật khẩu** của tài khoản TMS, rồi bấm **Đăng nhập**.
 5. Giữ Chrome mở và tab Vexere ở trang **Điều hành xe**.
 
-Tài khoản đăng nhập phải có quyền **thêm chuyến** (trip.add) và **xem chuyến** (trip.view), cùng quyền xếp xe như khi nhập lịch trong TMS, giống khi nhập lịch trong TMS.
+Tài khoản đăng nhập phải có quyền **xem chuyến** (trip.view) và quyền điều hành/xếp xe (**order.add** hoặc **trip.edit**). Luồng Vexere không yêu cầu quyền thủ công **trip.add** để tạo chuyến nguồn; kiểm tra tenant và quyền điều hành vẫn được giữ.
 
 Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằng `key` trong `manifest.json`, trùng với `TAB_EXT_ID` trong `web/src/lib/tabBridge.ts`).
 
@@ -47,9 +47,10 @@ Mã tiện ích cố định: `ellhlfoiegcfiacmjpdnhjkacpnplinc` (khai báo bằ
   - Chờ bảng tải xong (tối đa 6 giây cho mỗi bước) rồi mới bóc chữ.
   - Nếu không đổi được, tiện ích dừng và báo lý do thay vì đọc sai ngày: hết phiên đăng nhập, không tìm thấy ô ngày, không đổi được ngày, không tìm thấy mục "Tất cả tuyến".
 - **Xử lý**: đọc tab Vexere (chỉ đọc tab có chữ "vexere" trong tiêu đề hoặc địa chỉ; không thấy thì báo lỗi, không đọc tab khác), bóc chữ, phân tích bằng cùng bộ xử lý của web (`web/src/lib/tabImport.ts`, đóng gói vào `lib/tabImport.js`).
+- **Phân công theo nguồn tuyệt đối**: với mọi chuyến xác định được, TMS phải gỡ xe/lái/phụ xe cũ của chính chuyến rồi áp đúng dữ liệu Vexere, kể cả trường trống; không giữ phân công cũ bằng COALESCE. Chuyến tăng cường, đổi giờ/qua giờ, hủy/mở lại, chuyến đã xuất bến hoặc có vé/phiếu gửi đều theo nguồn. Xung đột chỉ ghi cảnh báo, không chặn. Vé/ghế/khách/tiền/phiếu gửi/lịch sử luôn giữ nguyên.
 - **Vé xe rẻ (Vexere) là nguồn chuẩn tuyệt đối cho lịch**: snapshot hợp lệ quyết định giờ, xe, lái, chuyến mới, hủy và mở lại. Không dùng quy tắc điều hành TMS để âm thầm giữ lịch cũ hoặc bỏ qua cập nhật. Khi lịch đổi/hủy/mở lại, phải giữ nguyên vé, ghế, khách hàng, thanh toán, công nợ, phiếu gửi, ledger và lịch sử; tuyệt đối không xóa vé/giao dịch, đổi ghế hoặc hoàn tiền tự động.
 - **Không suy đoán danh tính chuyến**: dùng ID ổn định của Vexere nếu có; nếu không, chỉ ghép khi bộ khóa nghiệp vụ xác định duy nhất. Nhiều ứng viên hoặc không đủ bằng chứng thì BLOCKED dòng mơ hồ, không ghép theo giờ gần nhất và không tạo trùng.
-- **Xung đột lịch và sơ đồ ghế**: không được âm thầm bỏ qua lịch Vexere. Giữ nguyên toàn bộ dữ liệu vé/ghế/giao dịch; nếu đổi xe làm sơ đồ ghế không tương thích, báo BLOCKED rõ lý do để xử lý, không tự đổi nhãn ghế. Hủy/mở lại chỉ đổi trạng thái chuyến, không xóa bản ghi.
+- **Xung đột lịch và sơ đồ ghế**: không được dùng xung đột xe/lái/giờ/sơ đồ ghế để chặn lịch Vexere. Giữ nguyên toàn bộ dữ liệu vé/ghế/giao dịch; nếu xe mới không tương thích sơ đồ vé, vẫn cập nhật xe vật lý theo Vexere, giữ sơ đồ ghế/vé hiện hữu và ghi cảnh báo seat_layout. Hủy/mở lại chỉ đổi trạng thái chuyến, không xóa bản ghi.
 - **Vùng khóa chủ đầu tư**: luồng Vexere là PROTECTED / OWNER-LOCKED theo CLAUDE.md mục 0.2 và docs/architecture/VEXERE-SOURCE-OF-TRUTH.md. AI/worker không được tự ý sửa ngoài nhiệm vụ có chỉ đạo trực tiếp của Chủ đầu tư.
 - **Phiên bản**: mọi phản hồi đọc tab và mọi lỗi trong hàng đợi đều ghi số phiên bản đang chạy. TMS yêu cầu bản tối thiểu `TAB_EXT_MIN_VERSION` (web/src/lib/tabBridge.ts); máy còn bản cũ sẽ được báo cài lại thay vì báo lỗi chung chung.
 - **Kết quả**: ghi vào chính dòng lệnh (`xong` kèm số chuyến thêm mới, bỏ qua, cần sửa tay; hoặc `loi` kèm lý do). Điện thoại nhận ngay qua realtime.

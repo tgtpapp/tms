@@ -37,6 +37,8 @@ env:
   SUPABASE_CLI_VERSION: 3.2.0
 
 # Module unit/build chạy độc lập theo ma trận; shared DB/Edge/CI chỉ chạy khi diff chạm đúng ownership scope.
+# Khi một module FAIL, hủy các nhánh matrix song song còn lại để tập trung vòng lặp sửa lỗi;
+# các kết quả PASS hợp lệ được fingerprint/cache giữ lại ở lần chạy tiếp theo.
 jobs:
   changes:
     name: Xác định phạm vi thay đổi để chọn đường triển khai
@@ -145,7 +147,7 @@ jobs:
           if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'super-admin|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-e2e'; }; then admin=true; else admin=false; fi
           if [ "$unknown" = "true" ] || { printf '%s\n' "$apps" | grep -qxE 'tms-tenant|shared-database|shared-integration' || printf '%s\n' "$scopes" | grep -qxE 'shared-core|shared-database|shared-edge|shared-e2e'; }; then tenant=true; else tenant=false; fi
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
-          if grep -qE '^(extension/vexere-tab-reader/|web/src/components/Vexere(Seat|Ticket)Sync\.tsx$|web/src/lib/vexere(Sync|Tickets)\.ts$|web/tests/unit/vexere.*\.test\.(ts|js|mjs)$|web/e2e/vexere-.*\.spec\.ts$|supabase/tests/database/.*vexere.*\.test\.sql$)' /tmp/changed-files.txt; then vexere=true; else vexere=false; fi
+          if grep -qE '^(extension/vexere-tab-reader/|web/src/lib/tabImport\.ts$|web/tests/unit/tabImport\.test\.ts$|web/src/components/Vexere(Seat|Ticket)Sync\.tsx$|web/src/lib/vexere(Sync|Tickets)\.ts$|web/tests/unit/vexere.*\.test\.(ts|js|mjs)$|web/e2e/vexere-.*\.spec\.ts$|supabase/tests/database/.*vexere.*\.test\.sql$)' /tmp/changed-files.txt; then vexere=true; else vexere=false; fi
           echo "vexere=$vexere" >> "$GITHUB_OUTPUT"
           modules="$(jq -c '.modules' /tmp/module-scope.json)"
           scopes="$(jq -r '.scopes[]' /tmp/module-scope.json)"
@@ -199,7 +201,9 @@ jobs:
     needs: [changes, scope-validation]
     if: needs.changes.outputs.tenant_modules != '[]'
     strategy:
-      fail-fast: false
+      fail-fast: true
+      # Chạy tuần tự: module đầu tiên FAIL thì không khởi chạy module kế tiếp.
+      max-parallel: 1
       matrix:
         module: ${{ fromJSON(needs.changes.outputs.tenant_modules) }}
     runs-on: ubuntu-latest
@@ -255,10 +259,12 @@ jobs:
 
   admin-module-tests:
     name: Kiểm thử Super Admin ${{ matrix.module }}
-    needs: [changes, scope-validation]
-    if: needs.changes.outputs.admin_modules != '[]'
+    needs: [changes, scope-validation, tenant-module-tests]
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-module-tests.result != 'failure' && needs.tenant-module-tests.result != 'cancelled' && needs.changes.outputs.admin_modules != '[]'
     strategy:
-      fail-fast: false
+      fail-fast: true
+      # Chạy tuần tự: module đầu tiên FAIL thì không khởi chạy module kế tiếp.
+      max-parallel: 1
       matrix:
         module: ${{ fromJSON(needs.changes.outputs.admin_modules) }}
     runs-on: ubuntu-latest
@@ -313,8 +319,8 @@ jobs:
           key: module-unit-${{ matrix.module }}-${{ steps.fingerprint.outputs.hash }}
   tenant-build:
     name: Build riêng TMS tenant app
-    needs: [changes, scope-validation]
-    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
+    needs: [changes, scope-validation, tenant-module-tests, admin-module-tests]
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-module-tests.result != 'failure' && needs.tenant-module-tests.result != 'cancelled' && needs.admin-module-tests.result != 'failure' && needs.admin-module-tests.result != 'cancelled' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -322,14 +328,24 @@ jobs:
         uses: ./.github/actions/tms-node-setup
         with:
           install: 'true'
+      - name: Tính fingerprint build tenant
+        id: tenant-build-fingerprint
+        run: node .github/scripts/ci-stage-fingerprint.mjs tenant-build >> "$GITHUB_OUTPUT"
+      - name: Khôi phục artifact build tenant đã PASS
+        id: tenant-build-cache
+        uses: actions/cache@v4
+        with:
+          path: web/dist
+          key: ci-pass-tenant-build-${{ steps.tenant-build-fingerprint.outputs.hash }}
       - name: Build tenant app, không build Super Admin
+        if: steps.tenant-build-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: npx vite build
 
   vexere-extension-build:
-    name: Build + test Vexere extension (độc lập tenant-build)
-    needs: [changes, scope-validation]
-    if: needs.changes.outputs.vexere == 'true'
+    name: Build + test Vexere extension (sau các build/module gate)
+    needs: [changes, scope-validation, admin-build]
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.admin-build.result != 'failure' && needs.admin-build.result != 'cancelled' && needs.changes.outputs.vexere == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -337,17 +353,51 @@ jobs:
         uses: ./.github/actions/tms-node-setup
         with:
           install: 'true'
+      - name: Tính fingerprint regression Vexere
+        id: vexere-fingerprint
+        run: node .github/scripts/ci-stage-fingerprint.mjs vexere-regression >> "$GITHUB_OUTPUT"
+      - name: Khôi phục artifact và dấu PASS Vexere
+        id: vexere-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            extension/vexere-tab-reader/lib/tabImport.js
+            web/public/tms-doc-lich-tab.zip
+            ${{ runner.temp }}/vexere-regression.pass
+          key: ci-pass-vexere-${{ steps.vexere-fingerprint.outputs.hash }}
       # Bundle và ZIP là artifact sinh từ source. Build/test chúng trước khi preview;
       # không bắt buộc commit bản nhị phân/JS sinh sẵn vì CI/Pages đều build lại từ source.
       - name: Sinh bundle và ZIP chính thức từ source
+        if: steps.vexere-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: |
           npm run build:ext
           npm run build:zip
           unzip -t public/tms-doc-lich-tab.zip
       - name: Chạy regression extension trên bundle vừa sinh
+        if: steps.vexere-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: npm run test:extension:vexere
+      - name: Cài Chromium cho E2E DOM Vexere
+        if: steps.vexere-cache.outputs.cache-hit != 'true'
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: Chạy E2E DOM Vexere trên Chromium thật
+        if: steps.vexere-cache.outputs.cache-hit != 'true'
+        working-directory: web
+        run: npm run test:e2e:vexere
+      - name: Ghi dấu PASS regression Vexere
+        if: success() && steps.vexere-cache.outputs.cache-hit != 'true'
+        run: touch "$RUNNER_TEMP/vexere-regression.pass"
+      - name: Lưu PASS regression Vexere
+        if: success() && steps.vexere-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            extension/vexere-tab-reader/lib/tabImport.js
+            web/public/tms-doc-lich-tab.zip
+            ${{ runner.temp }}/vexere-regression.pass
+          key: ci-pass-vexere-${{ steps.vexere-fingerprint.outputs.hash }}
       - name: Lưu bundle và ZIP đã sinh để kiểm tra/phát hành
         uses: actions/upload-artifact@v4
         with:
@@ -360,8 +410,8 @@ jobs:
 
   admin-build:
     name: Build riêng Super Admin app
-    needs: [changes, scope-validation]
-    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.admin == 'true'
+    needs: [changes, scope-validation, tenant-build, tenant-module-tests, admin-module-tests]
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-build.result != 'failure' && needs.tenant-build.result != 'cancelled' && needs.tenant-module-tests.result != 'failure' && needs.tenant-module-tests.result != 'cancelled' && needs.admin-module-tests.result != 'failure' && needs.admin-module-tests.result != 'cancelled' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -369,7 +419,17 @@ jobs:
         uses: ./.github/actions/tms-node-setup
         with:
           install: 'true'
+      - name: Tính fingerprint build Super Admin
+        id: admin-build-fingerprint
+        run: node .github/scripts/ci-stage-fingerprint.mjs admin-build >> "$GITHUB_OUTPUT"
+      - name: Khôi phục artifact build Super Admin đã PASS
+        id: admin-build-cache
+        uses: actions/cache@v4
+        with:
+          path: web/dist-admin
+          key: ci-pass-admin-build-${{ steps.admin-build-fingerprint.outputs.hash }}
       - name: Build Super Admin, không build TMS tenant
+        if: steps.admin-build-cache.outputs.cache-hit != 'true'
         working-directory: web
         env:
           VITE_APP_NAME: TMS AI · Preview
@@ -388,8 +448,8 @@ jobs:
 
   admin-e2e:
     name: E2E riêng Super Admin (không khởi động TMS tenant)
-    needs: [changes, scope-validation, admin-build]
-    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.admin == 'true'
+    needs: [changes, scope-validation, admin-build, test]
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.admin-build.result != 'failure' && needs.admin-build.result != 'cancelled' && needs.test.result != 'failure' && needs.test.result != 'cancelled' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-')))) && needs.changes.outputs.admin == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -405,9 +465,28 @@ jobs:
           path: web/dist-admin
       - name: Chuẩn bị entrypoint tĩnh cho Super Admin
         run: cp web/dist-admin/admin.html web/dist-admin/index.html
+      - name: Tính fingerprint E2E Super Admin
+        id: admin-e2e-fingerprint
+        run: node .github/scripts/ci-stage-fingerprint.mjs admin-e2e >> "$GITHUB_OUTPUT"
+      - name: Khôi phục dấu PASS E2E Super Admin
+        id: admin-e2e-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/admin-e2e.pass
+          key: ci-pass-admin-e2e-${{ steps.admin-e2e-fingerprint.outputs.hash }}
       - name: Chạy Super Admin smoke E2E độc lập
+        if: steps.admin-e2e-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: npx playwright test --config=playwright.admin.config.ts
+      - name: Ghi dấu PASS E2E Super Admin
+        if: success() && steps.admin-e2e-cache.outputs.cache-hit != 'true'
+        run: touch "$RUNNER_TEMP/admin-e2e.pass"
+      - name: Lưu PASS E2E Super Admin
+        if: success() && steps.admin-e2e-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/admin-e2e.pass
+          key: ci-pass-admin-e2e-${{ steps.admin-e2e-fingerprint.outputs.hash }}
   tenant-ci-gate:
     name: Cổng nghiệm thu riêng TMS tenant
     needs: [changes, scope-validation, test, tenant-module-tests, tenant-build]
@@ -575,7 +654,7 @@ jobs:
 
   ci-gate:
     name: Cổng nghiệm thu CI tổng hợp
-    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-build, admin-build, admin-e2e, tenant-ci-gate, admin-ci-gate, shared-core-gate, shared-database-gate, shared-integration-gate, shared-ci-gate, shared-gates-gate]
+    needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-build, admin-build, vexere-extension-build, admin-e2e, tenant-ci-gate, admin-ci-gate, shared-core-gate, shared-database-gate, shared-integration-gate, shared-ci-gate, shared-gates-gate]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -590,6 +669,7 @@ jobs:
           TENANT_BUILD_RESULT: ${{ needs.tenant-build.result }}
           ADMIN_BUILD_RESULT: ${{ needs.admin-build.result }}
           ADMIN_E2E_RESULT: ${{ needs.admin-e2e.result }}
+          VEXERE_RESULT: ${{ needs.vexere-extension-build.result }}
           TEST_RESULT: ${{ needs.test.result }}
           TENANT_GATE_RESULT: ${{ needs.tenant-ci-gate.result }}
           ADMIN_GATE_RESULT: ${{ needs.admin-ci-gate.result }}
@@ -604,6 +684,7 @@ jobs:
           UNKNOWN: ${{ needs.changes.outputs.unknown }}
           TENANT: ${{ needs.changes.outputs.tenant }}
           ADMIN: ${{ needs.changes.outputs.admin }}
+          VEXERE: ${{ needs.changes.outputs.vexere }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           [ "$CHANGES_RESULT" = success ] || fail "Không xác định được phạm vi thay đổi."
@@ -625,6 +706,9 @@ jobs:
             [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $ADMIN_BUILD_RESULT"
             [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
           fi
+          if [ "$VEXERE" = true ]; then
+            [ "$VEXERE_RESULT" = success ] || fail "Vexere extension build/unit/Chromium E2E không PASS: $VEXERE_RESULT"
+          fi
           [ "$TENANT_GATE_RESULT" = success ] || [ "$TENANT_GATE_RESULT" = skipped ] || fail "Tenant app gate thất bại: $TENANT_GATE_RESULT"
           [ "$ADMIN_GATE_RESULT" = success ] || [ "$ADMIN_GATE_RESULT" = skipped ] || fail "Admin app gate thất bại: $ADMIN_GATE_RESULT"
           [ "$SHARED_GATES_RESULT" = success ] || [ "$SHARED_GATES_RESULT" = skipped ] || fail "Shared gates thất bại: $SHARED_GATES_RESULT"
@@ -637,8 +721,8 @@ jobs:
 
   test:
     name: Shared dependency regression (shared scopes only)
-    needs: [changes, scope-validation]
-    if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'
+    needs: [changes, scope-validation, tenant-build, admin-build, vexere-extension-build]
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-build.result != 'failure' && needs.tenant-build.result != 'cancelled' && needs.admin-build.result != 'failure' && needs.admin-build.result != 'cancelled' && needs.vexere-extension-build.result != 'failure' && needs.vexere-extension-build.result != 'cancelled' && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true')
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
@@ -712,26 +796,6 @@ jobs:
         uses: ./.github/actions/tms-node-setup
         with:
           install: 'true'
-      - name: Build bundle, ZIP và test extension khi M03/M10 thay đổi
-        if: needs.changes.outputs.vexere == 'true'
-        working-directory: web
-        run: |
-          # Generate extension artifacts from the current source before checking and testing them.
-          # This keeps the downloadable ZIP and extension bundle aligned with the code in this PR.
-          npm run build:ext
-          npm run build:zip
-          npm run build:ext -- --check
-          npm run build:zip -- --check
-          npm run test:extension:vexere
-      - name: Upload Vexere extension build outputs
-        if: needs.changes.outputs.vexere == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: vexere-extension-generated
-          path: |
-            extension/vexere-tab-reader/lib/tabImport.js
-            web/public/tms-doc-lich-tab.zip
-          if-no-files-found: error
       - name: Kiểm tra lỗ hổng bảo mật đã biết của thư viện (mức nghiêm trọng)
         if: needs.changes.outputs.tenant == 'true' || needs.changes.outputs.admin == 'true' || needs.changes.outputs.shared_ci == 'true'
         working-directory: web
@@ -740,8 +804,19 @@ jobs:
         if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true'
         working-directory: web
         run: npm run typecheck && npx vite build --mode ci
+      - name: Tính fingerprint unit test Shared Core
+        id: shared-core-fingerprint
+        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true'
+        run: node .github/scripts/ci-stage-fingerprint.mjs shared-core >> "$GITHUB_OUTPUT"
+      - name: Khôi phục dấu PASS Shared Core
+        id: shared-core-cache
+        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/shared-core.pass
+          key: ci-pass-shared-core-${{ steps.shared-core-fingerprint.outputs.hash }}
       - name: Unit tests toàn bộ cho Shared Core / Shared CI
-        if: needs.changes.outputs.shared_core == 'true'
+        if: needs.changes.outputs.shared_core == 'true' && steps.shared-core-cache.outputs.cache-hit != 'true'
         working-directory: web
         run: npm run test:unit
       - uses: supabase/setup-cli@v1
@@ -773,8 +848,17 @@ jobs:
         if: steps.chg.outputs.functions == 'true' || needs.changes.outputs.shared_core == 'true'
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
       - name: Kiểm thử Deno toàn bộ cho Shared Core / Shared CI
-        if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true'
+        if: (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true') && steps.shared-core-cache.outputs.cache-hit != 'true'
         run: deno test supabase/tests/unit/
+      - name: Ghi dấu PASS Shared Core
+        if: success() && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true') && steps.shared-core-cache.outputs.cache-hit != 'true'
+        run: touch "$RUNNER_TEMP/shared-core.pass"
+      - name: Lưu PASS Shared Core
+        if: success() && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true') && steps.shared-core-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/shared-core.pass
+          key: ci-pass-shared-core-${{ steps.shared-core-fingerprint.outputs.hash }}
       - name: Cấu hình Supabase riêng cho CI (một nguồn duy nhất)
         if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         # Thay cho `sed` rải rác trong từng workflow: sinh cấu hình từ cùng một quy tắc
@@ -798,6 +882,17 @@ jobs:
         run: |
           node .github/scripts/test-env/cli.mjs health --expect-stack \
             --require supabase-api,supabase-db --api-port 54321 --db-port 55432
+      - name: Tính fingerprint regression database
+        id: db-test-fingerprint
+        if: steps.chg.outputs.db == 'true'
+        run: node .github/scripts/ci-stage-fingerprint.mjs shared-database >> "$GITHUB_OUTPUT"
+      - name: Khôi phục dấu PASS pgTAP + race test
+        id: db-test-cache
+        if: steps.chg.outputs.db == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/shared-database.pass
+          key: ci-pass-shared-database-${{ steps.db-test-fingerprint.outputs.hash }}
       - name: In lỗi khởi động Supabase ra chú thích
         if: failure()
         run: |
@@ -814,7 +909,7 @@ jobs:
           psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 \
             -f .github/scripts/test-env/sql/ci-bootstrap-allowlist.sql
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
-        if: steps.chg.outputs.db == 'true'
+        if: steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
         # Lỗi thì đưa đúng các dòng "not ok" ra chú thích của lần chạy (xem nhanh, không phải tải cả log)
         run: |
           set +e
@@ -830,8 +925,17 @@ jobs:
           fi
           exit "$code"
       - name: Kiểm thử race auto-apply và phiếu gửi bằng hai phiên PostgreSQL
-        if: steps.chg.outputs.db == 'true'
+        if: steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
         run: bash supabase/tests/integration/vexere-auto-apply-concurrency.sh
+      - name: Ghi dấu PASS database sau pgTAP và race test
+        if: success() && steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
+        run: touch "$RUNNER_TEMP/shared-database.pass"
+      - name: Lưu PASS database
+        if: success() && steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/shared-database.pass
+          key: ci-pass-shared-database-${{ steps.db-test-fingerprint.outputs.hash }}
       - name: Mô phỏng project thật (không tự cấp quyền service_role)
         if: needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         run: |
@@ -908,16 +1012,42 @@ jobs:
           # Chỉ build TMS tenant tại job này; Super Admin có build + E2E độc lập.
           npm run typecheck
           npx vite build --mode ci
-      - name: Chạy kiểm thử giao diện theo spec module
+      - name: Tính fingerprint E2E TMS tenant
+        id: tenant-e2e-fingerprint
         if: needs.changes.outputs.e2e == 'true'
+        run: node .github/scripts/ci-stage-fingerprint.mjs tenant-e2e >> "$GITHUB_OUTPUT"
+      - name: Khôi phục dấu PASS E2E TMS tenant
+        id: tenant-e2e-cache
+        if: needs.changes.outputs.e2e == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/tenant-e2e.pass
+          key: ci-pass-tenant-e2e-${{ steps.tenant-e2e-fingerprint.outputs.hash }}
+      - name: Chạy kiểm thử giao diện theo spec module
+        id: tenant-e2e-specs
+        if: needs.changes.outputs.e2e == 'true' && steps.tenant-e2e-cache.outputs.cache-hit != 'true'
         working-directory: web
         env:
           TMS_TEST_DB: postgresql://postgres:postgres@127.0.0.1:55432/postgres
         run: |
           specs="$(node ../.github/scripts/list-module-e2e.mjs '${{ needs.changes.outputs.modules }}')"
-          if [ -z "$specs" ]; then echo "Không có Playwright spec cho module đã chọn."; exit 0; fi
-          printf '%s\n' "$specs"
+          if [ -z "$specs" ]; then
+            echo "::notice::Không có Playwright spec cho module đã chọn; ghi nhận N/A, không tạo dấu PASS/cache."
+            echo "selected=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "selected=true" >> "$GITHUB_OUTPUT"
+          printf '%s\\n' "$specs"
           npx playwright test $specs
+      - name: Ghi dấu PASS E2E TMS tenant
+        if: success() && needs.changes.outputs.e2e == 'true' && steps.tenant-e2e-cache.outputs.cache-hit != 'true' && steps.tenant-e2e-specs.outputs.selected == 'true'
+        run: touch "$RUNNER_TEMP/tenant-e2e.pass"
+      - name: Lưu PASS E2E TMS tenant
+        if: success() && needs.changes.outputs.e2e == 'true' && steps.tenant-e2e-cache.outputs.cache-hit != 'true' && steps.tenant-e2e-specs.outputs.selected == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/tenant-e2e.pass
+          key: ci-pass-tenant-e2e-${{ steps.tenant-e2e-fingerprint.outputs.hash }}
       - name: Tóm tắt lỗi kiểm thử giao diện (call-site, bước cuối, ảnh cuối)
         if: failure() && hashFiles('web/test-results/ket-qua.json') != ''
         working-directory: web

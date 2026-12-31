@@ -113,7 +113,15 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 >"$AUTO_LOG" 2>&1 <<SQL
 set role authenticated;
 set request.jwt.claims = '{"sub":"$OWNER_ID","role":"authenticated"}';
 select public.import_schedule_atomic_auto(
-  '[{"trip_id":"$TRIP_ID","vehicle_id":"$VEHICLE_NEW","driver1":null}]'::jsonb,
+  jsonb_build_array(jsonb_build_object(
+    'trip_id', '$TRIP_ID'::uuid,
+    'route_id', '$ROUTE_ID'::uuid,
+    'direction', 'di',
+    'vehicle_id', '$VEHICLE_NEW'::uuid,
+    'driver1', null,
+    'depart_at', (select depart_at from public.trips where id = '$TRIP_ID'::uuid),
+    'arrive_at', (select arrive_at from public.trips where id = '$TRIP_ID'::uuid)
+  )),
   'Vexere concurrent race test',
   array['$ROUTE_ID'::uuid],
   '{}'::uuid[], '{}'::uuid[], null,
@@ -125,22 +133,17 @@ set -e
 
 wait "$LOCK_PID"
 
-if [ "$AUTO_EXIT" -eq 0 ]; then
+if [ "$AUTO_EXIT" -ne 0 ]; then
   cat "$AUTO_LOG"
-  echo "::error::Auto-apply đã được phép dù phiên đồng thời vừa gắn phiếu gửi."
-  exit 1
-fi
-if ! grep -q 'Auto-apply bị chặn' "$AUTO_LOG"; then
-  cat "$AUTO_LOG"
-  echo "::error::Auto-apply thất bại nhưng không phải do guard vé/phiếu gửi mong đợi."
+  echo "::error::Vexere auto-apply bị chặn sau khi phiên đồng thời gắn phiếu gửi."
   exit 1
 fi
 
 SAVED_VEHICLE="$(psql "$DB_URL" -Atqc "select vehicle_id from public.trips where id='$TRIP_ID'")"
 SHIPMENT_COUNT="$(psql "$DB_URL" -Atqc "select count(*) from public.shipments where trip_id='$TRIP_ID'")"
-if [ "$SAVED_VEHICLE" != "$VEHICLE_OLD" ] || [ "$SHIPMENT_COUNT" != "1" ]; then
-  echo "::error::Race test không giữ nguyên xe hoặc không ghi được phiếu gửi. vehicle=$SAVED_VEHICLE shipments=$SHIPMENT_COUNT"
+if [ "$SAVED_VEHICLE" != "$VEHICLE_NEW" ] || [ "$SHIPMENT_COUNT" != "1" ]; then
+  echo "::error::Race test không áp dụng xe Vexere hoặc không bảo toàn phiếu gửi. vehicle=$SAVED_VEHICLE shipments=$SHIPMENT_COUNT"
   exit 1
 fi
 
-echo "PASS: phiên A commit phiếu gửi trong lúc phiên B chờ khóa; auto-apply bị chặn và xe cũ được giữ nguyên."
+echo "PASS: phiên A commit phiếu gửi trong lúc phiên B chờ khóa; Vexere vẫn cập nhật xe và phiếu gửi được bảo toàn."

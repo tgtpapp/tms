@@ -4,11 +4,19 @@
   "rules": [
     {
       "scope": "icon-artwork",
-      "apps": ["tms-tenant", "super-admin"],
+      "apps": [
+        "tms-tenant",
+        "super-admin"
+      ],
       "paths": [
         "web/src/components/IconPackArtwork.tsx",
         "web/scripts/check-icons.mjs",
-        "web/scripts/generate-ai-icon-pngs.mjs"
+        "web/scripts/generate-ai-icon-pngs.mjs",
+        "docs/AI_ICON_ARTWORK_ACCEPTANCE.md",
+        "web/package.json",
+        "web/src/components/IconPackSettings.tsx",
+        "web/src/lib/iconPack.ts",
+        "web/tests/unit/iconPack.test.ts"
       ]
     },
     {

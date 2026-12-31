@@ -96,5 +96,5 @@ const manifest = {
 if (count !== manifest.expectedCount || manifest.assets.length !== 50) {
   throw new Error(`Expected exactly 50 standalone PNGs; generated ${count}`);
 }
-writeFileSync(join(ROOT, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\\n');
+writeFileSync(join(ROOT, 'manifest.json'), JSON.stringify(manifest, null, 2));
 console.log(`Generated ${count} independent 1024x1024 RGBA PNG icons and manifest in ${ROOT}`);

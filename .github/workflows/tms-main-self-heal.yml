@@ -115,6 +115,7 @@ jobs:
           for pattern, replacement in [
               (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+', r'\1[REDACTED]'),
               (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]'),
+              (r'oc_sk_[A-Za-z0-9_-]{16,}', '[REDACTED_OPENCODE_KEY]'),
               (r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]'),
               (r'sb_secret_[A-Za-z0-9_-]{10,}', '[REDACTED_SUPABASE_SECRET]'),
               (r'AIza[0-9A-Za-z_-]{30,}', '[REDACTED_GEMINI_KEY]'),
@@ -209,6 +210,7 @@ jobs:
           patterns = [
               (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+', r'\1[REDACTED]'),
               (r'(?i)((?:api[_-]?key|token|password|secret)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]'),
+              (r'oc_sk_[A-Za-z0-9_-]{16,}', '[REDACTED_OPENCODE_KEY]'),
               (r'gh[pousr]_[A-Za-z0-9_]{20,}', '[REDACTED_GITHUB_TOKEN]'),
               (r'sb_secret_[A-Za-z0-9_-]{10,}', '[REDACTED_SUPABASE_SECRET]'),
               (r'AIza[0-9A-Za-z_-]{30,}', '[REDACTED_GEMINI_KEY]'),

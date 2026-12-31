@@ -280,6 +280,50 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
         with unittest.mock.patch.object(MODULE.subprocess, "run", side_effect=results):
             self.assertTrue(MODULE.workspace_has_changes())
 
+    def test_timeout_falls_through_to_next_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            calls, processes = [], [Mock(), Mock()]
+            processes[0].communicate.side_effect = MODULE.subprocess.TimeoutExpired("opencode", 40)
+            processes[1].returncode = 0
+            processes[1].communicate.return_value = ("patch created", None)
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                return processes[len(calls) - 1]
+
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+                with unittest.mock.patch.object(
+                    MODULE, "_workspace_fingerprint", side_effect=["base", "base", "new"]
+                ):
+                    with unittest.mock.patch.object(MODULE, "_terminate_process_group"):
+                        with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
+                            self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+            self.assertEqual(len(calls), 2)
+            self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
+
+    def test_no_route_falls_through_to_next_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            calls, processes = [], [Mock(), Mock()]
+            processes[0].returncode = 1
+            processes[0].communicate.return_value = ("provider.no-route", None)
+            processes[1].returncode = 0
+            processes[1].communicate.return_value = ("patch created", None)
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                return processes[len(calls) - 1]
+
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-key"}):
+                with unittest.mock.patch.object(
+                    MODULE, "_workspace_fingerprint", side_effect=["base", "base", "new"]
+                ):
+                    with unittest.mock.patch.object(MODULE, "workspace_has_changes", return_value=True):
+                        self.assertEqual(MODULE.run_rotation(task, popen=fake_popen), 0)
+            self.assertEqual(len(calls), 2)
+            self.assertIn(MODULE.FREE_MODEL_PRIORITY[1], calls[1])
+
     def test_rejects_empty_task_and_too_short_timeout(self):
         with tempfile.TemporaryDirectory() as directory:
             task = Path(directory) / "task.md"

@@ -92,33 +92,75 @@ if (missingAiKeys.length || missingAiShapes.length || legacyRendered.length || m
   if (legacyRendered.length) console.error('Legacy rendered font icons remain:', legacyRendered.join(', '));
   process.exit(1);
 }
-// Verify all 50 standalone 1024px RGBA PNG masters are generated before app build.
+// Verify the exact 5 x 10 standalone artwork set, transparent alpha, PNG integrity,
+// manifest hashes, and absence of duplicate artwork bytes.
+import { createHash } from 'node:crypto';
 const coreGlyphs = ['home','ticket','bus','chart','settings'];
 const pngPacks = ['ai-outline','ai-solid','ai-3d-realistic','ai-glassy-pastel','ai-chrome-3d','ai-holographic','ai-liquid-glass','ai-sculpted-ceramic','ai-iridescent-titanium','ai-soft-clay-3d'];
-const missingPngs = [];
-const invalidPngs = [];
-for (const pack of pngPacks) for (const glyph of coreGlyphs) {
-  const path = join('public/assets/ai-icon-packs', pack, `${glyph}.png`);
+const root = 'public/assets/ai-icon-packs';
+const manifestPath = join(root, 'manifest.json');
+const errors = [];
+let manifest;
+try { manifest = JSON.parse(readFileSync(manifestPath, 'utf8')); }
+catch (error) { errors.push(`Manifest missing or invalid JSON: ${error.message}`); }
+if (manifest) {
+  if (manifest.schemaVersion !== 1 || manifest.format !== 'PNG' || manifest.colorType !== 'RGBA' ||
+      manifest.width !== 1024 || manifest.height !== 1024 || manifest.background !== 'transparent') {
+    errors.push('Manifest metadata must declare PNG RGBA 1024x1024 with transparent background.');
+  }
+  if (manifest.expectedCount !== 50 || manifest.assets?.length !== 50) errors.push('Manifest must contain exactly 50 assets.');
+  if (JSON.stringify(manifest.packs) !== JSON.stringify(pngPacks)) errors.push('Manifest pack order/list does not match the required 10 styles.');
+  if (JSON.stringify(manifest.glyphs) !== JSON.stringify(coreGlyphs)) errors.push('Manifest glyph order/list does not match the 5 core icons.');
+  if (!String(manifest.artworkSource || '').includes('no sprite-sheet crops')) errors.push('Manifest must attest geometry-based artwork, not sprite-sheet crops.');
+}
+const expectedPaths = new Set(pngPacks.flatMap(pack => coreGlyphs.map(glyph => `${root}/${pack}/${glyph}.png`)));
+const manifestByPath = new Map((manifest?.assets ?? []).map(asset => [`public/${asset.path}`, asset]));
+if (manifestByPath.size !== 50) errors.push('Manifest contains duplicate or missing asset paths.');
+const digestOwners = new Map();
+for (const path of expectedPaths) {
   try {
     const bytes = readFileSync(path);
+    const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
     if (bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
-        bytes.readUInt32BE(16) !== 1024 || bytes.readUInt32BE(20) !== 1024 ||
-        bytes[25] !== 6 || bytes.length < 1024) { invalidPngs.push(path); continue; }
-    // The generator writes filter-0 RGBA rows; inspect alpha rather than trusting the IHDR alone.
-    const raw = inflateSync(bytes.subarray(41, bytes.length - 16));
-    const rowBytes = 1 + 1024 * 4;
-    let hasVisiblePixel = false;
-    for (let y = 0; y < 1024 && !hasVisiblePixel; y++) {
-      const row = y * rowBytes;
-      if (raw[row] !== 0) { invalidPngs.push(path); break; }
-      for (let x = 0; x < 1024; x++) if (raw[row + 1 + x * 4 + 3] !== 0) { hasVisiblePixel = true; break; }
+        width !== 1024 || height !== 1024 || bytes[25] !== 6) {
+      errors.push(`Invalid PNG signature/dimensions/RGBA color type: ${path}`); continue;
     }
-    if (!hasVisiblePixel || raw[4] !== 0 || raw[raw.length - 1] !== 0) invalidPngs.push(path);
-  } catch { missingPngs.push(path); }
+    let offset = 8, idat = [], hasIend = false;
+    while (offset + 12 <= bytes.length) {
+      const length = bytes.readUInt32BE(offset);
+      const type = bytes.toString('ascii', offset + 4, offset + 8);
+      if (offset + 12 + length > bytes.length) { errors.push(`Truncated PNG chunk: ${path}`); break; }
+      if (type === 'IDAT') idat.push(bytes.subarray(offset + 8, offset + 8 + length));
+      if (type === 'IEND') { hasIend = true; break; }
+      offset += 12 + length;
+    }
+    if (!hasIend || !idat.length) { errors.push(`PNG missing IDAT/IEND: ${path}`); continue; }
+    const raw = inflateSync(Buffer.concat(idat));
+    const rowBytes = 1 + 1024 * 4;
+    if (raw.length !== rowBytes * 1024) { errors.push(`Unexpected decoded RGBA byte length: ${path}`); continue; }
+    let visible = 0, transparent = 0, edgeVisible = false;
+    for (let y = 0; y < 1024; y++) {
+      const row = y * rowBytes;
+      if (raw[row] !== 0) { errors.push(`Unsupported/corrupt PNG row filter: ${path}`); break; }
+      for (let x = 0; x < 1024; x++) {
+        const alpha = raw[row + 1 + x * 4 + 3];
+        if (alpha) visible++;
+        else transparent++;
+        if ((x === 0 || y === 0 || x === 1023 || y === 1023) && alpha) edgeVisible = true;
+      }
+    }
+    if (!visible || !transparent || edgeVisible) errors.push(`Artwork must contain visible pixels and genuine transparent background with clear outer edges: ${path}`);
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    if (digestOwners.has(sha256)) errors.push(`Duplicate PNG artwork: ${path} duplicates ${digestOwners.get(sha256)}`);
+    else digestOwners.set(sha256, path);
+    const entry = manifestByPath.get(path);
+    if (!entry || entry.sha256 !== sha256 || entry.bytes !== bytes.length ||
+        entry.width !== 1024 || entry.height !== 1024 || entry.colorType !== 'RGBA' ||
+        entry.alphaChannel !== true || entry.generatedFromGeometry !== true) {
+      errors.push(`Manifest integrity mismatch: ${path}`);
+    }
+  } catch (error) { errors.push(`Missing/unreadable/invalid PNG ${path}: ${error.message}`); }
 }
-if (missingPngs.length || invalidPngs.length) {
-  if (missingPngs.length) console.error('Standalone AI PNG assets missing:', missingPngs.join(', '));
-  if (invalidPngs.length) console.error('AI PNG assets must be 1024x1024 RGBA PNG:', invalidPngs.join(', '));
-  process.exit(1);
-}
-console.log(`Icons OK: ${mapped.size} Material Symbols mappings, ${aiMap.size} AI mappings, ${shapeKeys.size} artwork glyphs, ${menuIcons.size} navigation icons, ${appIconNames.size} app-wide AppIcon usages, ${used.size} legacy aliases.`);
+if (manifest) for (const path of manifestByPath.keys()) if (!expectedPaths.has(path)) errors.push(`Unexpected manifest asset: ${path}`);
+if (errors.length) { console.error('AI artwork acceptance FAILED:\\n' + errors.map(e => ` - ${e}`).join('\\n')); process.exit(1); }
+console.log(`AI artwork acceptance PASS: 50/50 standalone 1024x1024 RGBA PNGs, true transparent alpha, unique SHA-256, valid manifest integrity.`);

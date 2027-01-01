@@ -58,7 +58,7 @@ function run(command, args, cwd = root) {
 if (webTests.length) {
   run(process.execPath, ['--test', ...webTests.map((file) => file.slice('web/'.length))], path.join(root, 'web'));
 }
-if (denoTests.length) run('deno', ['test', ...denoTests]);
+if (denoTests.length) run('deno', ['test', ...(moduleId === 'SA05' ? ['--allow-read=supabase/functions/platform-self-heal/index.ts'] : []), ...denoTests]);
 if (moduleId === 'SA05') run('deno', ['check', 'supabase/functions/platform-self-heal/scan-local.ts']);
 if (moduleId === 'SA05') run('python3', ['.github/tests/test_self_heal_taxonomy.py']);
 if (extensionTests.length) run(process.execPath, ['--experimental-default-type=module', '--test', ...extensionTests]);

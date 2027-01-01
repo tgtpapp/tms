@@ -705,11 +705,13 @@ jobs:
               [ "$TENANT_BUILD_RESULT" = success ] || fail "Tenant app build không PASS: $TENANT_BUILD_RESULT"
             fi
           fi
-          if [ "$ADMIN" = true ]; then
+          # Feature-branch push intentionally skips full app/E2E builds; require them
+          # only for PRs, manual acceptance, main and designated self-healing branches.
+          if [ "$ADMIN" = true ] && [ "$BUILD_REQUIRED" = true ]; then
             [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $ADMIN_BUILD_RESULT"
             [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
           fi
-          if [ "$VEXERE" = true ]; then
+          if [ "$VEXERE" = true ] && [ "$BUILD_REQUIRED" = true ]; then
             [ "$VEXERE_RESULT" = success ] || fail "Vexere extension build/unit/Chromium E2E không PASS: $VEXERE_RESULT"
           fi
           [ "$TENANT_GATE_RESULT" = success ] || [ "$TENANT_GATE_RESULT" = skipped ] || fail "Tenant app gate thất bại: $TENANT_GATE_RESULT"

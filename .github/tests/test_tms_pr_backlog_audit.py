@@ -51,8 +51,13 @@ class AuditTests(unittest.TestCase):
         self.assertIn("group: tms-ai-auto-repair-global", branch_worker)
         self.assertIn("group: tms-ai-auto-repair-global", pr_worker)
         self.assertNotIn("group: tms-self-heal-${{ inputs.source_branch }}", branch_worker)
-        self.assertIn("if (activeWorkerRuns.length > 0)", dispatcher)
+        self.assertIn('readActiveWorkflowRuns("tms-ai-auto-repair.yml")', dispatcher)
+        self.assertIn("activeWorkerRuns.length > 0 || activePrRepairRuns.length > 0", dispatcher)
         self.assertIn(".slice(0, Math.min(1, availableSlots))", dispatcher)
+        queue = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()
+        self.assertIn('branch_worker_count', queue)
+        self.assertIn('.github/workflows/tms-self-heal-worker.yml', queue)
+        self.assertIn('không dispatch worker PR để tránh thay thế lượt pending', queue)
 
     def test_pr_worker_scopes_opencode_token_to_single_step(self):
         root = Path(__file__).resolve().parents[2]

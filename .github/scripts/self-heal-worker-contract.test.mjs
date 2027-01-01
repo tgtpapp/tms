@@ -127,3 +127,14 @@ test('worker cấp đủ timeout cho cả hai model miễn phí và dừng sớm
   }
   assert.doesNotMatch(worker, /--model-timeout 60\\b/, 'không được để timeout 60 giây gây cắt lượt model quá sớm');
 });
+
+test("CI auto-repair OIDC accepts proactive workflow_dispatch only from its exact main workflow", () => {
+  const start = edge.indexOf("async function isTrustedCiAutoRepairWorker");
+  const end = edge.indexOf("\n}\n", start);
+  assert.ok(start >= 0 && end > start, "trusted CI auto-repair identity validator missing");
+  const block = edge.slice(start, end);
+  assert.match(block, /payload\.repository === REPO/);
+  assert.match(block, /payload\.ref === "refs\/heads\/main"/);
+  assert.match(block, /payload\.event_name === "workflow_run" \|\| payload\.event_name === "workflow_dispatch"/);
+  assert.match(block, /tgtpapp\/tms\/\.github\/workflows\/tms-ai-auto-repair\.yml@refs\/heads\/main/);
+});

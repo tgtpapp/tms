@@ -747,3 +747,10 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 - Có thể thể hiện tóc, mũ, đồng phục và phụ kiện theo đúng chức năng, nhưng không được để mũ/thiết bị che mất các đặc điểm chính của khuôn mặt.
 - Khuôn mặt phải được thể hiện theo phong cách 3D AI công nghệ cao, đồng bộ chất liệu, ánh sáng và bảng màu của Bộ 01; vẫn phải rõ nghĩa khi icon hiển thị ở kích thước nhỏ.
 - Quy tắc này áp dụng ngay từ prompt tạo ảnh và bước kiểm tra nghiệm thu. Artwork không có khuôn mặt đầy đủ không đạt (FAIL), phải tạo lại chỉ khi được Chủ đầu tư cho phép; artwork đã được Chủ đầu tư duyệt phải giữ nguyên, không tự ý chỉnh sửa hoặc thay thế.
+
+### Quy tắc icon tuyến đường và phương tiện
+
+- Icon thuộc nhóm **Tuyến** hoặc **Xe/Phương tiện** phải là hình tượng dùng chung, không chứa tên tuyến, điểm đầu–cuối, mã tuyến, tên nhà xe, tên thương hiệu hoặc chữ nhận diện riêng của bất kỳ đơn vị nào.
+- Lý do: TMS phục vụ nhiều nhà xe, nhiều tuyến và nhiều loại xe; artwork phải trung lập, tái sử dụng được cho mọi đơn vị và dữ liệu tuyến/phương tiện khác nhau.
+- Truyền tải ý nghĩa bằng hình ảnh trực quan (ví dụ: đường/lộ trình/điểm kết nối cho tuyến; hình xe cho phương tiện), không dùng chữ để thay cho hình tượng.
+- Quy tắc này áp dụng khi tạo prompt và nghiệm thu icon Bộ 01. Không tự ý sửa hoặc thay thế artwork đã được Chủ đầu tư duyệt nếu chưa có lệnh.

@@ -1,6 +1,6 @@
 // Preview 50 PNG độc lập cho 10 bộ icon AI; các artwork lõi không cắt từ sprite sheet.
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { ICON_ARTWORK_GALLERY, PACK, PreviewIcon } from './IconPackArtwork';
+import { PACK, PreviewIcon } from './IconPackArtwork';
 import { ICON_PACKS, ICON_PACK_CHANGED_EVENT, ICON_PACK_DEF, getIconPack, loadIconPackForAccount, saveIconPackForAccount, type IconPackChangeDetail, type IconPackId } from '../lib/iconPack';
 
 const ITEMS = [{id:'home',label:'Trang chủ'},{id:'ticket',label:'Vé'},{id:'bus',label:'Xe khách'},{id:'chart',label:'Thống kê'},{id:'settings',label:'Cài đặt'}];

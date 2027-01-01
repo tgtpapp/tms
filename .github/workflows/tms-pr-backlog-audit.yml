@@ -40,8 +40,7 @@ jobs:
             | jq '[.[] | .workflow_runs // []] | add // []' > "$RUNNER_TEMP/all-workflow-runs.json"
           jq '[.[] | select(.path == ".github/workflows/ci.yml" or .path == ".github/workflows/tms-ai-auto-repair.yml")]' \
             "$RUNNER_TEMP/all-workflow-runs.json" > "$RUNNER_TEMP/workflow-runs.json"
-          # # Collect GitHub's authoritative review decision and aggregate check state per open PR.
-
+          # Collect GitHub's authoritative review decision and aggregate check state per open PR.
           owner="${GITHUB_REPOSITORY%%/*}"
           repo="${GITHUB_REPOSITORY##*/}"
           printf '{}' > "$RUNNER_TEMP/merge-evidence.json"

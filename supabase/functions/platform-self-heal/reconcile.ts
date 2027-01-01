@@ -116,6 +116,21 @@ export type CronHealth = {
   last_error: string | null;
 };
 
+/** A failed database read is not a valid heartbeat observation. */
+export function evaluateCronHealthRead(
+  heartbeat: { last_tick_at: string | null; last_result: string | null; last_error: string | null } | null | undefined,
+  readError: unknown,
+  nowMs: number,
+): CronHealth {
+  if (readError || !heartbeat) {
+    return evaluateCronHealth(
+      { last_tick_at: null, last_result: null, last_error: null },
+      nowMs,
+    );
+  }
+  return evaluateCronHealth(heartbeat, nowMs);
+}
+
 export function evaluateCronHealth(
   heartbeat: { last_tick_at: string | null; last_result: string | null; last_error: string | null },
   nowMs: number,

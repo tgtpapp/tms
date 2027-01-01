@@ -158,6 +158,23 @@ select ok(app.has_platform_admin_permission('SA05.manage'), 'Secondary receives 
 select ok(app.has_platform_admin_permission('SA05.view'), 'Manage permission also grants view');
 select ok(not app.has_platform_admin_permission('SA02.view'), 'Secondary cannot read an unassigned module');
 select ok(app.has_any_platform_admin_permission(), 'A delegated account can write audit events for its assigned work');
+
+select throws_ok('select public.platform_wallet_ledger_list(10)', '42501', null,
+  'Secondary without SA11.view cannot read the platform wallet');
+select throws_ok('select public.platform_wallet_deposit_intent_create(10000,''sa11-view-001'')', '42501', null,
+  'Secondary without SA11.manage cannot create a wallet deposit intent');
+insert into public.platform_admin_permissions(user_id,permission_code,granted_by)
+values ('00000000-0000-4000-8000-0000000000a2','SA11.view','00000000-0000-4000-8000-0000000000a1');
+select lives_ok('select count(*) from public.platform_wallet_ledger_list(10)',
+  'SA11.view permits wallet ledger reads');
+select throws_ok('select public.platform_wallet_deposit_intent_create(10000,''sa11-view-002'')', '42501', null,
+  'SA11.view alone cannot create wallet deposit intents');
+insert into public.platform_admin_permissions(user_id,permission_code,granted_by)
+values ('00000000-0000-4000-8000-0000000000a2','SA11.manage','00000000-0000-4000-8000-0000000000a1');
+select ok(app.has_platform_admin_permission('SA11.view'),
+  'SA11.manage also grants the corresponding view capability');
+select lives_ok('select public.platform_wallet_deposit_intent_create(10000,''sa11-manage-001'')',
+  'SA11.manage permits wallet deposit intent creation');
 select throws_ok('select public.platform_admin_accounts_list()', '42501', null,
   'Secondary cannot list platform accounts');
 select throws_ok('select public.platform_admin_invite_create(''blocked@example.test'')', '42501', null,

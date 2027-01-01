@@ -2,7 +2,7 @@
 // Chạy: node --experimental-default-type=module test/reader.test.mjs
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { runInNewContext } from 'node:vm';
+import { createContext, runInContext } from 'node:vm';
 const { readTab, candidateTabs } = await import(new URL('../reader.js', import.meta.url));
 
 let reloads = 0;
@@ -91,11 +91,11 @@ assert.equal(waitCalls.length, 3, 'cả ba nhánh phân trang phải truyền de
 assert.doesNotMatch(readerSource, /if\\s*\\(window\\.__tmsTabRead\\)\\s*return\\s*;/,
   'content.js must not keep a stale reader alive after extension updates');
 const reinjectionWindow = {};
-const reinjectionContext = { window: reinjectionWindow };
-runInNewContext(readerSource, reinjectionContext);
+const reinjectionContext = createContext({ window: reinjectionWindow });
+runInContext(readerSource, reinjectionContext);
 const firstReader = reinjectionWindow.__tmsTabRead;
 assert.equal(typeof firstReader, 'function', 'first injection must install a reader');
-runInNewContext(readerSource, reinjectionContext);
+runInContext(readerSource, reinjectionContext);
 const secondReader = reinjectionWindow.__tmsTabRead;
 assert.equal(typeof secondReader, 'function', 'second injection must leave a reader installed');
 assert.notStrictEqual(secondReader, firstReader,

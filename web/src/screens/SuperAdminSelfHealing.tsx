@@ -34,6 +34,7 @@ export function SuperAdminSelfHealing() {
   const [workerActivityError,setWorkerActivityError] = useState<string|null>(null);
   const [workerActivityFetchedAt,setWorkerActivityFetchedAt] = useState<string|null>(null);
   const workerRefreshInFlight = useRef(false);
+  const workerDetailOffset = useRef(0);
   const statusRefreshInFlight = useRef(false);
   const statusRefreshAt = useRef(0);
   const statusRefreshCursor = useRef(0);
@@ -41,7 +42,7 @@ export function SuperAdminSelfHealing() {
     if(workerRefreshInFlight.current) return;
     workerRefreshInFlight.current = true;
     try {
-      const {data,error} = await supabase.functions.invoke('platform-self-heal',{body:{action:'worker_activity'}});
+      const {data,error} = await supabase.functions.invoke('platform-self-heal',{body:{action:'worker_activity',detail_offset:workerDetailOffset.current}});
       if(error || data?.error) {
         let detail = String(data?.error ?? error?.message ?? 'Không đọc được trạng thái worker.');
         if(error) {
@@ -56,6 +57,7 @@ export function SuperAdminSelfHealing() {
         return;
       }
       setWorkerActivity(Array.isArray(data?.workers) ? data.workers as GoldMinerWorker[] : []);
+      if(Number.isInteger(data?.next_detail_offset)) workerDetailOffset.current = Number(data.next_detail_offset);
       setWorkerActivityFetchedAt(typeof data?.fetched_at === 'string' ? data.fetched_at : new Date().toISOString());
       setWorkerActivityError(null);
     } finally {

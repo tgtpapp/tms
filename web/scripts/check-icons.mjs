@@ -42,6 +42,7 @@ if (missingMenu.length) { console.error('Navigation icon not mapped:', missingMe
 const aiBody = iconSource.match(/const AI_SHAPE[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? '';
 const aiMap = new Map([...aiBody.matchAll(/(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*'([^']+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
 const missingAiKeys = [...mapped].filter((name) => !aiMap.has(name));
+if (missingAiKeys.length) { console.error('Navigation icon has no AI artwork glyph mapping:', missingAiKeys.join(', ')); process.exit(1); }
 const artworkSource = readFileSync('src/components/IconPackArtwork.tsx', 'utf8');
 const coreGlyphs = ['home','calendar','location','steering','ticket','signature','shieldWarning','fuel','road','tools','chart','bus','route','badge','clipboard','timesheet','network','building','document','folder','camera','users','shieldCheck','settings','history','user','headset','play','qr'];
 const declaredCore = artworkSource.match(/CORE_ICON_GLYPHS\s*=\s*\[([^\]]+)\]/)?.[1] ?? '';

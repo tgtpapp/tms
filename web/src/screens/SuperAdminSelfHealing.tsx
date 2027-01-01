@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { rpc, supabase } from '../lib/supabase';
+import { fetchSelfHealRepairHistory, type SelfHealRepairHistory } from '../lib/selfHealRepairHistory';
 import type { GoldMinerWorker } from './GoldMinerWorkforce';
 import { SelfHealingModeShowcase } from './SelfHealingModeShowcase';
 import { formatPlatformError, platformStatusLabel } from '../lib/platformLocale';
@@ -17,7 +18,6 @@ type Settings = {
   repair_scope: 'source_ci'|'source_only'|'ci_only';
 };
 type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };
-type SelfHealRepairHistory = { id:number; source_run_id:string; requested_at:string; completed_at:string; mode:string; repair_items:Array<{worker_id?:number;title?:string;branch?:string;status?:string;conclusion?:string;workflow_url?:string;pull_request_url?:string;commit_sha?:string;issue_url?:string;task_id?:string;result_type?:string}> };
 type OpenCodeTask = { task_id:string; issue_number:number; issue_url:string; workflow_url?:string; status:string };
 const OPENCODE_STATUS_LABELS: Record<string,string> = { queued:'Đang chờ workflow', running:'Đang chạy', completed:'Hoàn tất (Draft PR đã tạo nếu có thay đổi)', failed:'Thất bại', blocked:'Bị dừng/hủy', unknown:'Chưa xác minh được run' };
 // 'unknown' vẫn poll: run vừa dispatch có thể chưa kịp hiện trong danh sách tra cứu (§31).
@@ -66,7 +66,7 @@ export function SuperAdminSelfHealing() {
     const [s,r,h] = await Promise.all([
       rpc<Settings>('platform_self_heal_settings_get'),
       rpc<Run[]>('platform_self_heal_runs_list'),
-      rpc<SelfHealRepairHistory[]>('platform_self_heal_repair_history_list',{p_limit:50,p_offset:0}),
+      fetchSelfHealRepairHistory(rpc,50,0),
     ]);
     setSettings({...DEFAULT,...s});
     setDatesText((s.selected_dates ?? []).join(', '));
@@ -83,7 +83,7 @@ export function SuperAdminSelfHealing() {
     // Terminal runs are compacted asynchronously by the one-minute DB cleanup job.
     // Refresh the durable repair history independently after a run leaves the live queue.
     const timer=window.setInterval(()=>{
-      void rpc<SelfHealRepairHistory[]>('platform_self_heal_repair_history_list',{p_limit:50,p_offset:0})
+      void fetchSelfHealRepairHistory(rpc,50,0)
         .then(rows=>setRepairHistory(rows??[]))
         .catch(()=>undefined);
     },30000);
@@ -536,7 +536,7 @@ export function SuperAdminSelfHealing() {
     <div style={panel}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
         <b>Lịch sử sửa chữa hoàn thành</b>
-        <button className="btn small" disabled={busy || stopBusy} onClick={()=>void rpc<SelfHealRepairHistory[]>('platform_self_heal_repair_history_list',{p_limit:50,p_offset:0}).then(rows=>setRepairHistory(rows??[])).catch(e=>setMessage(formatPlatformError(e)))}>Làm mới lịch sử</button>
+        <button className="btn small" disabled={busy || stopBusy} onClick={()=>void fetchSelfHealRepairHistory(rpc,50,0).then(rows=>setRepairHistory(rows??[])).catch(e=>setMessage(formatPlatformError(e)))}>Làm mới lịch sử</button>
       </div>
       {repairHistory.length===0
         ? <p className="small muted">Chưa có lần sửa code nào được xác minh hoàn thành.</p>

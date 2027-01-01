@@ -365,7 +365,9 @@
         "web/tests/unit/selfHealingScan.test.ts",
         "supabase/tests/unit/platform_self_heal_module_task.test.ts",
         "supabase/tests/unit/platform_self_heal_ai_scanner.test.ts",
-        "supabase/tests/database/103_sa05_transient_run_cleanup.test.sql"
+        "supabase/tests/database/103_sa05_transient_run_cleanup.test.sql",
+        "web/src/lib/selfHealRepairHistory.ts",
+        "web/tests/unit/selfHealRepairHistory.test.ts"
       ]
     },
     {

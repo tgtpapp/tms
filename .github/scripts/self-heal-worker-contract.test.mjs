@@ -14,6 +14,7 @@ const worker = fs.readFileSync(workerPath, 'utf8');
 const edge = fs.readFileSync(path.join(root, 'supabase/functions/platform-self-heal/index.ts'), 'utf8');
 const showcase = fs.readFileSync(path.join(root, 'web/src/screens/SelfHealingModeShowcase.tsx'), 'utf8');
 const screen = fs.readFileSync(path.join(root, 'web/src/screens/SuperAdminSelfHealing.tsx'), 'utf8');
+const historyHelper = fs.readFileSync(path.join(root, 'web/src/lib/selfHealRepairHistory.ts'), 'utf8');
 const retentionMigration = fs.readFileSync(path.join(root, 'supabase/migrations/20270128010000_sa05_transient_run_cleanup_and_repair_history.sql'), 'utf8');
 
 function stepBlock(stepName) {
@@ -198,6 +199,7 @@ test('SA05 stores only verified completed repairs and keeps execution logs trans
   assert.match(retentionMigration, /cron\.schedule\([\s\S]*?'\* \* \* \* \*'/);
   assert.match(retentionMigration, /delete from public\.audit_logs[\s\S]*?entity = 'platform_self_heal_run'[\s\S]*?action = 'request'/);
   assert.match(screen, /setRuns\(\(refreshed \?\? \[\]\)\.filter\(x=>\['queued','dispatching','running'\]\.includes\(x\.status\)\)\)/);
-  assert.match(screen, /platform_self_heal_repair_history_list/);
+  assert.match(historyHelper, /platform_self_heal_repair_history_list/);
+  assert.match(screen, /fetchSelfHealRepairHistory\(rpc,50,0\)/);
   assert.match(screen, /setRepairHistory\(h \?\? \[\]\)/);
 });

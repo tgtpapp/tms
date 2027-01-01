@@ -54,6 +54,7 @@ test("worker_activity hiển thị mọi workflow SA05 thay vì chỉ AI Auto Re
   assert.ok(block.includes("SA05_WORKFLOW_FILES.includes"), "telemetry phải lấy danh sách workflow SA05 chuẩn");
   assert.ok(block.includes("tms-self-heal-worker.yml"), "phải bao gồm worker được scheduler dispatch");
   assert.ok(block.includes('workflow: String(run.path'), "response phải nhận diện workflow thực tế");
+  assert.ok(block.includes('workflow: "multiple_sa05_workflows"'), "metadata tổng phải phản ánh nhiều workflow SA05");
   assert.ok(block.includes("Self-heal "), "phải nhận diện run-name của worker nhánh");
   assert.ok(!block.includes('if (run.path === ".github/workflows/tms-ai-auto-repair.yml") byId.set'),
     "không được lọc cứng chỉ AI Auto Repair");

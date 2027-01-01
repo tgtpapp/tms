@@ -56,7 +56,7 @@ if (/createElementNS|<svg|<path|<linearGradient|ICON_SHAPES|EXTRA_ICON_SHAPES/.t
 }
 // Verify the exact 5 x 10 standalone artwork set, transparent alpha, PNG integrity,
 // manifest hashes, and absence of duplicate artwork bytes.
-const coreGlyphs = ['home','ticket','bus','chart','settings'];
+
 const pngPacks = ["ai-3d-realistic","ai-glassy-pastel","ai-holographic","ai-liquid-glass","ai-solid","ai-outline","ai-soft-clay-3d","ai-sculpted-ceramic","ai-chrome-3d","ai-iridescent-titanium"];
 const root = 'public/assets/ai-icon-packs';
 const manifestPath = join(root, 'manifest.json');

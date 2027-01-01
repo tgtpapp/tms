@@ -309,14 +309,18 @@
       "scope": "SA01",
       "app": "super-admin",
       "paths": [
-        "web/src/screens/SuperAdminTenants.tsx"
+        "web/src/lib/tenantAiAllocation.ts",
+        "web/src/screens/SuperAdminTenants.tsx",
+        "web/tests/unit/superAdminTenants.test.ts"
       ]
     },
     {
       "scope": "SA02",
       "app": "super-admin",
       "paths": [
-        "web/src/screens/SuperAdminTenants.tsx"
+        "web/src/lib/tenantAiAllocation.ts",
+        "web/src/screens/SuperAdminTenants.tsx",
+        "web/tests/unit/superAdminTenants.test.ts"
       ]
     },
     {

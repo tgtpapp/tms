@@ -19,6 +19,7 @@ import {
   type TenantRow,
 } from '../lib/superAdmin';
 import { listTenantAiAllocations } from '../lib/superAdminAi';
+import { isTenantAiModelAllowed, resolveTenantAiAllocation } from '../lib/tenantAiAllocation';
 import { formatPlatformError, platformDateTimeInput, platformDateTimeToIso, platformScopeLabel, platformStatusLabel } from '../lib/platformLocale';
 import { Modal } from '../components/Modal';
 
@@ -137,10 +138,12 @@ export function SuperAdminTenants() {
     try {
       const rows = await listTenantAiAllocations();
       const row = rows.find((item) => item.tenant_id === t.id);
-      const allowed = row?.allowed_models ?? [];
-      setAiModels(allowed);
-      setAiAllocated(Boolean(row?.policy_enabled) && allowed.length > 0);
-      setAiForm((current) => ({ ...current, model: allowed.includes(current.model) ? current.model : (allowed[0] ?? '') }));
+      const allocation = resolveTenantAiAllocation(
+        Boolean(row?.policy_enabled), row?.allowed_models ?? [], t.gemini_model || '',
+      );
+      setAiModels(allocation.models);
+      setAiAllocated(allocation.allocated);
+      setAiForm((current) => ({ ...current, model: allocation.selectedModel }));
     } catch (e) {
       toast('error', formatPlatformError(e));
     } finally {
@@ -158,7 +161,7 @@ export function SuperAdminTenants() {
   async function saveGemini(e: FormEvent) {
     e.preventDefault();
     if (!aiTarget) return;
-    if (!aiForm.model.trim() || !aiModels.includes(aiForm.model)) {
+    if (!isTenantAiModelAllowed(aiForm.model, aiModels, aiModelsLoading)) {
       return toast('error', 'Chọn mô hình trong danh sách đã cấp cho nhà xe trước khi lưu khóa Gemini');
     }
     const apiKey = aiForm.apiKey.trim();

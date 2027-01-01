@@ -325,4 +325,71 @@ $$;
 revoke all on function public.svc_tenant_ai_runtime_config(uuid, text) from public, anon, authenticated;
 grant execute on function public.svc_tenant_ai_runtime_config(uuid, text) to service_role;
 
+-- Super Admin quota display includes active reservations, not only finalized calls.
+create or replace function public.platform_tenant_ai_policy_list()
+returns table (
+  tenant_id uuid,
+  code text,
+  name text,
+  tenant_status text,
+  policy_enabled boolean,
+  allowed_models text[],
+  allow_paid_models boolean,
+  allow_unverified_models boolean,
+  monthly_request_quota integer,
+  policy_updated_at timestamptz,
+  connected boolean,
+  active_model text,
+  month_requests bigint,
+  month_failures bigint,
+  quota_blocked boolean
+)
+language plpgsql stable security definer set search_path = ''
+as $
+begin
+  perform app.require_platform_admin();
+  return query
+  select t.id, t.code, t.name, t.status,
+         coalesce(p.enabled, false),
+         coalesce(p.allowed_models, array[]::text[]),
+         coalesce(p.allow_paid_models, false),
+         coalesce(p.allow_unverified_models, false),
+         p.monthly_request_quota,
+         p.updated_at,
+         exists (
+           select 1 from public.tenant_ai_connections c
+             join vault.decrypted_secrets s on s.id = c.secret_id
+            where c.tenant_id = t.id
+         ),
+         (select c.model from public.tenant_ai_connections c
+            join vault.decrypted_secrets s on s.id = c.secret_id
+           where c.tenant_id = t.id),
+         coalesce(u.requests, 0) + coalesce(r.reserved, 0),
+         coalesce(u.failures, 0),
+         case
+           when p.monthly_request_quota is null then false
+           else coalesce(u.requests, 0) + coalesce(r.reserved, 0) >= p.monthly_request_quota
+         end
+  from public.tenants t
+  left join public.tenant_gemini_model_policies p on p.tenant_id = t.id
+  left join lateral (
+    select sum(d.success_count + d.failure_count)::bigint as requests,
+           sum(d.failure_count)::bigint as failures
+      from public.tenant_ai_usage_daily d
+     where d.tenant_id = t.id
+       and d.usage_date >= date_trunc('month', (now() at time zone 'utc'))::date
+  ) u on true
+  left join lateral (
+    select coalesce(sum(r.reserved_units), 0)::bigint as reserved
+      from public.tenant_ai_usage_reservations r
+     where r.tenant_id = t.id
+       and r.usage_month = date_trunc('month', (now() at time zone 'utc'))::date
+       and r.status = 'reserved' and r.expires_at > now()
+  ) r on true
+  order by t.created_at, t.code;
+end;
+$;
+revoke all on function public.platform_tenant_ai_policy_list() from public, anon, authenticated;
+grant execute on function public.platform_tenant_ai_policy_list() to authenticated;
+
 commit;

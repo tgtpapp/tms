@@ -19,7 +19,7 @@ class AuditTests(unittest.TestCase):
         workflow = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()
         self.assertIn('github.event.workflow_run.event == \'pull_request\'', workflow)
         self.assertIn('github.event.workflow_run.event == \'workflow_dispatch\'', workflow)
-        self.assertIn('"head_sha": run.get("head_sha") == sha', workflow)
+        self.assertIn('"matching_sha": run.get("head_sha") == sha', workflow)
         self.assertIn('"matching_branch": run.get("head_branch") == branch', workflow)
         self.assertIn('base=main', workflow)
         self.assertIn('push origin "HEAD:refs/heads/$HEAD_BRANCH"', workflow)

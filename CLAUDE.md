@@ -709,3 +709,20 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 7. **Báo cáo gọn theo từng PR:** nêu PR/SHA, lỗi gốc đã sửa, kiểm tra bắt buộc và trạng thái. Dùng đúng một trong các trạng thái: IN_PROGRESS, BLOCKED hoặc READY_FOR_MERGE_AND_DEPLOY. Không dùng “xong” khi chỉ mới tạo commit hoặc còn kiểm tra chưa kết thúc.
 
 **Quy trình chuẩn:** PR #N đang hoạt động → rà soát sâu → sửa toàn bộ lỗi đã xác minh → test/CI đến khi rõ kết quả → xác minh đủ điều kiện merge & deploy → thông báo READY_FOR_MERGE_AND_DEPLOY → mới chuyển PR #N+1. Tuyệt đối không xử lý song song nhiều PR.
+
+## 23.9. AI TỰ ĐỘNG ĐIỀU PHỐI HÀNG ĐỢI PR END-TO-END
+
+**Chỉ thị của Chủ đầu tư: toàn bộ quy trình tại mục 23.8 do AI tự điều phối và thực hiện; không phụ thuộc người dùng phải nhắc “tiếp” hoặc thao tác thủ công giữa các PR.**
+
+1. **AI là bộ điều phối:** tự đọc danh sách PR đang mở, trạng thái Draft/ready, độ ưu tiên, quan hệ phụ thuộc, CI và phạm vi thay đổi; chọn đúng một PR đầu hàng đợi. Mặc định tiếp tục PR đang hoạt động đã được chọn trước đó, trừ khi PR đã đóng/được merge hoặc có chỉ đạo đổi ưu tiên.
+2. **Tự thực hiện trọn vòng đời kỹ thuật:** đọc quy tắc dự án và tài liệu liên quan; kiểm tra diff và mã nguồn; tái hiện, xác định root cause; sửa trực tiếp trên branch PR; thêm/cập nhật test; commit/push; theo dõi CI; đọc log lỗi; tự sửa và chạy lại các gate bị ảnh hưởng. Không chỉ lập kế hoạch hoặc báo cáo phát hiện.
+3. **Chỉ một PR tại một thời điểm:** trong khi PR hiện tại ở IN_PROGRESS hoặc BLOCKED, không sửa/commit/push PR khác. Các job kiểm thử độc lập của chính PR hiện tại có thể chạy song song nếu không gây tranh chấp tài nguyên/dữ liệu; tuyệt đối không đồng nghĩa xử lý song song nhiều PR.
+4. **Tự chuyển hàng đợi:** ngay khi PR hiện tại đạt đủ mọi tiêu chí tại mục 23.8 và được ghi nhận READY_FOR_MERGE_AND_DEPLOY, AI lưu checkpoint/bằng chứng rồi tự động chọn và bắt đầu PR kế tiếp. Không chờ người dùng gửi thêm tin nhắn. Không chuyển khi còn CI queued/running, kết quả không rõ, lỗi đã biết hoặc điều kiện bắt buộc chưa đạt.
+5. **Xử lý BLOCKED:** AI tự thử các cách khắc phục nằm trong quyền hạn; nếu cần quyền/credential/phê duyệt bắt buộc hoặc phụ thuộc dịch vụ ngoài không thể tự giải quyết, lưu chính xác PR, SHA, run/job, lỗi và bước còn thiếu. Giữ PR đó là blocker, không giả vờ hoàn tất và không âm thầm bỏ qua để làm PR sau. Chỉ đổi thứ tự khi có chỉ đạo rõ ràng của Chủ đầu tư.
+6. **Merge/deploy là hành động tách biệt với chuyển hàng đợi:** đạt READY không tự chứng minh đã merge hoặc deploy. AI tự thực hiện merge/deploy khi quyền, cấu hình tự động, branch protection và phê duyệt bắt buộc cho đúng PR/môi trường đều cho phép; nếu không, báo chính xác điều kiện còn thiếu. Không bypass required checks, không tự suy diễn quyền Production từ workstream khác và không tuyên bố merge/deploy khi GitHub/nền tảng chưa xác nhận.
+7. **Tính liên tục và checkpoint:** sau mỗi PR, lưu PR number, branch, head SHA, trạng thái gate, kết quả test, merge/deploy status và PR kế tiếp. Khi phiên hoặc runtime bị ngắt, lần tiếp tục phải đọc checkpoint và tiếp tục đúng PR đang hoạt động, không chạy lại từ đầu hoặc xử lý trùng.
+8. **Báo cáo theo sự kiện, không làm phiền:** không gửi cập nhật vụn vặt hoặc yêu cầu người dùng nhắc tiếp. Chỉ báo khi PR đạt READY_FOR_MERGE_AND_DEPLOY, bị BLOCKED cần quyết định/quyền từ người dùng, hoặc có sự cố/rủi ro cần thông tin ngay. Mọi báo cáo phải kèm bằng chứng và phân biệt rõ code, CI, merge, deploy, smoke test.
+
+**Máy trạng thái chuẩn:** `QUEUED → IN_PROGRESS → (sửa/test/CI lặp đến khi đạt) → READY_FOR_MERGE_AND_DEPLOY → chuyển tự động sang PR kế tiếp`; nếu gặp blocker khách quan: `IN_PROGRESS → BLOCKED` và giữ nguyên checkpoint. Không có chuyển trạng thái ngầm hoặc bỏ qua cổng.
+
+**Giới hạn thực thi:** tài liệu này quy định hành vi bắt buộc cho AI/agent/workflow; để chạy tự động ngay cả khi không có phiên ChatGPT đang hoạt động, repository phải có scheduler/worker/automation được triển khai, có quyền GitHub tương ứng và cơ chế checkpoint/lock hàng đợi. Không được tuyên bố có agent chạy nền liên tục nếu hạ tầng đó chưa được cài đặt và xác minh.

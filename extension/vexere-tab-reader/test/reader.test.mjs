@@ -75,4 +75,9 @@ assert.match(readerSource, /Math\.min\(Date\.now\(\) \+ 12000, deadlineAt\)/);
 assert.match(readerSource, /if \(Date\.now\(\) >= deadlineAt\) return problem\('incomplete'/);
 const waitCalls = readerSource.match(/await waitForPageChange\([^;\n]*deadlineAt\)/g) ?? [];
 assert.equal(waitCalls.length, 3, 'cả ba nhánh phân trang phải truyền deadline chung');
-console.log('Đạt 7/7 ca (đọc tab + deadline phân trang)');
+
+// 8. Regression: re-injecting content.js must replace the previous window reader.
+assert.doesNotMatch(readerSource, /if\s*\(window\.__tmsTabRead\)\s*return\s*;/,
+  'content.js must not keep a stale reader alive after extension updates');
+
+console.log('Đạt 8/8 ca (đọc tab + deadline + reader reinjection)');

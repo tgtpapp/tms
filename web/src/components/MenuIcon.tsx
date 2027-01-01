@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ICON_PACK_CHANGED_EVENT, type IconPackId } from '../lib/iconPack';
-import { PreviewIcon } from './IconPackArtwork';
+import { CORE_ICON_GLYPHS, PreviewIcon } from './IconPackArtwork';
 
 const ICONS: Record<string, string> = {
   home: 'home',
@@ -57,7 +57,7 @@ export function AppIcon({ name, size = 20, className = '', ariaLabel }: { name: 
   const raw = name.replace(/^fi(?:-rr)?-/, '').replace(/^fi-rr-/, '');
   const semantic = LEGACY_ICON_NAMES[raw] ?? raw;
   const shape = AI_SHAPE[semantic];
-  if (pack !== 'material-rounded' && shape) {
+  if (pack !== 'material-rounded' && shape && (CORE_ICON_GLYPHS as readonly string[]).includes(shape)) {
     return <span className={['tms-menu-icon tms-ai-menu-icon', className].filter(Boolean).join(' ')} aria-label={ariaLabel} role={ariaLabel ? 'img' : undefined} aria-hidden={ariaLabel ? undefined : true}><PreviewIcon pack={pack} name={shape} size={size} /></span>;
   }
   const symbol = ICONS[semantic] ?? ({

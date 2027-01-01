@@ -27,6 +27,7 @@ permissions:
 concurrency:
   group: tms-ai-auto-repair-global
   cancel-in-progress: false
+  queue: max
 
 jobs:
 

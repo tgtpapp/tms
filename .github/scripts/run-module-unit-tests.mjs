@@ -39,6 +39,13 @@ if (!selected.length) {
     console.log(`[${moduleId}] NO MODULE UNIT TEST — database contract is covered by the shared database regression in this run.`);
     process.exit(0);
   }
+  const hasAuthE2EContract = rules.some((rule) =>
+    rule.paths.includes('supabase/tests/e2e/admin_users.e2e.ts')
+  );
+  if (process.env.TMS_AUTH_E2E_REGRESSION === 'true' && hasAuthE2EContract) {
+    console.log(`[${moduleId}] NO MODULE UNIT TEST — admin account E2E contract is covered by the shared auth regression in this run.`);
+    process.exit(0);
+  }
   console.error(`::error::NOT COVERED — ${moduleId} chưa có unit test riêng và không có shared database regression bao phủ.`);
   process.exit(1);
 }

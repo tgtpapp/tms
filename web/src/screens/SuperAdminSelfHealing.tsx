@@ -545,9 +545,8 @@ export function SuperAdminSelfHealing() {
             <b>{item.mode==='manual'?'Sửa thủ công':'Sửa theo lịch'} · {new Date(item.completed_at).toLocaleString('vi-VN')}</b>
             <div className="small muted">Mã phiên: {item.source_run_id}</div>
             {item.repair_items.map((repair,i)=><div key={repair.worker_id??i} className="small" style={{marginTop:6}}>
-              <b>{repair.branch??repair.title??'Nhánh sửa code'}</b> · CI {repair.conclusion??'success'}
-              {repair.commit_sha?<> · SHA {repair.commit_sha.slice(0,12)}</>:null}
-              {repair.result_type==='opencode_draft_pr'?' · OpenCode đã tạo Draft PR':' · CI '+(repair.conclusion??'success')}
+              <b>{repair.branch??repair.title??'Nhánh sửa code'}</b>
+              {repair.result_type==='opencode_draft_pr'?' · OpenCode đã tạo Draft PR':` · CI ${repair.conclusion??'success'}`}
               {repair.commit_sha?<> · SHA {repair.commit_sha.slice(0,12)}</>:null}
               {repair.workflow_url?<> · <a href={repair.workflow_url} target="_blank" rel="noreferrer">Workflow</a></>:null}
               {repair.issue_url?<> · <a href={repair.issue_url} target="_blank" rel="noreferrer">Issue</a></>:null}

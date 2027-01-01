@@ -248,6 +248,7 @@ jobs:
         if: steps.test-cache.outputs.cache-hit != 'true'
         env:
           TMS_SHARED_DATABASE_REGRESSION: ${{ needs.changes.outputs.shared_database }}
+          TMS_AUTH_E2E_REGRESSION: ${{ needs.changes.outputs.auth_e2e }}
         run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
       - name: Ghi dấu PASS sau khi test thành công
         if: success() && steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.selected == 'true'
@@ -311,6 +312,7 @@ jobs:
         if: steps.test-cache.outputs.cache-hit != 'true'
         env:
           TMS_SHARED_DATABASE_REGRESSION: ${{ needs.changes.outputs.shared_database }}
+          TMS_AUTH_E2E_REGRESSION: ${{ needs.changes.outputs.auth_e2e }}
         run: node .github/scripts/run-module-unit-tests.mjs ${{ matrix.module }}
       - name: Ghi dấu PASS sau khi test thành công
         if: success() && steps.test-cache.outputs.cache-hit != 'true' && steps.tests.outputs.selected == 'true'

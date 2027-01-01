@@ -1,5 +1,9 @@
+import sys
 import unittest
-from . import tms_pr_backlog_audit as audit
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import tms_pr_backlog_audit as audit
 
 REPO = "tgtpapp/tms"
 def pr(number=1, branch="feature/a", sha="a"*40, draft=False, base="main", head_repo=REPO):

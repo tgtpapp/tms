@@ -208,7 +208,7 @@ test('Vexere schedule parser accepts New Year dates and rejects invalid or confl
   const makeSnapshot = (date: string) => [
     date, 'Biên Hòa - Vũng Tàu', '1 Chuyến (0 Hủy)', '06:00',
     '60F-004.39', 'Nguyễn Văn A', 'Ghế ngồi 16 chỗ', '10% (1 vé)',
-  ].join('\\n');
+  ].join('\n');
   for (const [raw, expected] of [
     ['31/12/2026', '2026-12-31'],
     ['01/01/2027', '2027-01-01'],

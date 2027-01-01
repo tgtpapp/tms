@@ -126,6 +126,20 @@ class AuditTests(unittest.TestCase):
         r=audit.audit([pr()], [ci(conclusion="failure"), worker()], REPO)
         self.assertEqual(r["prs"][0]["status"], "REPAIR_BLOCKED")
         self.assertEqual(r["dispatch"], [])
+    def test_legacy_completed_worker_after_exact_sha_ci_is_counted(self):
+        legacy = worker(conclusion="failure")
+        legacy["display_title"] = "TMS AI Auto Repair CI · feature/a"
+        r=audit.audit([pr()], [ci(conclusion="failure"), legacy], REPO)
+        self.assertEqual(r["prs"][0]["status"], "REPAIR_BLOCKED")
+        self.assertEqual(r["dispatch"], [])
+
+    def test_legacy_completed_worker_before_exact_sha_ci_is_ignored(self):
+        legacy = worker(conclusion="failure", created="2026-12-31T23:59:00Z")
+        legacy["display_title"] = "TMS AI Auto Repair CI · feature/a"
+        r=audit.audit([pr()], [ci(conclusion="failure"), legacy], REPO)
+        self.assertEqual(r["prs"][0]["status"], "CI_FAILED_RETRY")
+        self.assertEqual(len(r["dispatch"]), 1)
+
     def test_legacy_active_worker_without_sha_prevents_duplicate_dispatch(self):
         legacy = worker(status="in_progress")
         legacy["display_title"] = "TMS AI Auto Repair CI · feature/a"

@@ -75,6 +75,10 @@ Tên hiển thị trong giao diện và tài liệu phải dùng tiếng Việt.
 - Chỉ được dùng **một file icon độc lập** làm tham chiếu cho mỗi lần tạo. Cấm dùng ảnh ghép, sprite sheet, contact sheet hoặc ảnh chứa nhiều glyph làm ảnh tham chiếu.
 - Nếu chưa xác định được file độc lập đúng glyph trong pack 01, **dừng tại đó** và báo thiếu nguồn tham chiếu; không tự đoán, không lấy ảnh ghép thay thế.
 
+### 5.1C. NGOẠI LỆ ĐƯỢC CHỦ DỰ ÁN CHO PHÉP — SIGNATURE
+
+Chủ dự án đã xác nhận glyph `signature` đại diện cho chức năng ký xác nhận chứng từ/biên bản và cho phép tự thiết kế Pack 03 `ai-holographic/signature` không cần ảnh tham chiếu Pack 01. Đây là ngoại lệ chỉ áp dụng cho đúng glyph này, không mở rộng sang glyph khác. Chủ dự án đã cho phép tạo lại riêng glyph này sau lần FAIL kỹ thuật. Khi tạo, hình tượng chính phải là **nét ký xác nhận** rõ ràng; bút ký chỉ là chi tiết hỗ trợ, không được lấn át nét ký. Vẫn bắt buộc một icon duy nhất, đúng phong cách Pack 03 và đáp ứng toàn bộ quy chuẩn đầu ra/cổng kiểm tra còn lại.
+
 ### 5.1B. SIDEBAR TMS LÀ NGUỒN SỰ THẬT VỀ TÊN VÀ CHỨC NĂNG; MÀU SẮC THEO PACK ĐƯỢC CHỌN TRONG APP
 
 Ảnh sidebar TMS do chủ dự án cung cấp ngày 01/01/2027 là nguồn tham chiếu chính thức để xác định **tên hiển thị, chức năng và hình tượng nhận diện** của icon trong ứng dụng.

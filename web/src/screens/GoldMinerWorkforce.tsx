@@ -8,6 +8,21 @@ export type GoldMinerWorker = {
   runId?: string;
   branch?: string;
   verificationStatus?: string;
+  id?: number;
+  workflow?: string;
+  event?: string;
+  prNumber?: number;
+  headSha?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  runNumber?: number;
+  jobName?: string;
+  stage?: string;
+  stageStatus?: string;
+  stageConclusion?: string | null;
+  stageStartedAt?: string;
+  stageCompletedAt?: string;
+  activityError?: string;
 };
 
 type ThemeName = 'cyber' | 'emerald' | 'violet' | 'light';

@@ -138,7 +138,7 @@ test('Super Admin allocates an eligible AI model and monthly quota to a tenant',
     p_monthly_request_quota: 300,
     p_enabled: false,
   });
-  await expect(page.getByRole('status')).toContainText('Đã cấp phát AI cho Nhà xe E2E');
+  await expect(page.getByRole('status').filter({ hasText: 'Đã cấp phát AI cho Nhà xe E2E' })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'gemini-free-e2e' })).toBeVisible();
   await expect(page.getByRole('cell', { name: '300' })).toBeVisible();
   expect(pageErrors).toEqual([]);

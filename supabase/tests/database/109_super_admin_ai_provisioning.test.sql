@@ -390,7 +390,7 @@ reset role;
 -- CA 10: Provider gặp sự cố — runtime trả trạng thái có kiểm soát, rồi tự phục hồi
 -- ---------------------------------------------------------------------
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000e0001","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
 select lives_ok($$ select public.platform_ai_provider_set_status('gemini', 'disabled', 'Sự cố nhà cung cấp (kiểm thử)') $$,
   'Super Admin tắt provider khi có sự cố');
 reset role;

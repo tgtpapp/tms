@@ -51,6 +51,72 @@ permissions:
   - action: edit
     resource: "supabase/functions/platform-self-heal/**"
     effect: deny
+  - action: read
+    resource: "web/src/screens/Users.tsx"
+    effect: deny
+  - action: read
+    resource: "web/src/screens/Roles.tsx"
+    effect: deny
+  - action: read
+    resource: "web/src/screens/Settings.tsx"
+    effect: deny
+  - action: read
+    resource: "web/src/screens/Branches.tsx"
+    effect: deny
+  - action: read
+    resource: "web/src/screens/Audit.tsx"
+    effect: deny
+  - action: read
+    resource: "web/src/screens/Account.tsx"
+    effect: deny
+  - action: read
+    resource: "web/src/lib/permissions.ts"
+    effect: deny
+  - action: read
+    resource: "web/src/lib/login.ts"
+    effect: deny
+  - action: read
+    resource: "web/src/lib/device.ts"
+    effect: deny
+  - action: read
+    resource: "web/src/lib/support.ts"
+    effect: deny
+  - action: read
+    resource: "web/src/components/PermMatrix.tsx"
+    effect: deny
+  - action: read
+    resource: "web/src/components/BranchCameras.tsx"
+    effect: deny
+  - action: read
+    resource: "web/src/components/MyDevices.tsx"
+    effect: deny
+  - action: read
+    resource: "web/src/components/DeviceGate.tsx"
+    effect: deny
+  - action: edit
+    resource: "web/src/lib/permissions.ts"
+    effect: deny
+  - action: edit
+    resource: "web/src/lib/login.ts"
+    effect: deny
+  - action: edit
+    resource: "web/src/lib/device.ts"
+    effect: deny
+  - action: edit
+    resource: "web/src/lib/support.ts"
+    effect: deny
+  - action: edit
+    resource: "web/src/components/PermMatrix.tsx"
+    effect: deny
+  - action: edit
+    resource: "web/src/components/BranchCameras.tsx"
+    effect: deny
+  - action: edit
+    resource: "web/src/components/MyDevices.tsx"
+    effect: deny
+  - action: edit
+    resource: "web/src/components/DeviceGate.tsx"
+    effect: deny
   - action: edit
     resource: "web/src/screens/Users.tsx"
     effect: deny
@@ -68,9 +134,6 @@ permissions:
     effect: deny
   - action: edit
     resource: "web/src/screens/Account.tsx"
-    effect: deny
-  - action: edit
-    resource: "git push *"
     effect: deny
   - action: shell
     resource: "git push *"

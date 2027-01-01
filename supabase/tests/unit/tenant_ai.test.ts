@@ -1,8 +1,10 @@
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { ReaderError } from '../../functions/_shared/doc_reader.ts';
 import {
+  finalizeTenantAiQuota,
   loadTenantAiRuntime,
   recordTenantAiUsage,
+  reserveTenantAiQuota,
   resolveTenantAiRuntime,
   TenantAiPolicyError,
 } from '../../functions/_shared/tenant_ai.ts';

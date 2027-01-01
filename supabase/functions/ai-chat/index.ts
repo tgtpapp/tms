@@ -306,7 +306,6 @@ Deno.serve(async (req) => {
       });
       input.facts = await loadMessengerFacts(svc, tenantId);
     }
-    if (!tenantRuntime.ok) throw new ReaderError(tenantRuntime.status, tenantRuntime.message);
     const quotaReservation = await reserveTenantAiQuota(
       SERVICE_KEY, tenantId, 'text', tenantRuntime.config.provider, tenantRuntime.config.configuredModel,
       async (tenant, capability, provider, model, units) => await serviceClient().rpc('svc_tenant_ai_quota_reserve', {

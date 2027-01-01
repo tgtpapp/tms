@@ -42,18 +42,18 @@ Mỗi glyph phải là hình tượng độc lập, không có chữ/tên/nhãn 
 
 ## 3. Mười phong cách đã duyệt — đúng thứ tự
 
-1. **Modern 3D** — `ai-3d-realistic`
-2. **Glassmorphism** — `ai-glassy-pastel`
-3. **Neon Glow** — `ai-holographic`
-4. **Gradient Color** — `ai-liquid-glass`
-5. **Minimalist** — `ai-solid`
-6. **Outline Style** — `ai-outline`
-7. **Soft 3D** — `ai-soft-clay-3d`
-8. **Dark Mode** — `ai-sculpted-ceramic`
-9. **Luxury Gold** — `ai-chrome-3d`
-10. **Futuristic AI** — `ai-iridescent-titanium`
+1. **3D chân thực** — `ai-3d-realistic`
+2. **Kính pastel** — `ai-glassy-pastel`
+3. **Neon phát sáng** — `ai-holographic`
+4. **Chuyển sắc đa màu** — `ai-liquid-glass`
+5. **Tối giản** — `ai-solid`
+6. **Nét viền** — `ai-outline`
+7. **Đất sét 3D mềm** — `ai-soft-clay-3d`
+8. **Gốm sứ tông tối** — `ai-sculpted-ceramic`
+9. **Vàng kim sang trọng** — `ai-chrome-3d`
+10. **Titan ánh sắc tương lai** — `ai-iridescent-titanium`
 
-Không tự ý đổi tên, đổi thứ tự, gộp phong cách hoặc thay pack ID. Mỗi bộ phải thể hiện rõ chất liệu/ngôn ngữ thiết kế riêng, không chỉ đổi màu.
+Tên hiển thị trong giao diện và tài liệu phải dùng tiếng Việt. Pack ID tiếng Anh chỉ là mã kỹ thuật nội bộ, giữ nguyên để không phá vỡ đường dẫn tài sản, dữ liệu lưu và tương thích ngược. Không tự ý đổi thứ tự, gộp phong cách hoặc thay pack ID. Mỗi bộ phải thể hiện rõ chất liệu/ngôn ngữ thiết kế riêng, không chỉ đổi màu.
 
 ## 4. Quy chuẩn đầu ra từng file
 

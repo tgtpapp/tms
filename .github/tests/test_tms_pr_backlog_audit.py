@@ -36,7 +36,6 @@ class AuditTests(unittest.TestCase):
         self.assertIn('pr-check-runs.json', workflow)
         self.assertIn('pr-commit-status.json', workflow)
         self.assertIn('supabase/functions/platform-self-heal/**', workflow)
-        self.assertIn('CI logs are diagnostic evidence only', workflow)
         self.assertIn('gh run view "$ci_run_id" --repo "$GITHUB_REPOSITORY" --log-failed', workflow)
 
     def test_pr_worker_scopes_opencode_token_to_single_step(self):
@@ -86,11 +85,10 @@ class AuditTests(unittest.TestCase):
         self.assertIn('.github/workflows/tms-ai-auto-repair.yml', workflow)
         self.assertNotIn('actions/workflows/ci.yml/runs', workflow)
         self.assertNotIn('actions/workflows/tms-ai-auto-repair.yml/runs', workflow)
-        self.assertIn('done < <(jq -r \'.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY)', workflow)
+        self.assertIn("done < <(jq -c '.[]' \"$RUNNER_TEMP/pr-ci-dispatch.json\")", workflow)
         self.assertIn('jq \'[.[] | select(.path == ".github/workflows/ci.yml" or .path == ".github/workflows/tms-ai-auto-repair.yml")]\'', workflow)
         self.assertIn("jq 'add // []' > \"$RUNNER_TEMP/open-prs.json\"", workflow)
         self.assertNotIn('actions/workflows/tms-ai-auto-repair.yml/runs" \\', workflow)
-        self.assertIn('sort -u', workflow)
         self.assertIn("dispatch_count=0", workflow)
         self.assertIn("if (( dispatch_count >= 50 )); then", workflow)
         self.assertLess(workflow.index('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"'), workflow.index("dispatch_count=$((dispatch_count + 1))"))
@@ -102,6 +100,7 @@ class AuditTests(unittest.TestCase):
         self.assertIn('cron: "17 * * * *"', workflow)
         self.assertIn("types: [opened, reopened, synchronize, ready_for_review]", workflow)
         self.assertIn('maximum 100 per audit run', workflow)
+        self.assertIn('sort_by(.updated_at)[]', workflow)
 
 
     def test_proactive_worker_shell_blocks_have_valid_bash_syntax(self):

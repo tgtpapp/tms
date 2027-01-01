@@ -1927,15 +1927,18 @@ async function handleRequest(req: Request) {
       activeSlotCount: { branch: Number(branchCount.data), opencode: Number(opencodeCount.data) },
     });
     // Sức khỏe cron: heartbeat stale (>15 phút) hoặc result lỗi = cron hỏng/không đánh thức được.
-    const { data: heartbeat } = await service.rpc("platform_self_heal_cron_heartbeat_get");
+    const { data: heartbeat, error: heartbeatError } = await service.rpc("platform_self_heal_cron_heartbeat_get");
+    // A failed read is not evidence of an empty/healthy heartbeat. Force the
+    // evaluator onto its fail-closed "no heartbeat" path and expose the read error.
     const cronHealth: CronHealth = evaluateCronHealth(
-      (heartbeat ?? { last_tick_at: null, last_result: null, last_error: null }) as { last_tick_at: string | null; last_result: string | null; last_error: string | null },
+      (!heartbeatError && heartbeat ? heartbeat : { last_tick_at: null, last_result: null, last_error: null }) as { last_tick_at: string | null; last_result: string | null; last_error: string | null },
       Date.now(),
     );
     return json(200, {
       ...evidence,
       workflows: workflowStates,
       cron_health: cronHealth,
+      cron_health_read_error: Boolean(heartbeatError),
     });
   }
 
@@ -1943,11 +1946,11 @@ async function handleRequest(req: Request) {
     // Runtime telemetry is an independent read-only request; it must never delay Emergency Stop verification.
     const { data: heartbeat, error: heartbeatError } = await service.rpc("platform_self_heal_cron_heartbeat_get");
     const cronHealth: CronHealth = evaluateCronHealth(
-      (heartbeat ?? { last_tick_at: null, last_result: null, last_error: null }) as { last_tick_at: string | null; last_result: string | null; last_error: string | null },
+      (!heartbeatError && heartbeat ? heartbeat : { last_tick_at: null, last_result: null, last_error: null }) as { last_tick_at: string | null; last_result: string | null; last_error: string | null },
       Date.now(),
     );
     const collectedAt = new Date().toISOString();
-    const runtimeEvidence: RuntimeEvidence[] = heartbeat?.last_tick_at
+    const runtimeEvidence: RuntimeEvidence[] = !heartbeatError && heartbeat?.last_tick_at
       ? [{
         source: "tms-edge",
         component: "scheduled-jobs",

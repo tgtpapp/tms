@@ -161,6 +161,12 @@ test('Super Admin worker activity reads the PR #739 auto-repair workflow and exp
   assert.ok(activityEndpoint < runIdValidation, 'global activity endpoint must not require a legacy run_id');
   assert.match(showcase, /Trạng thái AI Worker theo GitHub Actions/, 'activity feed must be visible in the animation screen');
   assert.match(screen, /15000\)/, 'telemetry polling must be bounded to 15 seconds');
+  assert.match(screen, /void refreshWorkerActivity\(\)\.catch/, 'telemetry must start immediately when the screen opens');
+  const loadStart = screen.indexOf('const load = useCallback');
+  const loadEnd = screen.indexOf('useEffect(()=>{ void load()', loadStart);
+  assert.ok(loadStart >= 0 && loadEnd > loadStart, 'legacy run refresh function must be present');
+  assert.doesNotMatch(screen.slice(loadStart, loadEnd), /refreshWorkerActivity\(\)/, '5-second legacy refresh must not multiply GitHub telemetry polling');
+  assert.match(edge, /slice\(0, 5\)/, 'job and PR detail lookups must be bounded to five active workers');
   assert.match(showcase, /Bước thực tế:/, 'screen must show the actual job step');
   assert.match(screen, /action:'worker_activity'/, 'frontend must request live worker activity');
   assert.match(screen, /workerSyncError/, 'frontend must disclose sync failures');

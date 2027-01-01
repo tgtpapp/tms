@@ -64,6 +64,21 @@ class FailedCiEvidenceTests(unittest.TestCase):
         self.assertIn("FAILED JOB: DB migration", evidence)
         self.assertNotIn("FAILED JOB: Passed", evidence)
 
+    def test_both_repair_workers_use_the_shared_metadata_fallback(self):
+        root = Path(__file__).resolve().parents[2]
+        for relative in (
+            ".github/workflows/tms-ai-auto-repair.yml",
+            ".github/workflows/tms-self-heal-worker.yml",
+        ):
+            workflow = (root / relative).read_text(encoding="utf-8")
+            self.assertIn("ci_failure_evidence.py", workflow, relative)
+            self.assertIn("gh api --paginate --slurp", workflow, relative)
+            self.assertNotIn(
+                "GitHub did not return job logs; inspect failed checks and PR diff.",
+                workflow,
+                relative,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

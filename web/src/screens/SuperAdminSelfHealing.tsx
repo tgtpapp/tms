@@ -52,14 +52,15 @@ export function SuperAdminSelfHealing() {
     setDatesText((s.selected_dates ?? []).join(', '));
     const currentRuns = r ?? [];
     const activityPromise = supabase.functions.invoke('platform-self-heal',{body:{action:'worker_activity'}})
-      .catch(error=>({data:null,error}));
+      .catch(error=>({data:null,errorMessage:String(error)}));
     await Promise.all(currentRuns.filter(x=>['queued','dispatching','running'].includes(x.status)).map(async x=>{
       await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
     }));
     const refreshed = currentRuns.some(x=>['queued','dispatching','running'].includes(x.status)) ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
     const activityResult = await activityPromise;
-    if(activityResult.error || activityResult.data?.error) {
-      setWorkerActivityError(String(activityResult.data?.error ?? activityResult.error?.message ?? 'Không đọc được trạng thái worker.'));
+    const activityError = 'errorMessage' in activityResult ? activityResult.errorMessage : activityResult.error?.message;
+    if(activityError || activityResult.data?.error) {
+      setWorkerActivityError(String(activityResult.data?.error ?? activityError ?? 'Không đọc được trạng thái worker.'));
     } else {
       setWorkerActivity(Array.isArray(activityResult.data?.workers) ? activityResult.data.workers as GoldMinerWorker[] : []);
       setWorkerActivityFetchedAt(typeof activityResult.data?.fetched_at === 'string' ? activityResult.data.fetched_at : new Date().toISOString());

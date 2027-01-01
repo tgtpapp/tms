@@ -80,6 +80,12 @@ jobs:
               continue
             fi
             git fetch --no-tags origin main:refs/remotes/origin/main "refs/heads/$branch:refs/remotes/origin/pr-audit-$index"
+            fetched_sha="$(git rev-parse "refs/remotes/origin/pr-audit-$index")"
+            if [[ "$fetched_sha" != "$expected_sha" ]]; then
+              echo "- PR #$pr_number: **SKIPPED_STALE_HEAD** — branch đổi SHA trong lúc fetch; không dispatch CI sai commit." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+              echo "::notice::PR branch $branch changed during fetch; skip dispatch and let next audit pick up the new head."
+              continue
+            fi
             base_sha="$(git merge-base origin/main "refs/remotes/origin/pr-audit-$index")"
             [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
             gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" -f base_sha="$base_sha"

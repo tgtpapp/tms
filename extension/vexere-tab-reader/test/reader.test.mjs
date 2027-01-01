@@ -2,6 +2,7 @@
 // Chạy: node --experimental-default-type=module test/reader.test.mjs
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 const { readTab, candidateTabs } = await import(new URL('../reader.js', import.meta.url));
 
 let reloads = 0;
@@ -76,8 +77,19 @@ assert.match(readerSource, /if \(Date\.now\(\) >= deadlineAt\) return problem\('
 const waitCalls = readerSource.match(/await waitForPageChange\([^;\n]*deadlineAt\)/g) ?? [];
 assert.equal(waitCalls.length, 3, 'cả ba nhánh phân trang phải truyền deadline chung');
 
-// 8. Regression: re-injecting content.js must replace the previous window reader.
+// 8. Regression: execute the content script twice in the same page world.
+// The second injection must replace the reader object installed by the first injection.
 assert.doesNotMatch(readerSource, /if\s*\(window\.__tmsTabRead\)\s*return\s*;/,
   'content.js must not keep a stale reader alive after extension updates');
+const reinjectionWindow = {};
+const reinjectionContext = { window: reinjectionWindow };
+runInNewContext(readerSource, reinjectionContext);
+const firstReader = reinjectionWindow.__tmsTabRead;
+assert.equal(typeof firstReader, 'function', 'first injection must install a reader');
+runInNewContext(readerSource, reinjectionContext);
+const secondReader = reinjectionWindow.__tmsTabRead;
+assert.equal(typeof secondReader, 'function', 'second injection must leave a reader installed');
+assert.notStrictEqual(secondReader, firstReader,
+  'second injection must replace the stale reader with the current implementation');
 
-console.log('Đạt 8/8 ca (đọc tab + deadline + reader reinjection)');
+console.log('Đạt 8/8 ca (đọc tab + deadline + reader reinjection thực thi hai lần)');

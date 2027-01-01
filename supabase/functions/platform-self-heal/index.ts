@@ -1752,7 +1752,12 @@ async function handleRequest(req: Request) {
     type ActionJob = { name?: string; status?: string; conclusion?: string | null; steps?: ActionStep[] };
     const listRuns = async (query: string) => {
       const response = await ghFetch("https://api.github.com/repos/" + REPO + "/actions/runs?" + query, { headers: ghHeaders });
-      if (!response.ok) throw new Error("GitHub Actions runs API HTTP " + response.status);
+      if (!response.ok) throw new Error(
+        "GitHub Actions runs API HTTP " + response.status
+        + "; rate_limit_remaining=" + (response.headers.get("x-ratelimit-remaining") ?? "unknown")
+        + "; rate_limit_reset=" + (response.headers.get("x-ratelimit-reset") ?? "unknown")
+        + "; retry_after=" + (response.headers.get("retry-after") ?? "none")
+      );
       const payload = await response.json() as { workflow_runs?: ActionRun[] };
       return payload.workflow_runs ?? [];
     };
@@ -2042,7 +2047,14 @@ async function handleRequest(req: Request) {
     const matching: WorkerRunLite[] = [];
     for (let page = 1; page <= 3; page++) {
       const runsResponse = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
-      if (!runsResponse.ok) return json(502, { error: `Không đọc được trạng thái worker (HTTP ${runsResponse.status}).` });
+      if (!runsResponse.ok) return json(502, {
+        error: `Không đọc được trạng thái worker từ GitHub Actions (HTTP ${runsResponse.status}).`,
+        upstream: "github_actions",
+        upstream_status: runsResponse.status,
+        rate_limit_remaining: runsResponse.headers.get("x-ratelimit-remaining"),
+        rate_limit_reset: runsResponse.headers.get("x-ratelimit-reset"),
+        retry_after: runsResponse.headers.get("retry-after"),
+      });
       const payload = await runsResponse.json() as { workflow_runs?: WorkerRunLite[] };
       const pageRuns = payload.workflow_runs ?? [];
       matching.push(...pageRuns.filter((item) => item.display_title?.includes(runId)));

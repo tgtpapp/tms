@@ -15,7 +15,7 @@ import {
   normalizeLiveVoice,
   type LivePermissions,
 } from '../_shared/ai_live.ts';
-import { resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import { recordTenantAiUsage, resolveTenantAiRuntime, TenantAiPolicyError } from '../_shared/tenant_ai.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -82,11 +82,17 @@ Deno.serve(async (req) => {
       throw new ReaderError(403, 'Trợ lý AI Đa phương thức đang tắt trong Cấu hình nhà xe. Bạn liên hệ quản trị viên để bật lại.');
     }
 
-    const secret = await resolveTenantGeminiSecret(SERVICE_KEY, tenantId, async (id) => {
-      const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-      return await svc.rpc('svc_tenant_gemini_secret', { p_tenant: id });
-    });
-    if (!secret) throw new ReaderError(503, 'Nhà xe chưa kết nối Gemini API Key riêng. Vui lòng vào Cấu hình → AI & Sáng tạo để kết nối.');
+    const svc = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    // Cấu hình cấp phát AI của đúng nhà xe (Super Admin gán) — không dùng model mặc định
+    // ngoài danh sách được cấp, không dùng khóa dùng chung.
+    let runtime: Awaited<ReturnType<typeof resolveTenantAiRuntime>>;
+    try {
+      runtime = await resolveTenantAiRuntime(SERVICE_KEY, tenantId, 'audio', async (id, capability) =>
+        await svc.rpc('svc_tenant_ai_runtime_config', { p_tenant: id, p_capability: capability }));
+    } catch (error) {
+      if (error instanceof TenantAiPolicyError) throw new ReaderError(error.status, error.message);
+      throw error;
+    }
 
     if (!allowUser(uData.user.id)) throw new ReaderError(429, 'Bạn mở trợ lý hơi nhiều lần, vui lòng chờ khoảng 1 phút rồi thử lại.');
 
@@ -99,7 +105,12 @@ Deno.serve(async (req) => {
     const tenantName = String((tenantRow as { name?: unknown } | null)?.name ?? '').trim() || 'nhà xe';
     const metaName = String((uData.user.user_metadata as Record<string, unknown> | undefined)?.full_name ?? '').trim();
 
-    const model = (Deno.env.get('GEMINI_LIVE_MODEL') ?? '').trim() || LIVE_MODEL_DEFAULT;
+    // Model Live phải do Super Admin cấp cho đúng nhà xe; env chỉ là giá trị dự phòng
+    // khi bản ghi cấp phát chưa ghi model cụ thể.
+    const model = runtime.configuredModel.trim() || (Deno.env.get('GEMINI_LIVE_MODEL') ?? '').trim() || LIVE_MODEL_DEFAULT;
+    if (!/-live\b/i.test(model)) {
+      throw new ReaderError(503, 'Model âm thanh được cấp cho nhà xe không phải model Gemini Live. Vui lòng liên hệ quản trị nền tảng.');
+    }
     const voice = normalizeLiveVoice(Deno.env.get('GEMINI_LIVE_VOICE'));
     const setup = buildLiveSetup({
       model,
@@ -130,7 +141,7 @@ Deno.serve(async (req) => {
     try {
       res = await fetch(`${base}/v1beta/auth_tokens`, {
         method: 'POST',
-        headers: { 'x-goog-api-key': secret.apiKey, 'Content-Type': 'application/json' },
+        headers: { 'x-goog-api-key': runtime.apiKey, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           uses: 1,
           expireTime: isoIn(30 * 60_000),
@@ -152,6 +163,23 @@ Deno.serve(async (req) => {
         : '';
       throw new ReaderError(502, raw ? `Gemini từ chối mở phiên: ${raw}${hint}` : 'Không mở được phiên Trợ lý giọng nói, vui lòng thử lại.');
     }
+
+    await recordTenantAiUsage(
+      SERVICE_KEY,
+      tenantId,
+      'audio',
+      runtime.provider,
+      model,
+      true,
+      async (tenant, capability, provider, modelId, success) =>
+        await svc.rpc('svc_tenant_ai_usage_record', {
+          p_tenant: tenant,
+          p_capability: capability,
+          p_provider: provider,
+          p_model_id: modelId,
+          p_success: success,
+        }),
+    );
 
     return json(200, {
       token: payload.name,

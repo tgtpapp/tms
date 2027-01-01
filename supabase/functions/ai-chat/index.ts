@@ -10,7 +10,7 @@ import { AiProviderExecutionError, availableModels, type ChatEnv, runAiChat, val
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { canReadTenantGeminiStatus, intersectTenantApprovedModels, loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import { canReadTenantGeminiStatus, loadTenantAiRuntime, recordTenantAiUsage, type TenantAiRuntimeConfig } from '../_shared/tenant_ai.ts';
 import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
 import { knowledgeContextText, knowledgeSourceLines, loadAiIntelligenceContext, loadAiKnowledgeContext, persistKnowledgeSources } from '../_shared/ai_phase_context.ts';
 
@@ -60,49 +60,33 @@ function readEnv(): ChatEnv {
   };
 }
 
-/** Đọc khóa Gemini riêng của nhà xe từ Vault; mọi lỗi hạ tầng đều fail-closed. */
-async function tenantChatEnv(tenantId: string): Promise<ChatEnv | null> {
-  const secret = await resolveTenantGeminiSecret(
-    SERVICE_KEY,
-    tenantId,
-    async (id) => {
-      const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
-      return await svc.rpc('svc_tenant_gemini_secret', { p_tenant: id });
-    },
-  );
-  if (!secret) return null; // chỉ null khi tenant thực sự chưa có bản ghi kết nối.
-  const platformApprovedFreeGeminiModels = await loadApprovedFreeModels(
-    SERVICE_KEY,
-    'gemini',
-    'text',
-    async (provider, capability) => {
-      const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
-      return await svc.rpc('svc_platform_ai_approved_models', {
-        p_provider: provider,
-        p_capability: capability,
-      });
-    },
-  );
-  // Fallback phải đồng thời được Super Admin xác nhận ở cấp nền tảng
-  // và nằm trong allowlist riêng của tenant. Không mở rộng chính sách tenant
-  // chỉ vì một model khác đã được đánh dấu miễn phí toàn nền tảng.
-  const tenantApprovedFreeGeminiModels = intersectTenantApprovedModels(
-    platformApprovedFreeGeminiModels,
-    secret.allowedModels,
-  );
-  const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
+/** Client service_role chỉ dùng để đọc cấu hình cấp phát AI của đúng nhà xe. */
+function serviceClient() {
+  return createClient(SUPABASE_URL, SERVICE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+/**
+ * Đọc cấu hình cấp phát AI do Super Admin gán cho nhà xe (một nguồn duy nhất).
+ * Không ném lỗi ở đây để màn hình trạng thái vẫn hiển thị được nguyên nhân chưa dùng được.
+ */
+async function loadTenantRuntime(tenantId: string) {
+  return await loadTenantAiRuntime(SERVICE_KEY, tenantId, 'text', async (id, capability) =>
+    await serviceClient().rpc('svc_tenant_ai_runtime_config', {
+      p_tenant: id,
+      p_capability: capability,
+    }));
+}
+
+/** Môi trường gọi Gemini của đúng nhà xe: chỉ khóa + model + vòng dự phòng đã được cấp. */
+function chatEnvFrom(runtime: TenantAiRuntimeConfig): ChatEnv {
   return {
     ...readEnv(),
-    allowedGeminiModels: tenantApprovedFreeGeminiModels,
+    allowedGeminiModels: runtime.fallbackModels,
     aiProviders: null,
-    geminiApiKey: secret.apiKey,
-    geminiModel: secret.model,
+    geminiApiKey: runtime.apiKey,
+    geminiModel: runtime.configuredModel,
     geminiBaseUrl: null,
     allowModelFallback: true,
     tenantKeyOnly: true,
@@ -195,14 +179,14 @@ Deno.serve(async (req) => {
     if (!tenantId) {
       throw new ReaderError(503, 'Tài khoản chưa được gắn với nhà xe hợp lệ.');
     }
-    const tenantEnv = await tenantChatEnv(tenantId);
+    const tenantRuntime = await loadTenantRuntime(tenantId);
     // Tuyệt đối không đọc GEMINI_API_KEY / AI_PROVIDERS dùng chung trong luồng tenant.
-    const env: ChatEnv = tenantEnv ?? { tenantKeyOnly: true };
+    const env: ChatEnv = tenantRuntime.ok ? chatEnvFrom(tenantRuntime.config) : { tenantKeyOnly: true };
 
     if (body && body.action === 'status') {
       let runtime: Record<string, unknown> | null = null;
       let runtimeUpdatedAt: string | null = null;
-      if (tenantEnv && SERVICE_KEY) {
+      if (tenantRuntime.ok && SERVICE_KEY) {
         try {
           const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
             auth: { persistSession: false, autoRefreshToken: false },
@@ -233,16 +217,24 @@ Deno.serve(async (req) => {
       return json(200, {
         available: availableModels(env),
         enabled: permissionCodes.includes('ai.use'),
-        tenantKey: !!tenantEnv,
+        tenantKey: tenantRuntime.ok,
+        // Trạng thái cấp phát do Super Admin quản lý: hiển thị đúng lý do nếu chưa dùng được.
+        allocation: tenantRuntime.ok
+          ? {
+            ok: true,
+            provider: tenantRuntime.config.provider,
+            configuredModel: tenantRuntime.config.configuredModel,
+            allocatedModels: tenantRuntime.config.allocatedModels,
+            quotaLimit: tenantRuntime.config.quotaLimit,
+            quotaUsed: tenantRuntime.config.quotaUsed,
+          }
+          : { ok: false, reason: tenantRuntime.reason, message: tenantRuntime.message },
         runtime,
         runtimeUpdatedAt,
       });
     }
-    if (!tenantEnv) {
-      throw new ReaderError(
-        503,
-        'Nhà xe chưa kết nối Gemini API Key riêng. Vui lòng vào Cấu hình → AI & Sáng tạo để kết nối.',
-      );
+    if (!tenantRuntime.ok) {
+      throw new ReaderError(tenantRuntime.status, tenantRuntime.message);
     }
 
     if (!allowUser(uData.user.id)) {
@@ -325,6 +317,27 @@ Deno.serve(async (req) => {
         ),
       );
     } catch (error) {
+      if (SERVICE_KEY) {
+        const failedModel = error instanceof AiProviderExecutionError
+          ? error.telemetry.attemptedModels[0] ?? error.telemetry.configuredModel
+          : tenantRuntime.config.configuredModel;
+        await recordTenantAiUsage(
+          SERVICE_KEY,
+          tenantId,
+          'text',
+          error instanceof AiProviderExecutionError ? error.telemetry.provider : tenantRuntime.config.provider,
+          failedModel,
+          false,
+          async (tenant, capability, provider, model, success) =>
+            await serviceClient().rpc('svc_tenant_ai_usage_record', {
+              p_tenant: tenant,
+              p_capability: capability,
+              p_provider: provider,
+              p_model_id: model,
+              p_success: success,
+            }),
+        );
+      }
       if (error instanceof AiProviderExecutionError && SERVICE_KEY) {
         try {
           const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
@@ -343,6 +356,23 @@ Deno.serve(async (req) => {
       }
       throw error;
     }
+    // Ghi nhận lượt sử dụng để thi hành hạn mức tháng của nhà xe (không chứa nội dung).
+    await recordTenantAiUsage(
+      SERVICE_KEY,
+      tenantId,
+      'text',
+      result.provider,
+      result.model,
+      true,
+      async (tenant, capability, provider, model, success) =>
+        await serviceClient().rpc('svc_tenant_ai_usage_record', {
+          p_tenant: tenant,
+          p_capability: capability,
+          p_provider: provider,
+          p_model_id: model,
+          p_success: success,
+        }),
+    );
     if (knowledgeSources.length) {
       result.reply += knowledgeSourceLines(knowledgeSources);
     }

@@ -153,6 +153,10 @@ jobs:
             '# Issue comments\n'+(root/'pr-issue-comments.json').read_text(),
             '# Reviews\n'+(root/'pr-reviews.json').read_text(),
             '# Inline review comments\n'+(root/'pr-review-comments.json').read_text(),
+            '# CI workflow runs for exact PR head\n'+(root/'pr-ci-runs.json').read_text(),
+            '# Commit check-runs for exact PR head\n'+(root/'pr-check-runs.json').read_text(),
+            '# Combined commit status for exact PR head\n'+(root/'pr-commit-status.json').read_text(),
+            '# Sanitized failed CI logs when present\n'+(root/'pr-ci-failure-raw.log').read_text(errors='replace'),
             f'# Exact head SHA: {sha}\n# Merge base SHA: {base}',
             '# Complete PR diff\n'+(root/'pr-diff-raw.patch').read_text(errors='replace'),
           ]

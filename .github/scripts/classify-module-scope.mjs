@@ -94,7 +94,8 @@ export function classifyPaths(paths, manifest) {
     'web/src/lib/iconPack.ts',
     'web/tests/unit/iconPack.test.ts'
   ]);
-  if (scopes.has('icon-artwork') && normalized.every((file) => iconOnlyFiles.has(file))) {
+  const isIconOnlyFile = (file) => iconOnlyFiles.has(file) || file.startsWith('web/public/assets/ai-icon-packs/');
+  if (scopes.has('icon-artwork') && normalized.every(isIconOnlyFile)) {
     scopes.delete('shared-ci');
     apps.delete('shared-ci');
   }

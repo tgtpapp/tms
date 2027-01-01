@@ -132,9 +132,16 @@ const iconArtwork = classifyPaths([
   'web/src/lib/iconPack.ts',
   'web/tests/unit/iconPack.test.ts',
   'web/package.json',
-  'docs/AI_ICON_ARTWORK_ACCEPTANCE.md'
+  'docs/AI_ICON_ARTWORK_ACCEPTANCE.md',
+  'web/public/assets/ai-icon-packs/ai-solid/home.png',
+  'web/public/assets/ai-icon-packs/manifest.json'
 ], manifest);
 has(iconArtwork, 'icon-artwork');
+const iconAssetsOnly = classifyPaths(['web/public/assets/ai-icon-packs/ai-3d-realistic/bus.png'], manifest);
+has(iconAssetsOnly, 'icon-artwork');
+assert.deepEqual(iconAssetsOnly.modules, [], 'icon asset delivery must not trigger unrelated business-module suites');
+assert.deepEqual(iconAssetsOnly.apps, ['super-admin', 'tms-tenant']);
+assert.equal(iconAssetsOnly.unknown, false);
 lacks(iconArtwork, 'shared-core');
 lacks(iconArtwork, 'app-shell');
 assert.deepEqual(iconArtwork.modules, [], 'icon artwork must not trigger unrelated business-module suites');

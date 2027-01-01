@@ -16,7 +16,8 @@
         "web/package.json",
         "web/src/components/IconPackSettings.tsx",
         "web/src/lib/iconPack.ts",
-        "web/tests/unit/iconPack.test.ts"
+        "web/tests/unit/iconPack.test.ts",
+        "web/public/assets/ai-icon-packs/**"
       ]
     },
     {

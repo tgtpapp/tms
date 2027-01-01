@@ -113,6 +113,26 @@ class AuditTests(unittest.TestCase):
         self.assertIn('pull_request:', workflow)
         self.assertIn('types: [opened, reopened, synchronize, ready_for_review]', workflow)
 
+    def test_protected_workflow_pr_keeps_its_queue_turn_for_manual_review(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()
+        selection_start = workflow.index("# Select the oldest eligible main-target PR.")
+        selection_end = workflow.index('if [[ -z "$selected" ]]', selection_start)
+        selection = workflow[selection_start:selection_end]
+        self.assertNotIn("grep -qE '^\\.github/workflows/'", selection)
+        self.assertIn('sort_by(.created_at, .number)[]', selection)
+        label_write = workflow.index('gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$active_number/labels"')
+        selected_manual_gate = workflow.index('files="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$active_number/files?per_page=100")', label_write)
+        selected_case = workflow.index('case "$active_status" in', selected_manual_gate)
+        self.assertLess(label_write, selected_manual_gate)
+        self.assertLess(selected_manual_gate, selected_case)
+        active_branch = workflow.index('active_row="$(jq -c --argjson n "$active_number"')
+        active_manual_gate = workflow.index('files="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$active_number/files?per_page=100")', active_branch)
+        active_case = workflow.index('case "$active_status" in', active_manual_gate)
+        self.assertLess(active_manual_gate, active_case)
+        self.assertIn("MANUAL_REVIEW", workflow[active_manual_gate:active_case])
+        self.assertIn("giữ khóa hàng đợi", workflow[active_manual_gate:active_case])
+
     def test_proactive_worker_shell_blocks_have_valid_bash_syntax(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()

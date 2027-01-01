@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 CI_PATH = ".github/workflows/ci.yml"
-AUTO_REPAIR_WORKFLOW_ID = 463707939
+AUTO_REPAIR_WORKFLOW_PATH = ".github/workflows/tms-ai-auto-repair.yml"
 
 def parse_time(value: str | None) -> str:
     return value or ""
@@ -36,7 +36,7 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
         ci = ci_runs[0] if ci_runs else None
         repair_runs = [
             r for r in runs
-            if int(r.get("workflow_id") or 0) == AUTO_REPAIR_WORKFLOW_ID
+            if r.get("path") == AUTO_REPAIR_WORKFLOW_PATH
             and str(r.get("display_title") or r.get("name") or "").endswith(branch)
         ]
         repair_runs.sort(key=lambda r: parse_time(r.get("created_at")), reverse=True)

@@ -33,8 +33,10 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
 test('module và app build chạy độc lập trên PR/main/dispatch; shared scopes đi qua shared regression', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
   const independentBuildEvents = "(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-'))))";
-  assert.ok(ci.includes(`${independentBuildEvents} && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'`),
-    'tenant-build phải chạy độc lập trên PR, main và nhánh repair ai/self-heal-* khi tenant đổi, không kéo shared scopes');
+  assert.ok(ci.includes(`${independentBuildEvents} && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && (needs.changes.outputs.shared_ci != 'true' || needs.changes.outputs.tenant_modules != '[]') && (needs.changes.outputs.e2e != 'true' || needs.changes.outputs.tenant_modules != '[]')`),
+    'tenant-build phải chạy độc lập trên PR/main/self-heal và vẫn build khi module tenant cụ thể đổi cùng CI/E2E scope');
+  assert.ok(ci.includes('if [ "$TENANT" = true ] && [ "$BUILD_REQUIRED" = true ]; then') && ci.includes('if [ "$TENANT_MODULES" != "[]" ] ||'),
+    'CI gate phải yêu cầu tenant build cho module cụ thể, nhưng không ép build trên push feature branch bị policy bỏ qua');
   assert.ok(ci.includes(`${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),
     'admin-build phải chạy riêng mỗi khi Super Admin nằm trong phạm vi, kể cả khi shared/E2E tenant cũng chạy');
   assert.ok(ci.includes("needs.changes.outputs.tenant_modules != '[]'"),

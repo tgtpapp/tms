@@ -113,7 +113,8 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
             "number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"),
             "branch": branch, "sha": sha, "base_ref": base.get("ref"), "draft": is_draft, "mergeable": mergeable,
             "mergeable_state": merge_state, "ci_run": ci.get("html_url") if ci else None,
-            "ci_conclusion": ci.get("conclusion") if ci else None, "status": status, "detail": detail,
+            "ci_status": ci.get("status") if ci else None, "ci_conclusion": ci.get("conclusion") if ci else None,
+            "status": status, "detail": detail,
         })
         if target:
             dispatch.append({"number": pr.get("number"), "branch": branch, "sha": sha, "title": pr.get("title")})
@@ -137,7 +138,7 @@ def main() -> None:
              f"- PR target trực tiếp `main`: **{result['open_main_pr_count']}**",
              f"- PR cần chạy/kiểm tra lại CI: **{len(result['dispatch'])}**", "", "| PR | Trạng thái | Draft | CI | Ghi chú |", "|---:|---|:---:|---|---|"]
     for row in result["prs"]:
-        ci = row.get("ci_conclusion") or "chưa có"
+        ci = row.get("ci_conclusion") or row.get("ci_status") or "chưa có"
         lines.append(f"| [#{row['number']}]({row.get('url') or ''}) | {row['status']} | {'Có' if row.get('draft') else 'Không'} | {ci} | {row['detail'].replace('|', '/')} |")
     lines += ["", "### Quy tắc", "- Quét mọi PR đang mở cùng repository; chỉ tự xác thực PR target `main`, PR stacked được báo riêng và PR từ fork không bị sửa.", "- CI lỗi được chuyển cho luồng `TMS AI Auto Repair CI` hiện có; audit không tạo agent sửa lỗi thứ hai.", "- Không tự merge, không deploy Production; CI PASS không tự động đồng nghĩa đủ mọi điều kiện merge."]
     Path(a.summary).write_text("\n".join(lines) + "\n")

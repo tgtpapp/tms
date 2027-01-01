@@ -53,6 +53,17 @@ class FailedCiEvidenceTests(unittest.TestCase):
         self.assertIn("FAILED JOB: Runner lost", evidence)
         self.assertIn("no failed-step summary", evidence)
 
+    def test_paginated_jobs_payload_is_flattened(self):
+        pages = [
+            {"jobs": [{"id": 30, "name": "Passed", "conclusion": "success"}]},
+            {"jobs": [{"id": 31, "name": "DB migration", "conclusion": "failure",
+                       "steps": [{"name": "pgTAP", "conclusion": "failure"}]}]},
+        ]
+        evidence, mode = build_evidence(pages, "", "125", "tgtpapp/tms")
+        self.assertEqual(mode, "job_metadata_fallback")
+        self.assertIn("FAILED JOB: DB migration", evidence)
+        self.assertNotIn("FAILED JOB: Passed", evidence)
+
 
 if __name__ == "__main__":
     unittest.main()

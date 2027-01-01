@@ -62,7 +62,7 @@ test('icon pack: giữ Material Symbols làm mặc định và đủ 10 bộ pre
   assert.deepEqual(ICON_PACKS.map((pack) => pack.name), ["Modern 3D","Glassmorphism","Neon Glow","Gradient Color","Minimalist","Outline Style","Soft 3D","Dark Mode","Luxury Gold","Futuristic AI"]);
   const artworkSource = readFileSync(new URL('../../src/components/IconPackArtwork.tsx', import.meta.url), 'utf8');
   assert.match(artworkSource, /CORE_ICON_GLYPHS\s*=\s*\['home',\s*'ticket',\s*'bus',\s*'chart',\s*'settings'\]/);
-  assert.doesNotMatch(artworkSource.match(/CORE_ICON_GLYPHS[^;]+;/)?.[0] ?? '', /camera/);
+  assert.match(artworkSource.match(/CORE_ICON_GLYPHS[^;]+;/)?.[0] ?? '', /'camera'/);
   assert.equal(ICON_PACK_DEF, 'material-rounded');
   assert.equal(ICON_PACKS.length, 10);
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');

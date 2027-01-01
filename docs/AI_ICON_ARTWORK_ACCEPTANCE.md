@@ -115,17 +115,17 @@ Sổ này là nguồn kiểm soát chống tạo trùng. Một glyph đã xuất
 
 | Pack | Glyph | Lượt tạo đã dùng | Kết quả đã quan sát | Trạng thái |
 |---|---|---:|---|---|
-| `ai-3d-realistic` | `home` | 2 | Xuất hiện trong ảnh ghép 29 biểu tượng; sau đó có thêm một ảnh Home độc lập | ĐÃ TẠO, BỊ TRÙNG; KHÔNG TẠO LẠI |
+| `ai-3d-realistic` | `home` | 2 | Xuất hiện trong ảnh ghép 5 biểu tượng; sau đó có thêm một ảnh Home độc lập | ĐÃ TẠO, BỊ TRÙNG; KHÔNG TẠO LẠI |
 | `ai-3d-realistic` | `ticket` | 1 | Xuất hiện trong ảnh ghép cùng Home, Bus, Chart, Settings | ĐÃ TẠO; KHÔNG TẠO LẠI |
 | `ai-3d-realistic` | `bus` | 1 | Xuất hiện trong ảnh ghép cùng Home, Ticket, Chart, Settings | ĐÃ TẠO; KHÔNG TẠO LẠI |
 | `ai-3d-realistic` | `chart` | 1 | Xuất hiện trong ảnh ghép cùng Home, Ticket, Bus, Settings | ĐÃ TẠO; KHÔNG TẠO LẠI |
 | `ai-3d-realistic` | `settings` | 1 | Xuất hiện trong ảnh ghép cùng Home, Ticket, Bus, Chart | ĐÃ TẠO; KHÔNG TẠO LẠI |
 
 **Bằng chứng hiện có trong phiên làm việc:**
-- Ảnh ghép 29 biểu tượng: `/mnt/data/a_clean_graphic_set_on_a_transparent_background_f.png` — 2172×724, RGBA. Đây là một ảnh ghép, không phải 5 PNG độc lập; không được crop để đưa vào manifest.
+- Ảnh ghép 5 biểu tượng: `/mnt/data/a_clean_graphic_set_on_a_transparent_background_f.png` — 2172×724, RGBA. Đây là một ảnh ghép, không phải 5 PNG độc lập; không được crop để đưa vào manifest.
 - Ảnh Home độc lập: `/mnt/data/a_high_detail_polished_3d_cgi_app_icon_style_illu.png` — 1261×1247, RGBA. Đây là lần tạo Home thứ hai; kích thước không đạt chuẩn 1024×1024.
 
-**Quyết định:** Cả 29 glyph trên được đánh dấu đã tiêu lượt tạo và bị khóa chống tạo trùng. Hai ảnh hiện có không được tính là tài sản đạt chuẩn tích hợp PR vì không đáp ứng cấu trúc 5 file độc lập và/hoặc kích thước 1024×1024. Không tự crop, resize, chỉnh sửa, tạo lại hoặc thay thế. Các lượt tạo còn lại phải tra sổ này trước khi gọi công cụ; nếu glyph đã có trong sổ thì tuyệt đối bỏ qua và báo người dùng, không gọi tạo ảnh.
+**Quyết định:** Chỉ 5 glyph `home`, `ticket`, `bus`, `chart`, `settings` của pack 01 được ghi nhận đã tiêu lượt tạo; 24 glyph còn lại và các pack 02–10 chưa có bằng chứng tạo độc lập đạt chuẩn. Hai ảnh hiện có không được tính là tài sản đạt chuẩn tích hợp PR vì không đáp ứng cấu trúc file độc lập và/hoặc kích thước 1024×1024. Không tự crop, resize, chỉnh sửa, tạo lại hoặc thay thế. Các lượt tạo còn lại phải tra sổ này trước khi gọi công cụ; nếu glyph đã có trong sổ thì tuyệt đối bỏ qua và báo người dùng, không gọi tạo ảnh.
 
 ## 7. Những cách làm bị cấm
 

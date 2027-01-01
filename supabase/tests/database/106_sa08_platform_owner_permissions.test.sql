@@ -27,8 +27,6 @@ select is((select count(*)::int from public.platform_admin_permission_catalog wh
 select ok(exists(select 1 from public.platform_admin_permission_catalog where permission_code='SA11.view')
   and exists(select 1 from public.platform_admin_permission_catalog where permission_code='SA11.manage'),
   'SA11 Wallet permissions remain available for explicit owner delegation');
-select ok(not exists(select 1 from public.platform_admin_permission_catalog_list_placeholder),
-  'placeholder');
 select ok((select relrowsecurity from pg_class where oid='public.platform_admin_invites'::regclass),
   'Invitation records have RLS enabled');
 select ok((select relrowsecurity from pg_class where oid='public.platform_admin_account_locks'::regclass),

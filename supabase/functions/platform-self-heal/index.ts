@@ -87,7 +87,7 @@ async function isTrustedCiAutoRepairWorker(token: string): Promise<boolean> {
     return payload.repository === REPO
       && payload.ref === "refs/heads/main"
       && acceptableSelfHealSubs(payload).includes(String(payload.sub))
-      && payload.event_name === "workflow_run"
+      && (payload.event_name === "workflow_run" || payload.event_name === "workflow_dispatch")
       && workflowRef === "tgtpapp/tms/.github/workflows/tms-ai-auto-repair.yml@refs/heads/main";
   } catch {
     return false;

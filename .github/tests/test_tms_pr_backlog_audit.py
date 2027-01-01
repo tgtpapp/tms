@@ -67,7 +67,10 @@ class AuditTests(unittest.TestCase):
         self.assertIn('SKIPPED_STALE_HEAD', workflow)
         self.assertIn('pr-ci-dispatch-results.md', workflow)
         self.assertIn('actions/workflows/ci.yml/runs', workflow)
-        self.assertIn('actions/workflows/tms-ai-auto-repair.yml/runs', workflow)
+        self.assertIn('actions/workflows/tms-ai-auto-repair.yml/runs?per_page=100', workflow)
+        self.assertIn('done < <(jq -r \'.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY)', workflow)
+        self.assertIn('jq -s \'add\' "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/repair-runs.json"', workflow)
+        self.assertNotIn('actions/workflows/tms-ai-auto-repair.yml/runs" \\', workflow)
         self.assertIn('sort -u', workflow)
         self.assertNotIn('actions/runs?per_page=100', workflow)
 

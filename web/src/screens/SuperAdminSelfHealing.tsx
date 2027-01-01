@@ -17,7 +17,7 @@ type Settings = {
   repair_scope: 'source_ci'|'source_only'|'ci_only';
 };
 type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };
-type SelfHealRepairHistory = { id:number; source_run_id:string; requested_at:string; completed_at:string; mode:string; repair_items:Array<{worker_id?:number;title?:string;branch?:string;status?:string;conclusion?:string;workflow_url?:string;pull_request_url?:string;commit_sha?:string}> };
+type SelfHealRepairHistory = { id:number; source_run_id:string; requested_at:string; completed_at:string; mode:string; repair_items:Array<{worker_id?:number;title?:string;branch?:string;status?:string;conclusion?:string;workflow_url?:string;pull_request_url?:string;commit_sha?:string;issue_url?:string;task_id?:string;result_type?:string}> };
 type OpenCodeTask = { task_id:string; issue_number:number; issue_url:string; workflow_url?:string; status:string };
 const OPENCODE_STATUS_LABELS: Record<string,string> = { queued:'Đang chờ workflow', running:'Đang chạy', completed:'Hoàn tất (Draft PR đã tạo nếu có thay đổi)', failed:'Thất bại', blocked:'Bị dừng/hủy', unknown:'Chưa xác minh được run' };
 // 'unknown' vẫn poll: run vừa dispatch có thể chưa kịp hiện trong danh sách tra cứu (§31).
@@ -547,7 +547,10 @@ export function SuperAdminSelfHealing() {
             {item.repair_items.map((repair,i)=><div key={repair.worker_id??i} className="small" style={{marginTop:6}}>
               <b>{repair.branch??repair.title??'Nhánh sửa code'}</b> · CI {repair.conclusion??'success'}
               {repair.commit_sha?<> · SHA {repair.commit_sha.slice(0,12)}</>:null}
+              {repair.result_type==='opencode_draft_pr'?' · OpenCode đã tạo Draft PR':' · CI '+(repair.conclusion??'success')}
+              {repair.commit_sha?<> · SHA {repair.commit_sha.slice(0,12)}</>:null}
               {repair.workflow_url?<> · <a href={repair.workflow_url} target="_blank" rel="noreferrer">Workflow</a></>:null}
+              {repair.issue_url?<> · <a href={repair.issue_url} target="_blank" rel="noreferrer">Issue</a></>:null}
               {repair.pull_request_url?<> · <a href={repair.pull_request_url} target="_blank" rel="noreferrer">Pull request</a></>:null}
             </div>)}
           </div>)}

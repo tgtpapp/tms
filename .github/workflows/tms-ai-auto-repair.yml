@@ -1,5 +1,5 @@
 name: TMS AI Auto Repair CI
-run-name: ${{ github.event_name == 'workflow_dispatch' && format('TMS Proactive PR Review · PR #{0} · {1}', inputs.pr_number, inputs.head_sha) || format('TMS AI Auto Repair CI · {0} · {1}', github.event.workflow_run.head_branch, github.event.workflow_run.head_sha) }}
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('TMS Proactive PR Review · PR #{0} · {1}', inputs.pr_number, inputs.head_sha) || format('TMS AI Auto Repair CI · {0} · {1}', github.event.workflow_run.head_branch, github.event.workflow_run.head_sha) }}"
 
 on:
   workflow_run:

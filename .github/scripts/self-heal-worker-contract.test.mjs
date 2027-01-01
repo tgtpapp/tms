@@ -150,6 +150,7 @@ test('Super Admin worker activity reads the PR #739 auto-repair workflow and exp
   assert.match(edge, /run\.path === "\.github\/workflows\/tms-ai-auto-repair\.yml"/, 'must filter the actual PR auto-repair workflow');
   assert.match(edge, /actions\/runs\/" \+ run\.id \+ "\/jobs\?per_page=100/, 'must fetch live job/step detail');
   assert.match(edge, /stage: currentStep\?\.name/, 'must expose the actual current step name');
+  assert.match(edge, /pull_requests\?\.find\(item => Number\.isInteger\(item\.number\)\)/, 'must use GitHub associated PR metadata when run title has no PR number');
   const adminGate = edge.indexOf('is_platform_admin?: boolean');
   const activityEndpoint = edge.indexOf('if (action === "worker_activity")');
   const runIdValidation = edge.indexOf('if (action !== "stop" && !isUuid(runId))');

@@ -50,6 +50,8 @@ class AuditTests(unittest.TestCase):
         dispatcher = (root / "supabase/functions/platform-self-heal/index.ts").read_text()
         self.assertIn("group: tms-ai-auto-repair-global", branch_worker)
         self.assertIn("group: tms-ai-auto-repair-global", pr_worker)
+        self.assertIn("queue: max", branch_worker, "branch worker must preserve pending turns instead of replacing them")
+        self.assertIn("queue: max", pr_worker, "PR worker must preserve pending turns instead of replacing them")
         self.assertNotIn("group: tms-self-heal-${{ inputs.source_branch }}", branch_worker)
         self.assertIn('readActiveWorkflowRuns("tms-ai-auto-repair.yml")', dispatcher)
         self.assertIn("activeWorkerRuns.length > 0 || activePrRepairRuns.length > 0", dispatcher)

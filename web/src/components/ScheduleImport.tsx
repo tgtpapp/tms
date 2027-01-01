@@ -12,7 +12,7 @@ import { parseVxLayoutPayload, parseVxPayload, type VxLayout, type VxPayload } f
 import { VexereSeatSync } from './VexereSeatSync';
 import { uniqueVexereDriverMatch } from '../lib/vexereCrewParity';
 import { VexereTicketSync } from './VexereTicketSync';
-import { classifyDuplicateRows, isSafeAutoApplyDate, isSafeAutoApplyRow, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
+import { classifyDuplicateRows, formatScheduleImportError, isSafeAutoApplyDate, isSafeAutoApplyRow, norm, parseRows, parseVexere, plateKey, routeKey, templateCsv, textToRows, titleCase, uniqueMatch, type Parsed } from '../lib/scheduleImport';
 
 interface Route { id: string; code: string; name: string; name_ve: string | null; is_active: boolean }
 interface Trip { id: string; route_id: string; direction: Dir; service_date: string; depart_at: string; arrive_at: string; vehicle_id: string | null; status: string;
@@ -475,7 +475,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
       } catch (e) {
         const m = errMsg(e);
         preflightN++;
-        errs.push(`${label}: ${/no_overlap/.test(m) ? 'xe hoặc lái xe trùng giờ với chuyến khác' : m}`);
+        errs.push(`${label}: ${formatScheduleImportError(m)}`);
       }
     }
     attemptedN = plan.length + preflightN;
@@ -502,7 +502,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         for (const p of plan) {
           const x = res.find((item) => item.trip_id === p.trip_id);
           if (!x || x.ok !== true) {
-            errs.push(p.label + ': ' + (x?.error ?? 'RPC không xác nhận lưu phân công'));
+            errs.push(p.label + ': ' + formatScheduleImportError(x?.error ?? 'RPC không xác nhận lưu phân công'));
             continue;
           }
           successfulPlan.push(p);
@@ -582,7 +582,7 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
         } else if (writeCommitted) {
           setMsg({ ok: `Đã cập nhật một phần: ${successN}/${attemptedN} phân công thành công.`, warn: errs });
         }
-      } catch (e) { assignmentUnconfirmed = true; errs.push(errMsg(e)); }
+      } catch (e) { assignmentUnconfirmed = true; errs.push(formatScheduleImportError(errMsg(e))); }
     }
 
     setBusy(null);

@@ -523,9 +523,10 @@
 
     // Ngày cần đọc: ngày được yêu cầu (yyyy-mm-dd), mặc định là hôm nay
     const dich = /^\d{4}-\d{2}-\d{2}$/.test(String(ngayDich ?? '')) ? ngayDich : todayIso();
+    // Both automatic and user-triggered queue reads must yield while the owner is copying text.
+    if (hasActiveTextSelection()) return problem('manual_selection', 'Tạm dừng đọc lịch vì đang có vùng văn bản được chọn; giữ nguyên tab để Ctrl+A/C/V hoạt động.');
     const passive = options?.passive === true;
     if (passive) {
-      if (hasActiveTextSelection()) return problem('manual_selection', 'Tự động tạm dừng vì đang có vùng văn bản được chọn; giữ nguyên tab để Ctrl+A/C/V hoạt động.');
       if (pageDate() !== dich) return problem('passive_not_ready', 'Tự động bỏ qua: tab Vexere đang xem ngày khác; không tự đổi ngày trên tab.');
       const control = routeControl();
       if (!allRoutesShown() && !(control && isAll(control))) {
@@ -678,8 +679,8 @@
       if (Date.now() >= deadlineAt) return problem('incomplete', 'Đọc lịch VeXeRe vượt quá 75 giây; đã dừng an toàn, không đồng bộ snapshot chưa đầy đủ.');
       const state = paginationState();
       paginationDetected = paginationDetected || state.detected;
+      if (hasActiveTextSelection()) return problem('manual_selection', 'Tạm dừng đọc lịch vì người dùng đang chọn văn bản; không thay đổi trang Vexere.');
       if (options?.passive === true) {
-        if (hasActiveTextSelection()) return problem('manual_selection', 'Tự động tạm dừng vì người dùng đang chọn văn bản; không thay đổi trang Vexere.');
         if (state.loadMore || state.next || (state.current !== null && state.total !== null && state.current < state.total)) {
           return problem('passive_not_ready', 'Tự động bỏ qua lịch nhiều trang; không bấm Xem thêm hoặc chuyển trang trên tab đang mở.');
         }

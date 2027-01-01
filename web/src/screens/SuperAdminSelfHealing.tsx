@@ -28,6 +28,9 @@ const panel: React.CSSProperties = { border:'1px solid var(--line)', borderRadiu
 export function SuperAdminSelfHealing() {
   const [settings,setSettings] = useState<Settings>(DEFAULT);
   const [runs,setRuns] = useState<Run[]>([]);
+  const [workerActivity,setWorkerActivity] = useState<GoldMinerWorker[]>([]);
+  const [workerActivityError,setWorkerActivityError] = useState<string|null>(null);
+  const [workerActivityFetchedAt,setWorkerActivityFetchedAt] = useState<string|null>(null);
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState(false);
   const [stopBusy,setStopBusy] = useState(false);
@@ -48,23 +51,34 @@ export function SuperAdminSelfHealing() {
     setSettings({...DEFAULT,...s});
     setDatesText((s.selected_dates ?? []).join(', '));
     const currentRuns = r ?? [];
+    const activityPromise = supabase.functions.invoke('platform-self-heal',{body:{action:'worker_activity'}})
+      .catch(error=>({data:null,error}));
     await Promise.all(currentRuns.filter(x=>['queued','dispatching','running'].includes(x.status)).map(async x=>{
       await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
     }));
     const refreshed = currentRuns.some(x=>['queued','dispatching','running'].includes(x.status)) ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
+    const activityResult = await activityPromise;
+    if(activityResult.error || activityResult.data?.error) {
+      setWorkerActivityError(String(activityResult.data?.error ?? activityResult.error?.message ?? 'Không đọc được trạng thái worker.'));
+    } else {
+      setWorkerActivity(Array.isArray(activityResult.data?.workers) ? activityResult.data.workers as GoldMinerWorker[] : []);
+      setWorkerActivityFetchedAt(typeof activityResult.data?.fetched_at === 'string' ? activityResult.data.fetched_at : new Date().toISOString());
+      setWorkerActivityError(null);
+    }
     setRuns(refreshed ?? []);
   },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
   useEffect(()=>{
-    const active = runs.some(r=>['queued','dispatching','running'].includes(r.status));
+    const active = runs.some(r=>['queued','dispatching','running'].includes(r.status)) || workerActivity.some(w=>w.status==='queued'||w.status==='in_progress');
     if(!active) return;
-    const timer = window.setInterval(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))); },5000);
+    const timer = window.setInterval(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))); },8000);
     return ()=>window.clearInterval(timer);
-  },[runs,load]);
-  const workforceWorkers: GoldMinerWorker[] = runs.flatMap(run => {
+  },[runs,workerActivity,load]);
+  const legacyWorkers: GoldMinerWorker[] = runs.flatMap(run => {
     const workers = Array.isArray(run.details?.worker_runs) ? run.details.worker_runs as Array<GoldMinerWorker & {id?:number}> : [];
     return workers.map(worker => ({ ...worker, runId: String(worker.id ?? run.id), branch: worker.branch ?? undefined }));
   });
+  const workforceWorkers: GoldMinerWorker[] = [...new Map([...legacyWorkers,...workerActivity].map(worker=>[String(worker.runId??worker.id??worker.title),worker])).values()];
   const update = (patch:Partial<Settings>) => setSettings(v=>({...v,...patch}));
   async function save() {
     setBusy(true);setMessage('');
@@ -331,7 +345,7 @@ export function SuperAdminSelfHealing() {
   const scopeAllowsSourceScan = settings.repair_scope === 'source_ci' || settings.repair_scope === 'source_only';
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
-    <SelfHealingModeShowcase workers={workforceWorkers} activityLabel={scanActivity ?? selfHealingActivityLabel(runs)} />
+    <SelfHealingModeShowcase workers={workforceWorkers} activityLabel={scanActivity ?? selfHealingActivityLabel(runs) ?? (workerActivity.some(w=>w.status==='in_progress')?'AI WORKER ĐANG THỰC THI':undefined)} workerSyncError={workerActivityError} workerFetchedAt={workerActivityFetchedAt} />
     
     <div style={panel}>
       <div style={{display:'flex',gap:10,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>

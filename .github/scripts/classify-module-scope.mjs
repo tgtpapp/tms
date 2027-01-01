@@ -44,6 +44,26 @@ export function classifyPaths(paths, manifest) {
     if (!matched) unmatched.push(file);
   }
 
+  // Package metadata and committed icon PNGs belong to the dedicated icon-artwork scope.
+  // Apply this override before shared-core expansion so icon files do not fan out to 21 modules.
+  const iconOnlyFiles = new Set([
+    'web/src/components/IconPackArtwork.tsx',
+    'web/scripts/check-icons.mjs',
+    'web/scripts/generate-ai-icon-pngs.mjs',
+    'docs/AI_ICON_ARTWORK_ACCEPTANCE.md',
+    'web/package.json',
+    'web/src/components/IconPackSettings.tsx',
+    'web/src/lib/iconPack.ts',
+    'web/tests/unit/iconPack.test.ts'
+  ]);
+  const isIconOnlyFile = (file) => iconOnlyFiles.has(file) || file.startsWith('web/public/assets/ai-icon-packs/');
+  if (scopes.has('icon-artwork') && normalized.every(isIconOnlyFile)) {
+    scopes.delete('shared-core');
+    apps.delete('shared-core');
+    scopes.delete('shared-ci');
+    apps.delete('shared-ci');
+  }
+
   // An application entrypoint change expands only that application's module family.
   if (scopes.has('app-shell')) {
     if (apps.has('tms-tenant')) {
@@ -80,28 +100,6 @@ export function classifyPaths(paths, manifest) {
         scopes.add(sa); modules.add(sa);
       }
     }
-  }
-
-  // Package metadata is part of icon artwork when it is the only shared-ci-owned
-  // path in an otherwise icon-only change. Keep real workflow/tooling changes shared-ci.
-  const iconOnlyFiles = new Set([
-    'web/src/components/IconPackArtwork.tsx',
-    'web/scripts/check-icons.mjs',
-    'web/scripts/generate-ai-icon-pngs.mjs',
-    'docs/AI_ICON_ARTWORK_ACCEPTANCE.md',
-    'web/package.json',
-    'web/src/components/IconPackSettings.tsx',
-    'web/src/lib/iconPack.ts',
-    'web/tests/unit/iconPack.test.ts'
-  ]);
-  const isIconOnlyFile = (file) => iconOnlyFiles.has(file) || file.startsWith('web/public/assets/ai-icon-packs/');
-  if (scopes.has('icon-artwork') && normalized.every(isIconOnlyFile)) {
-    // Dedicated icon artwork assets are consumed by both apps, but are not shared runtime code.
-    // Keep the icon-artwork checks while avoiding unrelated shared-core/shared-ci suites.
-    scopes.delete('shared-core');
-    apps.delete('shared-core');
-    scopes.delete('shared-ci');
-    apps.delete('shared-ci');
   }
 
   if (unmatched.length) {

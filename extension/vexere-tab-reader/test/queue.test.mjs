@@ -1,5 +1,6 @@
 // Kiểm thử queue.js với chrome và fetch giả. Chạy từ thư mục extension/vexere-tab-reader: node --experimental-default-type=module test/queue.test.mjs
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 const EXT = new URL('..', import.meta.url).pathname;
 const store = {};
 const patches = [];
@@ -222,6 +223,10 @@ assert.ok(err5b && /Không thấy tab Vexere đang mở/.test(err5b.body.error),
 store.__created = null;
 ok('quá thời gian nhường: nhận và báo lỗi rõ ràng');
 tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều hành', lastAccessed: 1 }];
+
+// Automatic sync must call the strictly passive reader mode; never mutate date/filter/pagination.
+const queueSource = await readFile(new URL('../queue.js', import.meta.url), 'utf8');
+assert.ok(queueSource.includes('readTab(tab, ngay, { passive: true })'));
 
 // Auto watcher không có phiên: chỉ ghi log trạng thái auto riêng, không đụng log/hàng đợi Ctrl.
 delete store.session;

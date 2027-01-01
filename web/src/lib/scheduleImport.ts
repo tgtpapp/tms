@@ -5,6 +5,18 @@ export interface ImportItem { ngay: string; tuyen: string; gio: string; bks: str
 export interface Parsed { kind: 'vexere' | 'list' | 'grid' | ''; items: ImportItem[]; cancelledItems?: ImportItem[]; warn: string[]; routes: number; routeNames: string[]; ngay: string; nHuy: number }
 
 const pad = (n: number) => String(n).padStart(2, '0');
+/** Chuẩn hóa ngày lịch có kiểm tra thật, không để 31/02 tự tràn sang tháng kế tiếp. */
+function isoFromParts(year: string | number, month: string | number, day: string | number): string {
+  const y = Number(year), m = Number(month), d = Number(day);
+  if (!Number.isInteger(y) || y < 1900 || y > 2200 || !Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(d) || d < 1 || d > 31) return '';
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return '';
+  return `${String(y).padStart(4, '0')}-${pad(m)}-${pad(d)}`;
+}
+const isIsoCalendarDate = (value: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return !!m && isoFromParts(m[1]!, m[2]!, m[3]!) === value;
+};
 /** bỏ dấu, viết thường, gọn khoảng trắng */
 export const norm = (s: string) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
 /** so tên tuyến: bỏ dấu, bỏ "bx", mọi kiểu gạch / mũi tên coi như nhau */
@@ -66,9 +78,9 @@ export function cellDate(v: unknown): string {
   if (typeof v === 'number' && v > 20000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5).toISOString().slice(0, 10);
   const s = String(v ?? '').trim();
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
+  if (m) return isoFromParts(m[1]!, m[2]!, m[3]!);
   m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
-  if (m) return `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${pad(+m[2])}-${pad(+m[1])}`;
+  if (m) return isoFromParts(m[3]!.length === 2 ? `20${m[3]}` : m[3]!, m[2]!, m[1]!);
   return '';
 }
 
@@ -163,8 +175,15 @@ export function parseVexere(txt: string): Parsed {
   // Giới hạn số dòng giờ theo tổng chuyến Vexere công bố cho từng tuyến;
   // không nhận giờ rời rạc ở footer hoặc vùng DOM phụ sau khi đã đủ chuyến.
   const remaining: Record<string, number> = {};
-  const dm = T.match(/(\d{2})\/(\d{2})\/(\d{4})/) ?? T.match(/(\d{2})-(\d{2})-(\d{4})/);
-  const ngay = dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : '';
+  const isoMatches = [...T.matchAll(/(?:^|[^\d])(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/g)];
+  const dmyMatches = [...T.matchAll(/(?:^|[^\d])(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)/g)];
+  const dateValues = [
+    ...isoMatches.map((m) => isoFromParts(m[1]!, m[2]!, m[3]!)),
+    ...dmyMatches.map((m) => isoFromParts(m[3]!, m[2]!, m[1]!)),
+  ];
+  const invalidOrConflictingDate = dateValues.some((value) => !value) || new Set(dateValues.filter(Boolean)).size > 1;
+  const ngay = !invalidOrConflictingDate && dateValues.length ? dateValues[0]! : '';
+  if (invalidOrConflictingDate) warn.push('Ngày Vexere không hợp lệ hoặc có nhiều ngày mâu thuẫn; không được áp dụng lịch này.');
   const plateRe = /^\d{2}[A-ZĐ]{1,2}-\d{3,4}\.\d{2}$/i;
   const tmRe = /^(?:Đổi giờ)?\s*(\d{1,2}):(\d{2})$/;
   const chon = /^Chọn loại xe$/i;
@@ -278,7 +297,7 @@ export function templateCsv(rows: string[][]): string {
 }
 /** Auto-apply requires an explicit source date matching the TMS day. */
 export function isSafeAutoApplyDate(sourceDate: string, targetDate: string): boolean {
-  return !!sourceDate && sourceDate === targetDate;
+  return isIsoCalendarDate(sourceDate) && isIsoCalendarDate(targetDate) && sourceDate === targetDate;
 }
 
 /** Auto-apply Vexere only when source row maps to one exact TMS trip/route; TMS trip state is not a blocker. */

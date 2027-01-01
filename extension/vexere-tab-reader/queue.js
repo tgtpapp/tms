@@ -327,7 +327,7 @@ export async function autoSyncFromTab(tabId, signature) {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab || !/(^|\.)vexere\.com$/i.test(new URL(tab.url ?? '').hostname)) return;
     const ngay = todayVn();
-    const read = await readTab(tab, ngay);
+    const read = await readTab(tab, ngay, { passive: true });
     if (read.complete !== true || read.pageDate !== ngay || read.allRoutesVerified !== true) {
       throw fail('incomplete', 'Tự động dừng: snapshot Vexere chưa xác minh đầy đủ ngày, tất cả tuyến và phân trang.');
     }

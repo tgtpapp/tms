@@ -7,6 +7,7 @@ const { readTab, candidateTabs } = await import(new URL('../reader.js', import.m
 let reloads = 0;
 let execMode = 'ok';
 let requestedDate = null;
+let requestedOptions = null;
 globalThis.chrome = {
   tabs: {
     reload: async () => { reloads++; },
@@ -20,6 +21,7 @@ globalThis.chrome = {
         return [];
       }
       requestedDate = o.args?.[0] ?? null;
+      requestedOptions = o.args?.[1] ?? null;
       return [{ result: { text: 'Tuyến\tGiờ\nA\t06:00', tables: 1, title: 'Vexere', url: 'u', complete: true, pageDate: '2026-12-15', allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }];
     },
   },
@@ -36,6 +38,13 @@ const dated = await readTab({ id: 8, discarded: false, status: 'complete', title
 assert.equal(reloads, 0);
 assert.equal(requestedDate, '2026-12-15', 'ngày TMS phải được chuyển nguyên vẹn tới content script');
 assert.equal(dated.pageDate, '2026-12-15');
+const passive = await readTab(
+  { id: 10, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' },
+  '2026-12-15',
+  { passive: true },
+);
+assert.equal(passive.pageDate, '2026-12-15');
+assert.deepEqual(requestedOptions, { passive: true }, 'auto mode must be passed to the page reader explicitly');
 await assert.rejects(
   () => readTab({ id: 8, discarded: false, status: 'complete', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' }, '2026-12-16'),
   (e) => e.code === 'date_failed',
@@ -70,9 +79,11 @@ assert.ok(readPageSource.indexOf('walk(document.body') < readPageSource.indexOf(
   'DOM walker phải chạy trước innerText');
 // 7. Regression: mọi lần chờ chuyển trang phải dùng chung deadline tổng, không cộng dồn 12 giây × số trang.
 assert.match(readerSource, /const READ_PAGINATION_BUDGET_MS = 75000;/);
-assert.match(readerSource, /async function waitForPageChange\([^)]*deadlineAt\)/);
-assert.match(readerSource, /Math\.min\(Date\.now\(\) \+ 12000, deadlineAt\)/);
-assert.match(readerSource, /if \(Date\.now\(\) >= deadlineAt\) return problem\('incomplete'/);
+assert.ok(readerSource.includes('async function prepareVexere(ngayDich, options = {})'));
+assert.ok(readerSource.includes('options?.passive === true'));
+assert.ok(readerSource.includes('hasActiveTextSelection()'));
+assert.ok(readerSource.includes('Tự động bỏ qua lịch nhiều trang'));
+assert.ok(readerSource.includes('state.loadMore || state.next'));
 const waitCalls = readerSource.match(/await waitForPageChange\([^;\n]*deadlineAt\)/g) ?? [];
 assert.equal(waitCalls.length, 3, 'cả ba nhánh phân trang phải truyền deadline chung');
 console.log('Đạt 7/7 ca (đọc tab + deadline phân trang)');

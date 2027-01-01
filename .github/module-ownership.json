@@ -1511,6 +1511,22 @@
       "paths": [
         ".github/scripts/ci-stage-fingerprint.mjs"
       ]
+    },
+    {
+      "scope": "M03",
+      "app": "tms-tenant",
+      "paths": [
+        "docs/engineering/M03-FREEZE.md"
+      ]
+    },
+    {
+      "scope": "shared-ci",
+      "app": "shared-ci",
+      "paths": [
+        ".github/CODEOWNERS",
+        ".github/scripts/m03-freeze-guard.mjs",
+        ".github/workflows/m03-freeze-guard.yml"
+      ]
     }
   ]
 }

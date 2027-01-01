@@ -30,6 +30,7 @@ insert into auth.users (id, email) values
 -- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.bootstrap_platform_admin() $$, 'Khởi tạo Super Admin cho kiểm thử cấp phát AI');
 select lives_ok($$ select public.create_tenant('nha-xe-ai-a', 'Nhà xe AI A') $$, 'Tạo nhà xe AI A');
 select lives_ok($$ select public.create_tenant('nha-xe-ai-b', 'Nhà xe AI B') $$, 'Tạo nhà xe AI B');
@@ -83,6 +84,7 @@ reset role;
 -- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.platform_ai_provider_upsert('gemini', 'Google Gemini', 'gemini', 'active', null,
   'https://ai.google.dev/gemini-api/docs/pricing') $$, 'Super Admin thêm provider có bộ chuyển đổi runtime');
 select lives_ok($$ select public.platform_ai_provider_upsert('gemini', 'Google Gemini API', 'gemini', 'active',
@@ -125,6 +127,7 @@ reset role;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.platform_ai_model_registry_set_enabled('gemini', 'gemini-3.8-flash', 'text', false) $$,
   'Super Admin tắt một model');
 select lives_ok($$ select public.platform_ai_model_registry_set_enabled('gemini', 'gemini-3.8-flash', 'text', true) $$,
@@ -145,6 +148,7 @@ values ('vision-test', 'Provider kiểm thử chỉ có ảnh', 'gemini', true,
 on conflict (code) do nothing;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select throws_ok($$ select public.platform_ai_model_registry_upsert('vision-test', 'vision-test-model', 'text',
   false, true, 500) $$, '22023', null, 'Từ chối model dùng năng lực provider không hỗ trợ');
 
@@ -166,6 +170,7 @@ select throws_ok($$ select public.platform_ai_check_list(null, 10) $$, '42501', 
 select throws_ok($$ select public.platform_ai_check_record('provider', 'gemini', null, null, 'ok', 1, 200, null) $$,
   '42501', null, 'Không phải Super Admin không ghi được kết quả kiểm tra');
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 
 -- ---------------------------------------------------------------------
 -- CA 4: Cấp model + hạn mức cho nhà xe; thu hồi
@@ -231,6 +236,7 @@ select throws_ok($$ select public.platform_tenant_ai_policy_set(
 -- CA 7: Thu hồi quyền sử dụng AI
 -- ---------------------------------------------------------------------
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.platform_tenant_ai_policy_revoke(
   (select v from t.ids where k = 'A'), 'Thu hồi để kiểm thử') $$,
   'Super Admin thu hồi quyền dùng AI của nhà xe A');
@@ -253,6 +259,7 @@ reset role;
 -- Cấp lại để kiểm tra dự phòng
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.platform_tenant_ai_policy_set(
   (select v from t.ids where k = 'A'),
   array['gemini-3.5-flash-lite', 'gemini-3.8-flash'], false, 100, true, false, 'Cấp lại sau thu hồi') $$,
@@ -270,6 +277,7 @@ select is((select fallback_models from public.svc_tenant_ai_runtime_config(
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.platform_ai_model_registry_upsert('gemini', 'gemini-3.8-flash', 'text',
   true, true, 5, 'https://ai.google.dev/gemini-api/docs/pricing') $$, 'Đổi ưu tiên để 3.8-flash đứng trước');
 reset role;
@@ -281,6 +289,7 @@ select is((select fallback_models from public.svc_tenant_ai_runtime_config(
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.platform_ai_model_registry_set_enabled('gemini', 'gemini-3.8-flash', 'text', false) $$,
   'Tắt model ưu tiên cao nhất để kiểm tra dự phòng');
 reset role;
@@ -291,6 +300,7 @@ select is((select allocated_models from public.svc_tenant_ai_runtime_config(
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.platform_ai_model_registry_set_enabled('gemini', 'gemini-3.8-flash', 'text', true) $$,
   'Bật lại model dự phòng');
 
@@ -333,6 +343,7 @@ select ok((select quota_blocked from public.platform_tenant_ai_policy_list()
 -- and finalization/release are idempotent.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.platform_tenant_ai_policy_set(
   (select v from t.ids where k = 'A'),
   array['gemini-3.5-flash-lite', 'gemini-3.8-flash'], false, 3, true, false, 'Kiểm tra reservation nguyên tử') $$,
@@ -362,6 +373,7 @@ reset role;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.platform_tenant_ai_policy_set(
   (select v from t.ids where k = 'A'),
   array['gemini-3.5-flash-lite', 'gemini-3.8-flash'], false, 100, true, false, 'Nâng hạn mức') $$,
@@ -391,6 +403,7 @@ reset role;
 -- ---------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.platform_ai_provider_set_status('gemini', 'disabled', 'Sự cố nhà cung cấp (kiểm thử)') $$,
   'Super Admin tắt provider khi có sự cố');
 reset role;
@@ -412,6 +425,7 @@ select is(public.svc_platform_ai_approved_models('gemini', 'text'), array[]::tex
 -- Phục hồi
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.platform_ai_provider_set_status('gemini', 'active', 'Nhà cung cấp hoạt động trở lại') $$,
   'Super Admin bật lại provider sau sự cố');
 select lives_ok($$ select public.platform_ai_model_registry_set_enabled('gemini', 'gemini-3.5-flash-lite', 'text', true) $$,
@@ -443,6 +457,7 @@ from public.audit_logs;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select throws_ok($$ select * from public.platform_ai_models $$, '42501', null,
   'Trình duyệt không đọc trực tiếp bảng danh mục model');
 select throws_ok($$ select * from public.tenant_ai_usage_daily $$, '42501', null,
@@ -454,6 +469,7 @@ select throws_ok($$ select * from public.platform_tenant_ai_policy_set(
   (select v from t.ids where k = 'B'), array['gemini-3.5-flash-lite'], false, 100, true, false, null) $$,
   '42501', null, 'Không cấp phát được cho nhà xe khác khi không phải Super Admin (chặn giả mạo tenant_id)');
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0001';
 select lives_ok($$ select public.platform_tenant_ai_policy_list() $$,
   'Super Admin vẫn đọc được danh sách cấp phát sau khi bị từ chối ở trên');
 

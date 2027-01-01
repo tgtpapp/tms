@@ -382,6 +382,15 @@ begin
      set status = p_status, updated_by = auth.uid()
    where p.code = v_code;
 
+  -- Provider shutdown is a hard stop: disable its model records as well so the
+  -- registry never presents them as enabled. Re-enabling a provider must not
+  -- silently re-enable models that an operator may have intentionally disabled.
+  if p_status = 'disabled' then
+    update public.platform_ai_models
+       set enabled = false, updated_by = auth.uid()
+     where provider = v_code and enabled;
+  end if;
+
   perform public.platform_write_audit(
     'update', 'platform_ai_provider', v_code,
     jsonb_build_object('status_from', v_old, 'status_to', p_status, 'reason', v_reason)

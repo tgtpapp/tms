@@ -72,9 +72,11 @@ select lives_ok($$ select public.svc_register_app_user('00000000-0000-0000-0000-
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0002","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0002';
 select is(public.tenant_gemini_connection('save', 'AIzaTenantAiA0000000000000', 'gemini-3.5-flash-lite') ->> 'model',
   'gemini-3.5-flash-lite', 'Nhà xe A lưu khóa Gemini riêng (không dùng khóa nền tảng)');
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0003","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0003';
 select is(public.tenant_gemini_connection('save', 'AIzaTenantAiB0000000000000', 'gemini-3.5-flash-lite') ->> 'model',
   'gemini-3.5-flash-lite', 'Nhà xe B lưu khóa Gemini riêng của mình');
 reset role;
@@ -165,6 +167,7 @@ select is((select tenant_code from public.platform_ai_check_list(null, 50) limit
 select is((select last_check_status from public.platform_ai_provider_list() where code = 'gemini'), 'ok',
   'Trạng thái kiểm tra được cập nhật ngược lại danh mục provider');
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0004","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0004';
 select throws_ok($$ select public.platform_ai_check_list(null, 10) $$, '42501', null,
   'Không phải Super Admin không đọc được lịch sử kiểm tra');
 select throws_ok($$ select public.platform_ai_check_record('provider', 'gemini', null, null, 'ok', 1, 200, null) $$,
@@ -223,6 +226,7 @@ reset role;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0002","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0002';
 select throws_ok($$ select * from public.svc_tenant_ai_runtime_config(
   (select v from t.ids where k = 'B'), 'text') $$, '42501', null,
   'Nhà xe A không đọc được cấu hình AI của nhà xe B');
@@ -393,6 +397,7 @@ reset role;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0002","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0002';
 select throws_ok($$ select * from public.svc_tenant_ai_quota_reserve(
   (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-3.5-flash-lite', 1, 300) $$,
   '42501', null, 'Tenant không được tự đặt trước hạn mức qua RPC service-only');
@@ -465,6 +470,7 @@ select throws_ok($$ select * from public.tenant_ai_usage_daily $$, '42501', null
 -- Người dùng của nhà xe A (không phải Super Admin) không được cấp phát cho nhà xe B:
 -- chặn cả việc tự nâng quyền AI lẫn việc giả mạo tenant_id.
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0004","role":"authenticated"}';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000e0004';
 select throws_ok($$ select * from public.platform_tenant_ai_policy_set(
   (select v from t.ids where k = 'B'), array['gemini-3.5-flash-lite'], false, 100, true, false, null) $$,
   '42501', null, 'Không cấp phát được cho nhà xe khác khi không phải Super Admin (chặn giả mạo tenant_id)');

@@ -153,6 +153,9 @@ test('Super Admin worker activity reads the PR #739 auto-repair workflow and exp
   assert.match(edge, /pull_requests\?\.find\(item => Number\.isInteger\(item\.number\)\)/, 'must use GitHub associated PR metadata when run title has no PR number');
   assert.match(edge, /pulls\/" \+ prNumber/, 'must resolve the actual target PR branch for workflow_dispatch runs');
   assert.match(edge, /workflowBranch: run\.head_branch/, 'must keep workflow branch distinct from target PR branch');
+  assert.match(edge, /TMS AI Auto Repair CI · \(\.\+\) · \[0-9a-f\]\{7,40\}/, 'must parse the target PR branch from workflow_run display title');
+  assert.match(edge, /head: "tgtpapp:" \+ branchName/, 'must resolve workflow_run title branch to an open PR');
+  assert.doesNotMatch(edge, /run\.event === "workflow_run" \? run\.head_branch/, 'must never show main as the target PR branch for workflow_run');
   assert.match(showcase, /nhánh PR/, 'UI must label the target PR branch accurately');
   const adminGate = edge.indexOf('is_platform_admin?: boolean');
   const activityEndpoint = edge.indexOf('if (action === "worker_activity")');

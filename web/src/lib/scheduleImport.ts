@@ -175,11 +175,11 @@ export function parseVexere(txt: string): Parsed {
   // Giới hạn số dòng giờ theo tổng chuyến Vexere công bố cho từng tuyến;
   // không nhận giờ rời rạc ở footer hoặc vùng DOM phụ sau khi đã đủ chuyến.
   const remaining: Record<string, number> = {};
-  const isoMatch = T.match(/(?:^|[^\\d])(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})(?!\\d)/);
-  const dmyMatch = T.match(/(?:^|[^\\d])(\\d{1,2})[./-](\\d{1,2})[./-](\\d{4})(?!\\d)/);
+  const isoMatches = [...T.matchAll(/(?:^|[^\\d])(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})(?!\\d)/g)];
+  const dmyMatches = [...T.matchAll(/(?:^|[^\\d])(\\d{1,2})[./-](\\d{1,2})[./-](\\d{4})(?!\\d)/g)];
   const dateValues = [
-    ...(isoMatch ? [isoFromParts(isoMatch[1]!, isoMatch[2]!, isoMatch[3]!)] : []),
-    ...(dmyMatch ? [isoFromParts(dmyMatch[3]!, dmyMatch[2]!, dmyMatch[1]!)] : []),
+    ...isoMatches.map((m) => isoFromParts(m[1]!, m[2]!, m[3]!)),
+    ...dmyMatches.map((m) => isoFromParts(m[3]!, m[2]!, m[1]!)),
   ];
   const invalidOrConflictingDate = dateValues.some((value) => !value) || new Set(dateValues.filter(Boolean)).size > 1;
   const ngay = !invalidOrConflictingDate && dateValues.length ? dateValues[0]! : '';

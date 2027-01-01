@@ -12,6 +12,7 @@ permissions:
   actions: write
   contents: read
   pull-requests: read
+  issues: write
   checks: read
 
 concurrency:
@@ -71,102 +72,136 @@ jobs:
             --dispatch-output "$RUNNER_TEMP/pr-ci-dispatch.json" \
             --summary "$RUNNER_TEMP/pr-backlog-summary.md"
 
-      - name: Revalidate only PRs missing current-SHA CI or awaiting a fresh validation
+      - name: Serialize the PR repair queue and process exactly one PR
+        id: sequential
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh auth setup-git
           : > "$RUNNER_TEMP/pr-ci-dispatch-results.md"
-          echo "## Kết quả kích hoạt CI" >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
-          count="$(jq 'length' "$RUNNER_TEMP/pr-ci-dispatch.json")"
-          echo "PRs queued for CI revalidation: $count (maximum 100 dispatches per audit run)"
-          index=0
-          dispatch_count=0
-          while IFS= read -r item; do
-            index=$((index + 1))
-            if (( dispatch_count >= 100 )); then
-              echo "- Còn PR chưa được dispatch do hết hạn mức 100 lượt; sẽ xử lý ở lần audit kế tiếp." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
-              echo "::notice::Dispatch budget reached; remaining PRs will be handled by the next scheduled/manual audit."
-              break
-            fi
-            branch="$(jq -r '.branch' <<< "$item")"
-            expected_sha="$(jq -r '.sha' <<< "$item")"
-            pr_number="$(jq -r '.number' <<< "$item")"
-            changed_paths="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$pr_number/files?per_page=100" | jq -r '[.[][] | .filename] | .[]')"
-            if grep -qE '^\.github/workflows/' <<< "$changed_paths"; then
-              echo "- PR #$pr_number: **SKIPPED_MANUAL_REVIEW** — thay đổi .github/workflows/**, không tự dispatch workflow đặc quyền." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
-              echo "::notice::PR #$pr_number changes workflow definitions; skip privileged workflow_dispatch and report for manual review."
-              continue
-            fi
-            encoded="$(BRANCH="$branch" python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))')"
-            actual_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/$encoded" --jq '.commit.sha')"
-            if [[ "$actual_sha" != "$expected_sha" ]]; then
-              echo "- PR #$pr_number: **SKIPPED_STALE_HEAD** — branch đã đổi SHA sau lúc quét; cần audit lại." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
-              echo "::notice::PR branch $branch moved since inventory; skip stale dispatch."
-              continue
-            fi
-            git fetch --no-tags origin main:refs/remotes/origin/main "refs/heads/$branch:refs/remotes/origin/pr-audit-$index"
-            fetched_sha="$(git rev-parse "refs/remotes/origin/pr-audit-$index")"
-            if [[ "$fetched_sha" != "$expected_sha" ]]; then
-              echo "- PR #$pr_number: **SKIPPED_STALE_HEAD** — branch đổi SHA trong lúc fetch; không dispatch CI sai commit." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
-              echo "::notice::PR branch $branch changed during fetch; skip dispatch and let next audit pick up the new head."
-              continue
-            fi
-            base_sha="$(git merge-base origin/main "refs/remotes/origin/pr-audit-$index")"
-            [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
-            gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" -f base_sha="$base_sha"
-            dispatch_count=$((dispatch_count + 1))
-            echo "- PR #$pr_number: **DISPATCHED** — CI đã được kích hoạt trên branch $branch, SHA $expected_sha." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
-            echo "::notice::Dispatched CI for PR #$pr_number at $expected_sha."
-          done < <(jq -c '.[]' "$RUNNER_TEMP/pr-ci-dispatch.json")
-
-      - name: Proactively inspect every eligible open PR, including CI-green and Draft PRs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
           : > "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
-          echo "## Kết quả rà soát chủ động PR" >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
-          # workflow_dispatch must exist on the default branch before GitHub accepts dispatches.
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/tms-ai-auto-repair.yml?ref=main" --jq '.content' | base64 --decode > "$RUNNER_TEMP/worker-main.yml"
-          if ! grep -Eq '^[[:space:]]*workflow_dispatch:' "$RUNNER_TEMP/worker-main.yml"; then
-            echo "- **WAITING_FOR_MERGE** — worker trên main chưa khai báo workflow_dispatch; sẽ tự kích hoạt rà soát chủ động sau khi PR chứa trigger được merge." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
-            echo "Proactive PR review dispatches: 0 (worker workflow_dispatch is not yet enabled on default branch)."
-            exit 0
+          echo "## Điều phối Self-Healing tuần tự" >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+
+          # A repository label is the durable queue lock. The audit workflow itself
+          # is also serialized, so only this job may acquire/release the lock.
+          if ! gh api "repos/$GITHUB_REPOSITORY/labels/self-healing-active" >/dev/null 2>&1; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/labels" \
+              -f name="self-healing-active" -f color="B60205" \
+              -f description="PR đang được Self-Healing xử lý tuần tự" >/dev/null
           fi
-          cutoff="$(date -u -d '24 hours ago' +'%Y-%m-%dT%H:%M:%SZ')"
-          dispatch_count=0
-          while IFS= read -r pr; do
-            if (( dispatch_count >= 100 )); then
-              echo "- Đã chạm giới hạn 100 lượt; PR còn lại sẽ được rà soát ở lượt audit tiếp theo." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
-              break
+
+          active_numbers="$(jq -r '[.[] | select(any(.labels[]?; .name == "self-healing-active")) | .number] | .[]' "$RUNNER_TEMP/open-prs.json")"
+          active_count="$(printf '%s\n' "$active_numbers" | sed '/^$/d' | wc -l | tr -d ' ')"
+          if (( active_count > 1 )); then
+            echo "::error::Phát hiện $active_count PR cùng giữ khóa Self-Healing; fail-closed, không dispatch PR nào."
+            exit 1
+          fi
+
+          active_number="$(printf '%s\n' "$active_numbers" | sed -n '1p')"
+          if [[ -n "$active_number" ]]; then
+            active_status="$(jq -r --argjson n "$active_number" '.prs[] | select(.number == $n) | .status // "MISSING_FROM_AUDIT"' "$RUNNER_TEMP/pr-backlog-audit.json")"
+            if [[ "$active_status" == "READY_TO_MERGE" ]]; then
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$active_number/labels/self-healing-active" >/dev/null
+              echo "- PR #$active_number: **READY_TO_MERGE** — đã đạt CI, review, required checks và mergeability; giải phóng khóa để chuyển sang PR kế tiếp. Không tự merge/deploy." | tee -a "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              active_number=""
+            else
+              echo "- PR #$active_number: **$active_status** — giữ khóa toàn cục; không xử lý PR khác cho đến khi PR này đạt READY_TO_MERGE." | tee -a "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              active_row="$(jq -c --argjson n "$active_number" '.[] | select(.number == $n)' "$RUNNER_TEMP/open-prs.json")"
+              if [[ -z "$active_row" ]]; then
+                echo "::error::PR đang giữ khóa không còn trong inventory; giữ fail-closed để điều tra."
+                exit 1
+              fi
+              branch="$(jq -r '.head.ref' <<< "$active_row")"
+              expected_sha="$(jq -r '.head.sha' <<< "$active_row")"
+              base="$(jq -r '.base.ref' <<< "$active_row")"
+              case "$active_status" in
+                CI_MISSING|CI_CANCELLED_RETRY|CI_FAILED_RETRY|REPAIR_NEEDS_REVALIDATION)
+                  git fetch --no-tags origin "refs/heads/$base:refs/remotes/origin/pr-base" "refs/heads/$branch:refs/remotes/origin/pr-active"
+                  actual_sha="$(git rev-parse refs/remotes/origin/pr-active)"
+                  if [[ "$actual_sha" != "$expected_sha" ]]; then
+                    echo "- PR #$active_number: **STALE_HEAD** — branch đã đổi SHA; chờ lượt audit kế tiếp." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+                    exit 0
+                  fi
+                  base_sha="$(git merge-base origin/pr-base refs/remotes/origin/pr-active)"
+                  [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
+                  gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" -f base_sha="$base_sha"
+                  echo "- PR #$active_number: đã dispatch CI cho đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+                  ;;
+                CI_PASS_MERGEABILITY_PENDING|DRAFT_CI_PASS)
+                  gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/tms-ai-auto-repair.yml?ref=main" --jq '.content' | base64 --decode > "$RUNNER_TEMP/worker-main.yml"
+                  grep -Eq '^[[:space:]]*workflow_dispatch:' "$RUNNER_TEMP/worker-main.yml"
+                  gh workflow run tms-ai-auto-repair.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr_number="$active_number" -f head_sha="$expected_sha"
+                  echo "- PR #$active_number: đã dispatch worker rà soát/sửa trên đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+                  ;;
+                *)
+                  echo "- PR #$active_number: đang chờ điều kiện bên ngoài/duyệt thủ công hoặc xử lý blocker; khóa vẫn được giữ." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+                  ;;
+              esac
+              exit 0
             fi
-            number="$(jq -r '.number' <<< "$pr")"
-            branch="$(jq -r '.head.ref' <<< "$pr")"
-            sha="$(jq -r '.head.sha' <<< "$pr")"
-            head_repo="$(jq -r '.head.repo.full_name // ""' <<< "$pr")"
-            base="$(jq -r '.base.ref' <<< "$pr")"
-            if [[ "$head_repo" != "$GITHUB_REPOSITORY"  || "$branch" == "main" || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "- PR #$number: bỏ qua fork hoặc ref đầu nhánh không hợp lệ." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
-              continue
-            fi
-            run_title="TMS Proactive PR Review · PR #$number · $sha"
-            legacy_title="TMS AI Auto Repair CI · $branch · $sha"
-            if jq -e --arg title "$run_title" --arg legacy "$legacy_title" --arg cutoff "$cutoff" 'any(.[]; (.display_title == $title or .display_title == $legacy) and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or (.created_at // "") >= $cutoff))' "$RUNNER_TEMP/all-workflow-runs.json" >/dev/null; then
-              echo "- PR #$number: đã có lượt rà soát cùng SHA trong 24 giờ hoặc đang chạy; không tạo lượt trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
-              continue
-            fi
+          fi
+
+          # No active PR remains. Select the oldest eligible main-target PR that
+          # is not already merge-ready. Protected workflow PRs and forks remain
+          # visible in the audit report but are not handed to an auto-edit worker.
+          selected=""
+          while IFS= read -r candidate; do
+            number="$(jq -r '.number' <<< "$candidate")"
+            head_repo="$(jq -r '.head.repo.full_name // ""' <<< "$candidate")"
+            base="$(jq -r '.base.ref' <<< "$candidate")"
+            branch="$(jq -r '.head.ref' <<< "$candidate")"
+            sha="$(jq -r '.head.sha' <<< "$candidate")"
+            [[ "$head_repo" == "$GITHUB_REPOSITORY" && "$base" == "main" && "$branch" != "main" && "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
+            status="$(jq -r --argjson n "$number" '.prs[] | select(.number == $n) | .status // "UNKNOWN"' "$RUNNER_TEMP/pr-backlog-audit.json")"
+            [[ "$status" == "READY_TO_MERGE" ]] && continue
             files="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$number/files?per_page=100" | jq -r '[.[][] | .filename] | .[]')"
             if grep -qE '^\.github/workflows/' <<< "$files"; then
-              echo "- PR #$number: **MANUAL_REVIEW** — PR thay đổi workflow đặc quyền, không tự dispatch agent." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              echo "- PR #$number: **MANUAL_REVIEW** — thay đổi workflow đặc quyền; không tự sửa." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
               continue
             fi
-            gh workflow run tms-ai-auto-repair.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr_number="$number" -f head_sha="$sha"
-            dispatch_count=$((dispatch_count + 1))
-            echo "- PR #$number: **DISPATCHED** — giao agent đọc diff, review, comments và sửa trên đúng nhánh; SHA $sha." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
-          done < <(jq -c 'sort_by(.updated_at)[]' "$RUNNER_TEMP/open-prs.json")
-          echo "Proactive PR review dispatches: $dispatch_count (maximum 100 per audit run)."
+            selected="$candidate"
+            break
+          done < <(jq -c 'sort_by(.created_at, .number)[]' "$RUNNER_TEMP/open-prs.json")
+
+          if [[ -z "$selected" ]]; then
+            echo "- Không còn PR nội bộ target main cần Self-Healing; không có lượt dispatch." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+            exit 0
+          fi
+
+          active_number="$(jq -r '.number' <<< "$selected")"
+          branch="$(jq -r '.head.ref' <<< "$selected")"
+          expected_sha="$(jq -r '.head.sha' <<< "$selected")"
+          base="$(jq -r '.base.ref' <<< "$selected")"
+          active_status="$(jq -r --argjson n "$active_number" '.prs[] | select(.number == $n) | .status // "UNKNOWN"' "$RUNNER_TEMP/pr-backlog-audit.json")"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$active_number/labels" -f "labels[]=self-healing-active" >/dev/null
+          echo "- PR #$active_number: **ACTIVE** — đã khóa PR duy nhất trong hàng đợi; trạng thái ban đầu: $active_status." | tee -a "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+
+          case "$active_status" in
+            CI_MISSING|CI_CANCELLED_RETRY|CI_FAILED_RETRY|REPAIR_NEEDS_REVALIDATION)
+              git fetch --no-tags origin "refs/heads/$base:refs/remotes/origin/pr-base" "refs/heads/$branch:refs/remotes/origin/pr-active"
+              actual_sha="$(git rev-parse refs/remotes/origin/pr-active)"
+              if [[ "$actual_sha" != "$expected_sha" ]]; then
+                echo "- PR #$active_number: **STALE_HEAD** — không dispatch CI cho SHA cũ." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+                exit 0
+              fi
+              base_sha="$(git merge-base origin/pr-base refs/remotes/origin/pr-active)"
+              [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
+              gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" -f base_sha="$base_sha"
+              echo "- PR #$active_number: đã dispatch CI cho đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+              ;;
+            CI_PASS_MERGEABILITY_PENDING|DRAFT_CI_PASS)
+              gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/tms-ai-auto-repair.yml?ref=main" --jq '.content' | base64 --decode > "$RUNNER_TEMP/worker-main.yml"
+              grep -Eq '^[[:space:]]*workflow_dispatch:' "$RUNNER_TEMP/worker-main.yml"
+              gh workflow run tms-ai-auto-repair.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr_number="$active_number" -f head_sha="$expected_sha"
+              echo "- PR #$active_number: đã dispatch worker rà soát/sửa trên đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              ;;
+            REPAIR_IN_PROGRESS|CI_IN_PROGRESS)
+              echo "- PR #$active_number: đã có CI/worker đang chạy; giữ khóa và chờ kết quả." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              ;;
+            *)
+              echo "- PR #$active_number: chưa đủ bằng chứng để tự sửa; giữ khóa, không chuyển PR khác." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              ;;
+          esac
 
       - name: Publish audit report
         if: always()

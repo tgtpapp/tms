@@ -1747,7 +1747,7 @@ async function handleRequest(req: Request) {
 
   if (action === "worker_activity") {
     // Read real PR auto-repair runs (PR #739), not only the legacy SA05 worker.
-    type ActionRun = { id: number; name?: string; display_title?: string; path?: string; event?: string; status?: string; conclusion?: string | null; head_branch?: string; head_sha?: string; html_url?: string; created_at?: string; updated_at?: string; run_number?: number };
+    type ActionRun = { id: number; name?: string; display_title?: string; path?: string; event?: string; status?: string; conclusion?: string | null; head_branch?: string; head_sha?: string; html_url?: string; created_at?: string; updated_at?: string; run_number?: number; pull_requests?: Array<{ number?: number }> };
     type ActionStep = { name?: string; status?: string; conclusion?: string | null; started_at?: string; completed_at?: string };
     type ActionJob = { name?: string; status?: string; conclusion?: string | null; steps?: ActionStep[] };
     const listRuns = async (query: string) => {
@@ -1801,7 +1801,7 @@ async function handleRequest(req: Request) {
         return {
           id: run.id, runId: String(run.id), title,
           workflow: "tms-ai-auto-repair.yml", event: run.event ?? "unknown",
-          prNumber: prMatch ? Number(prMatch[1]) : undefined,
+          prNumber: prMatch ? Number(prMatch[1]) : run.pull_requests?.find(item => Number.isInteger(item.number))?.number,
           branch: run.head_branch, headSha: run.head_sha,
           status: run.status ?? "unknown", conclusion: run.conclusion ?? null,
           url: run.html_url, createdAt: run.created_at, updatedAt: run.updated_at,

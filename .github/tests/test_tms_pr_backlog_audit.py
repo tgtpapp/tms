@@ -10,8 +10,8 @@ def pr(number=1, branch="feature/a", sha="a"*40, draft=False, base="main", head_
     return {"number":number,"title":"PR","state":"open","draft":draft,"mergeable":mergeable,"mergeable_state":mergeable_state,"base":{"ref":base,"repo":{"full_name":REPO}},"head":{"ref":branch,"sha":sha,"repo":{"full_name":head_repo}}}
 def ci(branch="feature/a", sha="a"*40, conclusion="success", status="completed", created="2027-01-01T00:00:00Z"):
     return {"path":".github/workflows/ci.yml","head_branch":branch,"head_sha":sha,"event":"pull_request","conclusion":conclusion,"status":status,"created_at":created}
-def worker(branch="feature/a", conclusion="failure", status="completed", created="2027-01-01T00:01:00Z"):
-    return {"path":".github/workflows/tms-ai-auto-repair.yml","display_title":f"TMS AI Auto Repair CI · {branch}","conclusion":conclusion,"status":status,"created_at":created}
+def worker(branch="feature/a", sha="a"*40, conclusion="failure", status="completed", created="2027-01-01T00:01:00Z"):
+    return {"path":".github/workflows/tms-ai-auto-repair.yml","display_title":f"TMS AI Auto Repair CI · {branch} · {sha}","conclusion":conclusion,"status":status,"created_at":created}
 
 class AuditTests(unittest.TestCase):
     def test_existing_pr_worker_accepts_exact_failed_pr_ci(self):
@@ -71,6 +71,12 @@ class AuditTests(unittest.TestCase):
         r=audit.audit([pr()], [ci(conclusion="failure"), worker()], REPO)
         self.assertEqual(r["prs"][0]["status"], "REPAIR_BLOCKED")
         self.assertEqual(r["dispatch"], [])
+    def test_worker_for_old_head_sha_does_not_block_current_pr_repair(self):
+        old_worker = worker(sha="b"*40, status="in_progress")
+        r=audit.audit([pr()], [ci(conclusion="failure"), old_worker], REPO)
+        self.assertEqual(r["prs"][0]["status"], "CI_FAILED_RETRY")
+        self.assertEqual(len(r["dispatch"]), 1)
+
     def test_unrelated_workflow_does_not_count_as_repair_worker(self):
         unrelated = worker()
         unrelated["path"] = ".github/workflows/ci.yml"

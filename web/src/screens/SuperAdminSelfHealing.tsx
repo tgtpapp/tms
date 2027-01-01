@@ -74,7 +74,7 @@ export function SuperAdminSelfHealing() {
   useEffect(()=>{
     // Poll worker telemetry independently so periodic refresh never overwrites
     // editable configuration fields while an administrator is typing.
-    const timer = window.setInterval(()=>{ void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e))); },8000);
+    const timer = window.setInterval(()=>{ void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e))); },15000);
     return ()=>window.clearInterval(timer);
   },[refreshWorkerActivity]);
   useEffect(()=>{

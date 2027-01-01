@@ -60,7 +60,7 @@
   const TZ = 'Asia/Ho_Chi_Minh';
   const LOGIN_MSG = 'Phiên đăng nhập Vexere đã hết. Đăng nhập lại Vexere trên máy văn phòng rồi thử lại.';
   const ROUTE = /\S\s-\s\S|→/;          // tên tuyến dạng "Biên Hòa - Vũng Tàu"
-  const ALL = /^tat ca( tuyen)?$/;     // "Tất cả" / "Tất cả tuyến" (đã bỏ dấu, chữ thường)
+  const ALL = /^tat ca(?: cac)?(?: tuyen(?: duong)?)?$/; // "Tất cả", "Tất cả tuyến", "Tất cả các tuyến/đường"
   const SETTLE_MAX_MS = 6000;
   // Giới hạn tổng thời gian lật trang; tránh chờ 50 × 12 giây khi Vexere không phản hồi.
   const READ_PAGINATION_BUDGET_MS = 75000;
@@ -424,7 +424,7 @@
 
   // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
   // Trang ver2 hiện mọi tuyến cùng lúc khi ô lọc là "Tất cả tuyến đường" (có thể kèm dấu × của thẻ lọc)
-  const ALL_CHIP = /^tat ca tuyen( duong)?\b/;
+  const ALL_CHIP = /^tat ca(?: cac)?(?: tuyen(?: duong)?)?\b/;
   function allRoutesShown() {
     const bang = queryOneDeep('table');
     const mep = bang ? bang.getBoundingClientRect().top : Infinity;

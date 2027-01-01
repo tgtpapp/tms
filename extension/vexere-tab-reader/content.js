@@ -62,7 +62,7 @@
   const ROUTE = /\S\s-\s\S|→/;          // tên tuyến dạng "Biên Hòa - Vũng Tàu"
   const ALL = /^tat ca(?: cac)?(?: tuyen(?: duong)?)?$/; // "Tất cả", "Tất cả tuyến", "Tất cả các tuyến/đường"
   const isAllLabel = (value) => {
-    const label = norm(value).replace(/\\s*\\(\\d+\\)\\s*$/, '').replace(/\\s*[×x]\\s*$/, '').trim();
+    const label = norm(value).replace(/\s*\(\d+\)\s*$/, '').replace(/\s*[×x]\s*$/, '').trim();
     return ALL.test(label);
   };
   const SETTLE_MAX_MS = 6000;

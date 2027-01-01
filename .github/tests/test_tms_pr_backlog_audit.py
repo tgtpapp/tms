@@ -41,8 +41,9 @@ class AuditTests(unittest.TestCase):
     def test_fork_and_non_main_are_not_repaired(self):
         r=audit.audit([pr(head_repo="someone/fork"), pr(number=2, base="release")], [], REPO)
         self.assertEqual(r["dispatch"], [])
-        self.assertEqual(len(r["prs"]), 1)
+        self.assertEqual(len(r["prs"]), 2)
         self.assertEqual(r["prs"][0]["status"], "BLOCKED_FORK_OR_EXTERNAL")
+        self.assertEqual(r["prs"][1]["status"], "STACKED_BASE")
     def test_draft_is_reported_even_when_ci_green(self):
         r=audit.audit([pr(draft=True)], [ci()], REPO)
         self.assertEqual(r["prs"][0]["status"], "DRAFT_CI_PASS")

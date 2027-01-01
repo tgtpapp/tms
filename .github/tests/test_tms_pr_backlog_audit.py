@@ -1,0 +1,48 @@
+import unittest
+from . import tms_pr_backlog_audit as audit
+
+REPO = "tgtpapp/tms"
+def pr(number=1, branch="feature/a", sha="a"*40, draft=False, base="main", head_repo=REPO):
+    return {"number":number,"title":"PR","state":"open","draft":draft,"base":{"ref":base,"repo":{"full_name":REPO}},"head":{"ref":branch,"sha":sha,"repo":{"full_name":head_repo}}}
+def ci(branch="feature/a", sha="a"*40, conclusion="success", status="completed", created="2027-01-01T00:00:00Z"):
+    return {"path":".github/workflows/ci.yml","head_branch":branch,"head_sha":sha,"event":"pull_request","conclusion":conclusion,"status":status,"created_at":created}
+def worker(branch="feature/a", conclusion="failure", status="completed", created="2027-01-01T00:01:00Z"):
+    return {"workflow_id":463707939,"display_title":f"TMS AI Auto Repair CI · {branch}","conclusion":conclusion,"status":status,"created_at":created}
+
+class AuditTests(unittest.TestCase):
+    def test_green_exact_sha_is_not_dispatched(self):
+        r=audit.audit([pr()], [ci()], REPO)
+        self.assertEqual(r["prs"][0]["status"], "CI_PASS_REVIEW_MERGE")
+        self.assertEqual(r["dispatch"], [])
+    def test_missing_ci_is_dispatched(self):
+        r=audit.audit([pr()], [], REPO)
+        self.assertEqual(r["prs"][0]["status"], "CI_MISSING")
+        self.assertEqual(r["dispatch"][0]["sha"], "a"*40)
+    def test_failed_ci_without_worker_reenters_existing_repair_flow(self):
+        r=audit.audit([pr()], [ci(conclusion="failure")], REPO)
+        self.assertEqual(r["prs"][0]["status"], "CI_FAILED_RETRY")
+        self.assertEqual(len(r["dispatch"]), 1)
+    def test_active_worker_prevents_duplicate_dispatch(self):
+        r=audit.audit([pr()], [ci(conclusion="failure"), worker(status="in_progress")], REPO)
+        self.assertEqual(r["prs"][0]["status"], "REPAIR_IN_PROGRESS")
+        self.assertEqual(r["dispatch"], [])
+    def test_failed_worker_is_blocked_not_looped(self):
+        r=audit.audit([pr()], [ci(conclusion="failure"), worker()], REPO)
+        self.assertEqual(r["prs"][0]["status"], "REPAIR_BLOCKED")
+        self.assertEqual(r["dispatch"], [])
+    def test_successful_repair_requests_validation(self):
+        r=audit.audit([pr()], [ci(conclusion="failure"), worker(conclusion="success")], REPO)
+        self.assertEqual(r["prs"][0]["status"], "REPAIR_NEEDS_REVALIDATION")
+        self.assertEqual(len(r["dispatch"]), 1)
+    def test_fork_and_non_main_are_not_repaired(self):
+        r=audit.audit([pr(head_repo="someone/fork"), pr(number=2, base="release")], [], REPO)
+        self.assertEqual(r["dispatch"], [])
+        self.assertEqual(len(r["prs"]), 1)
+        self.assertEqual(r["prs"][0]["status"], "BLOCKED_FORK_OR_EXTERNAL")
+    def test_draft_is_reported_even_when_ci_green(self):
+        r=audit.audit([pr(draft=True)], [ci()], REPO)
+        self.assertEqual(r["prs"][0]["status"], "DRAFT_CI_PASS")
+        self.assertTrue(r["prs"][0]["draft"])
+
+if __name__ == "__main__":
+    unittest.main()

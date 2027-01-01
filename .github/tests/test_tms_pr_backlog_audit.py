@@ -100,6 +100,9 @@ class AuditTests(unittest.TestCase):
         self.assertIn('cron: "17 * * * *"', workflow)
         self.assertIn("types: [opened, reopened, synchronize, ready_for_review]", workflow)
         self.assertIn('maximum 100 dispatches per audit run', workflow)
+        self.assertIn('workflow_dispatch must exist on the default branch', workflow)
+        self.assertIn('WAITING_FOR_MERGE', workflow)
+        self.assertIn('worker-main.yml', workflow)
         self.assertIn('sort_by(.updated_at)[]', workflow)
 
 

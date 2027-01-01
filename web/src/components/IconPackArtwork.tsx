@@ -24,5 +24,5 @@ export const PACK: Record<string, { bg: string }> = {
 export function PreviewIcon({ pack, name, size = 42 }: { pack: string; name: string; size?: number }) {
   if (!(CORE_ICON_GLYPHS as readonly string[]).includes(name) || !PACK[pack]) return null;
   const style: CSSProperties = { objectFit: 'contain', width: size, height: size, flex: '0 0 auto' };
-  return <img src={`/assets/ai-icon-packs/${pack}/${name}.png`} width={size} height={size} alt="" aria-hidden="true" draggable={false} style={style} />;
+  return <img src={`/assets/ai-icon-packs/${pack}/${name}.png`} width={size} height={size} alt="" aria-hidden="true" draggable={false} style={style} onError={(event) => { event.currentTarget.style.display = 'none'; }} />;
 }

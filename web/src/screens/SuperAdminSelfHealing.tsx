@@ -80,6 +80,16 @@ export function SuperAdminSelfHealing() {
   },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
   useEffect(()=>{
+    // Terminal runs are compacted asynchronously by the one-minute DB cleanup job.
+    // Refresh the durable repair history independently after a run leaves the live queue.
+    const timer=window.setInterval(()=>{
+      void rpc<SelfHealRepairHistory[]>('platform_self_heal_repair_history_list',{p_limit:50,p_offset:0})
+        .then(rows=>setRepairHistory(rows??[]))
+        .catch(()=>undefined);
+    },30000);
+    return ()=>window.clearInterval(timer);
+  },[]);
+  useEffect(()=>{
     // Poll worker telemetry independently from the 5-second legacy run refresh.
     // Start immediately, then every 15s; the in-flight guard prevents overlap.
     void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e)));
@@ -526,7 +536,7 @@ export function SuperAdminSelfHealing() {
     <div style={panel}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
         <b>Lịch sử sửa chữa hoàn thành</b>
-        <span className="small muted">Chỉ lưu các worker sửa code có kết quả CI thành công</span>
+        <button className="btn small" disabled={busy || stopBusy} onClick={()=>void rpc<SelfHealRepairHistory[]>('platform_self_heal_repair_history_list',{p_limit:50,p_offset:0}).then(rows=>setRepairHistory(rows??[])).catch(e=>setMessage(formatPlatformError(e)))}>Làm mới lịch sử</button>
       </div>
       {repairHistory.length===0
         ? <p className="small muted">Chưa có lần sửa code nào được xác minh hoàn thành.</p>

@@ -96,6 +96,10 @@ export function classifyPaths(paths, manifest) {
   ]);
   const isIconOnlyFile = (file) => iconOnlyFiles.has(file) || file.startsWith('web/public/assets/ai-icon-packs/');
   if (scopes.has('icon-artwork') && normalized.every(isIconOnlyFile)) {
+    // Dedicated icon artwork assets are consumed by both apps, but are not shared runtime code.
+    // Keep the icon-artwork checks while avoiding unrelated shared-core/shared-ci suites.
+    scopes.delete('shared-core');
+    apps.delete('shared-core');
     scopes.delete('shared-ci');
     apps.delete('shared-ci');
   }

@@ -75,20 +75,18 @@ Tên hiển thị trong giao diện và tài liệu phải dùng tiếng Việt.
 - Chỉ được dùng **một file icon độc lập** làm tham chiếu cho mỗi lần tạo. Cấm dùng ảnh ghép, sprite sheet, contact sheet hoặc ảnh chứa nhiều glyph làm ảnh tham chiếu.
 - Nếu chưa xác định được file độc lập đúng glyph trong pack 01, **dừng tại đó** và báo thiếu nguồn tham chiếu; không tự đoán, không lấy ảnh ghép thay thế.
 
-### 5.1B. ẢNH SIDEBAR TMS LÀ NGUỒN SỰ THẬT VỀ Ý NGHĨA VÀ NGÔN NGỮ ICON
+### 5.1B. SIDEBAR TMS LÀ NGUỒN SỰ THẬT VỀ TÊN VÀ CHỨC NĂNG; MÀU SẮC THEO PACK ĐƯỢC CHỌN TRONG APP
 
-Ảnh sidebar TMS do chủ dự án cung cấp trong cuộc trò chuyện ngày 01/01/2027 là **nguồn tham chiếu trực quan chính thức** cho ý nghĩa chức năng, cách nhận diện glyph, độ đơn giản và ngôn ngữ icon của giao diện thực tế. Không tự thiết kế glyph theo nghĩa chung chung nếu sidebar đã có biểu tượng/chức năng tương ứng.
+Ảnh sidebar TMS do chủ dự án cung cấp ngày 01/01/2027 là nguồn tham chiếu chính thức để xác định **tên hiển thị, chức năng và hình tượng nhận diện** của icon trong ứng dụng.
 
-**Quy tắc đọc ảnh sidebar:**
-1. Trước mỗi lần tạo, đối chiếu glyph với mục menu/nút thực tế trong ảnh sidebar. Xác định đúng chức năng TMS mà icon đại diện; không chỉ dịch tên glyph sang một vật thể bất kỳ.
-2. Lấy hình dáng và ý nghĩa từ icon hiển thị cạnh mục menu tương ứng. Ví dụ: `location` theo biểu tượng Vị trí xe; `ticket` theo Bán vé; `steering` theo Điều hành/lái xe nếu đúng biểu tượng; `signature` chỉ được gán cho chức năng ký/xác nhận nếu sidebar hoặc chủ dự án xác định có chức năng đó. Không mặc định bút máy là icon đại diện cho một mục menu đang tồn tại.
-3. Nếu không tìm thấy mục menu tương ứng rõ ràng trong ảnh, không tự gán bừa. Báo chủ dự án và xin xác nhận ánh xạ trước khi tạo glyph đó.
-4. Phong cách icon giao diện gốc trong ảnh sidebar: icon nhỏ, gọn, silhouette rõ, nét đơn giản, chủ đạo xanh dương/xanh tím, có thể có điểm nhấn màu, đặt trong vùng nền tròn/vuông bo góc rất nhạt. Ưu tiên nhận diện tốt ở kích thước 20–24 px; không dùng chi tiết rườm rà.
-5. Ảnh sidebar là chuẩn về **ý nghĩa chức năng, silhouette và mức độ giản lược**, không bắt buộc mọi pack artwork phải sao chép nguyên màu. Mỗi pack 01–10 vẫn phải giữ đúng phong cách vật liệu đã duyệt tại Mục 3, nhưng phải nhận ra cùng một chức năng như icon sidebar.
-6. Không dùng ảnh chụp toàn màn hình làm ảnh tham chiếu trực tiếp cho ImageGen nếu nó khiến model tạo lại cả giao diện hoặc nhiều icon. Chỉ dùng ảnh để tra cứu ánh xạ/đặc điểm; mỗi lượt vẫn chỉ tạo một icon độc lập.
-7. Khi glyph không tương ứng trực tiếp với menu nhìn thấy, lập ánh xạ chức năng được chủ dự án xác nhận rồi mới tạo. Không suy đoán rằng một mục gần nghĩa là tương đương.
+1. **Tên và chức năng:** đối chiếu glyph với tên mục menu/nút thực tế trong sidebar. Icon phải truyền đạt đúng chức năng đó, không dịch tên glyph sang một vật thể bất kỳ.
+2. **Độ gọn:** artwork phải có silhouette đơn giản, rõ ràng, ít chi tiết, nhận diện tốt ở kích thước 20–24 px. Không đưa chữ, tên menu hoặc nhãn vào ảnh.
+3. **Màu sắc và vật liệu:** tuyệt đối **không khóa màu theo ảnh sidebar**. Màu sắc, ánh sáng, chất liệu, hiệu ứng và cách phối màu phải tuân theo **pack icon mà người dùng đang chọn trong app**, đúng mô tả phong cách tại Mục 3. Ví dụ Pack 03 dùng neon phát sáng; Pack 04 dùng chuyển sắc đa màu; Pack 05 dùng tối giản. Không áp màu xanh dương/xanh tím của icon sidebar lên mọi pack.
+4. **Giữ nguyên ý nghĩa qua các pack:** khi thay pack trong app, cùng một glyph phải giữ tên, chức năng, silhouette cốt lõi và khả năng nhận diện; chỉ ngôn ngữ màu sắc/chất liệu/ánh sáng thay đổi theo pack.
+5. **Không tự gán bừa:** nếu không xác định được chức năng tương ứng từ sidebar hoặc mô tả module TMS, dừng và hỏi chủ dự án trước khi tạo.
+6. **Không dùng ảnh chụp toàn màn hình làm ảnh tham chiếu trực tiếp cho ImageGen** nếu có nguy cơ tạo lại giao diện hoặc nhiều icon. Ảnh sidebar dùng để tra cứu tên/chức năng và silhouette; mỗi lượt tạo vẫn chỉ có đúng một icon độc lập.
 
-**Nguồn:** ảnh chụp sidebar TMS do chủ dự án đính kèm ngày 01/01/2027. Ảnh có các nhóm menu: Thường dùng, Điều hành & bán vé, Xe – nhiên liệu & chi phí, Quản lý & hợp đồng, Văn bản & hồ sơ, Tài khoản & hệ thống; gồm các mục như Quét QR, Tài khoản của tôi, AI Command Center, Sửa chữa, Tổng quan, Điều hành, Vị trí xe, Việc của tôi, Bán vé, Hợp đồng, Giám sát ATGT, Nhiên liệu, Km xe, Báo cáo, Xe, Tuyến, Lái xe & nhân viên, Chi nhánh & phòng vé, Văn bản, Lưu trữ hồ sơ, Scan tài liệu, Người dùng, Vai trò, Cấu hình, Nhật ký, Báo sự cố và Giải trí.
+Ảnh sidebar thể hiện các nhóm menu: Thường dùng, Điều hành & bán vé, Xe – nhiên liệu & chi phí, Quản lý & hợp đồng, Văn bản & hồ sơ, Tài khoản & hệ thống; gồm các mục như Quét QR, Tài khoản của tôi, AI Command Center, Sửa chữa, Tổng quan, Điều hành, Vị trí xe, Việc của tôi, Bán vé, Hợp đồng, Giám sát ATGT, Nhiên liệu, Km xe, Báo cáo, Xe, Tuyến, Lái xe & nhân viên, Chi nhánh & phòng vé, Văn bản, Lưu trữ hồ sơ, Scan tài liệu, Người dùng, Vai trò, Cấu hình, Nhật ký, Báo sự cố và Giải trí.
 
 ### 5.1A. BẮT BUỘC đọc lại MD và khóa glyph trước MỖI lần tạo
 

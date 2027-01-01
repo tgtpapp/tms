@@ -154,7 +154,7 @@ for (const path of expectedPaths) {
     if (digestOwners.has(sha256)) errors.push(`Duplicate PNG artwork: ${path} duplicates ${digestOwners.get(sha256)}`);
     else digestOwners.set(sha256, path);
     const entry = manifestByPath.get(path);
-    if (!entry || entry.pack !== path.split('/').at(-2) || entry.glyph !== path.split('/').at(-1).replace(/\\.png$/i, '') ||
+    if (!entry || entry.pack !== path.split('/').at(-2) || entry.glyph !== path.split('/').at(-1).replace(/\.png$/i, '') ||
         entry.sha256 !== sha256 || entry.bytes !== bytes.length || entry.width !== 1024 || entry.height !== 1024 || entry.format !== 'PNG' || entry.colorType !== 'RGBA' ||
         entry.alphaChannel !== true || entry.generatedByAI !== true || entry.generatedFromGeometry !== false) {
       errors.push(`Manifest integrity mismatch: ${path}`);

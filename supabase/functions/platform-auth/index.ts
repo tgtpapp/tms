@@ -44,8 +44,8 @@ Deno.serve(async (req: Request) => {
     return json(req, 400, { error: 'Yêu cầu đăng nhập không hợp lệ' });
   }
 
-  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  const password = typeof body.password === 'string' ? body.password : '';
+  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body?.password === 'string' ? body.password : '';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 6 || password.length > 1024) {
     return json(req, 400, { error: 'Email hoặc mật khẩu không hợp lệ' });
   }

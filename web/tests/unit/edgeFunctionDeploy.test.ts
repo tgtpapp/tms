@@ -30,6 +30,16 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
     'thiếu dòng `supabase functions deploy <slug>` trong .github/workflows/ci.yml — hàm sẽ không bao giờ lên production');
 });
 
+test('pull request CI diff uses the actual synthetic merge base, not a stale event base SHA', () => {
+  const ci = fs.readFileSync(ciPath, 'utf8');
+  assert.ok(ci.includes('BASE="$(git rev-parse HEAD^1)"'),
+    'security quick gate must compare against the first parent of the synthetic PR merge commit');
+  assert.ok((ci.match(/base="\$\(git rev-parse HEAD\^1\)"/g) ?? []).length >= 2,
+    'scope classification and shared regression must use the same current PR merge base');
+  assert.doesNotMatch(ci, /github\.event\.pull_request\.base\.sha/,
+    'a stale PR event base SHA must not cause unrelated main changes to be classified as part of the PR');
+});
+
 test('module và app build chạy độc lập trên PR/main/dispatch; shared scopes đi qua shared regression', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
   const independentBuildEvents = "(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-'))))";

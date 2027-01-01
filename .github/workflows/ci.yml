@@ -70,6 +70,8 @@ jobs:
         run: |
           set -euo pipefail
           BASE="$TMS_SECURITY_BASE_SHA"
+          # For pull_request, checkout is the synthetic merge commit; its first parent is the actual current base tip.
+          if [ "${{ github.event_name }}" = "pull_request" ]; then BASE="$(git rev-parse HEAD^1)"; fi
           if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
             BASE="$(git rev-parse HEAD^ 2>/dev/null || true)"
           fi
@@ -90,7 +92,7 @@ jobs:
             # Missing baseline must not expand a manual run into an unknown/full-matrix scan.
             if [ -z "$base" ]; then base="$(git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)"; fi
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="${{ github.event.pull_request.base.sha }}"
+            base="$(git rev-parse HEAD^1)"
           elif [ "${{ github.event_name }}" = "release" ] || [[ "${{ github.ref }}" == refs/tags/* ]]; then
             # Tag/release runs have no event.before baseline; classify the tagged
             # commit against its parent instead of failing closed unconditionally.
@@ -747,7 +749,7 @@ jobs:
             # Shared regression uses the same bounded fallback as scope classification.
             if [ -z "$base" ]; then base="$(git rev-parse HEAD^ 2>/dev/null || git rev-parse HEAD)"; fi
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="${{ github.event.pull_request.base.sha }}"
+            base="$(git rev-parse HEAD^1)"
           elif [ "${{ github.event_name }}" = "push" ]; then
             base="${{ github.event.before }}"
           fi
@@ -1221,6 +1223,7 @@ jobs:
           supabase functions deploy platform-infrastructure --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-migration --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-auth --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-admin-accounts --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-self-heal --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           # SA11 wallet API remains fail-closed until its database RPC migration is installed and verified.
           if [ "${{ vars.SA11_BACKEND_READY }}" = "true" ]; then

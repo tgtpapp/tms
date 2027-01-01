@@ -2,10 +2,11 @@
  *  Chỉ hiển thị sau khi admin.tsx xác minh is_platform_admin từ backend.
  *  Không import tenant shell hoặc thay đổi ngữ cảnh dữ liệu của nhà xe.
  */
-import { useMemo, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { config } from '../config';
 import { isDark, PRESETS, useUi } from '../lib/theme';
 import { supabase } from '../lib/supabase';
+import { isPlatformOwner, listMyPlatformAdminPermissions } from '../lib/superAdminAccounts';
 import { SuperAdminOverview } from './SuperAdminOverview';
 import { SuperAdminTenants } from './SuperAdminTenants';
 import { SuperAdminInfrastructure } from './SuperAdminInfrastructure';
@@ -14,44 +15,45 @@ import { SuperAdminAiModels } from './SuperAdminAiModels';
 import { SuperAdminAccounts } from './SuperAdminAccounts';
 import { SuperAdminAudit } from './SuperAdminAudit';
 import { SuperAdminSelfHealing } from './SuperAdminSelfHealing';
+import { SuperAdminAccountSecurity } from './SuperAdminAccountSecurity';
 import { SuperAdminWallet } from './SuperAdminWallet';
 import './SuperAdminControlCenter.css';
 
 type Tab = 'overview' | 'tenants' | 'infrastructure' | 'ai_models' | 'migration' | 'accounts' | 'audit' | 'self_healing' | 'wallet';
 
-const NAV_GROUPS: { label: string; items: { key: Tab; label: string; hint: string; icon: string }[] }[] = [
+const NAV_GROUPS: { label: string; items: { key: Tab; label: string; hint: string; icon: string; permission?: string; ownerOnly?: boolean }[] }[] = [
   {
     label: 'Tổng quan',
     items: [
-      { key: 'overview', label: 'Tổng quan nền tảng', hint: 'Sức khỏe hệ thống và chỉ số vận hành', icon: '◫' },
+      { key: 'overview', label: 'Tổng quan nền tảng', hint: 'Sức khỏe hệ thống và chỉ số vận hành', icon: '◫', permission: 'SA01.view' },
     ],
   },
   {
     label: 'Quản trị doanh nghiệp',
     items: [
-      { key: 'tenants', label: 'Quản lý doanh nghiệp', hint: 'Tạo, kích hoạt và quản lý nhà xe', icon: '▦' },
-      { key: 'accounts', label: 'Tài khoản Super Admin', hint: 'Quản lý tài khoản và quyền nền tảng', icon: '♙' },
-      { key: 'audit', label: 'Nhật ký kiểm toán', hint: 'Theo dõi thao tác và lịch sử thay đổi', icon: '≋' },
+      { key: 'tenants', label: 'Quản lý doanh nghiệp', hint: 'Tạo, kích hoạt và quản lý nhà xe', icon: '▦', permission: 'SA02.view' },
+      { key: 'accounts', label: 'Tài khoản Super Admin', hint: 'Quản lý tài khoản và quyền nền tảng', icon: '♙', ownerOnly: true },
+      { key: 'audit', label: 'Nhật ký kiểm toán', hint: 'Theo dõi thao tác và lịch sử thay đổi', icon: '≋', permission: 'SA06.view' },
     ],
   },
   {
     label: 'Hạ tầng & dịch vụ',
     items: [
-      { key: 'infrastructure', label: 'Quản lý hạ tầng', hint: 'Giao diện, máy chủ, cơ sở dữ liệu và lưu trữ', icon: '⌘' },
-      { key: 'migration', label: 'Trung tâm di dời server', hint: 'Lập kế hoạch, kiểm tra và theo dõi di dời', icon: '⇄' },
+      { key: 'infrastructure', label: 'Quản lý hạ tầng', hint: 'Giao diện, máy chủ, cơ sở dữ liệu và lưu trữ', icon: '⌘', permission: 'SA05.view' },
+      { key: 'migration', label: 'Trung tâm di dời server', hint: 'Lập kế hoạch, kiểm tra và theo dõi di dời', icon: '⇄', permission: 'SA07.view' },
     ],
   },
   {
     label: 'Tài chính nền tảng',
     items: [
-      { key: 'wallet', label: 'TMS Wallet & SMS', hint: 'Số dư nền tảng, nạp tiền và chi phí OTP SMS', icon: '₫' },
+      { key: 'wallet', label: 'TMS Wallet & SMS', hint: 'Số dư nền tảng, nạp tiền và chi phí OTP SMS', icon: '₫', permission: 'SA11.view' },
     ],
   },
   {
     label: 'AI & tự động hóa',
     items: [
-      { key: 'ai_models', label: 'Nhà cung cấp & mô hình AI', hint: 'Danh mục mô hình và thứ tự dự phòng', icon: '✳' },
-      { key: 'self_healing', label: 'AI Self-Healing', hint: 'Giám sát, sửa lỗi có kiểm soát và lịch chạy', icon: '⟳' },
+      { key: 'ai_models', label: 'Nhà cung cấp & mô hình AI', hint: 'Danh mục mô hình và thứ tự dự phòng', icon: '✳', permission: 'SA04.view' },
+      { key: 'self_healing', label: 'AI Self-Healing', hint: 'Giám sát, sửa lỗi có kiểm soát và lịch chạy', icon: '⟳', permission: 'SA05.view' },
     ],
   },
 ];
@@ -72,18 +74,46 @@ export function SuperAdminControlCenter() {
   const [tab, setTab] = useState<Tab>('overview');
   const [search, setSearch] = useState('');
   const [ui, setUi] = useUi();
+  const [owner, setOwner] = useState(false);
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [accessLoading, setAccessLoading] = useState(true);
+  const [accessError, setAccessError] = useState('');
 
-  const active = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.key === tab) ?? NAV_GROUPS[0]!.items[0]!;
-  const Screen = SCREEN[tab];
+  useEffect(() => {
+    let active = true;
+    Promise.all([isPlatformOwner(), listMyPlatformAdminPermissions()])
+      .then(([isOwner, granted]) => {
+        if (!active) return;
+        setOwner(isOwner);
+        setPermissions(granted);
+      })
+      .catch((error) => {
+        if (active) setAccessError(error instanceof Error ? error.message : 'Không tải được quyền truy cập');
+      })
+      .finally(() => { if (active) setAccessLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const allowedGroups = useMemo(() => NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.ownerOnly ? owner : !!item.permission && permissions.includes(item.permission)),
+  })).filter((group) => group.items.length > 0), [owner, permissions]);
+  const allowedItems = allowedGroups.flatMap((group) => group.items);
+  const active = allowedItems.find((item) => item.key === tab) ?? allowedItems[0] ?? null;
+  const Screen = active ? SCREEN[active.key] : null;
   const dark = isDark(ui);
   const visibleGroups = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('vi');
-    if (!query) return NAV_GROUPS;
-    return NAV_GROUPS.map((group) => ({
+    if (!query) return allowedGroups;
+    return allowedGroups.map((group) => ({
       ...group,
       items: group.items.filter((item) => (item.label + ' ' + item.hint).toLocaleLowerCase('vi').includes(query)),
     })).filter((group) => group.items.length > 0);
-  }, [search]);
+  }, [allowedGroups, search]);
+
+  useEffect(() => {
+    if (!accessLoading && active && active.key !== tab) setTab(active.key);
+  }, [accessLoading, active, tab]);
 
   async function signOut() {
     await supabase.auth.signOut();
@@ -139,6 +169,7 @@ export function SuperAdminControlCenter() {
             {dark ? '☀' : '☾'}
           </button>
           <span className="sa-admin-label">Super Admin</span>
+          <SuperAdminAccountSecurity />
           <button type="button" className="sa-signout" onClick={() => void signOut()}>Đăng xuất</button>
         </div>
       </header>
@@ -192,14 +223,16 @@ export function SuperAdminControlCenter() {
         <main className="sa-main">
           <div className="sa-page-heading">
             <div>
-              <div className="sa-breadcrumb">TMS AI <span>/</span> Super Admin <span>/</span> {active.label}</div>
-              <h1>{active.label}</h1>
-              <p>{active.hint}</p>
+              <div className="sa-breadcrumb">TMS AI <span>/</span> Super Admin <span>/</span> {active?.label ?? 'Phân quyền'}</div>
+              <h1>{active?.label ?? 'Chưa được cấp quyền phân hệ'}</h1>
+              <p>{active?.hint ?? 'Liên hệ Chủ đầu tư để được cấp quyền truy cập phù hợp.'}</p>
             </div>
             <div className="sa-page-meta"><span className="sa-live-dot" />Không gian nền tảng</div>
           </div>
           <div className="sa-content super-admin-content">
-            <Screen onNavigate={(next) => setTab(next)} />
+            {accessLoading ? <p className="muted">Đang tải quyền truy cập…</p>
+              : accessError ? <p role="alert" className="error-text">{accessError}</p>
+              : Screen ? <Screen onNavigate={(next) => setTab(next)} /> : <section className="card"><h2>Chưa được cấp quyền phân hệ</h2><p>Liên hệ Chủ đầu tư để được cấp quyền phù hợp. Tài khoản phụ không thể tự nâng quyền.</p></section>}
           </div>
           <footer className="sa-main-footer">
             <span>TMS AI · Hệ sinh thái điều hành bằng trí tuệ nhân tạo</span>

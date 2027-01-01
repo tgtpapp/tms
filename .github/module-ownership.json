@@ -1470,7 +1470,8 @@
       "app": "super-admin",
       "paths": [
         "web/playwright.admin.config.ts",
-        "web/e2e/admin/super-admin-smoke.spec.ts"
+        "web/e2e/admin/super-admin-smoke.spec.ts",
+        "web/e2e/admin/super-admin-ai-allocation.spec.ts"
       ]
     },
     {

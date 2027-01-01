@@ -94,9 +94,11 @@ test("branch dispatch không được ghi running khi mọi slot candidate đề
   const guard = edgeFunction.slice(start, finalRunningWrite);
   assert.match(guard, /if \(dispatched\.length === 0\)/, "không có worker được nhận thì phải kết thúc riêng");
   assert.match(guard, /status: "skipped"/, "lượt không dispatch worker phải là skipped, không giả success");
-  assert.match(edgeFunction, /result: "global_repair_worker_already_active"[\\s\\S]*?status: "skipped"|status: "skipped"[\\s\\S]*?result: "global_repair_worker_already_active"/, "tick bị khóa bởi worker khác phải được đánh dấu skipped");
+  const activeGuardStart = edgeFunction.indexOf('result: "global_repair_worker_already_active"');
+  const activeGuardEnd = edgeFunction.indexOf('return json(200', activeGuardStart);
+  assert.match(edgeFunction.slice(activeGuardStart - 500, activeGuardEnd), /status: "skipped"/, "tick bị khóa bởi worker khác phải được đánh dấu skipped");
   assert.match(skippedRunMigration, /'skipped'/, "DB status constraint và terminal cleanup phải hỗ trợ skipped");
-  assert.match(skippedRunMigration, /status in \\('success','failure','cancelled','skipped'\\)/, "cleanup phải thu hồi run skipped");
+  assert.ok(skippedRunMigration.includes("where r.status in ('success','failure','cancelled','skipped')"), "cleanup phải thu hồi run skipped");
   assert.match(guard, /all_candidate_slots_already_claimed/, "phải lưu nguyên nhân duplicate slot");
   assert.doesNotMatch(guard, /status: "running"/, "không được ghi running trong nhánh zero-dispatch");
 });

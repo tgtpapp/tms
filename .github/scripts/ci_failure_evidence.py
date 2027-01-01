@@ -25,7 +25,14 @@ def build_evidence(
     if log_text.strip():
         return log_text[-120000:], "logs"
 
-    jobs = jobs_payload if isinstance(jobs_payload, list) else jobs_payload.get("jobs", [])
+    if isinstance(jobs_payload, list):
+        # gh api --paginate --slurp returns one jobs page per array item.
+        if jobs_payload and all(isinstance(page, dict) and "jobs" in page for page in jobs_payload):
+            jobs = [job for page in jobs_payload for job in (page.get("jobs") or [])]
+        else:
+            jobs = jobs_payload
+    else:
+        jobs = jobs_payload.get("jobs", [])
     failed = [job for job in jobs if job.get("conclusion") in FAILED]
     if not failed:
         raise ValueError(

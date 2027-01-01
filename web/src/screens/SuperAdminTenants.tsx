@@ -18,17 +18,9 @@ import {
   type ProviderSecretStatus,
   type TenantRow,
 } from '../lib/superAdmin';
-import { formatPlatformError, platformDateTimeInput, platformDateTimeToIso, platformScopeLabel, platformStatusLabel } from '../lib/platformLocale';
+import { formatPlatformError, platformDateTimeInput, platformDateTimeToIso, platformScopeLabel } from '../lib/platformLocale';
+import { tenantStatusBadge } from '../lib/tenantStatus';
 import { Modal } from '../components/Modal';
-
-export function badge(status: string) {
-  const map: Record<string, string> = {
-    active: 'Hoạt động',
-    suspended: 'Tạm ngưng',
-    pending: 'Chờ kích hoạt',
-  };
-  return map[status] ?? platformStatusLabel(status);
-}
 
 export function SuperAdminTenants() {
   const toast = useToast();
@@ -266,7 +258,7 @@ export function SuperAdminTenants() {
             <div className="item-head">
               <div>
                 <b>{t.name}</b> <span className="muted">· {t.code}</span>
-                <span className={`badge ${t.status}`}>{badge(t.status)}</span>
+                <span className={`badge ${t.status}`}>{tenantStatusBadge(t.status)}</span>
                 {!t.has_owner && t.owner_pending && <span className="muted small">· Chờ hoàn tất xác minh SMS</span>}
                 {!t.has_owner && !t.owner_pending && <span className="muted small">· Chưa có Chủ nhà xe</span>}
                 <div className="muted small" style={{ marginTop: 5 }}>

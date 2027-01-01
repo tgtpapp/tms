@@ -205,7 +205,7 @@ $$;
 -- Existing terminal rows predate completed_at; mark them terminal now so this
 -- migration's initial cleanup compacts verified repairs and removes transient logs.
 update public.platform_self_heal_runs
-set completed_at = now()
+set completed_at = now() - interval '2 minutes'
 where status in ('success','failure','cancelled')
   and completed_at is null;
 

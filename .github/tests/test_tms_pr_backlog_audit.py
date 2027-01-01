@@ -27,23 +27,24 @@ class AuditTests(unittest.TestCase):
     def test_pr_worker_scopes_opencode_token_to_single_step(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()
+        install = workflow.index("Install OpenCode free CLI")
+        permissions = workflow.index("Configure OpenCode permissions")
         exchange = workflow.index("Exchange GitHub OIDC token with OpenCode")
         token_file = workflow.index('printf \'%s\' "$token" > "$RUNNER_TEMP/opencode-token"', exchange)
-        install = workflow.index("Install OpenCode free CLI")
         model = workflow.index("Ask OpenCode to repair from actual CI evidence")
         scoped_use = workflow.index('TMS_OPENCODE_TOKEN="$(cat "$token_file")" python', model)
         cleanup = workflow.index("trap 'rm -f \"$token_file\"' EXIT", model)
         validate = workflow.index("Validate patch and run focused checks without GitHub write credentials")
         npm = workflow.index("npm ci --no-audit --no-fund", validate)
+        self.assertLess(install, permissions)
+        self.assertLess(permissions, exchange)
         self.assertLess(exchange, token_file)
-        self.assertLess(token_file, install)
-        self.assertLess(install, model)
+        self.assertLess(token_file, model)
         self.assertLess(model, scoped_use)
         self.assertLess(scoped_use, cleanup)
         self.assertLess(cleanup, validate)
         self.assertLess(validate, npm)
         self.assertNotIn('TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"', workflow)
-
     def test_repair_worker_revalidates_full_pr_diff_and_security_baseline(self):
         root = Path(__file__).resolve().parents[2]
         worker = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()

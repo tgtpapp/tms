@@ -150,8 +150,13 @@ test('Super Admin worker activity reads the PR #739 auto-repair workflow and exp
   assert.match(edge, /run\.path === "\.github\/workflows\/tms-ai-auto-repair\.yml"/, 'must filter the actual PR auto-repair workflow');
   assert.match(edge, /actions\/runs\/" \+ run\.id \+ "\/jobs\?per_page=100/, 'must fetch live job/step detail');
   assert.match(edge, /stage: currentStep\?\.name/, 'must expose the actual current step name');
-  assert.match(edge, /my_account_context/, 'worker activity must remain behind the Super Admin gate');
+  const adminGate = edge.indexOf('is_platform_admin?: boolean');
+  const activityEndpoint = edge.indexOf('if (action === "worker_activity")');
+  const runIdValidation = edge.indexOf('if (action !== "stop" && !isUuid(runId))');
+  assert.ok(adminGate >= 0 && adminGate < activityEndpoint, 'worker activity endpoint must be after the authenticated Super Admin gate');
+  assert.ok(activityEndpoint < runIdValidation, 'global activity endpoint must not require a legacy run_id');
   assert.match(showcase, /Trạng thái AI Worker theo GitHub Actions/, 'activity feed must be visible in the animation screen');
+  assert.match(screen, /15000\)/, 'telemetry polling must be bounded to 15 seconds');
   assert.match(showcase, /Bước thực tế:/, 'screen must show the actual job step');
   assert.match(screen, /action:'worker_activity'/, 'frontend must request live worker activity');
   assert.match(screen, /workerSyncError/, 'frontend must disclose sync failures');

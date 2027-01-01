@@ -129,7 +129,7 @@ export function SuperAdminSelfHealing() {
   },[]);
   useEffect(()=>{
     // Poll worker telemetry independently from the bounded legacy status refresh.
-    // Start immediately, then every 15s; the in-flight guard prevents overlap.
+    // Start immediately, then every 30s; the in-flight guard prevents overlap.
     void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e)));
     const timer = window.setInterval(()=>{ void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e))); },30000);
     return ()=>window.clearInterval(timer);

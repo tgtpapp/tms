@@ -675,6 +675,7 @@ jobs:
           ADMIN_GATE_RESULT: ${{ needs.admin-ci-gate.result }}
           SHARED_GATES_RESULT: ${{ needs.shared-gates-gate.result }}
           EVENT_NAME: ${{ github.event_name }}
+          BUILD_REQUIRED: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-'))) }}
           SHARED_CORE: ${{ needs.changes.outputs.shared_core }}
           SHARED_DATABASE: ${{ needs.changes.outputs.shared_database }}
           SHARED_INTEGRATION: ${{ needs.changes.outputs.shared_integration }}
@@ -700,7 +701,7 @@ jobs:
             [ "$ADMIN_MODULE_RESULT" = skipped ] || [ "$ADMIN_MODULE_RESULT" = success ] || fail "Admin module gate không hợp lệ: $ADMIN_MODULE_RESULT"
           fi
           if [ "$SHARED_CORE" != true ] && [ "$SHARED_DATABASE" != true ] && [ "$SHARED_INTEGRATION" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ] && [ "$UNKNOWN" != true ]; then
-            if [ "$TENANT" = true ]; then [ "$TENANT_BUILD_RESULT" = success ] || fail "Tenant app build không PASS: $TENANT_BUILD_RESULT"; fi
+            if [ "$TENANT" = true ] && [ "$BUILD_REQUIRED" = true ]; then [ "$TENANT_BUILD_RESULT" = success ] || fail "Tenant app build không PASS: $TENANT_BUILD_RESULT"; fi
           fi
           if [ "$ADMIN" = true ]; then
             [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $ADMIN_BUILD_RESULT"

@@ -32,7 +32,14 @@ const extensionTests = selected.filter((file) => file.startsWith('extension/'));
 console.log(`[${moduleId}] Selected ${selected.length} test file(s):`);
 for (const file of selected) console.log(`  RUN ${file}`);
 if (!selected.length) {
-  console.error(`::error::NOT COVERED — ${moduleId} chưa có unit test riêng; không được đánh dấu module này PASS.`);
+  const hasDatabaseContract = rules.some((rule) =>
+    rule.paths.some((pattern) => /^supabase\/tests\/database\/.*\.test\.sql$/.test(pattern))
+  );
+  if (process.env.TMS_SHARED_DATABASE_REGRESSION === 'true' && hasDatabaseContract) {
+    console.log(`[${moduleId}] NO MODULE UNIT TEST — database contract is covered by the shared database regression in this run.`);
+    process.exit(0);
+  }
+  console.error(`::error::NOT COVERED — ${moduleId} chưa có unit test riêng và không có shared database regression bao phủ.`);
   process.exit(1);
 }
 function run(command, args, cwd = root) {

@@ -57,10 +57,10 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
                 status, detail = "DRAFT_CI_PASS", "CI PASS đúng SHA; PR còn Draft."
             elif mergeable is True and merge_state == "clean":
                 status, detail = "READY_TO_MERGE", "CI PASS đúng SHA và GitHub xác nhận mergeable_state=clean; đủ điều kiện kỹ thuật để merge."
-            elif mergeable is False or merge_state == "dirty":
-                status, detail = "BLOCKED_CONFLICT", "CI PASS nhưng GitHub báo có conflict; cần rebase/giải quyết trước khi merge."
             elif merge_state == "blocked":
                 status, detail = "BLOCKED_REQUIRED_CHECKS_OR_REVIEW", "CI PASS nhưng GitHub báo còn required check/review hoặc branch protection chưa đạt."
+            elif mergeable is False or merge_state == "dirty":
+                status, detail = "BLOCKED_CONFLICT", "CI PASS nhưng GitHub báo có conflict; cần rebase/giải quyết trước khi merge."
             else:
                 status, detail = "CI_PASS_MERGEABILITY_PENDING", "CI PASS đúng SHA; GitHub chưa xác nhận đầy đủ mergeability/review/required checks."
         elif ci.get("conclusion") in {"failure", "timed_out", "startup_failure"}:

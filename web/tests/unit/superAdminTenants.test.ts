@@ -1,22 +1,26 @@
-import { test } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tenantStatusBadge } from '../../src/lib/tenantStatus.ts';
+import { isTenantAiModelAllowed, resolveTenantAiAllocation } from '../../src/lib/tenantAiAllocation.ts';
 
-test('tenant status badge uses explicit Vietnamese labels for tenant lifecycle states', () => {
-  const fallback = () => 'fallback';
-  assert.equal(tenantStatusBadge('active', fallback), 'Hoạt động');
-  assert.equal(tenantStatusBadge('suspended', fallback), 'Tạm ngưng');
-  assert.equal(tenantStatusBadge('pending', fallback), 'Chờ kích hoạt');
+test('tenant AI allocation is unavailable without an enabled policy or allocated model', () => {
+  assert.deepEqual(resolveTenantAiAllocation(false, ['gemini-a'], 'gemini-a'), {
+    models: ['gemini-a'], allocated: false, selectedModel: 'gemini-a',
+  });
+  assert.deepEqual(resolveTenantAiAllocation(true, [], 'gemini-a'), {
+    models: [], allocated: false, selectedModel: '',
+  });
 });
 
-test('tenant status badge preserves the shared platform labels for all other states', () => {
-  const platformStatusLabel = (status: string) => ({
-    expired: 'Hết hạn',
-    'IN PROGRESS': 'Đang thực hiện',
-    'in-progress': 'Đang thực hiện',
-  }[status] ?? 'Chưa xác định');
-  assert.equal(tenantStatusBadge('expired', platformStatusLabel), 'Hết hạn');
-  assert.equal(tenantStatusBadge('IN PROGRESS', platformStatusLabel), 'Đang thực hiện');
-  assert.equal(tenantStatusBadge('in-progress', platformStatusLabel), 'Đang thực hiện');
-  assert.equal(tenantStatusBadge('unrecognized', platformStatusLabel), 'Chưa xác định');
+test('tenant AI editor selects only a model in the allocated list', () => {
+  assert.deepEqual(resolveTenantAiAllocation(true, [' gemini-a ', 'gemini-b', 'gemini-a'], 'gemini-b'), {
+    models: ['gemini-a', 'gemini-b'], allocated: true, selectedModel: 'gemini-b',
+  });
+  assert.equal(resolveTenantAiAllocation(true, ['gemini-a', 'gemini-b'], 'not-allocated').selectedModel, 'gemini-a');
+});
+
+test('tenant AI config cannot be saved while loading or with a model outside allocation', () => {
+  assert.equal(isTenantAiModelAllowed('gemini-a', ['gemini-a']), true);
+  assert.equal(isTenantAiModelAllowed('gemini-b', ['gemini-a']), false);
+  assert.equal(isTenantAiModelAllowed('gemini-a', ['gemini-a'], true), false);
+  assert.equal(isTenantAiModelAllowed('  ', ['gemini-a']), false);
 });

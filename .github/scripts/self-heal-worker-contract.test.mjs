@@ -14,7 +14,7 @@ const worker = fs.readFileSync(workerPath, 'utf8');
 const edge = fs.readFileSync(path.join(root, 'supabase/functions/platform-self-heal/index.ts'), 'utf8');
 const showcase = fs.readFileSync(path.join(root, 'web/src/screens/SelfHealingModeShowcase.tsx'), 'utf8');
 const screen = fs.readFileSync(path.join(root, 'web/src/screens/SuperAdminSelfHealing.tsx'), 'utf8');
-const retentionMigration = fs.readFileSync(path.join(root, 'supabase/migrations/20270128000000_sa05_transient_run_cleanup_and_repair_history.sql'), 'utf8');
+const retentionMigration = fs.readFileSync(path.join(root, 'supabase/migrations/20270128010000_sa05_transient_run_cleanup_and_repair_history.sql'), 'utf8');
 
 function stepBlock(stepName) {
   const marker = `- name: ${stepName}`;

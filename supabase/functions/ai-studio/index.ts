@@ -8,16 +8,15 @@
 // - Dựng yêu cầu/đọc phản hồi/ánh xạ lỗi tách vào _shared/studio_logic.ts để `deno test` được (fetch giả).
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { loadApprovedFreeModels, resolveTenantGeminiSecret } from '../_shared/tenant_ai.ts';
+import { finalizeTenantAiQuota, reserveTenantAiQuota, resolveTenantAiRuntime, TenantAiPolicyError } from '../_shared/tenant_ai.ts';
 import { imageMime, MAX_IMAGE_BYTES } from '../_shared/ai_image.ts';
 import { base64ToBytes, bytesToBase64, callGeminiImageWithFallback, exceededDbRateBrake, isGeminiImageModel, isStudioAspect, MAX_RESULT_BYTES, normalizeStudioPrompt, type RefImage, type RefImages, type StudioBrand, type StudioMode, StudioProviderExecutionError, type VariantResult } from '../_shared/studio_logic.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-// Model ảnh mặc định của Gemini (Nano Banana); cho phép đổi qua biến môi trường khi Google khai tử model cũ.
-const GEMINI_IMAGE_MODEL = Deno.env.get('GEMINI_IMAGE_MODEL') ??
-  'gemini-2.5-flash-image';
+// Không còn model ảnh mặc định ẩn trong mã: model ảnh do Super Admin cấp cho từng nhà xe
+// (danh mục platform_ai_models) và runtime đọc qua svc_tenant_ai_runtime_config.
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -286,6 +285,7 @@ async function persistCreation(
   seq: number,
   fallbackAttempts = 0,
   fallbackReason: string | null = null,
+  configuredModel: string,
 ): Promise<SavedCreation> {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(
     /\..+$/,
@@ -317,7 +317,7 @@ async function persistCreation(
       reference_asset_ids: refIds,
       provider: 'gemini',
       model: providerModel,
-      configured_model: GEMINI_IMAGE_MODEL,
+      configured_model: configuredModel,
       fallback_attempts: fallbackAttempts,
       fallback_reason: fallbackReason,
       status: 'done',
@@ -525,38 +525,35 @@ Deno.serve(async (req) => {
       );
     }
 
-    // Khóa Gemini riêng của đúng nhà xe từ Vault; chưa kết nối → hướng dẫn rõ, không dùng khóa chung.
-    const secret = await resolveTenantGeminiSecret(
-      SERVICE_KEY,
-      ctx.tenantId,
-      async (tid) => {
-        return await ctx.svc.rpc('svc_tenant_gemini_secret', { p_tenant: tid });
-      },
-    );
-    if (!secret) {
-      throw new ReaderError(
-        503,
-        'Nhà xe chưa kết nối Gemini API Key riêng. Vui lòng vào Cấu hình → AI & Sáng tạo để kết nối.',
+    // Cấu hình cấp phát AI của đúng nhà xe (Super Admin gán): khóa Vault + model ảnh được cấp.
+    // Không dùng khóa dùng chung, không tự chọn model ngoài danh sách được cấp.
+    let runtime: Awaited<ReturnType<typeof resolveTenantAiRuntime>>;
+    try {
+      runtime = await resolveTenantAiRuntime(
+        SERVICE_KEY,
+        ctx.tenantId,
+        'image',
+        async (tid, capability) =>
+          await ctx.svc.rpc('svc_tenant_ai_runtime_config', {
+            p_tenant: tid,
+            p_capability: capability,
+          }),
       );
+    } catch (error) {
+      if (error instanceof TenantAiPolicyError) {
+        throw new ReaderError(error.status, error.message);
+      }
+      throw error;
     }
-    const model = GEMINI_IMAGE_MODEL;
+    const model = runtime.configuredModel;
     if (!isGeminiImageModel(model)) {
       throw new ReaderError(
         503,
-        'Model tạo ảnh cấu hình không thuộc nhóm Gemini image đã hỗ trợ.',
+        'Model tạo ảnh được cấp cho nhà xe không thuộc nhóm Gemini image đã hỗ trợ.',
       );
     }
-    const approvedImageModels = await loadApprovedFreeModels(
-      SERVICE_KEY,
-      'gemini',
-      'image',
-      async (provider, capability) => {
-        return await ctx.svc.rpc('svc_platform_ai_approved_models', {
-          p_provider: provider,
-          p_capability: capability,
-        });
-      },
-    );
+    // Vòng xoay dự phòng: chỉ model ảnh miễn phí đã xác minh trong tập được cấp.
+    const approvedImageModels = runtime.fallbackModels;
     const brand = await loadBrand(ctx);
 
     const results: SavedCreation[] = [];
@@ -565,19 +562,26 @@ Deno.serve(async (req) => {
     let failedFallbackAttempts = 0;
     let failedFallbackReason: string | null = null;
     for (let i = 0; i < variants; i++) {
+      let reservationId: string | null = null;
+      let quotaFinalized = false;
       try {
-        const generated = await callGeminiImageWithFallback(
-          secret.apiKey,
-          model,
-          approvedImageModels,
-          action,
-          normalized.prompt,
-          aspect,
-          i,
-          refImages,
-          brand,
-          !!baseCreation,
+        reservationId = await reserveTenantAiQuota(
+          SERVICE_KEY, ctx.tenantId, 'image', runtime.provider, model,
+          async (tenant, capability, provider, modelId, units) => await ctx.svc.rpc('svc_tenant_ai_quota_reserve', {
+            p_tenant: tenant, p_capability: capability, p_provider: provider, p_model_id: modelId, p_units: units, p_ttl_seconds: 1800,
+          }),
         );
+        const generated = await callGeminiImageWithFallback(
+          runtime.apiKey, model, approvedImageModels, action, normalized.prompt, aspect, i,
+          refImages, brand, !!baseCreation,
+        );
+        await finalizeTenantAiQuota(
+          SERVICE_KEY, reservationId, true, runtime.provider, generated.model,
+          async (id, success, provider, modelId, units) => await ctx.svc.rpc('svc_tenant_ai_quota_finalize', {
+            p_reservation_id: id, p_success: success, p_provider: provider, p_model_id: modelId, p_consumed_units: units,
+          }),
+        );
+        quotaFinalized = true;
         results.push(
           await persistCreation(
             ctx,
@@ -590,9 +594,21 @@ Deno.serve(async (req) => {
             i + 1,
             generated.fallbackAttempts,
             generated.fallbackReason,
+            model,
           ),
         );
       } catch (e) {
+        if (reservationId && !quotaFinalized) {
+          const failedModel = e instanceof StudioProviderExecutionError
+            ? e.telemetry.attemptedModels[0] ?? model
+            : model;
+          await finalizeTenantAiQuota(
+            SERVICE_KEY, reservationId, false, runtime.provider, failedModel,
+            async (id, success, provider, modelId, units) => await ctx.svc.rpc('svc_tenant_ai_quota_finalize', {
+              p_reservation_id: id, p_success: success, p_provider: provider, p_model_id: modelId, p_consumed_units: units,
+            }),
+          );
+        }
         const message = e instanceof ReaderError ? e.message : 'Không tạo được ảnh từ nhà cung cấp AI.';
         if (failures.length === 0 && e instanceof ReaderError) {
           firstFailureStatus = e.status;

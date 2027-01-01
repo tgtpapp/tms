@@ -309,15 +309,17 @@
       "scope": "SA01",
       "app": "super-admin",
       "paths": [
-        "web/src/screens/SuperAdminTenants.tsx"
+        "web/src/lib/tenantAiAllocation.ts",
+        "web/src/screens/SuperAdminTenants.tsx",
+        "web/tests/unit/superAdminTenants.test.ts"
       ]
     },
     {
       "scope": "SA02",
       "app": "super-admin",
       "paths": [
+        "web/src/lib/tenantAiAllocation.ts",
         "web/src/screens/SuperAdminTenants.tsx",
-        "web/src/lib/tenantStatus.ts",
         "web/tests/unit/superAdminTenants.test.ts"
       ]
     },
@@ -326,13 +328,18 @@
       "app": "super-admin",
       "paths": [
         "web/src/screens/AdminLogin.tsx",
-        "web/src/screens/SuperAdminAccounts.tsx"
+        "web/src/screens/SuperAdminAccounts.tsx",
+        "supabase/tests/e2e/admin_users.e2e.ts"
       ]
     },
     {
       "scope": "SA04",
       "app": "super-admin",
       "paths": [
+        "supabase/functions/platform-ai-check/**",
+        "supabase/tests/database/109_super_admin_ai_provisioning.test.sql",
+        "supabase/tests/unit/tenant_ai.test.ts",
+        "web/src/lib/superAdminAi.ts",
         "web/src/screens/SuperAdminAiModels.tsx"
       ]
     },
@@ -395,7 +402,8 @@
         "supabase/functions/admin-users/**",
         "supabase/tests/database/96_super_admin_tenant_platform.test.sql",
         "supabase/tests/database/108_super_admin_on_off_subscription_key_isolation.test.sql",
-        "supabase/tests/database/109_platform_login_lockout.test.sql"
+        "supabase/tests/database/109_platform_login_lockout.test.sql",
+        "supabase/tests/e2e/admin_users.e2e.ts"
       ]
     },
     {
@@ -483,10 +491,11 @@
       "scope": "shared-database",
       "app": "shared-database",
       "paths": [
+        "supabase/config.toml",
         "supabase/migrations/**",
         "supabase/migrations/20270117000000_sa07_platform_storage_stats_and_tenant_lockdown.sql",
-        "supabase/config.toml",
-        "supabase/seed.sql"
+        "supabase/seed.sql",
+        "supabase/tests/integration/tenant-ai-quota-concurrency.sh"
       ]
     },
     {
@@ -1464,7 +1473,8 @@
       "app": "super-admin",
       "paths": [
         "web/playwright.admin.config.ts",
-        "web/e2e/admin/super-admin-smoke.spec.ts"
+        "web/e2e/admin/super-admin-smoke.spec.ts",
+        "web/e2e/admin/super-admin-ai-allocation.spec.ts"
       ]
     },
     {

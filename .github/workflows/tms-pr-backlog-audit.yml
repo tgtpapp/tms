@@ -33,7 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" | jq 'add' > "$RUNNER_TEMP/open-prs.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" | jq 'add // []' > "$RUNNER_TEMP/open-prs.json"
           # CI runs execute on PR head branches; collect them for every same-repo PR, including stacked PRs.
           : > "$RUNNER_TEMP/ci-runs.ndjson"
           while IFS= read -r branch; do

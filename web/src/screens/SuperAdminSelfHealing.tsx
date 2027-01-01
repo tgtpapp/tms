@@ -5,7 +5,7 @@ import { SelfHealingModeShowcase } from './SelfHealingModeShowcase';
 import { formatPlatformError, platformStatusLabel } from '../lib/platformLocale';
 import { canDispatchOpenCodeModule, defaultOpenCodePrompt, OPENCODE_MODULE_PROMPTS, SUPER_ADMIN_MODULE_IDS, TMS_MODULE_IDS, type OpenCodeModuleId } from '../lib/opencodeTaskPrompts';
 import { addSavedPrompt, createModuleTaskId, DEFAULT_MODULE_TASK_PROMPT, MODULE_TASK_DEPTH_OPTIONS, normalizeSavedPrompts, openCodeTaskStatusLabel, SAVED_PROMPTS_STORAGE_KEY, validateOpenCodeTaskForm, type ModuleTaskDepth, type OpenCodeTaskStatus as ModuleTaskUiStatus } from '../lib/opencodeModuleTask';
-import { resumeDepthForPartialScan, shouldResumePartialScanInNewRun } from '../lib/selfHealingScan';
+import { resumeDepthForPartialScan, selfHealingActivityLabel, shouldResumePartialScanInNewRun } from '../lib/selfHealingScan';
 
 type Settings = {
   enabled: boolean; schedule_mode: 'manual'|'recurring'|'date_range';
@@ -331,7 +331,7 @@ export function SuperAdminSelfHealing() {
   const scopeAllowsSourceScan = settings.repair_scope === 'source_ci' || settings.repair_scope === 'source_only';
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
-    <SelfHealingModeShowcase workers={workforceWorkers} activityLabel={scanActivity ?? undefined} />
+    <SelfHealingModeShowcase workers={workforceWorkers} activityLabel={scanActivity ?? selfHealingActivityLabel(runs)} />
     
     <div style={panel}>
       <div style={{display:'flex',gap:10,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>

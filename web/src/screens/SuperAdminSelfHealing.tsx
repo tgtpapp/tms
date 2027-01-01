@@ -106,7 +106,7 @@ export function SuperAdminSelfHealing() {
     const workers = Array.isArray(run.details?.worker_runs) ? run.details.worker_runs as Array<GoldMinerWorker & {id?:number}> : [];
     return workers.map(worker => ({ ...worker, runId: String(worker.id ?? run.id), branch: worker.branch ?? undefined }));
   });
-  const workforceWorkers: GoldMinerWorker[] = [...new Map([...legacyWorkers,...workerActivity].map(worker=>[String(worker.runId??worker.id??worker.title),worker])).values()];
+  const workforceWorkers: GoldMinerWorker[] = [...new Map([...legacyWorkers,...workerActivity].filter(worker=>['queued','in_progress','running'].includes(String(worker.status))).map(worker=>[String(worker.runId??worker.id??worker.title),worker])).values()];
   const update = (patch:Partial<Settings>) => setSettings(v=>({...v,...patch}));
   async function save() {
     setBusy(true);setMessage('');

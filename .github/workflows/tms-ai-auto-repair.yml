@@ -476,6 +476,14 @@ jobs:
           python .github/tests/test_opencode_free_model_rotation.py
           python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 150
 
+      - name: Revoke OpenCode credential before executing PR-controlled checks
+        if: steps.target.outputs.repair == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Package lifecycle scripts from the PR must never inherit the model credential.
+          echo "TMS_OPENCODE_TOKEN=" >> "$GITHUB_ENV"
+
       - name: Validate patch and run focused checks without GitHub write credentials
         id: validate
         if: steps.target.outputs.repair == 'true'
@@ -483,6 +491,8 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
+          # Remove job-scoped OIDC request credentials before running PR-controlled npm scripts.
+          unset TMS_OPENCODE_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL GH_TOKEN || true
           rm -f opencode.json
           git diff --check
           # Stage tracked edits plus real source files, not runner scratch or generated output.

@@ -69,11 +69,11 @@ export function SuperAdminSelfHealing() {
   },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
   useEffect(()=>{
-    const active = runs.some(r=>['queued','dispatching','running'].includes(r.status)) || workerActivity.some(w=>w.status==='queued'||w.status==='in_progress');
-    if(!active) return;
+    // Keep discovery polling even when the first response has no workers yet;
+    // a workflow may be dispatched after the page is opened.
     const timer = window.setInterval(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))); },8000);
     return ()=>window.clearInterval(timer);
-  },[runs,workerActivity,load]);
+  },[load]);
   const legacyWorkers: GoldMinerWorker[] = runs.flatMap(run => {
     const workers = Array.isArray(run.details?.worker_runs) ? run.details.worker_runs as Array<GoldMinerWorker & {id?:number}> : [];
     return workers.map(worker => ({ ...worker, runId: String(worker.id ?? run.id), branch: worker.branch ?? undefined }));

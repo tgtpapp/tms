@@ -19,13 +19,13 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
         if pr.get("state") != "open":
             continue
         if (head.get("repo") or {}).get("full_name") != repository or (base.get("repo") or {}).get("full_name") != repository:
-            rows.append({"number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"), "status": "BLOCKED_FORK_OR_EXTERNAL", "detail": "Không tự sửa PR từ repository khác."})
+            rows.append({"number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"), "base_ref": base.get("ref"), "status": "BLOCKED_FORK_OR_EXTERNAL", "detail": "Không tự sửa PR từ repository khác."})
             continue
         if base.get("ref") != "main":
-            rows.append({"number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"), "branch": branch, "sha": sha, "draft": bool(pr.get("draft")), "status": "STACKED_BASE", "detail": f"PR đang target nhánh {base.get('ref')}; phải xử lý PR cha trước khi đủ điều kiện vào main."})
+            rows.append({"number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"), "branch": branch, "sha": sha, "base_ref": base.get("ref"), "draft": bool(pr.get("draft")), "status": "STACKED_BASE", "detail": f"PR đang target nhánh {base.get('ref')}; phải xử lý PR cha trước khi đủ điều kiện vào main."})
             continue
         if not branch or branch == "main" or len(sha) != 40:
-            rows.append({"number": pr.get("number"), "title": pr.get("title"), "status": "BLOCKED_INVALID_HEAD", "detail": "Thiếu branch/SHA hợp lệ."})
+            rows.append({"number": pr.get("number"), "title": pr.get("title"), "base_ref": base.get("ref"), "status": "BLOCKED_INVALID_HEAD", "detail": "Thiếu branch/SHA hợp lệ."})
             continue
         ci_runs = [
             r for r in runs
@@ -53,10 +53,16 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
         elif ci.get("status") in {"queued", "in_progress", "waiting", "pending"}:
             status, detail = "CI_IN_PROGRESS", "CI của đúng SHA đang chạy."
         elif ci.get("conclusion") == "success":
-            status, detail = ("DRAFT_CI_PASS" if is_draft else "CI_PASS_REVIEW_MERGE"), (
-                "CI PASS đúng SHA; PR còn Draft." if is_draft else
-                "CI PASS đúng SHA; cần kiểm tra review, branch protection và mergeability."
-            )
+            if is_draft:
+                status, detail = "DRAFT_CI_PASS", "CI PASS đúng SHA; PR còn Draft."
+            elif mergeable is True and merge_state == "clean":
+                status, detail = "READY_TO_MERGE", "CI PASS đúng SHA và GitHub xác nhận mergeable_state=clean; đủ điều kiện kỹ thuật để merge."
+            elif mergeable is False or merge_state == "dirty":
+                status, detail = "BLOCKED_CONFLICT", "CI PASS nhưng GitHub báo có conflict; cần rebase/giải quyết trước khi merge."
+            elif merge_state == "blocked":
+                status, detail = "BLOCKED_REQUIRED_CHECKS_OR_REVIEW", "CI PASS nhưng GitHub báo còn required check/review hoặc branch protection chưa đạt."
+            else:
+                status, detail = "CI_PASS_MERGEABILITY_PENDING", "CI PASS đúng SHA; GitHub chưa xác nhận đầy đủ mergeability/review/required checks."
         elif ci.get("conclusion") in {"failure", "timed_out", "startup_failure"}:
             if repair and parse_time(repair.get("created_at")) >= parse_time(ci.get("created_at")):
                 if repair.get("conclusion") == "failure":
@@ -68,10 +74,12 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
         else:
             status, detail = "CI_UNCLEAR", "CI có trạng thái chưa đủ bằng chứng; không tự kích hoạt sửa."
         if mergeable is False or merge_state == "dirty":
-            detail += " Có dấu hiệu conflict; cần rebase/giải quyết conflict trước khi merge."
+            if status not in {"BLOCKED_CONFLICT"}:
+                detail += " Có dấu hiệu conflict; cần rebase/giải quyết conflict trước khi merge."
+            status = "BLOCKED_CONFLICT"
         rows.append({
             "number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"),
-            "branch": branch, "sha": sha, "draft": is_draft, "mergeable": mergeable,
+            "branch": branch, "sha": sha, "base_ref": base.get("ref"), "draft": is_draft, "mergeable": mergeable,
             "mergeable_state": merge_state, "ci_run": ci.get("html_url") if ci else None,
             "ci_conclusion": ci.get("conclusion") if ci else None, "status": status, "detail": detail,
         })
@@ -80,7 +88,7 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
     counts: dict[str, int] = {}
     for row in rows:
         counts[row["status"]] = counts.get(row["status"], 0) + 1
-    return {"repository": repository, "open_pr_count": len(rows), "open_main_pr_count": sum(1 for row in rows if row.get("status") != "STACKED_BASE"), "counts": counts, "prs": rows, "dispatch": dispatch}
+    return {"repository": repository, "open_pr_count": len(rows), "open_main_pr_count": sum(1 for row in rows if row.get("base_ref") == "main"), "counts": counts, "prs": rows, "dispatch": dispatch}
 
 def main() -> None:
     p = argparse.ArgumentParser()

@@ -47,8 +47,8 @@ select ok(not has_table_privilege('authenticated','public.platform_admin_account
   and not has_table_privilege('authenticated','public.platform_admin_account_locks','DELETE'),
   'Browser cannot read or mutate temporary account locks directly');
 
-select is((select count(*)::int from public.platform_admin_permission_catalog),20,
-  'Permission catalog contains view/manage capabilities for SA01-SA10');
+select is((select count(*)::int from public.platform_admin_permission_catalog),22,
+  'Permission catalog contains view/manage capabilities for SA01-SA07 and SA09-SA11');
 select ok(exists (
   select 1 from pg_trigger
   where tgrelid='public.platform_admins'::regclass
@@ -161,14 +161,18 @@ select throws_ok('select public.platform_wallet_ledger_list(10)', '42501', null,
   'Secondary without SA11.view cannot read the platform wallet');
 select throws_ok('select public.platform_wallet_deposit_intent_create(10000,''sa11-view-001'')', '42501', null,
   'Secondary without SA11.manage cannot create a wallet deposit intent');
+reset role;
 insert into public.platform_admin_permissions(user_id,permission_code,granted_by)
 values ('00000000-0000-4000-8000-0000000000a2','SA11.view','00000000-0000-4000-8000-0000000000a1');
+set local role authenticated;
 select lives_ok('select count(*) from public.platform_wallet_ledger_list(10)',
   'SA11.view permits wallet ledger reads');
 select throws_ok('select public.platform_wallet_deposit_intent_create(10000,''sa11-view-002'')', '42501', null,
   'SA11.view alone cannot create wallet deposit intents');
+reset role;
 insert into public.platform_admin_permissions(user_id,permission_code,granted_by)
 values ('00000000-0000-4000-8000-0000000000a2','SA11.manage','00000000-0000-4000-8000-0000000000a1');
+set local role authenticated;
 select ok(app.has_platform_admin_permission('SA11.view'),
   'SA11.manage also grants the corresponding view capability');
 select lives_ok('select public.platform_wallet_deposit_intent_create(10000,''sa11-manage-001'')',

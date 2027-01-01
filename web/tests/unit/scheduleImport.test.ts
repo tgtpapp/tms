@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyDuplicateRows, cellDate, duplicateKeys, isExplicitVexereUnassignedDriver, isSafeAutoApplyDate, parseVexere, uniqueMatch } from '../../src/lib/scheduleImport.ts';
+import { classifyDuplicateRows, cellDate, formatScheduleImportError, duplicateKeys, isExplicitVexereUnassignedDriver, isSafeAutoApplyDate, parseVexere, uniqueMatch } from '../../src/lib/scheduleImport.ts';
 
 test('uniqueMatch returns the only exact match', () => {
   const rows = [{ id: 'a', key: '06:00' }, { id: 'b', key: '07:00' }];
@@ -236,4 +236,14 @@ test('M03 auto-apply refuses invalid dates and never crosses the New Year bounda
   assert.equal(isSafeAutoApplyDate('2026-12-31', '2027-01-01'), false);
   assert.equal(isSafeAutoApplyDate('2027-01-01', '2026-12-31'), false);
   assert.equal(isSafeAutoApplyDate('2027-02-30', '2027-02-30'), false);
+});
+
+
+test('Vexere import errors are rendered as safe Vietnamese messages without internal JSON or record IDs', () => {
+  const raw = JSON.stringify({ code: '23514', message: 'trip assignment blocked', details: 'trip_id=eb3ea359-79be-42de-9d40-e3fff41ab657 has shipments' });
+  const message = formatScheduleImportError(raw);
+  assert.match(message, /Cơ sở dữ liệu từ chối thay đổi lịch/);
+  assert.doesNotMatch(message, /trip_id|eb3ea359|\\{|23514/);
+  assert.match(formatScheduleImportError({ message: 'permission denied for table trips' }), /chưa đủ quyền/);
+  assert.match(formatScheduleImportError('Failed to fetch'), /Kết nối bị gián đoạn/);
 });

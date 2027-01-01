@@ -52,6 +52,9 @@ class AuditTests(unittest.TestCase):
         self.assertIn('actual_sha', workflow)
         self.assertIn('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"', workflow)
         self.assertIn('expected_sha', workflow)
+        self.assertIn('SKIPPED_MANUAL_REVIEW', workflow)
+        self.assertIn('SKIPPED_STALE_HEAD', workflow)
+        self.assertIn('pr-ci-dispatch-results.md', workflow)
 
     def test_green_exact_sha_is_not_dispatched(self):
         r=audit.audit([pr()], [ci()], REPO)

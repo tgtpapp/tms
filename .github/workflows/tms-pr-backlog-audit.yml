@@ -42,18 +42,23 @@ jobs:
             | jq '[.[] | .workflow_runs // []] | add // []' > "$RUNNER_TEMP/all-workflow-runs.json"
           jq '[.[] | select(.path == ".github/workflows/ci.yml" or .path == ".github/workflows/tms-ai-auto-repair.yml")]' \
             "$RUNNER_TEMP/all-workflow-runs.json" > "$RUNNER_TEMP/workflow-runs.json"
-          # Collect GitHub's authoritative review decision and aggregate check state per open PR.
+          # Fetch authoritative review/check evidence in one GraphQL request, not one request per PR.
           owner="${GITHUB_REPOSITORY%%/*}"
           repo="${GITHUB_REPOSITORY##*/}"
-          printf '{}' > "$RUNNER_TEMP/merge-evidence.json"
-          while IFS= read -r number; do
-            evidence="$(gh api graphql \
-              -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewDecision mergeStateStatus statusCheckRollup{state}}}}' \
-              -F owner="$owner" -F name="$repo" -F number="$number" 2>/dev/null | jq -c '.data.repository.pullRequest // {}' || printf '{}')"
-            jq --arg number "$number" --argjson evidence "$evidence" '. + {($number): $evidence}' \
-              "$RUNNER_TEMP/merge-evidence.json" > "$RUNNER_TEMP/merge-evidence.next.json"
-            mv "$RUNNER_TEMP/merge-evidence.next.json" "$RUNNER_TEMP/merge-evidence.json"
-          done < <(jq -r '.[].number' "$RUNNER_TEMP/open-prs.json")
+          python3 - "$RUNNER_TEMP/open-prs.json" > "$RUNNER_TEMP/merge-evidence-query.graphql" <<'PY'
+          import json, pathlib, sys
+          prs=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          numbers=sorted({int(pr["number"]) for pr in prs if str(pr.get("number","")).isdigit()})
+          fields=" ".join(
+              f"pr_{number}: pullRequest(number: {number}) {{ reviewDecision mergeStateStatus statusCheckRollup {{ state }} }}"
+              for number in numbers
+          )
+          print("query($owner:String!,$name:String!){repository(owner:$owner,name:$name){"+fields+"}}")
+          PY
+          gh api graphql -F owner="$owner" -F name="$repo" \
+            -f query="$(cat "$RUNNER_TEMP/merge-evidence-query.graphql")" \
+            | jq '(.data.repository // {}) | with_entries(.key |= sub("^pr_"; ""))' \
+            > "$RUNNER_TEMP/merge-evidence.json"
           python3 -m unittest discover -s .github/tests -p 'test_tms_pr_backlog_audit.py' -v
           python3 .github/scripts/tms_pr_backlog_audit.py \
             --prs "$RUNNER_TEMP/open-prs.json" \

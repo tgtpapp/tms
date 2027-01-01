@@ -94,6 +94,7 @@ class AuditTests(unittest.TestCase):
         self.assertIn('actions/runs?per_page=100', workflow)
         self.assertIn('Fetch authoritative review/check evidence in one GraphQL request', workflow)
         self.assertIn('cron: "17 * * * *"', workflow)
+        self.assertIn('pull_request_target:', workflow)
         self.assertIn('types: [opened, reopened, synchronize, ready_for_review]', workflow)
 
     def test_proactive_worker_shell_blocks_have_valid_bash_syntax(self):

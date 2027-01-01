@@ -113,6 +113,7 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   v_reservation public.tenant_ai_usage_reservations;
+  v_policy public.tenant_gemini_model_policies;
   v_units integer;
   v_day date;
 begin
@@ -145,7 +146,19 @@ begin
   -- A reservation is bound to the exact model selected before contacting the provider.
   -- Never let a service caller attribute the charge to another allocated model.
   if p_model_id <> v_reservation.model_id then
-    raise exception 'Model không khớp lượt đặt trước AI' using errcode = '22023';
+    -- Provider fallback may legitimately finish on another model. Permit only a
+    -- model still allocated to this tenant for the reserved capability/provider.
+    select * into v_policy
+      from public.tenant_gemini_model_policies p
+     where p.tenant_id = v_reservation.tenant_id;
+    if not found or not exists (
+      select 1 from app.ai_allocatable_models(v_policy.allowed_models) a
+       where a.provider = p_provider
+         and a.capability = v_reservation.capability
+         and a.model_id = p_model_id
+    ) then
+      raise exception 'Model không thuộc cấp phát của lượt đặt trước AI' using errcode = '22023';
+    end if;
   end if;
 
   v_units := coalesce(p_consumed_units, v_reservation.reserved_units);

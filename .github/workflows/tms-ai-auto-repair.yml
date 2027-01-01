@@ -69,7 +69,8 @@ jobs:
           }
           rejected=[k for k,v in checks.items() if not v]
           if rejected: raise SystemExit("Refusing PR repair: "+", ".join(rejected))
-          print("branch="+head["ref"])\n          print("base_branch="+base["ref"])
+          print("branch="+head["ref"])
+           print("base_branch="+base["ref"])
           print("pr_number="+str(pr["number"]))
           PY
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" | jq '[.[][] | {filename, status, additions, deletions}]' > "$RUNNER_TEMP/pr-files.json"

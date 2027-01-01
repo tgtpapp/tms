@@ -124,6 +124,13 @@ select ok(position('app.has_platform_admin_permission' in pg_get_functiondef('pu
   'Platform audit listing uses explicit SA06 view permission');
 select ok(position('app.has_platform_admin_permission' in pg_get_functiondef('public.platform_migration_list_jobs()'::regprocedure))>0,
   'Platform migration listing uses explicit SA07 view permission');
+select ok(position('app.has_platform_admin_permission(''SA11.view'')' in pg_get_functiondef('public.platform_wallet_summary()'::regprocedure))>0
+  and position('app.has_platform_admin_permission(''SA11.view'')' in pg_get_functiondef('public.platform_wallet_ledger_list(integer)'::regprocedure))>0
+  and position('app.has_platform_admin_permission(''SA11.view'')' in pg_get_functiondef('public.platform_wallet_sms_pricing_get()'::regprocedure))>0,
+  'SA11 wallet reads require explicit view permission');
+select ok(position('app.has_platform_admin_permission(''SA11.manage'')' in pg_get_functiondef('public.platform_wallet_deposit_intent_create(bigint,text)'::regprocedure))>0
+  and position('app.has_platform_admin_permission(''SA11.manage'')' in pg_get_functiondef('public.platform_wallet_sms_pricing_set(integer,text)'::regprocedure))>0,
+  'SA11 wallet writes require explicit manage permission');
 
 
 -- Behavioral tests with three disposable Auth identities.

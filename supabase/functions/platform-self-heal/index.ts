@@ -1780,8 +1780,17 @@ async function handleRequest(req: Request) {
       const ordered = [...byId.values()].sort((a, b) =>
         Date.parse(b.updated_at ?? b.created_at ?? "") - Date.parse(a.updated_at ?? a.created_at ?? "")
       ).slice(0, 60);
-      // Fetch job/step and target PR details only for five active workers to protect API quota.
-      const active = ordered.filter(run => run.status === "queued" || run.status === "in_progress").slice(0, 5);
+      // Fetch job/step and target PR details for at most five active workers per poll.
+      // Rotate the bounded window so long-running workers beyond the first five are not starved.
+      const activeCandidates = ordered.filter(run => run.status === "queued" || run.status === "in_progress");
+      const requestedDetailOffset = Number(body?.detail_offset);
+      const detailOffset = activeCandidates.length && Number.isInteger(requestedDetailOffset)
+        ? ((requestedDetailOffset % activeCandidates.length) + activeCandidates.length) % activeCandidates.length
+        : 0;
+      const active = Array.from(
+        { length: Math.min(5, activeCandidates.length) },
+        (_, index) => activeCandidates[(detailOffset + index) % activeCandidates.length],
+      );
       const jobsByRun = new Map<number, { jobs: ActionJob[]; error?: string }>();
       await Promise.all(active.map(async run => {
         try {
@@ -1882,7 +1891,13 @@ async function handleRequest(req: Request) {
           activityError: jobResult?.error,
         };
       });
-      return json(200, { source: "github_actions", workflow: "multiple_sa05_workflows", fetched_at: new Date().toISOString(), workers });
+      return json(200, {
+        source: "github_actions", workflow: "multiple_sa05_workflows", fetched_at: new Date().toISOString(),
+        active_count: activeCandidates.length,
+        detail_offset: detailOffset,
+        next_detail_offset: activeCandidates.length ? (detailOffset + active.length) % activeCandidates.length : 0,
+        workers,
+      });
     } catch (error) {
       const message = String((error as Error)?.message ?? error).slice(0, 220);
       return json(502, { error: "Không đồng bộ được trạng thái AI worker từ GitHub: " + message, source: "github_actions" });

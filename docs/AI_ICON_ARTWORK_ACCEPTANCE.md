@@ -43,31 +43,49 @@ Không tự ý đổi tên, đổi thứ tự, gộp phong cách hoặc thay pac
 - Artwork: `web/public/assets/ai-icon-packs/<pack-id>/<glyph>.png`
 - Manifest: `web/public/assets/ai-icon-packs/manifest.json`
 
-## 5. Quy trình tạo ảnh — tối ưu token ChatGPT và lượt tạo miễn phí
+## 5. Quy trình tạo ảnh — pack 01 là chuẩn gốc, tuyệt đối không tạo ảnh ghép
 
-Mục tiêu là dùng **ít token ChatGPT nhất có thể**, ít lượt tạo nhất có thể và không phát sinh chi phí; tuyệt đối không đánh đổi chất lượng hoặc tính độc lập của 50 ảnh.
+### 5.1. Chuẩn phong cách
 
-1. Chỉ đọc brief và quy chuẩn đầy đủ một lần trong phiên làm việc. Sau đó dùng bảng thông số ngắn bên dưới, không dán lại toàn bộ tài liệu vào từng yêu cầu tạo ảnh.
-2. Tạo một prompt nền tối giản, tái sử dụng xuyên suốt 50 ảnh. Mỗi yêu cầu chỉ truyền mã phong cách và glyph cần tạo; không lặp lại giải thích, checklist hay bối cảnh dài.
-3. Chia theo 10 pack, mỗi pack 5 glyph. Theo dõi trạng thái từng file bằng checklist/manifest để không tạo trùng hoặc mất lượt.
-4. Dùng lượt tạo ảnh miễn phí sẵn có của ChatGPT trước. Không nâng cấp gói, mua credit, gọi API, chuyển sang model trả phí hoặc dịch vụ bên ngoài tính phí nếu chưa có chấp thuận rõ ràng.
-5. Mỗi icon chỉ được phép **một lần gọi tạo ảnh duy nhất**. Trước khi gọi, phải chốt prompt và yêu cầu đầu ra đầy đủ; không tạo nháp, preview, biến thể hoặc ảnh trang trí.
-6. **Cấm tạo lại, chỉnh sửa bằng AI, inpaint, regenerate hoặc thử prompt lần hai** cho cùng một glyph, kể cả khi ảnh đầu tiên không đạt QA. Không tự tiêu thêm lượt miễn phí để sửa ảnh.
-7. Nếu ảnh đầu tiên bị lỗi hoặc không đạt, giữ nguyên file để báo cáo trạng thái FAIL/NEEDS_REVIEW; dừng ở icon đó hoặc tiếp tục các icon khác mà chưa cần tạo lại. Chỉ được tạo lần thứ hai khi người dùng ra lệnh riêng, rõ ràng cho đúng icon đó.
-8. Nếu công cụ hỗ trợ tạo nhiều ảnh độc lập trong một lượt, chỉ dùng khi mỗi ảnh trả về thành file riêng và ánh xạ chính xác một-một với glyph/style. Không dùng ảnh ghép thay cho các PNG độc lập.
-9. Không tạo sprite sheet, collage hay bảng 5/50 icon để crop. Mỗi icon phải là một artwork độc lập.
-10. Tối ưu câu lệnh văn bản, không bỏ kiểm tra. Chỉ kiểm tra theo checklist cô đọng; không yêu cầu model tóm tắt lại brief hoặc giải thích quy trình sau mỗi ảnh.
-11. Nếu hạn mức miễn phí ChatGPT hết hoặc công cụ không thể xuất PNG RGBA có alpha vào workspace, dừng tạo ảnh, giữ nguyên các file đã có và báo số file còn thiếu. Không tự chuyển sang phương án tính phí.
-12. Nếu cần chuyển file thủ công, chỉ đề xuất một lần đường chuyển ngắn nhất; không yêu cầu người dùng tải lên lại file đã có sẵn.
-13. Không tuyên bố đã tạo/tích hợp ảnh nếu chưa có 50 file thực tế, manifest và kết quả validator.
+- **Pack 01 — `ai-3d-realistic` là bộ chuẩn gốc duy nhất** để đối chiếu hình tượng, bố cục, tỷ lệ chủ thể, độ rõ silhouette, độ hoàn thiện và tính nhất quán của 5 glyph.
+- Khi tạo cùng glyph ở pack 02–10, phải dùng đúng icon độc lập tương ứng của pack 01 làm ảnh tham chiếu phong cách nếu công cụ hỗ trợ ảnh tham chiếu. Chỉ thay đổi ngôn ngữ vật liệu/ánh sáng theo pack đích; không đổi ý nghĩa glyph, góc nhìn nhận diện cốt lõi hoặc bố cục tùy tiện.
+- Pack 01 là chuẩn về **nhận diện và cấu trúc**, không có nghĩa sao chép nguyên xi chất liệu Modern 3D sang các pack khác. Mỗi pack vẫn phải thể hiện đúng phong cách riêng tại Mục 3.
+- Chỉ được dùng **một file icon độc lập** làm tham chiếu cho mỗi lần tạo. Cấm dùng ảnh ghép, sprite sheet, contact sheet hoặc ảnh chứa nhiều glyph làm ảnh tham chiếu.
+- Nếu chưa xác định được file độc lập đúng glyph trong pack 01, **dừng tại đó** và báo thiếu nguồn tham chiếu; không tự đoán, không lấy ảnh ghép thay thế.
 
-**Bảng biến ngắn dùng cho prompt:** 10 pack ID và 5 glyph ID đã được liệt kê tại Mục 2–3. Chỉ truyền `STYLE=<pack-id>` và `GLYPH=<glyph>`; giữ cố định mọi quy chuẩn còn lại.
+### 5.2. Quy tắc tạo — mỗi lần đúng một icon
 
-**Prompt nền tối giản tái sử dụng:**
+1. Mỗi lần gọi công cụ tạo ảnh chỉ được yêu cầu và nhận **đúng 01 icon cho đúng 01 glyph của đúng 01 pack**.
+2. Một lượt tạo phải ánh xạ một-một: `STYLE=<pack-id>`, `GLYPH=<glyph>`. Không yêu cầu 5 icon, nhiều glyph, nhiều biểu tượng, bộ icon, bảng icon hoặc nhiều phương án trong cùng một lượt.
+3. Kết quả hợp lệ phải là **một ảnh độc lập chỉ có một biểu tượng hoàn chỉnh**. Nếu công cụ trả về ảnh có 2 biểu tượng trở lên, ảnh ghép 5 biểu tượng, sprite sheet, contact sheet hoặc bố cục nhiều ô thì kết quả đó là **FAIL ngay lập tức**.
+4. **Tỷ lệ cho phép ảnh ghép: 0%.** Không chấp nhận bất kỳ ngoại lệ nào, kể cả ảnh ghép đẹp, đủ 5 glyph, nền trong suốt hoặc có thể crop được.
+5. Khi phát hiện ảnh ghép hoặc sai glyph: không crop, không tách ô, không dùng lại một phần, không đưa vào manifest, không commit. Đánh dấu FAIL và dừng quy trình tại glyph đó để báo cáo.
+6. Không được tự động gọi tạo lại sau FAIL. Chỉ được tạo lần tiếp theo cho đúng glyph đó khi người dùng cho phép rõ ràng; lần tạo được cho phép vẫn phải tuân thủ đúng một icon độc lập.
+7. Trước mỗi lượt tạo, kiểm tra sổ tại Mục 6 để tránh tạo trùng. Sau mỗi lượt, cập nhật sổ ngay với pack, glyph, kết quả và trạng thái; không gọi lượt kế tiếp trước khi xác nhận kết quả chỉ có một glyph.
+8. Hoàn tất từng glyph rồi mới chuyển sang glyph tiếp theo; hoàn tất 5 glyph của một pack rồi mới chuyển pack tiếp theo. Không batch 5 glyph.
+9. Không tạo nháp, preview, biến thể hoặc ảnh trang trí. Không tạo lại, inpaint, regenerate hay chỉnh sửa bằng AI nếu chưa có lệnh riêng của người dùng cho đúng glyph.
+10. Dùng lượt tạo miễn phí sẵn có trước. Không nâng cấp gói, mua credit, gọi API, chuyển sang model trả phí hoặc dịch vụ bên ngoài tính phí nếu chưa có chấp thuận rõ ràng.
+11. Nếu hạn mức miễn phí hết hoặc công cụ không thể xuất PNG RGBA có alpha vào workspace, dừng tạo ảnh, giữ nguyên file đã có và báo số file còn thiếu. Không tự chuyển sang phương án tính phí.
+12. Không tuyên bố đã tạo/tích hợp ảnh nếu chưa có file thực tế, manifest và kết quả validator.
 
-`TMS app icon; glyph={GLYPH}; style={STYLE}. Premium, instantly recognizable at 20–24px, centered balanced composition, clean silhouette, style-specific material/lighting, no text/watermark/frame/extra objects, genuinely transparent background. Return ONE independent 1024x1024 RGBA PNG.`
+### 5.3. Prompt nền bắt buộc
 
-**Nguyên tắc hạn mức:** ưu tiên một lần tạo đạt chuẩn cho mỗi glyph; không có cam kết rằng ChatGPT hỗ trợ batch 5 ảnh độc lập hoặc rằng hạn mức miễn phí đủ cho 50 ảnh. Kiểm tra khả năng thực tế trước khi chọn batch; tuyệt đối không tiêu lượt vào thử nghiệm không cần thiết.
+Dùng prompt ngắn, thay đúng hai biến `STYLE` và `GLYPH`; kèm **một ảnh tham chiếu độc lập cùng glyph từ pack 01**:
+
+`Create exactly ONE standalone TMS app icon. STYLE=<pack-id>; GLYPH=<glyph>. Use the matching single-glyph Pack 01 icon as the identity, composition and proportion reference; render the target pack's distinct material and visual language. One subject only, centered, instantly recognizable at 20–24px, clean silhouette, transparent alpha background. No second icon, no extra symbol, no collage, no grid, no sprite sheet, no contact sheet, no multiple panels, no text, no watermark, no frame. Output exactly one independent 1024x1024 RGBA PNG.`
+
+### 5.4. Cổng kiểm tra ngay sau mỗi lượt
+
+Trước khi chấp nhận hoặc chuyển sang glyph tiếp theo, xác minh đủ tất cả:
+
+- [ ] Chỉ có đúng **01 biểu tượng** trong toàn bộ canvas.
+- [ ] Glyph đúng tuyệt đối với yêu cầu; không nhầm lẫn với glyph khác.
+- [ ] Không có biểu tượng phụ, bản lặp, ô phụ, ảnh ghép, sprite sheet hoặc contact sheet.
+- [ ] Là một file ảnh độc lập, không phải ảnh tổng hợp cần crop.
+- [ ] PNG 1024×1024, RGBA 8-bit, alpha trong suốt thực sự.
+- [ ] Phong cách đúng pack đích và không phá vỡ nhận diện/bố cục chuẩn pack 01.
+
+**Chỉ khi cả 6 điều kiện PASS mới được ghi nhận PASS và chuyển sang icon tiếp theo.** Nếu bất kỳ điều kiện nào FAIL, khóa kết quả, không crop/không sửa/không tạo lại và báo người dùng.
 
 ## 6. Sổ theo dõi lượt tạo đã sử dụng — KHÔNG TẠO LẠI
 

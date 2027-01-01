@@ -9,7 +9,7 @@ import { buildModuleTaskIssue, decideModuleTaskDedup, findOpenDraftModuleTaskPul
 import { dispatchOpenCodeTaskCore, type OpenCodeDeps } from "./dispatch-core.ts";
 import { decideSlotReleases, normalizeOpenCodeTaskScope, SA05_WORKFLOW_FILES, SLOT_TTL_MINUTES, summarizeStopEvidence, type SlotClaimOutcome, type WorkflowActiveState } from "./slots.ts";
 import { isDayAllowed, isScheduleModeKnown, isWithinWindow, localScheduleParts, type ScheduleSettings } from "./schedule.ts";
-import { evaluateCronHealth, evaluateCronHealthRead, type CronHealth } from "./reconcile.ts";
+import { evaluateCronHealthRead, type CronHealth } from "./reconcile.ts";
 import { classifyRuntimeHttpStatus, evaluateRuntimeCoverage, type RuntimeEvidence } from "./runtime-health.ts";
 import { canAdoptCheckpoint, collectIncompleteReasons, decideScanContinuation, finalizeScanOutcome, filterRemainingFiles, hasPermanentCoverageBlocker, mergeCheckpointProgress, shouldPersistProgress, MAX_CONSECUTIVE_SCAN_ERRORS, MAX_SCAN_INVOCATIONS, SCAN_DEADLINE_MS, SCAN_HISTORY_LIMIT, SCAN_LEASE_MS, type ScanCheckpointRow, type ScanCheckpointStatus } from "./scan-checkpoint.ts";
 

@@ -45,7 +45,7 @@ export function formatScheduleImportError(value: unknown): string {
   if (!message) return 'Hệ thống chưa xác nhận được kết quả. Hãy tải lại lịch và đối chiếu trước khi thử lại.';
   if (/no_overlap|exclusion constraint|xe.*lái.*trùng|overlap/.test(lower)) return 'Có xung đột phân công xe hoặc lái xe. VeXeRe vẫn được ghi nhận lịch nguồn; vui lòng kiểm tra cảnh báo xung đột.';
   if (/permission denied|row-level security|\brls\b|not authorized|unauthorized/.test(lower)) return 'Tài khoản hiện tại chưa đủ quyền cập nhật lịch. Vui lòng kiểm tra quyền điều hành.';
-  if (/timeout|timed out|network|fetch failed|connection/.test(lower)) return 'Kết nối bị gián đoạn khi cập nhật. Chưa thể xác nhận kết quả; hãy tải lại lịch trước khi thử lại.';
+  if (/timeout|timed out|network|fetch failed|failed to fetch|connection/.test(lower)) return 'Kết nối bị gián đoạn khi cập nhật. Chưa thể xác nhận kết quả; hãy tải lại lịch trước khi thử lại.';
   if (/23514|check constraint|trip.*guard|đã xuất bến|has tickets|shipment/.test(lower)) return 'Cơ sở dữ liệu từ chối thay đổi lịch. Vui lòng tải lại lịch; dữ liệu vé, hàng và lịch sử giao dịch được giữ nguyên.';
   if (/duplicate key|23505|already exists/.test(lower)) return 'Dữ liệu bị trùng với bản ghi đã tồn tại. Hãy tải lại lịch để đồng bộ trạng thái mới nhất.';
   if (/invalid input|22p02|date.*invalid/.test(lower)) return 'Ngày, giờ hoặc dữ liệu nguồn không hợp lệ. Hãy kiểm tra snapshot VeXeRe rồi nhập lại.';

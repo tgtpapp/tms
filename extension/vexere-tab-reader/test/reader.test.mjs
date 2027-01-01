@@ -23,7 +23,7 @@ globalThis.chrome = {
       }
       requestedDate = o.args?.[0] ?? null;
       requestedOptions = o.args?.[1] ?? null;
-      return [{ result: { text: 'Tuyến\\tGiờ\\nA\\t06:00', tables: 1, title: 'Vexere', url: 'u', complete: true, pageDate: '2026-12-15', allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }];
+      return [{ result: { text: 'Tuyến\tGiờ\nA\t06:00', tables: 1, title: 'Vexere', url: 'u', complete: true, pageDate: '2026-12-15', allRoutesVerified: true, paginationDetected: false, pageCount: 1 } }];
     },
   },
 };
@@ -31,7 +31,7 @@ globalThis.chrome = {
 // 1. Tab bị tạm ngừng: tải lại rồi đọc được
 const text = await readTab({ id: 7, discarded: true, status: 'unloaded', title: 'Vexere', url: 'https://nhaxe.vexere.com/dieu-hanh' });
 assert.equal(reloads, 1, 'phải tải lại đúng 1 lần');
-assert.match(text.text, /A\\t06:00/);
+assert.match(text.text, /A\t06:00/);
 
 // 2. Tab bình thường: không tải lại
 reloads = 0;

@@ -451,6 +451,8 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
+          # OpenCode needs its exchanged provider token, not GitHub's reusable OIDC minting credential.
+          unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL || true
           cat > "$RUNNER_TEMP/repair-task.md" <<'PROMPT'
           You are the TMS self-repair coding agent. This run exists because GitHub Actions CI failed.
           Read repository rules (CLAUDE.md and AGENTS.md), the relevant module registry entry, and only the files implicated by the CI log.

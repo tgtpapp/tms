@@ -961,12 +961,27 @@ jobs:
             sleep 2
           done
           cat functions.log; exit 1
+      - name: Đưa database về trạng thái "chưa khởi tạo" trước E2E đăng nhập
+        if: needs.changes.outputs.auth_e2e == 'true'
+        # Các integration test tạo fixture có commit và bootstrap Super Admin.
+        # E2E đăng nhập cần database chưa khởi tạo; chỉ xóa bootstrap trên Supabase local CI.
+        run: |
+          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
+          psql "$DB" -v ON_ERROR_STOP=1 -c "delete from public.platform_bootstrap_allowlist; delete from public.platform_admins;"
       - name: Chạy kịch bản đầu-cuối (đăng nhập, tạo tài khoản)
         if: needs.changes.outputs.auth_e2e == 'true'
         run: |
           supabase status -o env > status.env
           set -a; . ./status.env; set +a
-          deno run -A supabase/tests/e2e/admin_users.e2e.ts
+          set +e
+          deno run -A supabase/tests/e2e/admin_users.e2e.ts 2>&1 | tee /tmp/auth-e2e.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != "0" ]; then
+            echo "::error::E2E đăng nhập/tạo tài khoản thất bại (exit $code)"
+            grep -n '^not ok' /tmp/auth-e2e.log | head -n 4 | sed 's/^/::error::/' || true
+            tail -n 3 /tmp/auth-e2e.log | sed -E 's/\\x1b\\[[0-9;]*m//g' | sed 's/^/::error::/' || true
+          fi
+          exit "$code"
       - name: Làm sạch database cho kiểm thử giao diện (kịch bản đầu-cuối đã tạo tài khoản)
         if: needs.changes.outputs.auth_e2e == 'true'
         run: |

@@ -366,6 +366,12 @@ jobs:
                 echo "::error::Proactive agent touched protected auth/M07 path: $path"; exit 1 ;;
             esac
           done
+          if git diff --cached --name-only | grep -q '^supabase/migrations/'; then
+            if git diff --cached -- '*.sql' | grep -Eiq '^\+[^+].*\b(DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE|FUNCTION)|TRUNCATE([[:space:]]|$)|DELETE[[:space:]]+FROM|ALTER[[:space:]]+TABLE.*DROP)\b'; then
+              echo "::error::Migration chứa thao tác phá hủy; không tự đẩy patch này."
+              exit 1
+            fi
+          fi
           echo "has_patch=true" >> "$GITHUB_OUTPUT"
           if printf '%s\n' "${changed[@]}" | grep -q '^web/'; then
             cd web

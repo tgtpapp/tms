@@ -86,4 +86,21 @@ assert.ok(readerSource.includes('Tự động bỏ qua lịch nhiều trang'));
 assert.ok(readerSource.includes('state.loadMore || state.next'));
 const waitCalls = readerSource.match(/await waitForPageChange\([^;\n]*deadlineAt\)/g) ?? [];
 assert.equal(waitCalls.length, 3, 'cả ba nhánh phân trang phải truyền deadline chung');
-console.log('Đạt 7/7 ca (đọc tab + deadline phân trang)');
+// 8. Regression: Vexere UI variants for the all-routes option must be recognized.
+const allPatternLiteral = readerSource.match(/const ALL = (\\/.*?\\/);/)?.[1];
+assert.ok(allPatternLiteral, 'ALL route label matcher must remain explicit and testable');
+const allPatternEnd = allPatternLiteral.lastIndexOf('/');
+const allPattern = new RegExp(allPatternLiteral.slice(1, allPatternEnd), allPatternLiteral.slice(allPatternEnd + 1));
+const normalizeRouteLabel = (value) => value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/đ/g, 'd').replace(/\\s+/g, ' ').trim();
+for (const label of ['Tất cả', 'Tất cả tuyến', 'Tất cả các tuyến', 'Tất cả tuyến đường', 'Tất cả các tuyến đường']) {
+  assert.equal(allPattern.test(normalizeRouteLabel(label)), true, `must recognize all-routes label: ${label}`);
+}
+for (const label of ['Biên Hòa - Vũng Tàu', 'Hố Nai - Vũng Tàu']) {
+  assert.equal(allPattern.test(normalizeRouteLabel(label)), false, `must not treat a named route as all routes: ${label}`);
+}
+const chipPatternLiteral = readerSource.match(/const ALL_CHIP = (\\/.*?\\/);/)?.[1];
+assert.ok(chipPatternLiteral, 'ALL_CHIP matcher must remain explicit and testable');
+const chipPatternEnd = chipPatternLiteral.lastIndexOf('/');
+const chipPattern = new RegExp(chipPatternLiteral.slice(1, chipPatternEnd), chipPatternLiteral.slice(chipPatternEnd + 1));
+assert.equal(chipPattern.test(normalizeRouteLabel('Tất cả các tuyến đường')), true);
+console.log('Đạt 8/8 nhóm kiểm thử (đọc tab + deadline phân trang + nhãn tất cả tuyến)');

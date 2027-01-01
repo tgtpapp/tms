@@ -23,6 +23,12 @@ class AuditTests(unittest.TestCase):
         self.assertIn('"matching_branch": run.get("head_branch") == branch', workflow)
         self.assertIn('base=main', workflow)
         self.assertIn('push origin "HEAD:refs/heads/$HEAD_BRANCH"', workflow)
+        self.assertIn('workflow_dispatch:', workflow)
+        self.assertIn('proactive-open-pr-review:', workflow)
+        self.assertIn('git diff --no-ext-diff --unified=3', workflow)
+        self.assertIn('pr-review-context.md', workflow)
+        self.assertIn('Ask OpenCode to inspect and fix the complete PR, even when CI is green', workflow)
+        self.assertIn('Commit and push proactive fix to the same PR branch', workflow)
 
     def test_pr_worker_scopes_opencode_token_to_single_step(self):
         root = Path(__file__).resolve().parents[2]
@@ -80,6 +86,9 @@ class AuditTests(unittest.TestCase):
         self.assertIn("if (( dispatch_count >= 50 )); then", workflow)
         self.assertLess(workflow.index('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"'), workflow.index("dispatch_count=$((dispatch_count + 1))"))
         self.assertIn('all-workflow-runs.json', workflow)
+        self.assertIn('Proactively inspect every eligible open PR', workflow)
+        self.assertIn('gh workflow run tms-ai-auto-repair.yml --repo', workflow)
+        self.assertIn('TMS Proactive PR Review · PR #$number · $sha', workflow)
 
     def test_green_exact_sha_is_not_dispatched(self):
         r=audit.audit([pr()], [ci()], REPO)

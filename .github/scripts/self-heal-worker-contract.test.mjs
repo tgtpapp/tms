@@ -150,6 +150,10 @@ test('Super Admin worker activity reads the PR #739 auto-repair workflow and exp
   assert.match(edge, /run\.path === "\.github\/workflows\/tms-ai-auto-repair\.yml"/, 'must filter the actual PR auto-repair workflow');
   assert.match(edge, /actions\/runs\/" \+ run\.id \+ "\/jobs\?per_page=100/, 'must fetch live job/step detail');
   assert.match(edge, /stage: currentStep\?\.name/, 'must expose the actual current step name');
+  assert.match(edge, /Đang chờ lượt đồng bộ chi tiết worker/, 'active workers outside the five-run detail budget must be shown as deferred, not failed');
+  assert.match(edge, /detailsState: jobResult\?\.error \? "error"/, 'detail state must distinguish API errors from deferred metadata');
+  assert.match(edge, /activityError: jobResult\?\.error/, 'only real GitHub job-fetch errors may be shown as activity errors');
+  assert.doesNotMatch(edge, /Chi tiết job chưa được tải trong lượt đồng bộ này/, 'deferred workers must not be labelled as failed detail fetches');
   assert.match(edge, /pull_requests\?\.find\(item => Number\.isInteger\(item\.number\)\)/, 'must use GitHub associated PR metadata when run title has no PR number');
   assert.match(edge, /pulls\/" \+ prNumber/, 'must resolve the actual target PR branch for workflow_dispatch runs');
   assert.match(edge, /workflowBranch: run\.head_branch/, 'must keep workflow branch distinct from target PR branch');
@@ -171,6 +175,8 @@ test('Super Admin worker activity reads the PR #739 auto-repair workflow and exp
   assert.doesNotMatch(screen.slice(loadStart, loadEnd), /refreshWorkerActivity\(\)/, '5-second legacy refresh must not multiply GitHub telemetry polling');
   assert.match(edge, /slice\(0, 5\)/, 'job and PR detail lookups must be bounded to five active workers');
   assert.match(showcase, /Bước thực tế:/, 'screen must show the actual job step');
+  assert.match(showcase, /Đang chờ dữ liệu bước chạy/, 'UI fallback must remain status-aware and neutral');
+  assert.doesNotMatch(showcase, /Chưa lấy được thông tin bước chạy/, 'UI must not invent a step-fetch failure when stage metadata is absent');
   assert.match(showcase, /workerSyncError\?<div role="alert"/, 'sync failures must be visibly rendered, not merely passed as an unused prop');
   assert.match(showcase, /workerFetchedAt \? "Đồng bộ lúc "/, 'last successful telemetry sync time must be visible');
   assert.match(showcase, /worker\.activityError\?<div/, 'per-worker job detail errors must be visible');

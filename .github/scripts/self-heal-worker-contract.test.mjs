@@ -171,6 +171,11 @@ test('Super Admin worker activity reads the PR #739 auto-repair workflow and exp
   assert.doesNotMatch(screen.slice(loadStart, loadEnd), /refreshWorkerActivity\(\)/, '5-second legacy refresh must not multiply GitHub telemetry polling');
   assert.match(edge, /slice\(0, 5\)/, 'job and PR detail lookups must be bounded to five active workers');
   assert.match(showcase, /Bước thực tế:/, 'screen must show the actual job step');
+  assert.match(showcase, /workerSyncError\?<div role="alert"/, 'sync failures must be visibly rendered, not merely passed as an unused prop');
+  assert.match(showcase, /workerFetchedAt \? "Đồng bộ lúc "/, 'last successful telemetry sync time must be visible');
+  assert.match(showcase, /worker\.activityError\?<div/, 'per-worker job detail errors must be visible');
+  assert.match(showcase, /worker\.url\?<a href=\{worker\.url\}/, 'each workflow run must link to its GitHub Actions page');
+
   assert.match(showcase, /BỎ QUA · KHÔNG CHẠY WORKER/, 'skipped GitHub Actions workflows must not look like completed AI work');
   assert.match(screen, /action:'worker_activity'/, 'frontend must request live worker activity');
   assert.match(screen, /workerSyncError/, 'frontend must disclose sync failures');

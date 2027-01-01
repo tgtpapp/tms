@@ -138,3 +138,19 @@ test("CI auto-repair OIDC accepts proactive workflow_dispatch only from its exac
   assert.match(block, /payload\.event_name === "workflow_run" \|\| payload\.event_name === "workflow_dispatch"/);
   assert.match(block, /tgtpapp\/tms\/\.github\/workflows\/tms-ai-auto-repair\.yml@refs\/heads\/main/);
 });
+
+
+test('Super Admin worker activity reads the PR #739 auto-repair workflow and exposes real job steps', () => {
+  assert.match(edge, /body\?\.action === "worker_activity"/, 'worker_activity action must be explicitly routed');
+  assert.match(edge, /if \(action === "worker_activity"\)/, 'worker activity endpoint missing');
+  assert.match(edge, /actions\/runs\?status=queued&per_page=100/, 'queued Actions runs must be queried separately');
+  assert.match(edge, /actions\/runs\?status=in_progress&per_page=100/, 'in-progress Actions runs must be queried separately');
+  assert.match(edge, /run\.path === "\.github\/workflows\/tms-ai-auto-repair\.yml"/, 'must filter the actual PR auto-repair workflow');
+  assert.match(edge, /actions\/runs\/" \+ run\.id \+ "\/jobs\?per_page=100/, 'must fetch live job/step detail');
+  assert.match(edge, /stage: currentStep\?\.name/, 'must expose the actual current step name');
+  assert.match(edge, /my_account_context/, 'worker activity must remain behind the Super Admin gate');
+  assert.match(showcase, /Trạng thái AI Worker theo GitHub Actions/, 'activity feed must be visible in the animation screen');
+  assert.match(showcase, /Bước thực tế:/, 'screen must show the actual job step');
+  assert.match(screen, /action:'worker_activity'/, 'frontend must request live worker activity');
+  assert.match(screen, /workerSyncError/, 'frontend must disclose sync failures');
+});

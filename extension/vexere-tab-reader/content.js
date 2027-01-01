@@ -64,7 +64,7 @@
   const isAllLabel = (value) => {
     const label = norm(value).replace(/\\s*\\(\\d+\\)\\s*$/, '').replace(/\\s*[×x]\\s*$/, '').trim();
     return ALL.test(label);
-  }
+  };
   const SETTLE_MAX_MS = 6000;
   // Giới hạn tổng thời gian lật trang; tránh chờ 50 × 12 giây khi Vexere không phản hồi.
   const READ_PAGINATION_BUDGET_MS = 75000;

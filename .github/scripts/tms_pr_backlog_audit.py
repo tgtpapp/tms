@@ -76,7 +76,6 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
         if mergeable is False or merge_state == "dirty":
             if status not in {"BLOCKED_CONFLICT"}:
                 detail += " Có dấu hiệu conflict; cần rebase/giải quyết conflict trước khi merge."
-            status = "BLOCKED_CONFLICT"
         rows.append({
             "number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"),
             "branch": branch, "sha": sha, "base_ref": base.get("ref"), "draft": is_draft, "mergeable": mergeable,

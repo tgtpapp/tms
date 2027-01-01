@@ -199,6 +199,9 @@ test('M03 calendar parsing stays correct across the 2026-2027 year boundary', ()
   assert.equal(cellDate('01/01/2027'), '2027-01-01');
   assert.equal(cellDate('1/1/2027'), '2027-01-01');
   assert.equal(cellDate('2027-01-01'), '2027-01-01');
+  assert.equal(cellDate(new Date(Date.UTC(2027, 0, 1))), '2027-01-01');
+  const excelNewYearSerial = (Date.UTC(2027, 0, 1) - Date.UTC(1899, 11, 30)) / 864e5;
+  assert.equal(cellDate(excelNewYearSerial), '2027-01-01');
   assert.equal(cellDate('29/02/2028'), '2028-02-29');
   assert.equal(cellDate('29/02/2027'), '');
   assert.equal(cellDate('31/04/2027'), '');

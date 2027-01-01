@@ -34,6 +34,7 @@ const MSG: Record<TabReadErr, string> = {
   login: 'Phiên đăng nhập Vexere đã hết. Đăng nhập lại Vexere trên máy văn phòng rồi thử lại.',
   date_failed: 'Không đổi được ngày trên Vexere sang hôm nay. Chọn ngày hôm nay trên trang rồi thử lại.',
   route_failed: 'Không đổi được bộ lọc tuyến sang "Tất cả tuyến". Chọn "Tất cả" trên trang Vexere rồi thử lại.',
+  incomplete: 'Lịch Vexere chưa xác minh đủ trang hoặc chưa xác minh đúng ngày/tất cả tuyến; TMS không nhận dữ liệu này.',
 };
 
 export class TabReadError extends Error {

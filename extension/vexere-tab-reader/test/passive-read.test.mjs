@@ -24,6 +24,9 @@ const readAll = content.slice(readAllStart, readAllEnd);
 assert.ok(readAll.indexOf('if (hasActiveTextSelection())') < readAll.indexOf('state.loadMore.click()'),
   'manual selection must be checked before pagination clicks');
 assert.ok(reader.includes('const passive = options?.passive === true'));
+assert.ok(reader.includes('async function pageHasTextSelection(tabId)'));
+assert.ok(reader.indexOf('if (await pageHasTextSelection(t.id))') < reader.indexOf('await chrome.tabs.update(t.id'),
+  'date URL fallback must check selection before navigating the tab');
 assert.ok(reader.includes("if (!passive && res?.error === 'date_url'"));
 assert.ok(reader.includes('Tự động bỏ qua tab Vexere đang bị trình duyệt tạm ngừng'));
 assert.ok(queue.includes('readTab(tab, ngay, { passive: true })'));

@@ -774,3 +774,11 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 - Nếu phát hiện một cặp có khả năng trùng hoặc không thể chứng minh tính khác biệt, phải dừng tạo và đánh dấu NEEDS_REVIEW để Chủ đầu tư xem xét; không được tự phỏng đoán hoặc tự duyệt.
 - Chỉ nghiệm thu PASS khi kiểm tra toàn bộ 10 bộ xác nhận không có cặp icon trùng lặp. Nếu có bất kỳ cặp trùng nào, tiêu chí 0% chưa đạt; không được báo hoàn thành.
 - Quy tắc này không cho phép tự ý sửa, xóa, tạo lại hoặc thay thế artwork đã được Chủ đầu tư duyệt. Mọi thay đổi đối với artwork đã duyệt phải có lệnh rõ ràng của Chủ đầu tư.
+
+
+### Quy tắc chỉ định icon khi Chủ đầu tư yêu cầu thay thế
+
+- Khi Chủ đầu tư muốn thay bất kỳ icon nào trong hệ thống 10 bộ icon, phải yêu cầu hoặc căn cứ vào **đúng tên icon trong bộ tương ứng** để xác định đối tượng thay thế.
+- Chỉ được thay đúng icon có tên được Chủ đầu tư chỉ định; tuyệt đối không tự ý thay icon khác, thay hàng loạt hoặc suy rộng phạm vi yêu cầu.
+- Nếu tên icon hoặc bộ icon chưa rõ, có tên trùng/không đủ định danh, phải dừng và hỏi lại để xác nhận trước khi thực hiện.
+- Việc chỉ định tên icon không đồng nghĩa với quyền sửa các icon đã duyệt khác. Mọi thay đổi phải giới hạn đúng icon được gọi tên và tuân thủ các quy tắc nghiệm thu, chống trùng lặp, lưu vết hiện hành.

@@ -353,7 +353,8 @@
         "web/src/lib/opencodeModuleTask.ts",
         "web/tests/unit/opencodeModuleTask.test.ts",
         "supabase/tests/unit/platform_self_heal_module_task.test.ts",
-        "supabase/tests/unit/platform_self_heal_ai_scanner.test.ts"
+        "supabase/tests/unit/platform_self_heal_ai_scanner.test.ts",
+        "supabase/tests/unit/platform_self_heal_runtime_health.test.ts"
       ]
     },
     {

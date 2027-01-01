@@ -32,6 +32,7 @@ export function SuperAdminSelfHealing() {
   const [stopBusy,setStopBusy] = useState(false);
   const [scanActivity,setScanActivity] = useState<string|null>(null);
   const [message,setMessage] = useState('');
+  const [runtimeHealthNote,setRuntimeHealthNote] = useState<string|null>(null);
   const [datesText,setDatesText] = useState('');
   const [selectedTaskModule,setSelectedTaskModule] = useState<OpenCodeModuleId|'SYSTEM'>('SA05');
   const [taskPrompt,setTaskPrompt] = useState<string>(() => defaultOpenCodePrompt('SA05'));
@@ -224,15 +225,26 @@ export function SuperAdminSelfHealing() {
   }
   async function verifyStop() {
     setStopBusy(true);setMessage('');
+    setRuntimeHealthNote(null);
     try {
+      const runtimeRequest = supabase.functions.invoke('platform-self-heal',{body:{action:'runtime_health'}});
       const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop_status'}});
       if(error) throw new Error(error.message);
       const remaining = (data?.remaining_active_runs ?? []) as Array<{workflow:string;run_id:number}>;
       const slots = data?.active_slots as {branch?:number;opencode?:number}|undefined;
       const cron = data?.cron_health as {healthy?:boolean;last_tick_at?:string|null;age_minutes?:number|null}|undefined;
-      const cronNote = !cron ? '' : cron.healthy
-        ? ' Cron đang khỏe (tick cuối cách '+ (cron.age_minutes ?? '?') +' phút).'
-        : ' CẢNH BÁO: cron không khỏe (tick cuối '+(cron.last_tick_at ?? 'chưa từng')+', cách '+(cron.age_minutes ?? '?')+' phút) — kiểm tra cron platform-self-heal-tick.';
+      const cronReadError = data?.cron_health_read_error === true;
+      void runtimeRequest.then(({data:runtimeData,error:runtimeError})=>{
+        const runtime = !runtimeError ? runtimeData?.runtime_health as {status?:string;checked?:number;healthy?:number;degraded?:number;unhealthy?:number;unknown?:number}|undefined : undefined;
+        setRuntimeHealthNote(runtime
+          ? 'Giám sát runtime chỉ đọc: '+(runtime.status ?? 'unknown')+' — '+(runtime.healthy ?? 0)+' khỏe, '+(runtime.degraded ?? 0)+' suy giảm, '+(runtime.unhealthy ?? 0)+' lỗi, '+(runtime.unknown ?? 0)+' chưa có bằng chứng. Metadata Cloudflare và sức khỏe Supabase chưa có adapter API chỉ đọc nên vẫn unknown.'
+          : 'Không lấy được bằng chứng runtime; không thể kết luận hệ thống khỏe.');
+      }).catch(()=>setRuntimeHealthNote('Không lấy được bằng chứng runtime; không thể kết luận hệ thống khỏe.'));
+      const cronNote = cronReadError
+        ? ' CẢNH BÁO: không đọc được heartbeat cron từ cơ sở dữ liệu; trạng thái được đánh dấu không khỏe (fail-closed).'
+        : !cron ? '' : cron.healthy
+          ? ' Cron đang khỏe (tick cuối cách '+ (cron.age_minutes ?? '?') +' phút).'
+          : ' CẢNH BÁO: cron không khỏe (tick cuối '+(cron.last_tick_at ?? 'chưa từng')+', cách '+(cron.age_minutes ?? '?')+' phút) — kiểm tra cron platform-self-heal-tick.';
       setMessage(!data?.stop_requested
         ? 'Stop chưa được ghi nhận trong cấu hình.'+cronNote
         : remaining.length===0 && (slots?.branch??0)===0 && (slots?.opencode??0)===0
@@ -479,5 +491,6 @@ export function SuperAdminSelfHealing() {
       })}</div>}
     </div>
     {message?<p role="status" className="small">{message}</p>:null}
+    {runtimeHealthNote?<p role="status" className="small">{runtimeHealthNote}</p>:null}
   </section>;
 }

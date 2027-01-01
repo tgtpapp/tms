@@ -301,7 +301,7 @@ test('PR748 regression: real copied Vexere text layout with concatenated control
     'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú',
     '05:00','Chuyến bán véChuyến chở hàng','Ghế ngồi 14 chỗ','0% (0 vé: 0 ĐC, 0 T.t, 0 T)','Hủy','hung.thinhphatlimo','-',
     'Đổi giờ06:00','Chuyến bán véChuyến chở hàng','Vị trí xe','60B-056.83','Ghế ngồi 14 chỗ','NGUYỄN QUANG DUY','21% (3 vé: 3 ĐC, 0 T.t, 11 T)','Chưa XB','-',
-  ].join('\\n');
+  ].join('\n');
   const parsed = parseVexere(raw);
   assert.equal(parsed.kind, 'vexere');
   assert.equal(parsed.ngay, '2027-01-02');

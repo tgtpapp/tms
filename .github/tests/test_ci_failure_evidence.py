@@ -80,5 +80,15 @@ class FailedCiEvidenceTests(unittest.TestCase):
             )
 
 
+    def test_branch_worker_retry_loop_also_uses_metadata_fallback(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-self-heal-worker.yml").read_text(encoding="utf-8")
+        self.assertGreaterEqual(workflow.count("ci_failure_evidence.py"), 2)
+        self.assertIn('actions/runs/$failed_run/jobs?per_page=100', workflow)
+        self.assertIn('--run-id "$failed_run"', workflow)
+        self.assertIn('--mode-file "$RUNNER_TEMP/failed-ci-evidence-mode.txt"', workflow)
+        self.assertIn('CI log archive unavailable on repair retry', workflow)
+
+
 if __name__ == "__main__":
     unittest.main()

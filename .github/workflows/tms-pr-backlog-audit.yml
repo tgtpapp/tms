@@ -86,7 +86,7 @@ jobs:
             pr_number="$(jq -r '.number' <<< "$item")"
             changed_paths="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$pr_number/files?per_page=100" | jq -r '[.[][] | .filename] | .[]')"
             if grep -qE '^\.github/workflows/' <<< "$changed_paths"; then
-              echo "- PR #$pr_number: **SKIPPED_MANUAL_REVIEW** — thay đổi `.github/workflows/**`, không tự dispatch workflow đặc quyền." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+              echo "- PR #$pr_number: **SKIPPED_MANUAL_REVIEW** — thay đổi .github/workflows/**, không tự dispatch workflow đặc quyền." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
               echo "::notice::PR #$pr_number changes workflow definitions; skip privileged workflow_dispatch and report for manual review."
               continue
             fi
@@ -108,7 +108,7 @@ jobs:
             [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
             gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" -f base_sha="$base_sha"
             dispatch_count=$((dispatch_count + 1))
-            echo "- PR #$pr_number: **DISPATCHED** — CI đã được kích hoạt trên branch `$branch`, SHA `$expected_sha`." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+            echo "- PR #$pr_number: **DISPATCHED** — CI đã được kích hoạt trên branch $branch, SHA $expected_sha." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
             echo "::notice::Dispatched CI for PR #$pr_number at $expected_sha."
           done < <(jq -c '.[]' "$RUNNER_TEMP/pr-ci-dispatch.json")
 
@@ -148,7 +148,7 @@ jobs:
             fi
             gh workflow run tms-ai-auto-repair.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr_number="$number" -f head_sha="$sha"
             dispatch_count=$((dispatch_count + 1))
-            echo "- PR #$number: **DISPATCHED** — giao agent đọc diff, review, comments và sửa trên đúng nhánh; SHA `$sha`." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+            echo "- PR #$number: **DISPATCHED** — giao agent đọc diff, review, comments và sửa trên đúng nhánh; SHA $sha." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
           done < <(jq -c 'sort_by(.updated_at)[]' "$RUNNER_TEMP/open-prs.json")
           echo "Proactive PR review dispatches: $dispatch_count (maximum 100 per audit run)."
 

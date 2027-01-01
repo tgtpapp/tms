@@ -1798,7 +1798,7 @@ async function handleRequest(req: Request) {
       const activePrNumbers = [...new Set(active.map(run => {
         const match = (run.display_title ?? "").match(/PR\s*#(\d+)/i);
         return match ? Number(match[1]) : run.pull_requests?.[0]?.number;
-      }).filter((value): value is number => Number.isInteger(value) && value > 0))];
+      }).filter((value): value is number => value !== undefined && Number.isInteger(value) && value > 0))];
       const activeBranches = [...new Set(active.map(branchFromRunTitle).filter((value): value is string => Boolean(value)))];
       const targetBranches = new Map<number, string>();
       const branchPrNumbers = new Map<string, number>();

@@ -58,7 +58,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"
           # A manually dispatched proactive worker must obey the same global
           # queue lock as workers started by the backlog auditor.
-          if ! gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --jq 'any(.[]; .name == "self-healing-active")' | grep -qx true; then
+          active_lock="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --jq 'any(.[]; .name == "self-healing-active")')"
+          if [[ "$active_lock" != "true" ]]; then
             echo "eligible=false" >> "$GITHUB_OUTPUT"
             echo "::notice::PR #$PR_NUMBER does not hold the global Self-Healing queue lock; refusing parallel repair."
             exit 0
@@ -564,7 +565,8 @@ jobs:
           # Failed-CI events may arrive for many PRs. Only the PR holding the
           # global queue label may enter the repair agent; all others wait for
           # the backlog auditor to assign their turn.
-          if ! gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --jq 'any(.[]; .name == "self-healing-active")' | grep -qx true; then
+          active_lock="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --jq 'any(.[]; .name == "self-healing-active")')"
+          if [[ "$active_lock" != "true" ]]; then
             echo "repair=false" >> "$GITHUB_OUTPUT"
             echo "::notice::PR #$PR_NUMBER chưa giữ khóa Self-Healing toàn cục; để hàng đợi tuần tự xử lý đúng lượt."
             exit 0

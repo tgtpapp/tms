@@ -68,19 +68,17 @@ export function SuperAdminSelfHealing() {
     setSettings({...DEFAULT,...s});
     setDatesText((s.selected_dates ?? []).join(', '));
     const currentRuns = r ?? [];
-    await Promise.all([
-      refreshWorkerActivity(),
-      ...currentRuns.filter(x=>['queued','dispatching','running'].includes(x.status)).map(async x=>{
-        await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
-      }),
-    ]);
+    await Promise.all(currentRuns.filter(x=>['queued','dispatching','running'].includes(x.status)).map(async x=>{
+      await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
+    }));
     const refreshed = currentRuns.some(x=>['queued','dispatching','running'].includes(x.status)) ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
     setRuns(refreshed ?? []);
-  },[refreshWorkerActivity]);
+  },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
   useEffect(()=>{
-    // Poll worker telemetry independently so periodic refresh never overwrites
-    // editable configuration fields while an administrator is typing.
+    // Poll worker telemetry independently from the 5-second legacy run refresh.
+    // Start immediately, then every 15s; the in-flight guard prevents overlap.
+    void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e)));
     const timer = window.setInterval(()=>{ void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e))); },15000);
     return ()=>window.clearInterval(timer);
   },[refreshWorkerActivity]);

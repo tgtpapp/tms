@@ -69,7 +69,7 @@ jobs:
           }
           rejected=[k for k,v in checks.items() if not v]
           if rejected: raise SystemExit("Refusing PR repair: "+", ".join(rejected))
-          print("branch="+head["ref"])
+          print("branch="+head["ref"])\n          print("base_branch="+base["ref"])
           print("pr_number="+str(pr["number"]))
           PY
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" | jq '[.[][] | {filename, status, additions, deletions}]' > "$RUNNER_TEMP/pr-files.json"
@@ -410,7 +410,7 @@ jobs:
           git commit -m "fix: proactively repair open PR #$PR_NUMBER"
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$HEAD_BRANCH"
-          base_sha="$(git merge-base origin/main HEAD)"
+          git fetch --no-tags origin "refs/heads/$BASE_BRANCH:refs/remotes/origin/pr-base"\n          base_sha="$(git merge-base origin/pr-base HEAD)"
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD_BRANCH" -f base_sha="$base_sha"
           gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Self-Healing đã phát hiện và sửa lỗi trong PR, đẩy commit mới lên đúng nhánh. Đã kích hoạt CI đầy đủ trên commit mới; chưa merge/deploy."
   repair-failed-pr:

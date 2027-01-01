@@ -937,6 +937,23 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   const activeBranches = new Set(activeWorkerRuns
     .map(workerRun => /^Self-heal (.+) · \d+$/.exec(workerRun.display_title ?? "")?.[1])
     .filter((branch): branch is string => Boolean(branch)));
+  // Strict PR sequencing: do not start another branch worker while any branch
+  // worker is queued/running. The workflow also shares the global Actions
+  // concurrency group with tms-ai-auto-repair.yml.
+  if (activeWorkerRuns.length > 0) {
+    const { error: activeWorkerWriteError } = await service.from("platform_self_heal_runs").update({
+      status: "success",
+      details: {
+        ...((run.details ?? {}) as Record<string, unknown>),
+        result: "branch_worker_already_active",
+        active_branch_workers: activeWorkerRuns.length,
+        max_concurrent_branches: maxConcurrentBranches,
+        note: "Đã có worker nhánh đang chờ/chạy; giữ tuần tự, không dispatch nhánh khác.",
+      },
+    }).eq("id", runId).eq("status", "dispatching");
+    if (activeWorkerWriteError) return json(500, { error: "Không ghi được trạng thái lượt bảo trì vào DB; hãy thử lại." });
+    return json(200, { accepted: true, dispatched: 0, message: "Đã có worker nhánh đang hoạt động; giữ tuần tự." });
+  }
   const availableSlots = Math.max(0, maxConcurrentBranches - activeWorkerRuns.length);
   if (availableSlots === 0) {
     const { error: capWriteError } = await service.from("platform_self_heal_runs").update({
@@ -952,7 +969,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     if (capWriteError) return json(500, { error: "Không ghi được trạng thái lượt bảo trì vào DB; hãy thử lại." });
     return json(200, { accepted: true, dispatched: 0, message: `Đã đạt giới hạn ${maxConcurrentBranches} nhánh sửa đồng thời (${activeWorkerRuns.length} worker đang chạy).` });
   }
-  const candidatesToDispatch = candidates.filter(candidate => !activeBranches.has(candidate.name)).slice(0, availableSlots);
+  const candidatesToDispatch = candidates.filter(candidate => !activeBranches.has(candidate.name)).slice(0, Math.min(1, availableSlots));
   if (!candidatesToDispatch.length) {
     const { error: alreadyRepairedWriteError } = await service.from("platform_self_heal_runs").update({
       status: "success",

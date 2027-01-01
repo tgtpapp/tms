@@ -32,11 +32,11 @@ export function formatScheduleImportError(value: unknown): string {
     }
     if (input && typeof input === 'object') {
       const record = input as Record<string, unknown>;
-      for (const key of ['message', 'error_description', 'details', 'hint']) {
-        const candidate = record[key];
-        if (typeof candidate === 'string' && candidate.trim()) return extract(candidate);
-      }
-      return '';
+      const parts = ['code', 'message', 'error_description', 'details', 'hint']
+        .map((key) => record[key])
+        .filter((candidate): candidate is string => typeof candidate === 'string' && !!candidate.trim())
+        .map((candidate) => extract(candidate));
+      return parts.join(' ');
     }
     return '';
   };

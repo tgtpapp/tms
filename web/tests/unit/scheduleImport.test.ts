@@ -266,7 +266,7 @@ test('PR748 regression: exact Vexere clipboard layout for 4 routes, 36 trips and
   addRoute('Hố Nai - Vũng Tàu', 4, 0, 6, '60H-126.63', 'Phạm Mạnh Hùng');
   addRoute('Vũng Tàu - Biên Hòa', 14, 1, 6, '60F-008.56', 'Khổng Minh Ninh');
   addRoute('Biên Hòa - Vũng Tàu', 14, 1, 6, '60B-056.83', 'NGUYỄN QUANG DUY');
-  const parsed = parseVexere(lines.join('\\n'));
+  const parsed = parseVexere(lines.join('\n'));
   assert.equal(parsed.kind, 'vexere');
   assert.equal(parsed.ngay, '2027-01-02');
   assert.equal(parsed.routes, 4);

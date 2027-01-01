@@ -34,13 +34,25 @@ export function SuperAdminSelfHealing() {
   const [workerActivityError,setWorkerActivityError] = useState<string|null>(null);
   const [workerActivityFetchedAt,setWorkerActivityFetchedAt] = useState<string|null>(null);
   const workerRefreshInFlight = useRef(false);
+  const statusRefreshInFlight = useRef(false);
+  const statusRefreshAt = useRef(0);
+  const statusRefreshCursor = useRef(0);
   const refreshWorkerActivity = useCallback(async () => {
     if(workerRefreshInFlight.current) return;
     workerRefreshInFlight.current = true;
     try {
       const {data,error} = await supabase.functions.invoke('platform-self-heal',{body:{action:'worker_activity'}});
       if(error || data?.error) {
-        setWorkerActivityError(String(data?.error ?? error?.message ?? 'Không đọc được trạng thái worker.'));
+        let detail = String(data?.error ?? error?.message ?? 'Không đọc được trạng thái worker.');
+        if(error) {
+          try {
+            const context = (error as {context?:{clone?:()=>Response;json?:()=>Promise<unknown>}}).context;
+            const response = context?.clone?.() ?? context;
+            const payload = await response?.json?.();
+            if(payload && typeof payload==='object' && 'error' in payload && typeof (payload as {error?:unknown}).error==='string') detail = String((payload as {error:string}).error);
+          } catch { /* giữ lỗi SDK nếu không đọc được response JSON */ }
+        }
+        setWorkerActivityError(detail);
         return;
       }
       setWorkerActivity(Array.isArray(data?.workers) ? data.workers as GoldMinerWorker[] : []);
@@ -71,10 +83,34 @@ export function SuperAdminSelfHealing() {
     setSettings({...DEFAULT,...s});
     setDatesText((s.selected_dates ?? []).join(', '));
     const currentRuns = r ?? [];
-    await Promise.all(currentRuns.filter(x=>['queued','dispatching','running'].includes(x.status)).map(async x=>{
-      await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
-    }));
-    const refreshed = currentRuns.some(x=>['queued','dispatching','running'].includes(x.status)) ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
+    const activeRuns = currentRuns.filter(x=>['queued','dispatching','running'].includes(x.status));
+    // Bound GitHub status checks: at most three runs every 30s, round-robin.
+    let attemptedStatusRefresh = false;
+    if(activeRuns.length && !statusRefreshInFlight.current && Date.now()-statusRefreshAt.current>=30_000) {
+      statusRefreshInFlight.current = true;
+      statusRefreshAt.current = Date.now();
+      const start = statusRefreshCursor.current % activeRuns.length;
+      const statusBatch = [...activeRuns.slice(start),...activeRuns.slice(0,start)].slice(0,3);
+      statusRefreshCursor.current = (start + statusBatch.length) % activeRuns.length;
+      attemptedStatusRefresh = true;
+      try {
+        const results = await Promise.all(statusBatch.map(run=>supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:run.id}})));
+        const failed = results.find(result=>result.error || result.data?.error);
+        if(failed) {
+          let detail = String(failed.data?.error ?? failed.error?.message ?? 'Không đồng bộ được trạng thái worker.');
+          if(failed.error) {
+            try {
+              const context = (failed.error as {context?:{clone?:()=>Response;json?:()=>Promise<unknown>}}).context;
+              const response = context?.clone?.() ?? context;
+              const payload = await response?.json?.();
+              if(payload && typeof payload==='object' && 'error' in payload && typeof (payload as {error?:unknown}).error==='string') detail = String((payload as {error:string}).error);
+            } catch { /* giữ lỗi SDK nếu không đọc được response JSON */ }
+          }
+          setWorkerActivityError('Đồng bộ run Self-Healing: '+detail);
+        }
+      } finally { statusRefreshInFlight.current = false; }
+    }
+    const refreshed = attemptedStatusRefresh ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
     setRuns((refreshed ?? []).filter(x=>['queued','dispatching','running'].includes(x.status)));
     setRepairHistory(h ?? []);
   },[]);
@@ -90,16 +126,16 @@ export function SuperAdminSelfHealing() {
     return ()=>window.clearInterval(timer);
   },[]);
   useEffect(()=>{
-    // Poll worker telemetry independently from the 5-second legacy run refresh.
+    // Poll worker telemetry independently from the bounded legacy status refresh.
     // Start immediately, then every 15s; the in-flight guard prevents overlap.
     void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e)));
-    const timer = window.setInterval(()=>{ void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e))); },15000);
+    const timer = window.setInterval(()=>{ void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e))); },30000);
     return ()=>window.clearInterval(timer);
   },[refreshWorkerActivity]);
   useEffect(()=>{
     const active = runs.some(r=>['queued','dispatching','running'].includes(r.status));
     if(!active) return;
-    const timer = window.setInterval(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))); },5000);
+    const timer = window.setInterval(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))); },30000);
     return ()=>window.clearInterval(timer);
   },[runs,load]);
   const legacyWorkers: GoldMinerWorker[] = runs.flatMap(run => {

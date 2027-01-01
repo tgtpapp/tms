@@ -94,6 +94,7 @@ class AuditTests(unittest.TestCase):
         self.assertIn('TMS Proactive PR Review · PR #$number · $sha', workflow)
         self.assertIn('sort_by(.updated_at)[]', workflow)
         self.assertIn('cron: "17 * * * *"', workflow)
+        self.assertIn("pull_request:\\n    types: [opened, reopened, synchronize, ready_for_review]", workflow)
         self.assertIn('maximum 100 per audit run', workflow)
 
 

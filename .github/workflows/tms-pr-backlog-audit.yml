@@ -81,9 +81,10 @@ jobs:
           count="$(jq 'length' "$RUNNER_TEMP/pr-ci-dispatch.json")"
           echo "PRs queued for CI revalidation: $count (maximum 50 dispatches per audit run)"
           index=0
+          dispatch_count=0
           while IFS= read -r item; do
             index=$((index + 1))
-            if (( index > 50 )); then
+            if (( dispatch_count >= 50 )); then
               echo "- Còn PR chưa được dispatch do hết hạn mức 50 lượt; sẽ xử lý ở lần audit kế tiếp." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
               echo "::notice::Dispatch budget reached; remaining PRs will be handled by the next scheduled/manual audit."
               break
@@ -114,6 +115,7 @@ jobs:
             base_sha="$(git merge-base origin/main "refs/remotes/origin/pr-audit-$index")"
             [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
             gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" -f base_sha="$base_sha"
+            dispatch_count=$((dispatch_count + 1))
             echo "- PR #$pr_number: **DISPATCHED** — CI đã được kích hoạt trên branch `$branch`, SHA `$expected_sha`." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
             echo "::notice::Dispatched CI for PR #$pr_number at $expected_sha."
           done < <(jq -c '.[]' "$RUNNER_TEMP/pr-ci-dispatch.json")

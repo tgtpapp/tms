@@ -43,7 +43,7 @@ const admin = createClient(API_URL, SERVICE_KEY, { auth: { persistSession: false
 // 1. Fixture Super Admin độc lập với trạng thái bootstrap toàn cục của database CI.
 // Các pgTAP suite có thể đã khởi tạo platform_admins trong fixture riêng; E2E này
 // chỉ cần một principal Super Admin để kiểm tra gateway và quản lý tenant.
-const superEmail = 'superadmin.e2e@gmail.com';
+const superEmail = 'tgtp.app@gmail.com';
 const { data: superUser, error: suErr } = await admin.auth.admin.createUser({ email: superEmail, password: 'Super@123', email_confirm: true });
 check(!suErr && !!superUser.user, 'Tạo tài khoản Super Admin', suErr);
 if (superUser.user) {

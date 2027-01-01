@@ -8,6 +8,7 @@
  * Mọi RPC/Edge Function nhạy cảm vẫn tự kiểm tra is_platform_admin phía máy chủ;
  * giao diện chỉ hiển thị, không tin tưởng vai trò từ trình duyệt.
  */
+import { initialAdminAuthCallbackType } from './lib/adminAuthCallback';
 import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { config, missingConfig } from './config';
@@ -18,7 +19,6 @@ import { AdminLogin } from './screens/AdminLogin';
 import { initTheme } from './lib/theme';
 import { SuperAdminControlCenter } from './screens/SuperAdminControlCenter';
 import './styles.css';
-import './motion.css';
 initTheme();
 if (config.uiPremium) {
   document.documentElement.dataset.ui = 'premium';
@@ -37,25 +37,43 @@ type View =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
   | { kind: 'login' }
+  | { kind: 'recovery'; invite: boolean }
+  | { kind: 'invite_pending' }
   | { kind: 'platform' }
   | { kind: 'no_access'; ctx: AccountContext | null };
 
 export function AdminApp() {
   const [view, setViewRaw] = useState<View>({ kind: 'loading' });
   const seq = useRef(0);
+  const callbackType = useRef<string | null>(initialAdminAuthCallbackType);
 
   const resolve = useCallback(async () => {
     const mine = ++seq.current;
     const setView = (v: View) => { if (mine === seq.current) setViewRaw(v); };
     try {
+      const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      const authCallbackType = hash.get('type') ?? callbackType.current;
+      if (authCallbackType === 'recovery') {
+        setView({ kind: 'recovery', invite: false });
+        return;
+      }
+      if (authCallbackType === 'invite') {
+        setView({ kind: 'recovery', invite: true });
+        return;
+      }
       const { data } = await supabase.auth.getSession();
       if (!data.session) {
         setView({ kind: 'login' });
         return;
       }
       const ctx = await loadFreshAccountContext();
-      if (ctx.is_platform_admin) setView({ kind: 'platform' });
-      else setView({ kind: 'no_access', ctx });
+      if (ctx.is_platform_admin) {
+        setView({ kind: 'platform' });
+      } else {
+        const { data: inviteStatus } = await supabase.rpc('platform_admin_invite_status_for_me');
+        if (inviteStatus === 'sent') setView({ kind: 'invite_pending' });
+        else setView({ kind: 'no_access', ctx });
+      }
     } catch (e) {
       setView({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     }
@@ -66,6 +84,10 @@ export function AdminApp() {
     void resolve();
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') clearCache();
+      if (event === 'PASSWORD_RECOVERY') {
+        callbackType.current = 'recovery';
+        setViewRaw({ kind: 'recovery', invite: false });
+      }
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') window.setTimeout(() => void resolve(), 0);
     });
     return () => data.subscription.unsubscribe();
@@ -93,6 +115,16 @@ export function AdminApp() {
       </div>
     );
   if (view.kind === 'login') return <AdminLogin onSignedIn={() => void resolve()} />;
+  if (view.kind === 'recovery') return <AdminLogin recoveryMode inviteMode={view.invite} onSignedIn={() => { callbackType.current = null; void resolve(); }} />;
+  if (view.kind === 'invite_pending') {
+    return (
+      <div style={{ padding: 24, maxWidth: 520, margin: '8vh auto', fontFamily: 'system-ui, sans-serif' }}>
+        <h2>Đã xác minh email – đang chờ Chủ đầu tư phê duyệt</h2>
+        <p>Tài khoản chưa có quyền truy cập Super Admin. Chủ đầu tư sẽ xem xét và cấp đúng phân hệ được phép trước khi bạn đăng nhập.</p>
+        <button onClick={() => void supabase.auth.signOut()}>Đăng xuất</button>
+      </div>
+    );
+  }
   if (view.kind === 'platform') return <SuperAdminControlCenter />;
   // no_access
   {

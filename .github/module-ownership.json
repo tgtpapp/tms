@@ -320,14 +320,6 @@
       ]
     },
     {
-      "scope": "SA03",
-      "app": "super-admin",
-      "paths": [
-        "web/src/screens/AdminLogin.tsx",
-        "web/src/screens/SuperAdminAccounts.tsx"
-      ]
-    },
-    {
       "scope": "SA04",
       "app": "super-admin",
       "paths": [
@@ -390,7 +382,17 @@
         "supabase/functions/admin-users/**",
         "supabase/tests/database/96_super_admin_tenant_platform.test.sql",
         "supabase/tests/database/108_super_admin_on_off_subscription_key_isolation.test.sql",
-        "supabase/tests/database/109_platform_login_lockout.test.sql"
+        "supabase/tests/database/109_platform_login_lockout.test.sql",
+        "docs/engineering/SA08-ACCOUNT-SECURITY.md",
+        "supabase/functions/platform-admin-accounts/**",
+        "supabase/migrations/20270128000000_sa08_platform_owner_and_delegated_permissions.sql",
+        "supabase/tests/database/106_sa08_platform_owner_permissions.test.sql",
+        "web/src/lib/adminAuthCallback.ts",
+        "web/src/lib/superAdminAccounts.ts",
+        "web/src/screens/SuperAdminAccountSecurity.tsx",
+        "web/tests/unit/superAdminAccounts.test.ts",
+        "web/src/admin.tsx",
+        "web/src/screens/SuperAdminControlCenter.tsx"
       ]
     },
     {
@@ -505,7 +507,8 @@
         "web/package-lock.json",
         "web/tsconfig.json",
         "web/playwright.config.ts",
-        ".github/actions/**"
+        ".github/actions/**",
+        ".opencode/**"
       ]
     },
     {
@@ -834,10 +837,8 @@
       "scope": "app-shell",
       "app": "super-admin",
       "paths": [
-        "web/src/admin.tsx",
         "web/admin.html",
         "web/.env.admin",
-        "web/src/screens/SuperAdminControlCenter.tsx",
         "web/src/screens/SuperAdminControlCenter.css"
       ]
     },
@@ -1346,7 +1347,9 @@
       "scope": "SA03",
       "app": "super-admin",
       "paths": [
-        "supabase/tests/e2e/admin_users.e2e.ts"
+        "supabase/tests/e2e/admin_users.e2e.ts",
+        "web/src/screens/SuperAdminAccounts.tsx",
+        "web/tests/unit/superAdminAccounts.test.ts"
       ]
     },
     {
@@ -1417,8 +1420,7 @@
       ],
       "paths": [
         "web/e2e/dang-nhap-phan-quyen.spec.ts",
-        "web/src/screens/Login.tsx",
-        "web/src/screens/AdminLogin.tsx"
+        "web/src/screens/Login.tsx"
       ]
     },
     {

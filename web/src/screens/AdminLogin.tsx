@@ -25,7 +25,7 @@ function formatPhone(phone: string): string {
   return '';
 }
 
-export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
+export function AdminLogin({ onSignedIn, recoveryMode = false, inviteMode = false }: { onSignedIn: () => void; recoveryMode?: boolean; inviteMode?: boolean }) {
   const toast = useToast();
   const [tab, setTab] = useState<Tab>('password');
   const [busy, setBusy] = useState(false);
@@ -34,6 +34,11 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
   /* ---------- Email + mật khẩu ---------- */
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoverySent, setRecoverySent] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [recoveryError, setRecoveryError] = useState('');
 
   async function signInWithPassword(e: FormEvent) {
     e.preventDefault();
@@ -71,6 +76,77 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
       setBusy(false);
     }
   }
+
+
+  const requestPasswordRecovery = async () => {
+    setRecoveryError('');
+    const eMail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(eMail)) {
+      setRecoveryError('Nhập email hợp lệ để nhận liên kết khôi phục.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error: err } = await supabase.auth.resetPasswordForEmail(eMail, {
+        redirectTo: window.location.origin,
+      });
+      if (err) {
+        setRecoveryError('Chưa gửi được yêu cầu. Vui lòng thử lại sau ít phút.');
+        return;
+      }
+      setRecoverySent(true);
+    } catch {
+      setRecoveryError('Chưa gửi được yêu cầu. Vui lòng kiểm tra kết nối rồi thử lại.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveNewPassword = async () => {
+    setRecoveryError('');
+    if (newPassword.length < 10) {
+      setRecoveryError('Mật khẩu mới phải có ít nhất 10 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setRecoveryError('Mật khẩu xác nhận không khớp.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) {
+        setRecoveryError('Liên kết khôi phục không hợp lệ hoặc đã hết hạn. Hãy yêu cầu liên kết mới.');
+        return;
+      }
+      if (inviteMode) {
+        // AdminApp captured the callback type before Supabase Auth consumed the URL hash.
+        // The server-side invite status is the authoritative check; never re-read the now-cleared hash.
+        const { data: inviteStatus, error: inviteStatusError } = await supabase.rpc('platform_admin_invite_status_for_me');
+        if (inviteStatusError || !['sent', 'approved'].includes(String(inviteStatus))) {
+          setRecoveryError('Lời mời không hợp lệ, đã hết hạn hoặc email chưa được xác minh.');
+          return;
+        }
+      } else {
+        const { data: context, error: contextError } = await supabase.rpc('my_account_context').single();
+        if (contextError || (context as { is_platform_admin?: boolean } | null)?.is_platform_admin !== true) {
+          setRecoveryError('Tài khoản này không có quyền Super Admin nên không thể đặt lại mật khẩu qua cổng SA.');
+          return;
+        }
+      }
+      const { error: err } = await supabase.auth.updateUser({ password: newPassword });
+      if (err) {
+        setRecoveryError('Không cập nhật được mật khẩu. Liên kết có thể đã hết hạn; hãy yêu cầu liên kết mới.');
+        return;
+      }
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+      void onSignedIn();
+    } catch {
+      setRecoveryError('Không cập nhật được mật khẩu. Vui lòng thử lại.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   /* ---------- QR ---------- */
   const [qrCode, setQrCode] = useState<{ id: string; secret: string } | null>(null);
@@ -164,11 +240,30 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
     <Centered>
       <form className="card form narrow" onSubmit={handlePasswordSubmit}>
         <h2>Đăng nhập Super Admin</h2>
+        {!recoveryMode && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
           <button type="button" className={`btn ${tab === 'password' ? 'primary' : ''}`} onClick={() => { setTab('password'); setError(''); }} disabled={tab === 'password'}>Email / mật khẩu</button>
           <button type="button" className={`btn ${tab === 'qr' ? 'primary' : ''}`} onClick={() => { setTab('qr'); setError(''); if (!qrCode || qrState !== 'cho') void startQr(); }} disabled={tab === 'qr'}>Mã QR</button>
           <button type="button" className={`btn ${tab === 'otp' ? 'primary' : ''}`} onClick={() => { setTab('otp'); setError(''); }} disabled={tab === 'otp'}>OTP qua SMS</button>
         </div>
+        )}
+        {recoveryMode ? (
+          <>
+            <h3>{inviteMode ? 'Hoàn tất lời mời Super Admin' : 'Đặt lại mật khẩu Super Admin'}</h3>
+            <p className="muted small">{inviteMode ? 'Tạo mật khẩu cho tài khoản email đã được mời. Quyền truy cập chỉ được mở sau khi Chủ đầu tư phê duyệt.' : 'Tạo mật khẩu mới. Liên kết chỉ sử dụng được một lần và có thời hạn.'}</p>
+            <div>
+              <label>Mật khẩu mới
+                <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" minLength={10} required />
+              </label>
+              <label>Nhập lại mật khẩu mới
+                <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" minLength={10} required />
+              </label>
+              {recoveryError && <p className="error-text">{recoveryError}</p>}
+              <button type="button" className="btn primary" disabled={busy} onClick={() => void saveNewPassword()}>{busy ? 'Đang cập nhật…' : 'Lưu mật khẩu mới'}</button>
+            </div>
+          </>
+        ) : (
+          <>
         {error && <p className="error-text">{error}</p>}
         {tab === 'password' && (
           <>
@@ -181,6 +276,24 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
               <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
             </label>
             <button className="btn primary" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+            <button type="button" className="btn link" onClick={() => { setRecoveryOpen(true); setRecoverySent(false); setRecoveryError(''); }}>Quên mật khẩu?</button>
+            {recoveryOpen && (
+              <div className="card" style={{ marginTop: 10, padding: 12 }}>
+                <h3>Khôi phục mật khẩu</h3>
+                {recoverySent ? (
+                  <p className="muted small">Nếu email này thuộc tài khoản hợp lệ, hướng dẫn khôi phục đã được gửi. Hãy kiểm tra hộp thư và thư rác.</p>
+                ) : (
+                  <div>
+                    <label>Email nhận liên kết khôi phục
+                      <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+                    </label>
+                    {recoveryError && <p className="error-text">{recoveryError}</p>}
+                    <button type="button" className="btn primary" disabled={busy} onClick={() => void requestPasswordRecovery()}>{busy ? 'Đang gửi…' : 'Gửi liên kết khôi phục'}</button>
+                  </div>
+                )}
+                <button type="button" className="btn link" onClick={() => { setRecoveryOpen(false); setRecoveryError(''); }}>Đóng</button>
+              </div>
+            )}
             <p className="muted small">Tài khoản nhà xe không thể truy cập Trung tâm Kiểm soát Nền tảng.</p>
           </>
         )}
@@ -227,6 +340,8 @@ export function AdminLogin({ onSignedIn }: { onSignedIn: () => void }) {
                 <button type="button" className="btn link" onClick={() => { setTab('password'); setError(''); }}>Quay lại email / mật khẩu</button>
               </>
             )}
+          </>
+        )}
           </>
         )}
       </form>

@@ -65,6 +65,14 @@ const sharedAuth = classifyPaths(['web/e2e/dang-nhap-phan-quyen.spec.ts'], manif
 assert.deepEqual(sharedAuth.modules, ['M07', 'SA03', 'SA08']);
 assert.deepEqual(sharedAuth.apps, ['super-admin', 'tms-tenant']);
 
+const sharedAuthAndAdminShell = classifyPaths([
+  'web/src/screens/Login.tsx',
+  'web/admin.html',
+], manifest);
+assert.deepEqual(sharedAuthAndAdminShell.modules, [
+  'M07', 'SA01', 'SA02', 'SA03', 'SA04', 'SA05', 'SA06', 'SA07', 'SA08', 'SA09', 'SA10', 'SA11',
+], 'shared-auth must not make a Super Admin app-shell change fan out to tenant M01-M10');
+
 const tenantApp = classifyPaths(['web/src/App.tsx'], manifest);
 has(tenantApp, 'shared-core');
 assert.deepEqual(tenantApp.apps, ['tms-tenant'], 'tenant entrypoint changes must not trigger Super Admin build');
@@ -90,10 +98,16 @@ assert.deepEqual(platformOverview.modules, ['SA06', 'SA10'],
 assert.deepEqual(platformOverview.apps, ['super-admin']);
 
 const adminRuntime = classifyPaths(['web/src/screens/SuperAdminControlCenter.tsx'], manifest);
-has(adminRuntime, 'app-shell');
-assert.deepEqual(adminRuntime.modules, expectedModules.filter((scope) => scope.startsWith('SA')));
-assert.deepEqual(adminRuntime.apps, ['super-admin'], 'Super Admin runtime changes must not trigger tenant build');
+assert.deepEqual(adminRuntime.modules, ['SA08']);
+assert.deepEqual(adminRuntime.apps, ['super-admin'], 'SA08 permission navigation changes must remain in the Super Admin app');
 assert.equal(adminRuntime.unknown, false);
+
+const combinedPortalAuth = classifyPaths([
+  'web/src/screens/SuperAdminControlCenter.tsx',
+  'web/src/screens/AdminLogin.tsx',
+], manifest);
+assert.deepEqual(combinedPortalAuth.modules, ['SA08'], 'Super Admin recovery and delegated navigation must stay within SA08');
+assert.equal(combinedPortalAuth.unknown, false);
 
 const adminUiStyles = classifyPaths(['web/src/screens/SuperAdminControlCenter.css'], manifest);
 has(adminUiStyles, 'app-shell');
@@ -105,6 +119,11 @@ const saTenantUi = classifyPaths(['web/src/screens/SuperAdminTenants.tsx'], mani
 assert.deepEqual(saTenantUi.modules, ['SA01', 'SA02']);
 assert.deepEqual(saTenantUi.apps, ['super-admin']);
 assert.equal(saTenantUi.unknown, false);
+
+const adminLoginUi = classifyPaths(['web/src/screens/AdminLogin.tsx'], manifest);
+assert.deepEqual(adminLoginUi.modules, ['SA08']);
+assert.deepEqual(adminLoginUi.apps, ['super-admin'], 'Super Admin login recovery must not trigger tenant app tests or builds');
+assert.equal(adminLoginUi.unknown, false);
 
 const saAccountsUi = classifyPaths(['web/src/screens/SuperAdminAccounts.tsx'], manifest);
 assert.deepEqual(saAccountsUi.modules, ['SA03', 'SA08']);

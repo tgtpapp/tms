@@ -21,7 +21,7 @@ grant select on t.ids to authenticated;
 -- Tạo tài khoản kiểm thử giả lập trong auth.users
 -- ---------------------------------------------------------------------
 insert into auth.users (id, email, phone, phone_confirmed_at, raw_user_meta_data) values
-  ('00000000-0000-0000-0000-000000000001', 'super@test.local', null, null, '{"phone_verified": "true"}'),
+  ('00000000-0000-0000-0000-000000000001', 'tgtp.app@gmail.com', null, null, '{"phone_verified": "true"}'),
   ('00000000-0000-0000-0000-000000000002', 'usera@test.local', '+84900000001', now(), '{"phone_verified": "true"}'),
   ('00000000-0000-0000-0000-000000000003', 'userb@test.local', '+84900000002', now(), '{"phone_verified": "true"}'),
   ('00000000-0000-0000-0000-000000000007', 'otheradmin@test.local', null, null, '{}');

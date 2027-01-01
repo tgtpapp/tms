@@ -16,6 +16,9 @@ const ACTION_LABEL: Record<string, string> = {
   delete: 'Xóa',
   approve: 'Duyệt',
   reject: 'Từ chối',
+  lock: 'Tạm khóa tài khoản Super Admin',
+  unlock: 'Mở khóa tài khoản Super Admin',
+  revoke: 'Thu hồi tài khoản Super Admin',
   lock_admin: 'Thu hồi quyền Super Admin',
 };
 

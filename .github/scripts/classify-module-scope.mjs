@@ -28,6 +28,8 @@ export function classifyPaths(paths, manifest) {
   const scopes = new Set();
   const apps = new Set();
   const modules = new Set();
+  const appShellApps = new Set();
+  const sharedCoreApps = new Set();
   const unmatched = [];
   const normalized = [...new Set(paths.map((p) => p.replaceAll('\\', '/').replace(/^\.\//, '')))].sort();
 
@@ -39,6 +41,14 @@ export function classifyPaths(paths, manifest) {
       scopes.add(rule.scope);
       if (rule.app) apps.add(rule.app);
       for (const app of rule.apps ?? []) apps.add(app);
+      if (rule.scope === 'app-shell') {
+        if (rule.app) appShellApps.add(rule.app);
+        for (const app of rule.apps ?? []) appShellApps.add(app);
+      }
+      if (rule.scope === 'shared-core') {
+        if (rule.app) sharedCoreApps.add(rule.app);
+        for (const app of rule.apps ?? []) sharedCoreApps.add(app);
+      }
       if (/^M\d{2}$/.test(rule.scope) || /^SA\d{2}$/.test(rule.scope)) modules.add(rule.scope);
     }
     if (!matched) unmatched.push(file);
@@ -46,13 +56,13 @@ export function classifyPaths(paths, manifest) {
 
   // An application entrypoint change expands only that application's module family.
   if (scopes.has('app-shell')) {
-    if (apps.has('tms-tenant')) {
+    if (appShellApps.has('tms-tenant')) {
       for (let i = 1; i <= 10; i += 1) {
         const m = 'M' + String(i).padStart(2, '0');
         scopes.add(m); modules.add(m);
       }
     }
-    if (apps.has('super-admin')) {
+    if (appShellApps.has('super-admin')) {
       for (let i = 1; i <= 11; i += 1) {
         const sa = 'SA' + String(i).padStart(2, '0');
         scopes.add(sa); modules.add(sa);
@@ -68,13 +78,13 @@ export function classifyPaths(paths, manifest) {
   // Shared Core chỉ mở rộng các module thuộc app thực sự bị ảnh hưởng.
   // Không được để thay đổi shared-core của Super Admin kéo theo M01–M10 (hoặc ngược lại).
   if (scopes.has('shared-core')) {
-    if (apps.has('tms-tenant')) {
+    if (sharedCoreApps.has('tms-tenant')) {
       for (let i = 1; i <= 10; i += 1) {
         const m = 'M' + String(i).padStart(2, '0');
         scopes.add(m); modules.add(m);
       }
     }
-    if (apps.has('super-admin')) {
+    if (sharedCoreApps.has('super-admin')) {
       for (let i = 1; i <= 11; i += 1) {
         const sa = 'SA' + String(i).padStart(2, '0');
         scopes.add(sa); modules.add(sa);

@@ -43,7 +43,7 @@ const money = (value?: number) => Number.isSafeInteger(value)
   ? new Intl.NumberFormat('vi-VN').format(Number(value)) + ' ₫'
   : '—';
 
-export function SuperAdminWallet() {
+export function SuperAdminWallet({ canManage = false }: { canManage?: boolean }) {
   const [section, setSection] = useState<WalletSection>('overview');
   const [summary, setSummary] = useState<WalletSummary | null>(null);
   const [ledger, setLedger] = useState<LedgerRow[]>([]);
@@ -213,15 +213,17 @@ export function SuperAdminWallet() {
               </ol>
             </div>
           </div>
-          <label htmlFor="sa11-deposit-amount" style={{ display: 'block', marginBottom: 6, fontWeight: 650 }}>Số tiền (VND)</label>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <input id="sa11-deposit-amount" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value)}
-              style={{ minWidth: 150, flex: '1 1 180px', maxWidth: '100%', padding: 10, borderRadius: 9, border: '1px solid var(--sa-line, #d9dee7)', background: 'var(--sa-surface)', color: 'inherit' }} />
-            <button type="button" onClick={() => void createDeposit()} disabled={loading}
-              style={{ border: 0, borderRadius: 9, padding: '10px 16px', background: 'var(--sa-accent, #183b67)', color: '#fff', fontWeight: 700 }}>
-              Tạo yêu cầu nạp
-            </button>
-          </div>
+          {canManage ? <>
+            <label htmlFor="sa11-deposit-amount" style={{ display: 'block', marginBottom: 6, fontWeight: 650 }}>Số tiền (VND)</label>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <input id="sa11-deposit-amount" inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value)}
+                style={{ minWidth: 150, flex: '1 1 180px', maxWidth: '100%', padding: 10, borderRadius: 9, border: '1px solid var(--sa-line, #d9dee7)', background: 'var(--sa-surface)', color: 'inherit' }} />
+              <button type="button" onClick={() => void createDeposit()} disabled={loading}
+                style={{ border: 0, borderRadius: 9, padding: '10px 16px', background: 'var(--sa-accent, #183b67)', color: '#fff', fontWeight: 700 }}>
+                Tạo yêu cầu nạp
+              </button>
+            </div>
+          </> : <p role="note">Tài khoản hiện có quyền xem ví. Cần quyền SA11.manage để tạo yêu cầu nạp tiền.</p>}
           {deposit && <div role="status" style={{ marginTop: 14, padding: 12, borderRadius: 10, background: 'var(--sa-surface-soft, #f3f5f8)' }}>
             <strong>Yêu cầu nạp đang chờ</strong>
             <div>Mã tham chiếu: {deposit.reference ?? deposit.id ?? 'Đã tạo'}</div>
@@ -243,15 +245,17 @@ export function SuperAdminWallet() {
           <h3 style={{ marginTop: 0 }}>Đơn giá và kiểm soát SMS</h3>
           <p>Trạng thái cấu hình: {pricing?.configured === true ? 'Đã cấu hình cước SMS' : 'Chưa có đơn giá OTP được cấu hình'}.
             {pricing && Number.isSafeInteger(pricing.price_per_otp_vnd) ? ` Đơn giá hiện hành: ${money(Number(pricing.price_per_otp_vnd))}.` : ''}</p>
-          <label htmlFor="sa11-sms-price" style={{ display: 'block', marginBottom: 6, fontWeight: 650 }}>Đơn giá nội bộ mỗi OTP (VND)</label>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-            <input id="sa11-sms-price" inputMode="numeric" value={smsPrice} onChange={(event) => setSmsPrice(event.target.value)}
-              placeholder="Ví dụ: 1.000" style={{ minWidth: 150, flex: '1 1 180px', maxWidth: '100%', padding: 10, borderRadius: 9, border: '1px solid var(--sa-line, #d9dee7)', background: 'var(--sa-surface)', color: 'inherit' }} />
-            <button type="button" onClick={() => void saveSmsPricing()} disabled={loading}
-              style={{ border: 0, borderRadius: 9, padding: '10px 16px', background: 'var(--sa-accent, #183b67)', color: '#fff', fontWeight: 700 }}>
-              Lưu đơn giá
-            </button>
-          </div>
+          {canManage ? <>
+            <label htmlFor="sa11-sms-price" style={{ display: 'block', marginBottom: 6, fontWeight: 650 }}>Đơn giá nội bộ mỗi OTP (VND)</label>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+              <input id="sa11-sms-price" inputMode="numeric" value={smsPrice} onChange={(event) => setSmsPrice(event.target.value)}
+                placeholder="Ví dụ: 1.000" style={{ minWidth: 150, flex: '1 1 180px', maxWidth: '100%', padding: 10, borderRadius: 9, border: '1px solid var(--sa-line, #d9dee7)', background: 'var(--sa-surface)', color: 'inherit' }} />
+              <button type="button" onClick={() => void saveSmsPricing()} disabled={loading}
+                style={{ border: 0, borderRadius: 9, padding: '10px 16px', background: 'var(--sa-accent, #183b67)', color: '#fff', fontWeight: 700 }}>
+                Lưu đơn giá
+              </button>
+            </div>
+          </> : <p role="note">Tài khoản hiện có quyền xem đơn giá. Cần quyền SA11.manage để cập nhật cước SMS.</p>}
           <p style={{ fontSize: 12, opacity: .68 }}>Mỗi lần đổi giá phải được backend ghi phiên bản và nhật ký kiểm toán; giá mới chỉ áp dụng cho yêu cầu OTP phát sinh sau thời điểm hiệu lực.</p>
           <ul>
             <li>Chỉ phục vụ OTP xác minh số điện thoại.</li>

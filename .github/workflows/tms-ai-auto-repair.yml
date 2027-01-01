@@ -23,8 +23,9 @@ permissions:
   pull-requests: write
   issues: write
 
+# One global worker slot: failed-CI and proactive jobs cannot repair different PRs concurrently.
 concurrency:
-  group: tms-ai-auto-repair-${{ github.event_name == 'workflow_dispatch' && format('pr-{0}', inputs.pr_number) || github.event.workflow_run.head_branch }}
+  group: tms-ai-auto-repair-global
   cancel-in-progress: false
 
 jobs:

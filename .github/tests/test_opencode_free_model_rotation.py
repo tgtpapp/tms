@@ -33,6 +33,22 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             for token in ("gemini", "claude", "gpt-")
         ))
 
+
+    def test_provider_response_body_is_never_written_to_ci_logs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            process = Mock()
+            process.returncode = 0
+            process.communicate.return_value = ("PRIVATE_TMS_SOURCE_SENTINEL", None)
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-token"}):
+                with unittest.mock.patch("builtins.print") as logged:
+                    self.assertEqual(
+                        MODULE.run_rotation(task, popen=lambda *args, **kwargs: process, require_changes=False),
+                        0,
+                    )
+            emitted = "\\n".join(str(call.args) for call in logged.call_args_list)
+            self.assertNotIn("PRIVATE_TMS_SOURCE_SENTINEL", emitted)
+
     def test_redacts_open_code_console_keys_from_cli_output(self):
         output = MODULE._safe_cli_output("provider error oc_sk_1234567890abcdefghijklmnop")
         self.assertNotIn("oc_sk_1234567890", output)

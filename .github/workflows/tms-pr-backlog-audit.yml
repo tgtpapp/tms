@@ -10,6 +10,7 @@ permissions:
   actions: write
   contents: read
   pull-requests: read
+  checks: read
 
 concurrency:
   group: tms-pr-backlog-audit
@@ -18,7 +19,7 @@ concurrency:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Checkout trusted mainline audit logic
         uses: actions/checkout@v4
@@ -36,11 +37,24 @@ jobs:
           # Paginate workflow evidence: a single 100-run page can omit CI for older open PR heads.
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" |
             jq '[.[] | .workflow_runs // []] | add' > "$RUNNER_TEMP/workflow-runs.json"
+          # Collect GitHub's authoritative review decision and aggregate check state per open PR.
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY##*/}"
+          printf '{}' > "$RUNNER_TEMP/merge-evidence.json"
+          while IFS= read -r number; do
+            evidence="$(gh api graphql \
+              -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewDecision mergeStateStatus statusCheckRollup{state}}}}' \
+              -F owner="$owner" -F name="$repo" -F number="$number" 2>/dev/null | jq -c '.data.repository.pullRequest // {}' || printf '{}')"
+            jq --arg number "$number" --argjson evidence "$evidence" '. + {($number): $evidence}' \
+              "$RUNNER_TEMP/merge-evidence.json" > "$RUNNER_TEMP/merge-evidence.next.json"
+            mv "$RUNNER_TEMP/merge-evidence.next.json" "$RUNNER_TEMP/merge-evidence.json"
+          done < <(jq -r '.[].number' "$RUNNER_TEMP/open-prs.json")
           python3 -m unittest discover -s .github/tests -p 'test_tms_pr_backlog_audit.py' -v
           python3 .github/scripts/tms_pr_backlog_audit.py \
             --prs "$RUNNER_TEMP/open-prs.json" \
             --runs "$RUNNER_TEMP/workflow-runs.json" \
             --repository "$GITHUB_REPOSITORY" \
+            --merge-evidence "$RUNNER_TEMP/merge-evidence.json" \
             --output "$RUNNER_TEMP/pr-backlog-audit.json" \
             --dispatch-output "$RUNNER_TEMP/pr-ci-dispatch.json" \
             --summary "$RUNNER_TEMP/pr-backlog-summary.md"
@@ -54,12 +68,12 @@ jobs:
           : > "$RUNNER_TEMP/pr-ci-dispatch-results.md"
           echo "## Kết quả kích hoạt CI" >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
           count="$(jq 'length' "$RUNNER_TEMP/pr-ci-dispatch.json")"
-          echo "PRs queued for CI revalidation: $count (maximum 10 dispatches per audit run)"
+          echo "PRs queued for CI revalidation: $count (maximum 50 dispatches per audit run)"
           index=0
           while IFS= read -r item; do
             index=$((index + 1))
-            if (( index > 10 )); then
-              echo "- Còn PR chưa được dispatch do hết hạn mức 10 lượt; sẽ xử lý ở lần audit kế tiếp." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+            if (( index > 50 )); then
+              echo "- Còn PR chưa được dispatch do hết hạn mức 50 lượt; sẽ xử lý ở lần audit kế tiếp." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
               echo "::notice::Dispatch budget reached; remaining PRs will be handled by the next scheduled/manual audit."
               break
             fi

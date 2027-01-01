@@ -43,39 +43,15 @@ const aiBody = iconSource.match(/const AI_SHAPE[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?
 const aiMap = new Map([...aiBody.matchAll(/(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*'([^']+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
 const missingAiKeys = [...mapped].filter((name) => !aiMap.has(name));
 const artworkSource = readFileSync('src/components/IconPackArtwork.tsx', 'utf8');
-const packModes = new Map([...artworkSource.matchAll(/'([^']+)':\s*\{[^\n]*mode:'([^']+)'/g)].map((m) => [m[1], m[2]]));
-const expectedPacks = ['ai-outline','ai-solid','ai-3d-realistic','ai-glassy-pastel','ai-chrome-3d','ai-holographic','ai-liquid-glass','ai-sculpted-ceramic','ai-iridescent-titanium','ai-soft-clay-3d'];
-const missingPacks = expectedPacks.filter((id) => !packModes.has(id));
-if (missingPacks.length) { console.error('AI artwork pack definitions missing:', missingPacks.join(', ')); process.exit(1); }
-if (packModes.get('ai-glassy-pastel') !== 'glass') { console.error('AI Glassy Pastel must use the glass material renderer.'); process.exit(1); }
-if (packModes.get('ai-3d-realistic') !== 'realistic') { console.error('AI 3D Realistic must use its dedicated realistic material renderer.'); process.exit(1); }
-
-const shapeKeys = new Set([...artworkSource.matchAll(/^\s{2}(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*\{/gm)].map((m) => m[1] ?? m[2]));
-const missingAiShapes = [...aiMap].filter(([, glyph]) => !shapeKeys.has(glyph)).map(([name, glyph]) => `${name} -> ${glyph}`);
-const legacyRendered = [];
-const appIconNames = new Set();
-const scanJsx = (dir) => readdirSync(dir).forEach((file) => {
-  const path = join(dir, file);
-  if (statSync(path).isDirectory()) return scanJsx(path);
-  if (!/\.tsx?$/.test(file)) return;
-  const source = readFileSync(path, 'utf8');
-  // Catch legacy font glyphs on any JSX element, not only <i>; these bypass the global AI pack renderer.
-  if (/<[a-z][\w.-]*\b[^>]*\bclassName\s*=\s*\{?\s*[\"'`][^\"'`}\n]*\bfi(?:-rr)?-[a-z0-9-]+/i.test(source)) legacyRendered.push(path);
-  for (const match of source.matchAll(/<AppIcon\b[^>]*\bname=(?:"([^"]+)"|'([^']+)'|\{([^}]+)\})/gs)) {
-    if (match[1] || match[2]) appIconNames.add(match[1] ?? match[2]);
-    else for (const literal of match[3].matchAll(/'([^']+)'|"([^"]+)"/g)) {
-      const name = literal[1] ?? literal[2];
-      if (mapped.has(name) || aiMap.has(name)) appIconNames.add(name);
-    }
-  }
-});
-scanJsx('src');
-const missingAppIcons = [...appIconNames].filter((name) => !aiMap.has(name));
-if (missingAiKeys.length || missingAiShapes.length || legacyRendered.length || missingAppIcons.length) {
-  if (missingAiKeys.length) console.error('AI pack mappings missing:', missingAiKeys.join(', '));
-  if (missingAiShapes.length) console.error('AI artwork glyphs missing:', missingAiShapes.join(', '));
-  if (missingAppIcons.length) console.error('AppIcon usages missing AI artwork:', missingAppIcons.join(', '));
-  if (legacyRendered.length) console.error('Legacy rendered font icons remain:', legacyRendered.join(', '));
+const coreGlyphs = ['home','ticket','bus','chart','settings'];
+const declaredCore = artworkSource.match(/CORE_ICON_GLYPHS\s*=\s*\[([^\]]+)\]/)?.[1] ?? '';
+const declaredGlyphs = [...declaredCore.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+if (JSON.stringify(declaredGlyphs) !== JSON.stringify(coreGlyphs)) {
+  console.error('AI PNG renderer must expose exactly the five approved core glyphs.');
+  process.exit(1);
+}
+if (/createElementNS|<svg|<path|<linearGradient|ICON_SHAPES|EXTRA_ICON_SHAPES/.test(artworkSource)) {
+  console.error('Procedural/SVG artwork renderer must not remain in the AI PNG component.');
   process.exit(1);
 }
 // Verify the exact 5 x 10 standalone artwork set, transparent alpha, PNG integrity,

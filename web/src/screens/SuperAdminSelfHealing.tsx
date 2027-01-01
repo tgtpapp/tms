@@ -484,7 +484,7 @@ export function SuperAdminSelfHealing() {
           </div>:null}
           {isScanRun?<div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}>
             {(scanState==='running'||scanState==='partial')?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void pauseSourceScan(r.id)}>Tạm dừng quét</button>:null}
-            {(scanState==='paused'||scanState==='partial')?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void resumeSourceScan(r)}>{scan?.coverage?.selection_truncated?'Tiếp tục bằng quét sâu':'Tiếp tục quét'}</button>:null}
+            {(scanState==='paused'||scanState==='partial')?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void resumeSourceScan(r)}>{scanProgress?.incomplete_reasons?.includes('selection_truncated')?'Tiếp tục bằng quét sâu':'Tiếp tục quét'}</button>:null}
             {(scanState==='running'||scanState==='partial'||scanState==='paused')?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void cancelSourceScan(r.id)}>Hủy lượt quét</button>:null}
             {scanState!=='running'?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void rescanSource(r)}>Quét lại từ đầu</button>:null}
           </div>:null}

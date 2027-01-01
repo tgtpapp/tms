@@ -79,6 +79,27 @@ assert.deepEqual(tenantStyles.apps, ['tms-tenant']);
 assert.equal(tenantStyles.style_only, true);
 assert.equal(tenantStyles.unknown, false);
 
+const moduleOwnedStyles = classifyPaths(['web/src/components/BannerCanvasStudio.css'], manifest);
+has(moduleOwnedStyles, 'style-only');
+assert.deepEqual(moduleOwnedStyles.modules, [], 'module-owned CSS-only change must skip business-module tests');
+assert.deepEqual(moduleOwnedStyles.apps, ['tms-tenant'], 'module-owned CSS-only change must still build the owning app');
+assert.equal(moduleOwnedStyles.style_only, true);
+assert.equal(moduleOwnedStyles.unknown, false);
+
+const sharedCoreStyles = classifyPaths(['web/src/styles.css'], manifest);
+has(sharedCoreStyles, 'style-only');
+lacks(sharedCoreStyles, 'shared-core');
+assert.deepEqual(sharedCoreStyles.modules, [], 'shared-core CSS-only change must not fan out to business-module matrices');
+assert.deepEqual(sharedCoreStyles.apps, ['super-admin', 'tms-tenant'], 'shared-core CSS-only change must still build both owning apps');
+assert.equal(sharedCoreStyles.style_only, true);
+assert.equal(sharedCoreStyles.unknown, false);
+
+const unknownStyles = classifyPaths(['web/src/screens/UnownedNewScreen.css'], manifest);
+assert.equal(unknownStyles.style_only, false, 'unowned CSS must fail closed, not be treated as safe style-only');
+assert.equal(unknownStyles.unknown, true);
+has(unknownStyles, 'unknown');
+assert.equal(unknownStyles.modules.length, 20, 'unowned CSS must keep fail-closed module expansion');
+
 const mixedStylesAndLogic = classifyPaths(['web/src/screens/Docs.css', 'web/src/screens/Docs.tsx'], manifest);
 assert.equal(mixedStylesAndLogic.style_only, false, 'mixed CSS and logic changes must retain strict module checks');
 assert.ok(mixedStylesAndLogic.modules.includes('M06'));

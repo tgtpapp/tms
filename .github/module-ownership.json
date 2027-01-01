@@ -505,7 +505,8 @@
         "web/package-lock.json",
         "web/tsconfig.json",
         "web/playwright.config.ts",
-        ".github/actions/**"
+        ".github/actions/**",
+        ".opencode/**"
       ]
     },
     {

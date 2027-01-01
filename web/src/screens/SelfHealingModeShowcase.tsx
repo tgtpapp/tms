@@ -122,7 +122,7 @@ export function SelfHealingModeShowcase({ workers, activityLabel, workerSyncErro
       {uniqueWorkers.length===0?<div className="shm-note">Chưa tìm thấy run của workflow AI Auto Repair trong lịch sử gần đây. Không có hoạt cảnh giả lập worker.</div>:<div style={{display:'grid',gap:8,marginTop:10}}>
         {uniqueWorkers.map((worker,index)=>{
           const active=worker.status==='in_progress'||worker.status==='queued';
-          const statusLabel=worker.status==='in_progress'?'ĐANG CHẠY':worker.status==='queued'?'ĐANG CHỜ':worker.conclusion==='success'?'HOÀN TẤT':worker.conclusion==='failure'?'THẤT BẠI':worker.conclusion==='cancelled'?'ĐÃ HỦY':worker.conclusion==='timed_out'?'QUÁ THỜI GIAN':worker.status==='completed'?'ĐÃ KẾT THÚC':'CHƯA XÁC MINH';
+          const statusLabel=worker.status==='in_progress'?'ĐANG CHẠY':worker.status==='queued'?'ĐANG CHỜ':worker.conclusion==='success'?'HOÀN TẤT':worker.conclusion==='failure'?'THẤT BẠI':worker.conclusion==='startup_failure'?'KHỞI TẠO THẤT BẠI':worker.conclusion==='action_required'?'CẦN THAO TÁC':worker.conclusion==='skipped'?'BỎ QUA · KHÔNG CHẠY WORKER':worker.conclusion==='neutral'?'KẾT THÚC KHÔNG KẾT LUẬN':worker.conclusion==='cancelled'?'ĐÃ HỦY':worker.conclusion==='timed_out'?'QUÁ THỜI GIAN':worker.status==='completed'?'ĐÃ KẾT THÚC':'CHƯA XÁC MINH';
           return <div key={worker.runId??worker.id??worker.title??index} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:8,alignItems:'start',padding:'9px 10px',border:'1px solid var(--line)',borderRadius:9}}>
             <div style={{minWidth:0}}>
               <b style={{fontSize:12,display:'block',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{worker.title??'TMS AI Auto Repair'}</b>

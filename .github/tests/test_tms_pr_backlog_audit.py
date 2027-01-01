@@ -32,6 +32,10 @@ class AuditTests(unittest.TestCase):
         self.assertIn('Ask OpenCode to inspect and fix the complete PR, even when CI is green', workflow)
         self.assertIn('Commit and push proactive fix to the same PR branch', workflow)
         self.assertIn('origin/pr-base', workflow)
+        self.assertIn('pr-ci-runs.json', workflow)
+        self.assertIn('pr-check-runs.json', workflow)
+        self.assertIn('pr-commit-status.json', workflow)
+        self.assertIn('gh run view "$ci_run_id" --repo "$GITHUB_REPOSITORY" --log-failed', workflow)
 
     def test_pr_worker_scopes_opencode_token_to_single_step(self):
         root = Path(__file__).resolve().parents[2]

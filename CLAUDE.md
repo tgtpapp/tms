@@ -672,6 +672,15 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 
 **Chỉ số giám sát tối thiểu:** deploy status, HTTP/health, exception/error rate, failed RPC/Edge Function, database migration status, và kết quả smoke test nghiệp vụ liên quan. Với lỗi tài chính/vé/gửi hàng/phân quyền, bổ sung kiểm tra tính toàn vẹn dữ liệu và tenant isolation tương ứng.
 
+### 22.1. KÍCH HOẠT DEPLOY NGAY SAU MERGE – SLA 1 GIÂY
+
+1. **Sự kiện bắt đầu tính SLA:** thời điểm GitHub xác nhận PR đã MERGED vào `main` (hoặc commit được push trực tiếp vào `main` sau khi required checks PASS).
+2. **Trong vòng 1 giây:** phải kích hoạt pipeline Production tương ứng ngay lập tức. Với Cloudflare Pages/Workers có Git integration, push vào production branch phải tự động tạo deployment; workflow điều phối phải xác nhận deployment đã được tạo/đưa vào hàng đợi trong SLA này. Nếu nền tảng không tự kích hoạt hoặc không tạo deployment trong 1 giây, gọi cơ chế deploy/retry được hỗ trợ ngay, không chờ người dùng nhắc.
+3. **Không đồng nhất kích hoạt với hoàn tất:** SLA 1 giây áp dụng cho hành động trigger/ghi nhận deployment, không áp dụng thời gian build, upload, rollout hay smoke test. Tiếp tục theo dõi cho đến khi deployment thành công và smoke test PASS.
+4. **Không deploy sai commit/môi trường:** deployment phải trỏ đúng merge commit trên đúng production project/ứng dụng; không dùng preview, không deploy chéo TMS/Super Admin, không dùng artifact của commit khác.
+5. **Không bỏ qua cổng phát hành:** chỉ kích hoạt sau khi required checks PASS và các cổng bảo vệ dữ liệu/bảo mật bắt buộc đạt. Không bypass branch protection, không chạy migration phá hủy hoặc thay đổi secrets/quyền để đạt SLA.
+6. **Bằng chứng bắt buộc:** lưu merge timestamp/SHA, trigger timestamp, deployment ID, commit SHA, môi trường, build/deploy status và smoke-test result. Nếu không đạt SLA, ghi rõ độ trễ và nguyên nhân; không được ghi nhận đạt SLA nếu thiếu timestamp/bằng chứng.
+
 ## 23. CHẾ ĐỘ THỰC THI LIÊN TỤC – ƯU TIÊN SỬA CODE
 
 **Quy tắc bắt buộc cho ChatGPT và mọi AI/agent khi được giao công việc kỹ thuật:** tập trung thực hiện công việc đến khi hoàn tất phạm vi được giao hoặc gặp blocker khách quan thực sự; không tự ý ngắt quãng để chờ người dùng nhắc “tiếp”, không dừng ở mức phân tích/đề xuất khi có thể trực tiếp sửa code.

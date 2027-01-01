@@ -127,7 +127,7 @@ jobs:
                   gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" -f base_sha="$base_sha"
                   echo "- PR #$active_number: đã dispatch CI cho đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
                   ;;
-                CI_PASS_MERGEABILITY_PENDING|DRAFT_CI_PASS)
+                CI_PASS_MERGEABILITY_PENDING|DRAFT_CI_PASS|BLOCKED_REVIEW_REQUIRED|BLOCKED_REVIEW_CHANGES_REQUESTED)
                   worker_title="TMS Proactive PR Review · PR #$active_number · $expected_sha"
                   worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/all-workflow-runs.json")"
                   if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" ]]; then
@@ -197,7 +197,7 @@ jobs:
               gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" -f base_sha="$base_sha"
               echo "- PR #$active_number: đã dispatch CI cho đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
               ;;
-            CI_PASS_MERGEABILITY_PENDING|DRAFT_CI_PASS)
+            CI_PASS_MERGEABILITY_PENDING|DRAFT_CI_PASS|BLOCKED_REVIEW_REQUIRED|BLOCKED_REVIEW_CHANGES_REQUESTED)
               worker_title="TMS Proactive PR Review · PR #$active_number · $expected_sha"
               worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/all-workflow-runs.json")"
               if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" ]]; then

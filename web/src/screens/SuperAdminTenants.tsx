@@ -21,7 +21,7 @@ import {
 import { formatPlatformError, platformDateTimeInput, platformDateTimeToIso, platformScopeLabel, platformStatusLabel } from '../lib/platformLocale';
 import { Modal } from '../components/Modal';
 
-function badge(status: string) {
+export function badge(status: string) {
   const map: Record<string, string> = {
     active: 'Hoạt động',
     suspended: 'Tạm ngưng',

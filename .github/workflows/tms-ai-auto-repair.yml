@@ -83,6 +83,9 @@ jobs:
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" | jq '[.[][]]' > "$RUNNER_TEMP/pr-issue-comments.json"
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews?per_page=100" | jq '[.[][]]' > "$RUNNER_TEMP/pr-reviews.json"
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/comments?per_page=100" | jq '[.[][]]' > "$RUNNER_TEMP/pr-review-comments.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&per_page=100" | jq '[.[] | .workflow_runs // []] | add // [] | map({id, name, path, event, status, conclusion, created_at, html_url})' > "$RUNNER_TEMP/pr-ci-runs.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?per_page=100" | jq '[.[] | .check_runs // []] | add // [] | map({name, status, conclusion, details_url})' > "$RUNNER_TEMP/pr-check-runs.json"
+          gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status" | jq '{state, total_count, statuses: [.statuses[] | {context, state, target_url, description}]}' > "$RUNNER_TEMP/pr-commit-status.json"
 
       - name: SA05 Emergency Stop and enabled gate before OpenCode
         if: steps.target.outputs.eligible == 'true'
@@ -112,6 +115,7 @@ jobs:
       - name: Verify head and build sanitized PR review context
         if: steps.target.outputs.eligible == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.target.outputs.pr_number }}
           HEAD_SHA: ${{ inputs.head_sha }}
         run: |
@@ -122,6 +126,11 @@ jobs:
           base_sha="$(git merge-base origin/pr-base "$HEAD_SHA")"
           [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
           git diff --no-ext-diff --unified=3 "$base_sha...$HEAD_SHA" > "$RUNNER_TEMP/pr-diff-raw.patch"
+          ci_run_id="$(jq -r '[.[] | select(.path == ".github/workflows/ci.yml")] | sort_by(.created_at) | last | .id // empty' "$RUNNER_TEMP/pr-ci-runs.json")"
+          : > "$RUNNER_TEMP/pr-ci-failure-raw.log"
+          if [[ -n "$ci_run_id" ]] && jq -e --argjson id "$ci_run_id" 'any(.[]; .id == $id and (.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure"))' "$RUNNER_TEMP/pr-ci-runs.json" >/dev/null; then
+            gh run view "$ci_run_id" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/pr-ci-failure-raw.log" || true
+          fi
           python3 - "$RUNNER_TEMP" "$PR_NUMBER" "$HEAD_SHA" "$base_sha" <<'PY'
           import json,pathlib,re,sys
           root=pathlib.Path(sys.argv[1])

@@ -143,11 +143,10 @@ begin
   if p_provider <> v_reservation.provider then
     raise exception 'Provider không khớp lượt đặt trước AI' using errcode = '22023';
   end if;
-  -- A reservation is bound to the exact model selected before contacting the provider.
-  -- Never let a service caller attribute the charge to another allocated model.
+  -- The initially selected model is stored with the reservation. A provider fallback
+  -- may finish on another model, but only within the same tenant allocation,
+  -- provider and capability; arbitrary model attribution is rejected.
   if p_model_id <> v_reservation.model_id then
-    -- Provider fallback may legitimately finish on another model. Permit only a
-    -- model still allocated to this tenant for the reserved capability/provider.
     select * into v_policy
       from public.tenant_gemini_model_policies p
      where p.tenant_id = v_reservation.tenant_id;

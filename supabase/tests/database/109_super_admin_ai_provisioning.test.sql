@@ -364,6 +364,9 @@ select is((select quota_used from public.svc_tenant_ai_runtime_config(
 select throws_ok($$ select * from public.svc_tenant_ai_quota_reserve(
   (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-3.5-flash-lite', 1, 300) $$,
   'P0001', null, 'Reservation thứ hai bị từ chối khi tổng usage + reservation vượt quota');
+select throws_ok($ select public.svc_tenant_ai_quota_finalize(
+  (select v from t.ids where k = 'quota-reservation'), true, 'gemini', 'gemini-3.8-flash', 1) $,
+  '22023', null, 'Finalize từ chối model khác model đã đặt trước (không thể ghi sai nguồn usage)');
 select is(public.svc_tenant_ai_quota_finalize(
   (select v from t.ids where k = 'quota-reservation'), true, 'gemini', 'gemini-3.5-flash-lite', 1),
   true, 'Finalize reservation ghi nhận đúng một lượt thành công');

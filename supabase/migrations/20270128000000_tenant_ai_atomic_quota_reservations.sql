@@ -142,6 +142,11 @@ begin
   if p_provider <> v_reservation.provider then
     raise exception 'Provider không khớp lượt đặt trước AI' using errcode = '22023';
   end if;
+  -- A reservation is bound to the exact model selected before contacting the provider.
+  -- Never let a service caller attribute the charge to another allocated model.
+  if p_model_id <> v_reservation.model_id then
+    raise exception 'Model không khớp lượt đặt trước AI' using errcode = '22023';
+  end if;
 
   v_units := coalesce(p_consumed_units, v_reservation.reserved_units);
   if v_units < 0 or v_units > v_reservation.reserved_units then

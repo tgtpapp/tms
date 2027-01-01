@@ -1592,7 +1592,7 @@ async function handleRequest(req: Request) {
   }
 
   const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; force_fresh?: unknown; module?: unknown; prompt?: unknown; issue_number?: unknown; task_id?: unknown; module_code?: unknown; branch_strategy?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "stop_status" ? "stop_status" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : body?.action === "module_task_dispatch" ? "module_task_dispatch" : body?.action === "module_task_status" ? "module_task_status" : body?.action === "scan_pause" ? "scan_pause" : body?.action === "scan_resume" ? "scan_resume" : body?.action === "scan_cancel" ? "scan_cancel" : "dispatch";
+  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "stop_status" ? "stop_status" : body?.action === "status" ? "status" : body?.action === "worker_activity" ? "worker_activity" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : body?.action === "module_task_dispatch" ? "module_task_dispatch" : body?.action === "module_task_status" ? "module_task_status" : body?.action === "scan_pause" ? "scan_pause" : body?.action === "scan_resume" ? "scan_resume" : body?.action === "scan_cancel" ? "scan_cancel" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === "main_worker_claim" || action === "main_worker_claim_v2") {
@@ -1743,6 +1743,81 @@ async function handleRequest(req: Request) {
   const { data: account, error: accountError } = await user.rpc("my_account_context").maybeSingle();
   if (accountError || (account as { is_platform_admin?: boolean } | null)?.is_platform_admin !== true) {
     return json(403, { error: "Chỉ Super Admin được chạy bảo trì." });
+  }
+
+  if (action === "worker_activity") {
+    // Read real PR auto-repair runs (PR #739), not only the legacy SA05 worker.
+    type ActionRun = { id: number; name?: string; display_title?: string; path?: string; event?: string; status?: string; conclusion?: string | null; head_branch?: string; head_sha?: string; html_url?: string; created_at?: string; updated_at?: string; run_number?: number };
+    type ActionStep = { name?: string; status?: string; conclusion?: string | null; started_at?: string; completed_at?: string };
+    type ActionJob = { name?: string; status?: string; conclusion?: string | null; steps?: ActionStep[] };
+    const listRuns = async (query: string) => {
+      const response = await ghFetch("https://api.github.com/repos/" + REPO + "/actions/runs?" + query, { headers: ghHeaders });
+      if (!response.ok) throw new Error("GitHub Actions runs API HTTP " + response.status);
+      const payload = await response.json() as { workflow_runs?: ActionRun[] };
+      return payload.workflow_runs ?? [];
+    };
+    try {
+      // Active queues are queried independently so recent completed runs cannot hide them.
+      const [queuedRuns, activeRuns, recentRuns] = await Promise.all([
+        listRuns("status=queued&per_page=100"),
+        listRuns("status=in_progress&per_page=100"),
+        listRuns("per_page=40"),
+      ]);
+      const byId = new Map<number, ActionRun>();
+      for (const run of [...recentRuns, ...queuedRuns, ...activeRuns]) {
+        if (run.path === ".github/workflows/tms-ai-auto-repair.yml") byId.set(run.id, run);
+      }
+      const ordered = [...byId.values()].sort((a, b) =>
+        Date.parse(b.updated_at ?? b.created_at ?? "") - Date.parse(a.updated_at ?? a.created_at ?? "")
+      ).slice(0, 60);
+      // Fetch job/step details only for active workers, bounded to 20 runs.
+      const active = ordered.filter(run => run.status === "queued" || run.status === "in_progress").slice(0, 20);
+      const jobsByRun = new Map<number, { jobs: ActionJob[]; error?: string }>();
+      await Promise.all(active.map(async run => {
+        try {
+          const response = await ghFetch("https://api.github.com/repos/" + REPO + "/actions/runs/" + run.id + "/jobs?per_page=100", { headers: ghHeaders });
+          if (!response.ok) {
+            jobsByRun.set(run.id, { jobs: [], error: "Không đọc được job (HTTP " + response.status + ")" });
+            return;
+          }
+          const payload = await response.json() as { jobs?: ActionJob[] };
+          jobsByRun.set(run.id, { jobs: payload.jobs ?? [] });
+        } catch (error) {
+          jobsByRun.set(run.id, { jobs: [], error: String((error as Error)?.message ?? error).slice(0, 180) });
+        }
+      }));
+      const workers = ordered.map(run => {
+        const jobResult = jobsByRun.get(run.id);
+        const jobs = jobResult?.jobs ?? [];
+        const currentJob = jobs.find(job => job.status === "in_progress")
+          ?? jobs.find(job => job.status === "queued")
+          ?? [...jobs].reverse().find(job => job.status === "completed");
+        const steps = currentJob?.steps ?? [];
+        const currentStep = steps.find(step => step.status === "in_progress")
+          ?? steps.find(step => step.status === "queued")
+          ?? [...steps].reverse().find(step => step.status === "completed");
+        const title = run.display_title ?? run.name ?? "TMS AI Auto Repair";
+        const prMatch = title.match(/PR\s*#(\d+)/i);
+        return {
+          id: run.id, runId: String(run.id), title,
+          workflow: "tms-ai-auto-repair.yml", event: run.event ?? "unknown",
+          prNumber: prMatch ? Number(prMatch[1]) : undefined,
+          branch: run.head_branch, headSha: run.head_sha,
+          status: run.status ?? "unknown", conclusion: run.conclusion ?? null,
+          url: run.html_url, createdAt: run.created_at, updatedAt: run.updated_at,
+          runNumber: run.run_number, jobName: currentJob?.name,
+          stage: currentStep?.name ?? (run.status === "queued" ? "Đang chờ GitHub Actions runner" : currentJob?.name ?? "Đang khởi tạo worker"),
+          stageStatus: currentStep?.status ?? currentJob?.status ?? run.status ?? "unknown",
+          stageConclusion: currentStep?.conclusion ?? currentJob?.conclusion ?? null,
+          stageStartedAt: currentStep?.started_at, stageCompletedAt: currentStep?.completed_at,
+          activityError: jobResult?.error,
+        };
+      });
+      return json(200, { source: "github_actions", workflow: "tms-ai-auto-repair.yml", fetched_at: new Date().toISOString(), workers });
+    } catch (error) {
+      const message = String((error as Error)?.message ?? error).slice(0, 220);
+      return json(502, { error: "Không đồng bộ được trạng thái AI worker từ GitHub: " + message, source: "github_actions" });
+    }
   }
 
   if (action === "opencode_dispatch") return await dispatchOpenCodeTask(body, service);

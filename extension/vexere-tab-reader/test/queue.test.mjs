@@ -1,5 +1,6 @@
 // Kiểm thử queue.js với chrome và fetch giả. Chạy từ thư mục extension/vexere-tab-reader: node --experimental-default-type=module test/queue.test.mjs
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 const EXT = new URL('..', import.meta.url).pathname;
 const store = {};
 const patches = [];

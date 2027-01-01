@@ -701,15 +701,20 @@ jobs:
             [ "$ADMIN_MODULE_RESULT" = skipped ] || [ "$ADMIN_MODULE_RESULT" = success ] || fail "Admin module gate không hợp lệ: $ADMIN_MODULE_RESULT"
           fi
           if [ "$TENANT" = true ] && [ "$BUILD_REQUIRED" = true ]; then
-            if [ "$TENANT_MODULES" != "[]" ] || { [ "$SHARED_CORE" != true ] && [ "$SHARED_DATABASE" != true ] && [ "$SHARED_INTEGRATION" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ] && [ "$UNKNOWN" != true ]; }; then
+            # Shared Core/Database/Integration runs the tenant typecheck + build inside
+            # the shared regression job. Do not demand the separate tenant-build job
+            # when that job is intentionally skipped to avoid duplicate builds.
+            if [ "$SHARED_CORE" != true ] && [ "$SHARED_DATABASE" != true ] && [ "$SHARED_INTEGRATION" != true ] && [ "$SHARED_CI" != true ] && [ "$E2E" != true ]; then
               [ "$TENANT_BUILD_RESULT" = success ] || fail "Tenant app build không PASS: $TENANT_BUILD_RESULT"
             fi
           fi
-          if [ "$ADMIN" = true ]; then
+          # Feature-branch push intentionally skips full app/E2E builds; require them
+          # only for PRs, manual acceptance, main and designated self-healing branches.
+          if [ "$ADMIN" = true ] && [ "$BUILD_REQUIRED" = true ]; then
             [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $ADMIN_BUILD_RESULT"
             [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
           fi
-          if [ "$VEXERE" = true ]; then
+          if [ "$VEXERE" = true ] && [ "$BUILD_REQUIRED" = true ]; then
             [ "$VEXERE_RESULT" = success ] || fail "Vexere extension build/unit/Chromium E2E không PASS: $VEXERE_RESULT"
           fi
           [ "$TENANT_GATE_RESULT" = success ] || [ "$TENANT_GATE_RESULT" = skipped ] || fail "Tenant app gate thất bại: $TENANT_GATE_RESULT"
@@ -764,7 +769,7 @@ jobs:
           node .github/scripts/classify-module-scope.mjs < /tmp/test-changed-files.txt > /tmp/test-module-scope.json
           unknown="$(jq -r '.unknown' /tmp/test-module-scope.json)"
           if [ "$unknown" = "true" ] || grep -qE '^supabase/' /tmp/test-changed-files.txt; then sb=true; else sb=false; fi
-          if [ "$unknown" = "true" ] || grep -qE '^supabase/(migrations/|tests/database/|config\.toml$|seed\.sql$)' /tmp/test-changed-files.txt; then db=true; else db=false; fi
+          if [ "$unknown" = "true" ] || grep -qE '^supabase/(migrations/|tests/database/|tests/integration/|config\.toml$|seed\.sql$)' /tmp/test-changed-files.txt; then db=true; else db=false; fi
           if [ "$unknown" = "true" ] || grep -qE '^supabase/functions/' /tmp/test-changed-files.txt; then functions=true; else functions=false; fi
           # Không ép chạy DB/Edge cho thay đổi module frontend; các cổng này chỉ theo diff thực tế.
           echo "sb=$sb" >> "$GITHUB_OUTPUT"
@@ -930,6 +935,9 @@ jobs:
       - name: Kiểm thử race auto-apply và phiếu gửi bằng hai phiên PostgreSQL
         if: steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
         run: bash supabase/tests/integration/vexere-auto-apply-concurrency.sh
+      - name: Kiểm thử race hạn mức AI bằng hai phiên PostgreSQL
+        if: steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
+        run: bash supabase/tests/integration/tenant-ai-quota-concurrency.sh
       - name: Ghi dấu PASS database sau pgTAP và race test
         if: success() && steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
         run: touch "$RUNNER_TEMP/shared-database.pass"
@@ -956,12 +964,27 @@ jobs:
             sleep 2
           done
           cat functions.log; exit 1
+      - name: Đưa database về trạng thái "chưa khởi tạo" trước E2E đăng nhập
+        if: needs.changes.outputs.auth_e2e == 'true'
+        # Các integration test tạo fixture có commit và bootstrap Super Admin.
+        # E2E đăng nhập cần database chưa khởi tạo; chỉ xóa bootstrap trên Supabase local CI.
+        run: |
+          DB=postgresql://postgres:postgres@127.0.0.1:55432/postgres
+          psql "$DB" -v ON_ERROR_STOP=1 -c "delete from public.platform_bootstrap_allowlist; delete from public.platform_admins;"
       - name: Chạy kịch bản đầu-cuối (đăng nhập, tạo tài khoản)
         if: needs.changes.outputs.auth_e2e == 'true'
         run: |
           supabase status -o env > status.env
           set -a; . ./status.env; set +a
-          deno run -A supabase/tests/e2e/admin_users.e2e.ts
+          set +e
+          deno run -A supabase/tests/e2e/admin_users.e2e.ts 2>&1 | tee /tmp/auth-e2e.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" != "0" ]; then
+            echo "::error::E2E đăng nhập/tạo tài khoản thất bại (exit $code)"
+            grep -n '^not ok' /tmp/auth-e2e.log | head -n 4 | sed 's/^/::error::/' || true
+            tail -n 3 /tmp/auth-e2e.log | sed -E 's/\\x1b\\[[0-9;]*m//g' | sed 's/^/::error::/' || true
+          fi
+          exit "$code"
       - name: Làm sạch database cho kiểm thử giao diện (kịch bản đầu-cuối đã tạo tài khoản)
         if: needs.changes.outputs.auth_e2e == 'true'
         run: |
@@ -1221,6 +1244,7 @@ jobs:
           supabase functions deploy platform-infrastructure --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-migration --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-auth --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy platform-ai-check --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy platform-self-heal --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
           # SA11 wallet API remains fail-closed until its database RPC migration is installed and verified.
           if [ "${{ vars.SA11_BACKEND_READY }}" = "true" ]; then

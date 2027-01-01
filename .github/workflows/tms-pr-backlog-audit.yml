@@ -9,11 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: write
   contents: read
-  pull-requests: write
-  issues: write
-  checks: read
 
 concurrency:
   group: tms-pr-backlog-audit
@@ -38,8 +34,15 @@ jobs:
         run: python3 -m unittest discover -s .github/tests -p 'test_tms_pr_backlog_audit.py' -v
 
   audit:
+    if: github.event_name != 'pull_request'
     needs: test-sequential-policy
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: write
+      issues: write
+      checks: read
     timeout-minutes: 45
     steps:
       - name: Checkout trusted mainline audit logic

@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 
-export const CORE_ICON_GLYPHS = ['home', 'ticket', 'bus', 'chart', 'settings'] as const;
-export type CoreIconGlyph = typeof CORE_ICON_GLYPHS[number];
+export const CORE_ICON_GLYPHS = ["home","calendar","location","steering","ticket","signature","shieldWarning","fuel","road","tools","chart","bus","route","badge","clipboard","timesheet","network","building","document","folder","camera","users","shieldCheck","settings","history","user","headset","play","qr"] as const;
+export type SidebarIconGlyph = typeof CORE_ICON_GLYPHS[number];
 
 // The only approved AI artwork source is the committed, independently generated PNG set.
 // Missing files are intentionally not replaced by SVG, CSS, canvas, or procedural drawings.

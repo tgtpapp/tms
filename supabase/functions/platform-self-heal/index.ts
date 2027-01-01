@@ -1788,19 +1788,40 @@ async function handleRequest(req: Request) {
       }));
       // workflow_dispatch runs execute from main; resolve the actual target PR branch
       // for active PR workers instead of falsely showing the workflow's main branch.
+      const branchFromRunTitle = (run: ActionRun) => {
+        // workflow_run executes from main; the target PR branch is encoded in
+        // "TMS AI Auto Repair CI · <branch> · <sha>" instead of run.head_branch.
+        const title = run.display_title ?? run.name ?? "";
+        const match = title.match(/^TMS AI Auto Repair CI · (.+) · [0-9a-f]{7,40}$/i);
+        return match?.[1]?.trim() || undefined;
+      };
       const activePrNumbers = [...new Set(active.map(run => {
         const match = (run.display_title ?? "").match(/PR\s*#(\d+)/i);
         return match ? Number(match[1]) : run.pull_requests?.[0]?.number;
       }).filter((value): value is number => Number.isInteger(value) && value > 0))];
+      const activeBranches = [...new Set(active.map(branchFromRunTitle).filter((value): value is string => Boolean(value)))];
       const targetBranches = new Map<number, string>();
-      await Promise.all(activePrNumbers.map(async prNumber => {
-        try {
-          const response = await ghFetch("https://api.github.com/repos/" + REPO + "/pulls/" + prNumber, { headers: ghHeaders });
-          if (!response.ok) return;
-          const payload = await response.json() as { head?: { ref?: string } };
-          if (payload.head?.ref) targetBranches.set(prNumber, payload.head.ref);
-        } catch { /* keep branch unknown; never substitute workflow branch */ }
-      }));
+      const branchPrNumbers = new Map<string, number>();
+      await Promise.all([
+        ...activePrNumbers.map(async prNumber => {
+          try {
+            const response = await ghFetch("https://api.github.com/repos/" + REPO + "/pulls/" + prNumber, { headers: ghHeaders });
+            if (!response.ok) return;
+            const payload = await response.json() as { head?: { ref?: string } };
+            if (payload.head?.ref) targetBranches.set(prNumber, payload.head.ref);
+          } catch { /* keep branch unknown; never substitute workflow branch */ }
+        }),
+        ...activeBranches.map(async branchName => {
+          try {
+            const query = new URLSearchParams({ head: "tgtpapp:" + branchName, state: "open", per_page: "5" });
+            const response = await ghFetch("https://api.github.com/repos/" + REPO + "/pulls?" + query.toString(), { headers: ghHeaders });
+            if (!response.ok) return;
+            const payload = await response.json() as Array<{ number?: number; head?: { ref?: string } }>;
+            const matchingPr = payload.find(item => item.head?.ref === branchName && Number.isInteger(item.number));
+            if (matchingPr?.number) branchPrNumbers.set(branchName, matchingPr.number);
+          } catch { /* PR association is optional; keep the real branch label */ }
+        }),
+      ]);
       const workers = ordered.map(run => {
         const jobResult = jobsByRun.get(run.id);
         const jobs = jobResult?.jobs ?? [];
@@ -1813,12 +1834,13 @@ async function handleRequest(req: Request) {
           ?? (run.status === "completed" ? [...steps].reverse().find(step => step.status === "completed") : undefined);
         const title = run.display_title ?? run.name ?? "TMS AI Auto Repair";
         const prMatch = title.match(/PR\s*#(\d+)/i);
-        const prNumber = prMatch ? Number(prMatch[1]) : run.pull_requests?.find(item => Number.isInteger(item.number))?.number;
+        const titleBranch = branchFromRunTitle(run);
+        const prNumber = prMatch ? Number(prMatch[1]) : run.pull_requests?.find(item => Number.isInteger(item.number))?.number ?? (titleBranch ? branchPrNumbers.get(titleBranch) : undefined);
         return {
           id: run.id, runId: String(run.id), title,
           workflow: "tms-ai-auto-repair.yml", event: run.event ?? "unknown",
           prNumber,
-          branch: (prNumber ? targetBranches.get(prNumber) : undefined) ?? run.pull_requests?.find(item => Number.isInteger(item.number))?.head?.ref ?? (run.event === "workflow_run" ? run.head_branch : undefined),
+          branch: (prNumber ? targetBranches.get(prNumber) : undefined) ?? run.pull_requests?.find(item => Number.isInteger(item.number))?.head?.ref ?? titleBranch,
           workflowBranch: run.head_branch, headSha: run.head_sha,
           status: run.status ?? "unknown", conclusion: run.conclusion ?? null,
           url: run.html_url, createdAt: run.created_at, updatedAt: run.updated_at,

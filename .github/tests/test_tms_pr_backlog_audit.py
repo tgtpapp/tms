@@ -103,6 +103,7 @@ class AuditTests(unittest.TestCase):
         self.assertIn('workflow_dispatch must exist on the default branch', workflow)
         self.assertIn('WAITING_FOR_MERGE', workflow)
         self.assertIn('worker-main.yml', workflow)
+        self.assertIn('dispatch_count >= 100', workflow)
         self.assertIn('sort_by(.updated_at)[]', workflow)
 
 

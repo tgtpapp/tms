@@ -24,6 +24,16 @@ class AuditTests(unittest.TestCase):
         self.assertIn('base=main', workflow)
         self.assertIn('push origin "HEAD:refs/heads/$HEAD_BRANCH"', workflow)
 
+    def test_pr_worker_revokes_credentials_before_running_pr_scripts(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()
+        revoke = workflow.index("Revoke OpenCode credential before executing PR-controlled checks")
+        validate = workflow.index("Validate patch and run focused checks without GitHub write credentials")
+        unset = workflow.index("unset TMS_OPENCODE_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL GH_TOKEN")
+        npm = workflow.index("npm ci --no-audit --no-fund", validate)
+        self.assertLess(revoke, validate)
+        self.assertLess(unset, npm)
+
     def test_audit_revalidation_dispatches_ci_on_verified_pr_branch(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()

@@ -307,6 +307,13 @@ export function ScheduleImport({ day, onClose, onDone }: { day: string; onClose:
     try {
       const r = await task;
       if (requestId !== tabReadSequenceRef.current || !r) return;
+      // Chốt lần cuối ngay tại màn nhập: chỉ chuyển text vào parser khi đúng ngày TMS đang chọn
+      // và reader đã xác minh snapshot đầy đủ + tất cả tuyến. Không cho auto-apply snapshot lệch ngày.
+      if (r.pageDate !== day || r.complete !== true || r.allRoutesVerified !== true) {
+        setAutoApplyEnabled(false);
+        setMsg({ ok: '', warn: [`VeXeRe chưa xác minh đầy đủ lịch ngày ${fmtDate(day)} và tất cả tuyến. Không đồng bộ.`] });
+        return;
+      }
       setTxt(r.text);
       setAutoApplyEnabled(true);
     } catch (e) {

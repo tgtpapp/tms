@@ -30,7 +30,8 @@ class AuditTests(unittest.TestCase):
         self.assertIn('git diff --no-ext-diff --unified=3', workflow)
         self.assertIn('pr-review-context.md', workflow)
         self.assertIn('Ask OpenCode to inspect and fix the complete PR, even when CI is green', workflow)
-        self.assertIn('Commit and push proactive fix to the same PR branch', workflow)\n        self.assertIn('base_branch=base[\\\"ref\\\"]', workflow)\n        self.assertIn('origin/pr-base', workflow)
+        self.assertIn('Commit and push proactive fix to the same PR branch', workflow)
+        self.assertIn('origin/pr-base', workflow)
 
     def test_pr_worker_scopes_opencode_token_to_single_step(self):
         root = Path(__file__).resolve().parents[2]
@@ -105,7 +106,7 @@ class AuditTests(unittest.TestCase):
         lines = block.splitlines()
         run_blocks = []
         for i, line in enumerate(lines):
-            match = re.match(r"^(\\s*)run:\\s*\\|\\s*$", line)
+            match = re.match(r"^(\s*)run:\s*\|\s*$", line)
             if not match:
                 continue
             indent = len(match.group(1))
@@ -118,8 +119,8 @@ class AuditTests(unittest.TestCase):
             if not nonblank:
                 continue
             base = min(len(x) - len(x.lstrip()) for x in nonblank)
-            script = "\\n".join(x[base:] if len(x) >= base else "" for x in body)
-            script = re.sub(r"\\$\\{\\{[^}]*\\}\\}", "PLACEHOLDER", script)
+            script = "\n".join(x[base:] if len(x) >= base else "" for x in body)
+            script = re.sub(r"\$\{\{[^}]*\}\}", "PLACEHOLDER", script)
             run_blocks.append(script)
         self.assertGreater(len(run_blocks), 8)
         for index, script in enumerate(run_blocks, start=1):

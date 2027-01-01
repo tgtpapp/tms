@@ -932,6 +932,9 @@ jobs:
       - name: Kiểm thử race auto-apply và phiếu gửi bằng hai phiên PostgreSQL
         if: steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
         run: bash supabase/tests/integration/vexere-auto-apply-concurrency.sh
+      - name: Kiểm thử race hạn mức AI bằng hai phiên PostgreSQL
+        if: steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
+        run: bash supabase/tests/integration/tenant-ai-quota-concurrency.sh
       - name: Ghi dấu PASS database sau pgTAP và race test
         if: success() && steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
         run: touch "$RUNNER_TEMP/shared-database.pass"

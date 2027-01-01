@@ -114,7 +114,7 @@ as $$
 declare
   v_reservation public.tenant_ai_usage_reservations;
   v_units integer;
-  v_day date := (now() at time zone 'utc')::date;
+  v_day date;
 begin
   if coalesce(current_setting('role', true), '') <> 'service_role'
      and coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
@@ -137,6 +137,8 @@ begin
      where id = p_reservation_id;
     return false;
   end if;
+  -- Charge the UTC day/month in which the request was reserved, even across month rollover.
+  v_day := (v_reservation.created_at at time zone 'utc')::date;
   if p_provider <> v_reservation.provider then
     raise exception 'Provider không khớp lượt đặt trước AI' using errcode = '22023';
   end if;

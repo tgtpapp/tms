@@ -996,3 +996,14 @@ Deploy v38 vẫn bị chặn bởi lỗi wide-E2E thuộc phạm vi phiên song 
 
 ### 42.7 Kiểm chứng
 Python discover **59/59 OK** (thêm 4 test `.github/tests/test_workflow_hardening.py` khóa ba defect trên); `classify-module-scope.test.mjs` exit 0; `ci-deploy-contract.test.mjs` exit 0 với 21 subtest (đã cô lập: subtest 21 từng đỏ đúng do needle push cũ trước khi cập nhật — không phải lỗi có từ trước trên main). Validate YAML và toàn bộ pipeline do CI của PR đảm nhiệm; thay đổi chỉ ở workflows/tests/docs nên Edge và migrations không bị ảnh hưởng.
+
+
+---
+
+## §43 — Nhật ký vận hành tạm thời, chỉ lưu lịch sử sửa hoàn tất (2027-01-01)
+
+- Super Admin chỉ hiển thị các run `queued/dispatching/running` trong bảng tiến trình; run terminal không được coi là lịch sử nghiệp vụ.
+- Run terminal được giữ tối đa một phút để worker hoàn tất bước bàn giao, sau đó cron cleanup xóa khỏi `platform_self_heal_runs`.
+- Chỉ worker sửa code có run tổng thể `success` và kết luận CI `success` mới được chuyển thành bản ghi gọn trong `platform_self_heal_repair_history`; lượt quét chỉ đọc, run thất bại và run bị hủy không được lưu vào lịch sử sửa.
+- `platform_self_heal_run_now` không tạo thêm dòng audit cho mỗi lượt chạy; thay đổi cấu hình và Emergency Stop vẫn được audit.
+- Cleanup dùng `FOR UPDATE SKIP LOCKED`, giới hạn batch, chỉ xóa trạng thái terminal; run active/checkpoint/resume không bị đụng. Bảng lịch sử chỉ Super Admin đọc được qua RPC kiểm quyền.

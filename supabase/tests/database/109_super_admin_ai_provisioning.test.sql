@@ -113,10 +113,10 @@ select lives_ok($$ select public.platform_ai_model_registry_upsert('gemini', 'ge
   true, true, 20, 'https://ai.google.dev/gemini-api/docs/pricing', null, 'Model dự phòng thứ hai') $$, 'Thêm model dự phòng thứ hai');
 select lives_ok($$ select public.platform_ai_model_registry_upsert('gemini', 'gemini-2.5-flash-image', 'image',
   false, true, 100, null, null, 'Chưa xác minh giá, cần duyệt tường minh') $$, 'Thêm model ảnh chưa xác minh giá');
-select lives_ok($ select public.platform_ai_model_registry_upsert('gemini', 'gemini-3.8-flash', 'text',
-  true, true, 15, 'https://ai.google.dev/gemini-api/docs/pricing', null, 'Đổi thứ tự ưu tiên') $, 'Sửa model (đổi thứ tự ưu tiên)');
-select lives_ok($ select public.platform_ai_model_registry_upsert('gemini', 'gemini-paid-text-test', 'text',
-  false, true, 30, 'https://ai.google.dev/gemini-api/docs/pricing', null, 'Model trả phí dùng để kiểm tra chặn quota') $,
+select lives_ok($q$ select public.platform_ai_model_registry_upsert('gemini', 'gemini-3.8-flash', 'text',
+  true, true, 15, 'https://ai.google.dev/gemini-api/docs/pricing', null, 'Đổi thứ tự ưu tiên') $q$, 'Sửa model (đổi thứ tự ưu tiên)');
+select lives_ok($q$ select public.platform_ai_model_registry_upsert('gemini', 'gemini-paid-text-test', 'text',
+  false, true, 30, null, 'https://ai.google.dev/gemini-api/docs/pricing', 'Model trả phí dùng để kiểm tra chặn quota') $q$,
   'Đăng ký model trả phí để kiểm tra policy quota');
 reset role;
 select is((select pricing_class from public.platform_ai_models
@@ -362,8 +362,8 @@ set local role service_role;
 update public.tenant_gemini_model_policies
    set allowed_models = array_append(allowed_models, 'gemini-paid-text-test')
  where tenant_id = (select v from t.ids where k = 'A');
-select throws_ok($ select * from public.svc_tenant_ai_quota_reserve(
-  (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-paid-text-test', 1, 300) $,
+select throws_ok($q$ select * from public.svc_tenant_ai_quota_reserve(
+  (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-paid-text-test', 1, 300) $q$,
   '42501', null, 'Quota reserve rejects a paid model when allow_paid_models is false, even if stale allowlist contains it');
 update public.tenant_gemini_model_policies
    set allowed_models = array_remove(allowed_models, 'gemini-paid-text-test')

@@ -338,6 +338,30 @@ export async function fetchSelfHealSettings(): Promise<SelfHealSettings> {
   return data;
 }
 
+/** Một lần sửa code đã hoàn thành và có bằng chứng CI thành công. */
+export interface SelfHealRepairHistory {
+  id: number;
+  source_run_id: string;
+  requested_at: string;
+  completed_at: string;
+  mode: 'scheduled' | 'manual';
+  repair_items: Array<{
+    worker_id?: number;
+    title?: string;
+    branch?: string;
+    status?: string;
+    conclusion?: string;
+    workflow_url?: string;
+    pull_request_url?: string;
+    commit_sha?: string;
+  }>;
+}
+
+/** Lịch sử sửa code hoàn thành; không bao gồm lượt quét hoặc run thất bại. */
+export async function fetchSelfHealRepairHistory(limit = 50, offset = 0): Promise<SelfHealRepairHistory[]> {
+  return rpc<SelfHealRepairHistory[]>('platform_self_heal_repair_history_list', { p_limit: limit, p_offset: offset });
+}
+
 /** Lịch sử lượt bảo trì SA05 gần đây (chỉ Super Admin; backend giới hạn 30 lượt mới nhất). */
 export async function fetchSelfHealRuns(): Promise<SelfHealRun[]> {
   return rpc<SelfHealRun[]>('platform_self_heal_runs_list');

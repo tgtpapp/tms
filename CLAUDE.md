@@ -726,3 +726,16 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 **Máy trạng thái chuẩn:** `QUEUED → IN_PROGRESS → (sửa/test/CI lặp đến khi đạt) → READY_FOR_MERGE_AND_DEPLOY → chuyển tự động sang PR kế tiếp`; nếu gặp blocker khách quan: `IN_PROGRESS → BLOCKED` và giữ nguyên checkpoint. Không có chuyển trạng thái ngầm hoặc bỏ qua cổng.
 
 **Giới hạn thực thi:** tài liệu này quy định hành vi bắt buộc cho AI/agent/workflow; để chạy tự động ngay cả khi không có phiên ChatGPT đang hoạt động, repository phải có scheduler/worker/automation được triển khai, có quyền GitHub tương ứng và cơ chế checkpoint/lock hàng đợi. Không được tuyên bố có agent chạy nền liên tục nếu hạ tầng đó chưa được cài đặt và xác minh.
+
+## Quy tắc tạo artwork icon AI bộ 01 (BẮT BUỘC)
+
+Áp dụng cho toàn bộ quá trình tạo artwork icon sidebar TMS thuộc bộ 01. Mọi AI/agent/worker phải đọc lại mục này và đối chiếu danh sách artwork đã tạo trước MỖI lần gọi công cụ tạo ảnh.
+
+1. **Mỗi lần tạo đúng một icon:** một lượt gọi tạo ảnh chỉ được tạo một artwork/icon độc lập cho đúng một chức năng sidebar. Tuyệt đối không tạo collage, grid, sprite sheet, contact sheet hoặc nhiều icon trong cùng một ảnh.
+2. **Đúng phong cách đã thống nhất:** icon phải theo phong cách AI 3D cao cấp đã được Chủ đầu tư chốt, đồng bộ về chất liệu, ánh sáng, độ nổi khối, màu sắc và ngôn ngữ tạo hình với bộ icon TMS; đồng thời hình tượng phải thể hiện đúng chức năng sidebar được giao.
+3. **Một icon chỉ được tạo một lần:** không chỉnh sửa, inpaint, regenerate, biến thể, upscale để thay artwork, hoặc gọi tạo lại cùng icon. Nếu ảnh sai, trùng, không đúng chức năng hoặc không đạt tiêu chuẩn, đánh dấu FAIL/NEEDS_REVIEW và giữ nguyên kết quả; không tự tạo lần hai. Chỉ được tạo lại khi Chủ đầu tư có chỉ đạo cho phép rõ ràng đối với đúng icon đó.
+4. **Kiểm tra trùng trước khi tạo:** trước mỗi lượt tạo, đọc lại yêu cầu và tiêu chuẩn hiện hành; kiểm kê/đối chiếu các icon đã tạo, đã chấp nhận và đã thất bại theo glyph/chức năng. Không tạo icon nếu chức năng hoặc hình tượng đã có artwork được chấp nhận; nếu chưa rõ có trùng hay không thì dừng và xác minh, không đoán.
+5. **Không hợp thức hóa ảnh lỗi:** ảnh ghép không được cắt thành icon; không được tính ảnh ghép, ảnh minh họa tham khảo hoặc ảnh chưa đạt tiêu chuẩn là icon hoàn thành. Không tự ý sửa kích thước, xóa nền, thay nền hoặc biến đổi artwork để làm ảnh không đạt trở thành ảnh đạt nếu chưa được Chủ đầu tư cho phép.
+6. **Theo dõi số lượng trung thực:** chỉ tăng số icon hoàn thành khi có một ảnh độc lập, đúng chức năng, không trùng và đạt đầy đủ tiêu chuẩn đã chốt. Ghi rõ trạng thái PASS/FAIL/NEEDS_REVIEW; không lấy số lượt sinh ảnh làm số icon hoàn thành.
+7. **Tiết kiệm lượt tạo:** không tạo ảnh thử, ảnh xem trước, ảnh tổng hợp hoặc ảnh thay thế không được yêu cầu. Mỗi lần tạo phải dùng yêu cầu đã rà soát đầy đủ để tránh lãng phí token và lượt tạo.
+

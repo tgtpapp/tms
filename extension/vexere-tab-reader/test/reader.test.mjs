@@ -69,13 +69,13 @@ assert.deepEqual(cands.map((t) => t.id), [3]);
 // 5. Regression: nút "Xem thêm" biến mất nhưng nội dung không đổi không được coi là snapshot đầy đủ.
 const readerSource = await readFile(new URL('../content.js', import.meta.url), 'utf8');
 assert.match(readerSource, /không xác minh được dữ liệu mới đã tải; không đồng bộ snapshot có thể thiếu/);
-assert.doesNotMatch(readerSource, /if \\(afterState\\.loadMore\\) return problem\\('incomplete'[\\s\\S]{0,240}snapshot = after;[\\s\\S]{0,100}break;/);
+assert.doesNotMatch(readerSource, /if \(afterState\.loadMore\) return problem\('incomplete'[\s\S]{0,240}snapshot = after;[\s\S]{0,100}break;/);
 
 // 6. Đảm bảo readPage ưu tiên walker DOM để giữ tab phân cách các ô bảng.
 const readPageStart = readerSource.indexOf('  function readPage() {');
-const readPageEnd = readerSource.indexOf('\\n  const paginationDisabled', readPageStart);
+const readPageEnd = readerSource.indexOf('\n  const paginationDisabled', readPageStart);
 const readPageSource = readerSource.slice(readPageStart, readPageEnd);
-assert.match(readPageSource, /walk\\(document\\.body \\|\\| document\\.documentElement, parts\\)/);
+assert.match(readPageSource, /walk\(document\.body \|\| document\.documentElement, parts\)/);
 assert.ok(readPageSource.indexOf('walk(document.body') < readPageSource.indexOf('document.body?.innerText'),
   'DOM walker phải chạy trước innerText');
 // 7. Regression: mọi lần chờ chuyển trang phải dùng chung deadline tổng, không cộng dồn 12 giây × số trang.
@@ -85,33 +85,33 @@ assert.ok(readerSource.includes('options?.passive === true'));
 assert.ok(readerSource.includes('hasActiveTextSelection()'));
 assert.ok(readerSource.includes('Tự động bỏ qua lịch nhiều trang'));
 assert.ok(readerSource.includes('state.loadMore || state.next'));
-const waitCalls = readerSource.match(/await waitForPageChange\\([^;\\n]*deadlineAt\\)/g) ?? [];
+const waitCalls = readerSource.match(/await waitForPageChange\([^;\n]*deadlineAt\)/g) ?? [];
 assert.equal(waitCalls.length, 3, 'cả ba nhánh phân trang phải truyền deadline chung');
 // 8. Regression: all known Vexere labels and the selected chip are recognized.
-const allPatternLiteral = readerSource.match(/const ALL = (\\/.*?\\/);/)?.[1];
+const allPatternLiteral = readerSource.match(/const ALL = (\/.*?\/);/)?.[1];
 assert.ok(allPatternLiteral, 'ALL route label matcher must remain explicit and testable');
 const allPatternEnd = allPatternLiteral.lastIndexOf('/');
 const allPattern = new RegExp(allPatternLiteral.slice(1, allPatternEnd), allPatternLiteral.slice(allPatternEnd + 1));
-const normalizeRouteLabel = (value) => value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/đ/g, 'd').replace(/\\s+/g, ' ').trim();
+const normalizeRouteLabel = (value) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
 const isAllLabel = (value) => {
   const label = normalizeRouteLabel(value).replace(/\\s*[×x]\\s*$/, '').replace(/\\s*\\(\\d+\\)\\s*$/, '').trim();
   return allPattern.test(label);
 };
-assert.match(readerSource, /const isAllLabel = \\(value\\) =>/);
+assert.match(readerSource, /const isAllLabel = \(value\) =>/);
 for (const label of ['Tất cả', 'Tất cả tuyến', 'Tất cả các tuyến', 'Tất cả tuyến đường', 'Tất cả các tuyến đường', 'Tất cả các tuyến (12) ×']) {
   assert.equal(isAllLabel(label), true, 'must recognize all-routes label: ' + label);
 }
 for (const label of ['Biên Hòa - Vũng Tàu', 'Hố Nai - Vũng Tàu']) {
   assert.equal(isAllLabel(label), false, 'must not treat a named route as all routes: ' + label);
 }
-const chipPatternLiteral = readerSource.match(/const ALL_CHIP = (\\/.*?\\/);/)?.[1];
+const chipPatternLiteral = readerSource.match(/const ALL_CHIP = (\/.*?\/);/)?.[1];
 assert.ok(chipPatternLiteral, 'ALL_CHIP matcher must remain explicit and testable');
 const chipPatternEnd = chipPatternLiteral.lastIndexOf('/');
 const chipPattern = new RegExp(chipPatternLiteral.slice(1, chipPatternEnd), chipPatternLiteral.slice(chipPatternEnd + 1));
 assert.equal(chipPattern.test(normalizeRouteLabel('Tất cả các tuyến đường')), true);
 assert.ok(readerSource.includes("Re-injection replaces the previous page reader"),
   'updated extension must replace stale injected reader');
-assert.doesNotMatch(readerSource, /if\\s*\\(window\\.__tmsTabRead\\)\\s*return\\s*;/,
+assert.doesNotMatch(readerSource, /if\s*\(window\.__tmsTabRead\)\s*return\s*;/,
   'reader must not early-return when an updated extension is injected');
 
 // 9. Execute content.js twice in the same page world; second injection must replace the reader.

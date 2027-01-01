@@ -1,3 +1,5 @@
+import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -23,6 +25,18 @@ class AuditTests(unittest.TestCase):
         self.assertIn('"matching_branch": run.get("head_branch") == branch', workflow)
         self.assertIn('base=main', workflow)
         self.assertIn('push origin "HEAD:refs/heads/$HEAD_BRANCH"', workflow)
+        self.assertIn('workflow_dispatch:', workflow)
+        self.assertIn('proactive-open-pr-review:', workflow)
+        self.assertIn('git diff --no-ext-diff --unified=3', workflow)
+        self.assertIn('pr-review-context.md', workflow)
+        self.assertIn('Ask OpenCode to inspect and fix the complete PR, even when CI is green', workflow)
+        self.assertIn('Commit and push proactive fix to the same PR branch', workflow)
+        self.assertIn('origin/pr-base', workflow)
+        self.assertIn('pr-ci-runs.json', workflow)
+        self.assertIn('pr-check-runs.json', workflow)
+        self.assertIn('pr-commit-status.json', workflow)
+        self.assertIn('supabase/functions/platform-self-heal/**', workflow)
+        self.assertIn('gh run view "$ci_run_id" --repo "$GITHUB_REPOSITORY" --log-failed', workflow)
 
     def test_pr_worker_scopes_opencode_token_to_single_step(self):
         root = Path(__file__).resolve().parents[2]
@@ -66,17 +80,69 @@ class AuditTests(unittest.TestCase):
         self.assertIn('SKIPPED_MANUAL_REVIEW', workflow)
         self.assertIn('SKIPPED_STALE_HEAD', workflow)
         self.assertIn('pr-ci-dispatch-results.md', workflow)
-        self.assertIn('actions/workflows/ci.yml/runs', workflow)
-        self.assertIn('actions/workflows/tms-ai-auto-repair.yml/runs?per_page=100', workflow)
-        self.assertIn('done < <(jq -r \'.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY)', workflow)
-        self.assertIn('jq -s \'add\' "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/repair-runs.json"', workflow)
+        self.assertIn('actions/runs?per_page=100', workflow)
+        self.assertIn('Only the newest 100 runs are needed for 24-hour deduplication', workflow)
+        self.assertIn('gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100"', workflow)
+        self.assertNotIn('gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100"', workflow)
+        self.assertIn('.github/workflows/ci.yml', workflow)
+        self.assertIn('.github/workflows/tms-ai-auto-repair.yml', workflow)
+        self.assertNotIn('actions/workflows/ci.yml/runs', workflow)
+        self.assertNotIn('actions/workflows/tms-ai-auto-repair.yml/runs', workflow)
+        self.assertIn("done < <(jq -c '.[]' \"$RUNNER_TEMP/pr-ci-dispatch.json\")", workflow)
+        self.assertIn('jq \'[.[] | select(.path == ".github/workflows/ci.yml" or .path == ".github/workflows/tms-ai-auto-repair.yml")]\'', workflow)
         self.assertIn("jq 'add // []' > \"$RUNNER_TEMP/open-prs.json\"", workflow)
+        self.assertIn('Fetch authoritative review/check evidence in one GraphQL request', workflow)
+        self.assertIn('merge-evidence-query.graphql', workflow)
+        self.assertIn('with_entries(.key |= sub("^pr_"; ""))', workflow)
+        self.assertNotIn('while IFS= read -r number; do', workflow)
         self.assertNotIn('actions/workflows/tms-ai-auto-repair.yml/runs" \\', workflow)
-        self.assertIn('sort -u', workflow)
         self.assertIn("dispatch_count=0", workflow)
-        self.assertIn("if (( dispatch_count >= 50 )); then", workflow)
+        self.assertIn("if (( dispatch_count >= 100 )); then", workflow)
         self.assertLess(workflow.index('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"'), workflow.index("dispatch_count=$((dispatch_count + 1))"))
-        self.assertNotIn('actions/runs?per_page=100', workflow)
+        self.assertIn('all-workflow-runs.json', workflow)
+        self.assertIn('Proactively inspect every eligible open PR', workflow)
+        self.assertIn('gh workflow run tms-ai-auto-repair.yml --repo', workflow)
+        self.assertIn('TMS Proactive PR Review · PR #$number · $sha', workflow)
+        self.assertIn('sort_by(.updated_at)[]', workflow)
+        self.assertIn('cron: "17 * * * *"', workflow)
+        self.assertIn("types: [opened, reopened, synchronize, ready_for_review]", workflow)
+        self.assertIn('maximum 100 dispatches per audit run', workflow)
+        self.assertIn('workflow_dispatch must exist on the default branch', workflow)
+        self.assertIn('WAITING_FOR_MERGE', workflow)
+        self.assertIn('worker-main.yml', workflow)
+        self.assertIn('dispatch_count >= 100', workflow)
+        self.assertIn('sort_by(.updated_at)[]', workflow)
+
+
+    def test_proactive_worker_shell_blocks_have_valid_bash_syntax(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()
+        start = workflow.index("  proactive-open-pr-review:")
+        end = workflow.index("  repair-failed-pr:", start)
+        block = workflow[start:end]
+        lines = block.splitlines()
+        run_blocks = []
+        for i, line in enumerate(lines):
+            match = re.match(r"^(\s*)run:\s*\|\s*$", line)
+            if not match:
+                continue
+            indent = len(match.group(1))
+            body = []
+            for candidate in lines[i + 1:]:
+                if candidate.strip() and len(candidate) - len(candidate.lstrip()) <= indent:
+                    break
+                body.append(candidate)
+            nonblank = [x for x in body if x.strip()]
+            if not nonblank:
+                continue
+            base = min(len(x) - len(x.lstrip()) for x in nonblank)
+            script = "\n".join(x[base:] if len(x) >= base else "" for x in body)
+            script = re.sub(r"\$\{\{[^}]*\}\}", "PLACEHOLDER", script)
+            run_blocks.append(script)
+        self.assertGreater(len(run_blocks), 8)
+        for index, script in enumerate(run_blocks, start=1):
+            result = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, f"proactive run block {index} has invalid bash: {result.stderr}")
 
     def test_green_exact_sha_is_not_dispatched(self):
         r=audit.audit([pr()], [ci()], REPO)

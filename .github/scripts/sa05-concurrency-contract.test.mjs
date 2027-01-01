@@ -10,6 +10,7 @@ const slotsModule = readFileSync(`${root}supabase/functions/platform-self-heal/s
 const dispatchCore = readFileSync(`${root}supabase/functions/platform-self-heal/dispatch-core.ts`, "utf8");
 const scanCheckpoint = readFileSync(`${root}supabase/functions/platform-self-heal/scan-checkpoint.ts`, "utf8");
 const migration = readFileSync(`${root}supabase/migrations/20270115000000_sa05_slot_reservations_and_scan_checkpoints.sql`, "utf8");
+const skippedRunMigration = readFileSync(`${root}supabase/migrations/20270128020000_sa05_skipped_run_status.sql`, "utf8");
 
 const ALL_SA05_WORKFLOWS = [
   "tms-self-heal-worker.yml",
@@ -92,7 +93,10 @@ test("branch dispatch không được ghi running khi mọi slot candidate đề
   assert.ok(finalRunningWrite > noWorkerGuard, "guard phải chạy trước lần ghi running cuối");
   const guard = edgeFunction.slice(start, finalRunningWrite);
   assert.match(guard, /if \(dispatched\.length === 0\)/, "không có worker được nhận thì phải kết thúc riêng");
-  assert.match(guard, /status: "success"/, "lượt không dispatch worker phải kết thúc, không treo running");
+  assert.match(guard, /status: "skipped"/, "lượt không dispatch worker phải là skipped, không giả success");
+  assert.match(edgeFunction, /result: "global_repair_worker_already_active"[\\s\\S]*?status: "skipped"|status: "skipped"[\\s\\S]*?result: "global_repair_worker_already_active"/, "tick bị khóa bởi worker khác phải được đánh dấu skipped");
+  assert.match(skippedRunMigration, /'skipped'/, "DB status constraint và terminal cleanup phải hỗ trợ skipped");
+  assert.match(skippedRunMigration, /status in \\('success','failure','cancelled','skipped'\\)/, "cleanup phải thu hồi run skipped");
   assert.match(guard, /all_candidate_slots_already_claimed/, "phải lưu nguyên nhân duplicate slot");
   assert.doesNotMatch(guard, /status: "running"/, "không được ghi running trong nhánh zero-dispatch");
 });

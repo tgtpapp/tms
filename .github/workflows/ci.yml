@@ -766,7 +766,7 @@ jobs:
           node .github/scripts/classify-module-scope.mjs < /tmp/test-changed-files.txt > /tmp/test-module-scope.json
           unknown="$(jq -r '.unknown' /tmp/test-module-scope.json)"
           if [ "$unknown" = "true" ] || grep -qE '^supabase/' /tmp/test-changed-files.txt; then sb=true; else sb=false; fi
-          if [ "$unknown" = "true" ] || grep -qE '^supabase/(migrations/|tests/database/|config\.toml$|seed\.sql$)' /tmp/test-changed-files.txt; then db=true; else db=false; fi
+          if [ "$unknown" = "true" ] || grep -qE '^supabase/(migrations/|tests/database/|tests/integration/|config\.toml$|seed\.sql$)' /tmp/test-changed-files.txt; then db=true; else db=false; fi
           if [ "$unknown" = "true" ] || grep -qE '^supabase/functions/' /tmp/test-changed-files.txt; then functions=true; else functions=false; fi
           # Không ép chạy DB/Edge cho thay đổi module frontend; các cổng này chỉ theo diff thực tế.
           echo "sb=$sb" >> "$GITHUB_OUTPUT"

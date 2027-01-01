@@ -228,8 +228,11 @@ jobs:
           token="$(jq -er '.access_token' "$exchange_response")"
           test -n "$token" || { echo "::error::BLOCKED_AUTH: OpenCode token exchange response did not contain an access token."; exit 1; }
           echo "::add-mask::$token"
-          echo "TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"
-          echo "PROOF: OpenCode OIDC token exchange succeeded; access token is masked."
+          umask 077
+          printf '%s' "$token" > "$RUNNER_TEMP/opencode-token"
+          chmod 600 "$RUNNER_TEMP/opencode-token"
+          unset token
+          echo "PROOF: OpenCode OIDC token exchange succeeded; access token is masked and stored outside the workspace."
 
       - name: Configure OpenCode OIDC provider credential
         if: steps.target.outputs.repair == 'true'
@@ -300,13 +303,15 @@ jobs:
 
       - name: Install OpenCode free CLI
         if: steps.target.outputs.repair == 'true'
-        run: npm install --global @opencode/cli
+        run: |
+          set -euo pipefail
+          unset TMS_OPENCODE_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL GH_TOKEN || true
+          npm install --global @opencode/cli
 
       - name: Configure OpenCode permissions (agent-level deny parity)
         if: steps.target.outputs.repair == 'true'
         run: |
           set -euo pipefail
-          test -n "${TMS_OPENCODE_TOKEN:-}" || { echo "::error::Thiếu token OIDC TMS_OPENCODE_TOKEN"; exit 1; }
           cat > opencode.json <<'JSON'
           {
             "$schema": "https://opencode.ai/config.json",
@@ -476,15 +481,10 @@ jobs:
             cat "$RUNNER_TEMP/ci-artifact-index.txt" 2>/dev/null || true
           } > "$RUNNER_TEMP/full-repair-task.md"
           python .github/tests/test_opencode_free_model_rotation.py
-          python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 150
-
-      - name: Revoke OpenCode credential before executing PR-controlled checks
-        if: steps.target.outputs.repair == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Package lifecycle scripts from the PR must never inherit the model credential.
-          echo "TMS_OPENCODE_TOKEN=" >> "$GITHUB_ENV"
+          token_file="$RUNNER_TEMP/opencode-token"
+          test -s "$token_file" || { echo "::error::Missing short-lived OpenCode token file."; exit 1; }
+          trap 'rm -f "$token_file"' EXIT
+          TMS_OPENCODE_TOKEN="$(cat "$token_file")" python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-repair-task.md" --agent build --model-timeout 150
 
       - name: Validate patch and run focused checks without GitHub write credentials
         id: validate
@@ -495,7 +495,7 @@ jobs:
           set -euo pipefail
           # Remove job-scoped OIDC request credentials before running PR-controlled npm scripts.
           unset TMS_OPENCODE_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL GH_TOKEN || true
-          rm -f opencode.json
+          rm -f "$RUNNER_TEMP/opencode-token" opencode.json
           git diff --check
           # Stage tracked edits plus real source files, not runner scratch or generated output.
           git add -u

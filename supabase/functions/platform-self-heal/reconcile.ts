@@ -8,7 +8,7 @@
 //   làm mới mỗi vòng) quá hạn → `failure` (worker timeout tối đa 45 phút, 90 phút
 //   không tim đập = chắc chắn đã chết);
 // - run còn "tươi" → KHÔNG đụng (chống đóng nhầm run còn hoạt động);
-// - status đã chốt (success/failure/cancelled) → KHÔNG đụng (không sửa lịch sử);
+// - status đã chốt (success/failure/cancelled/skipped) → KHÔNG đụng (không sửa lịch sử);
 // - idempotent: chạy lại trên dữ liệu đã đối soát → không đổi gì.
 
 export type ActiveRunStatus = "queued" | "dispatching" | "running";

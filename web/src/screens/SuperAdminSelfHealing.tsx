@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { rpc, supabase } from '../lib/supabase';
 import type { GoldMinerWorker } from './GoldMinerWorkforce';
 import { SelfHealingModeShowcase } from './SelfHealingModeShowcase';
@@ -31,15 +31,22 @@ export function SuperAdminSelfHealing() {
   const [workerActivity,setWorkerActivity] = useState<GoldMinerWorker[]>([]);
   const [workerActivityError,setWorkerActivityError] = useState<string|null>(null);
   const [workerActivityFetchedAt,setWorkerActivityFetchedAt] = useState<string|null>(null);
+  const workerRefreshInFlight = useRef(false);
   const refreshWorkerActivity = useCallback(async () => {
-    const {data,error} = await supabase.functions.invoke('platform-self-heal',{body:{action:'worker_activity'}});
-    if(error || data?.error) {
-      setWorkerActivityError(String(data?.error ?? error?.message ?? 'Không đọc được trạng thái worker.'));
-      return;
+    if(workerRefreshInFlight.current) return;
+    workerRefreshInFlight.current = true;
+    try {
+      const {data,error} = await supabase.functions.invoke('platform-self-heal',{body:{action:'worker_activity'}});
+      if(error || data?.error) {
+        setWorkerActivityError(String(data?.error ?? error?.message ?? 'Không đọc được trạng thái worker.'));
+        return;
+      }
+      setWorkerActivity(Array.isArray(data?.workers) ? data.workers as GoldMinerWorker[] : []);
+      setWorkerActivityFetchedAt(typeof data?.fetched_at === 'string' ? data.fetched_at : new Date().toISOString());
+      setWorkerActivityError(null);
+    } finally {
+      workerRefreshInFlight.current = false;
     }
-    setWorkerActivity(Array.isArray(data?.workers) ? data.workers as GoldMinerWorker[] : []);
-    setWorkerActivityFetchedAt(typeof data?.fetched_at === 'string' ? data.fetched_at : new Date().toISOString());
-    setWorkerActivityError(null);
   },[]);
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState(false);

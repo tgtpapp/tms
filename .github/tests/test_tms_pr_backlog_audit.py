@@ -41,6 +41,7 @@ class AuditTests(unittest.TestCase):
         self.assertNotIn('group: tms-ai-auto-repair-${{', workflow)
         self.assertIn('self-healing-active', workflow)
         self.assertIn('chưa giữ khóa Self-Healing toàn cục', workflow)
+        self.assertIn('does not hold the global Self-Healing queue lock', workflow)
 
     def test_pr_worker_scopes_opencode_token_to_single_step(self):
         root = Path(__file__).resolve().parents[2]

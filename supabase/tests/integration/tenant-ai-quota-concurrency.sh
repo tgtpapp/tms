@@ -12,16 +12,12 @@ A_LOG="$TMP_DIR/tenant-ai-quota-a.log"
 B_LOG="$TMP_DIR/tenant-ai-quota-b.log"
 
 ADMIN_ID="00000000-0000-0000-0000-0000000000d1"
-OWNER_ID="00000000-0000-0000-0000-0000000000d3"
-TENANT_CODE="ai-quota-race"
+OWNER_ID="$(psql "$DB_URL" -Atqc "select gen_random_uuid()")"
+TENANT_CODE="ai-quota-race-${GITHUB_RUN_ID:-$}-${GITHUB_RUN_ATTEMPT:-1}"
 
 # Reuse the platform admin bootstrapped by the preceding Vexere two-session test.
 # Create a fresh tenant and policy with quota=1; no external Gemini key is needed.
 psql "$DB_URL" -v ON_ERROR_STOP=1 <<SQL
-delete from public.app_users
- where tenant_id in (select id from public.tenants where code = '$TENANT_CODE');
-delete from public.tenants where code = '$TENANT_CODE';
-delete from auth.users where id = '$OWNER_ID';
 insert into auth.users (id, email) values ('$OWNER_ID', 'ai-quota-race-owner@test.local');
 
 set role authenticated;
@@ -139,6 +135,6 @@ if [ "$USAGE" != "1" ]; then
   exit 1
 fi
 
-# Remove only this disposable tenant fixture.
-psql "$DB_URL" -v ON_ERROR_STOP=1 -c "delete from public.app_users where tenant_id='$TENANT_ID'; delete from public.tenants where id='$TENANT_ID'; delete from auth.users where id='$OWNER_ID';"
+# This is an isolated local Supabase database created for this CI job; leave the
+# unique fixture in place so no FK-dependent teardown can mask the concurrency result.
 echo "PASS: two concurrent requests with quota=1 serialize on tenant lock; exactly one reservation succeeds."

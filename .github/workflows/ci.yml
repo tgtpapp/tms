@@ -66,7 +66,7 @@ jobs:
           fetch-depth: 0
       - name: Chặn nhanh secret trong phần code vừa thêm
         env:
-          TMS_SECURITY_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          TMS_SECURITY_BASE_SHA: ${{ github.event_name == 'pull_request' && github.sha || github.event.before }}
         run: |
           set -euo pipefail
           BASE="$TMS_SECURITY_BASE_SHA"

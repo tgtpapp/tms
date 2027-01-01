@@ -37,7 +37,13 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
         repair_runs = [
             r for r in runs
             if r.get("path") == AUTO_REPAIR_WORKFLOW_PATH
-            and str(r.get("display_title") or r.get("name") or "").endswith(f"{branch} · {sha}")
+            and (
+                str(r.get("display_title") or r.get("name") or "").endswith(f"{branch} · {sha}")
+                or (
+                    r.get("status") in {"queued", "in_progress", "waiting", "pending"}
+                    and str(r.get("display_title") or r.get("name") or "").endswith(branch)
+                )
+            )
         ]
         repair_runs.sort(key=lambda r: parse_time(r.get("created_at")), reverse=True)
         repair = repair_runs[0] if repair_runs else None

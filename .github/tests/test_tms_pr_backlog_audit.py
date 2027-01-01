@@ -99,7 +99,7 @@ class AuditTests(unittest.TestCase):
         self.assertIn('sort_by(.updated_at)[]', workflow)
         self.assertIn('cron: "17 * * * *"', workflow)
         self.assertIn("types: [opened, reopened, synchronize, ready_for_review]", workflow)
-        self.assertIn('maximum 100 per audit run', workflow)
+        self.assertIn('maximum 100 dispatches per audit run', workflow)
         self.assertIn('sort_by(.updated_at)[]', workflow)
 
 

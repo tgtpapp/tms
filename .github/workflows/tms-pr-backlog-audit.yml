@@ -73,13 +73,13 @@ jobs:
           : > "$RUNNER_TEMP/pr-ci-dispatch-results.md"
           echo "## Kết quả kích hoạt CI" >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
           count="$(jq 'length' "$RUNNER_TEMP/pr-ci-dispatch.json")"
-          echo "PRs queued for CI revalidation: $count (maximum 50 dispatches per audit run)"
+          echo "PRs queued for CI revalidation: $count (maximum 100 dispatches per audit run)"
           index=0
           dispatch_count=0
           while IFS= read -r item; do
             index=$((index + 1))
             if (( dispatch_count >= 100 )); then
-              echo "- Còn PR chưa được dispatch do hết hạn mức 50 lượt; sẽ xử lý ở lần audit kế tiếp." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+              echo "- Còn PR chưa được dispatch do hết hạn mức 100 lượt; sẽ xử lý ở lần audit kế tiếp." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
               echo "::notice::Dispatch budget reached; remaining PRs will be handled by the next scheduled/manual audit."
               break
             fi

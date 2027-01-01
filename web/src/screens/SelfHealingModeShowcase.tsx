@@ -70,7 +70,7 @@ function RadarScene({ active }: { active: boolean }) {
   </svg>;
 }
 
-export function SelfHealingModeShowcase({ workers, activityLabel }: { workers: GoldMinerWorker[]; activityLabel?: string }) {
+export function SelfHealingModeShowcase({ workers, activityLabel, workerSyncError, workerFetchedAt }: { workers: GoldMinerWorker[]; activityLabel?: string; workerSyncError?: string|null; workerFetchedAt?: string|null }) {
   const [mode, setMode] = useState<Mode>('command');
   const activeWorker = workers.find(worker => worker.status === 'in_progress');
   const queuedWorkers = workers.filter(worker => worker.status === 'queued').length;
@@ -112,6 +112,31 @@ export function SelfHealingModeShowcase({ workers, activityLabel }: { workers: G
       <div className="shm-stat"><strong>{uniqueWorkers.length}</strong><span>Worker có dữ liệu CI</span></div>
       <div className="shm-stat"><strong>{passed}</strong><span>Verification Gate PASS</span></div>
       <div className="shm-stat"><strong>{failed}</strong><span>Worker lỗi / timeout</span></div>
+    </div>
+    <div className="shm-worker-feed" aria-live="polite" style={{marginTop:12,border:'1px solid var(--line)',borderRadius:11,padding:12}}>
+      <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap',alignItems:'center'}}>
+        <b style={{fontSize:13}}>Trạng thái AI Worker theo GitHub Actions</b>
+        <span style={{fontSize:10,color:'var(--muted)'}}>{workerFetchedAt ? "Đồng bộ lúc " + new Date(workerFetchedAt).toLocaleTimeString('vi-VN') : 'Chưa có lần đồng bộ thành công'}</span>
+      </div>
+      {workerSyncError?<div role="alert" style={{marginTop:8,color:'var(--sh-bad)',fontSize:12}}>Không đồng bộ được trạng thái mới: {workerSyncError}. Dữ liệu cũ (nếu có) được giữ lại và không được coi là trạng thái hiện tại.</div>:null}
+      {uniqueWorkers.length===0?<div className="shm-note">Chưa tìm thấy run của workflow AI Auto Repair trong lịch sử gần đây. Không có hoạt cảnh giả lập worker.</div>:<div style={{display:'grid',gap:8,marginTop:10}}>
+        {uniqueWorkers.map((worker,index)=>{
+          const active=worker.status==='in_progress'||worker.status==='queued';
+          const statusLabel=worker.status==='in_progress'?'ĐANG CHẠY':worker.status==='queued'?'ĐANG CHỜ':worker.conclusion==='success'?'HOÀN TẤT':worker.conclusion==='failure'?'THẤT BẠI':worker.conclusion==='cancelled'?'ĐÃ HỦY':worker.conclusion==='timed_out'?'QUÁ THỜI GIAN':worker.status==='completed'?'ĐÃ KẾT THÚC':'CHƯA XÁC MINH';
+          return <div key={worker.runId??worker.id??worker.title??index} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:8,alignItems:'start',padding:'9px 10px',border:'1px solid var(--line)',borderRadius:9}}>
+            <div style={{minWidth:0}}>
+              <b style={{fontSize:12,display:'block',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{worker.title??'TMS AI Auto Repair'}</b>
+              <div style={{fontSize:11,marginTop:4,color:active?'var(--sh-accent)':worker.conclusion==='failure'?'var(--sh-bad)':'var(--muted)'}}>{statusLabel}{worker.prNumber?' · PR #'+worker.prNumber:''}{worker.branch?' · '+worker.branch:''}</div>
+              <div style={{fontSize:11,marginTop:4}}><b>Bước thực tế:</b> {worker.stage??(worker.status==='queued'?'Đang chờ runner':'Chưa lấy được thông tin bước chạy')}</div>
+              {worker.jobName?<div style={{fontSize:10,color:'var(--muted)',marginTop:3}}>Job: {worker.jobName}{worker.stageStatus?' · '+worker.stageStatus:''}{worker.stageConclusion?' · '+worker.stageConclusion:''}</div>:null}
+              {worker.activityError?<div style={{fontSize:10,color:'var(--sh-warn)',marginTop:3}}>{worker.activityError}</div>:null}
+              {worker.updatedAt?<div style={{fontSize:10,color:'var(--muted)',marginTop:3}}>Cập nhật: {new Date(worker.updatedAt).toLocaleString('vi-VN')}</div>:null}
+              {worker.headSha?<div style={{fontSize:10,color:'var(--muted)',marginTop:3}}>SHA: {worker.headSha.slice(0,12)}</div>:null}
+            </div>
+            {worker.url?<a href={worker.url} target="_blank" rel="noreferrer" style={{fontSize:11,whiteSpace:'nowrap'}}>Mở log ↗</a>:null}
+          </div>;
+        })}
+      </div>}
     </div>
     {uniqueWorkers.length ? <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:8,marginTop:10}}>
       {uniqueWorkers.map((worker,index)=><div key={worker.runId??worker.title??index} style={{border:'1px solid var(--line)',borderRadius:9,padding:10,minWidth:0}}>

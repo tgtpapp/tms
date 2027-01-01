@@ -698,6 +698,8 @@ begin
                          'platform_self_heal_run_now','platform_self_heal_settings_save','platform_self_heal_stop') then 'app.has_platform_admin_permission(''SA05.manage'')'
       when r.proname in ('migration_create_job','platform_migration_add_asset','platform_migration_add_tenant',
                          'platform_migration_create_job','platform_migration_update_step') then 'app.has_platform_admin_permission(''SA07.manage'')'
+      when r.proname in ('platform_wallet_summary','platform_wallet_ledger_list','platform_wallet_sms_pricing_get') then 'app.has_platform_admin_permission(''SA11.view'')'
+      when r.proname in ('platform_wallet_deposit_intent_create','platform_wallet_sms_pricing_set') then 'app.has_platform_admin_permission(''SA11.manage'')'
       else null
     end;
 

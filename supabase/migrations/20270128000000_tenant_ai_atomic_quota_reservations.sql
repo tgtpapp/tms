@@ -150,7 +150,10 @@ begin
     select * into v_policy
       from public.tenant_gemini_model_policies p
      where p.tenant_id = v_reservation.tenant_id;
-    if not found or not exists (
+    if not found then
+      raise exception 'Không tìm thấy chính sách cấp phát của lượt đặt trước AI' using errcode = '22023';
+    end if;
+    if not exists (
       select 1 from app.ai_allocatable_models(v_policy.allowed_models) a
        where a.provider = p_provider
          and a.capability = v_reservation.capability

@@ -352,6 +352,8 @@
         "web/tests/unit/opencodeTaskPrompts.test.ts",
         "web/src/lib/opencodeModuleTask.ts",
         "web/tests/unit/opencodeModuleTask.test.ts",
+        "web/src/lib/selfHealingScan.ts",
+        "web/tests/unit/selfHealingScan.test.ts",
         "supabase/tests/unit/platform_self_heal_module_task.test.ts",
         "supabase/tests/unit/platform_self_heal_ai_scanner.test.ts"
       ]
@@ -1510,6 +1512,22 @@
       "app": "shared-ci",
       "paths": [
         ".github/scripts/ci-stage-fingerprint.mjs"
+      ]
+    },
+    {
+      "scope": "M03",
+      "app": "tms-tenant",
+      "paths": [
+        "docs/engineering/M03-FREEZE.md"
+      ]
+    },
+    {
+      "scope": "shared-ci",
+      "app": "shared-ci",
+      "paths": [
+        ".github/CODEOWNERS",
+        ".github/scripts/m03-freeze-guard.mjs",
+        ".github/workflows/m03-freeze-guard.yml"
       ]
     }
   ]

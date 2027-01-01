@@ -1,0 +1,198 @@
+name: TMS PR Backlog Audit and Revalidation
+run-name: TMS PR backlog audit
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+  checks: read
+
+concurrency:
+  group: tms-pr-backlog-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout trusted mainline audit logic
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Collect open PRs and recent workflow evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" | jq 'add // []' > "$RUNNER_TEMP/open-prs.json"
+          # Query repository-wide Actions runs once. Workflow-scoped runs endpoints can return 404
+          # for workflow filenames under restricted GitHub App installations.
+          # Only the newest 100 runs are needed for 24-hour deduplication. Paginating
+          # the repository's entire Actions history can stall the audit on busy repos.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" \
+            --jq '.workflow_runs // []' > "$RUNNER_TEMP/all-workflow-runs.json"
+          jq '[.[] | select(.path == ".github/workflows/ci.yml" or .path == ".github/workflows/tms-ai-auto-repair.yml")]' \
+            "$RUNNER_TEMP/all-workflow-runs.json" > "$RUNNER_TEMP/workflow-runs.json"
+          # Fetch authoritative review/check evidence in one GraphQL request, not one request per PR.
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY##*/}"
+          python3 - "$RUNNER_TEMP/open-prs.json" > "$RUNNER_TEMP/merge-evidence-query.graphql" <<'PY'
+          import json, pathlib, sys
+          prs=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          numbers=sorted({int(pr["number"]) for pr in prs if str(pr.get("number","")).isdigit()})
+          fields=" ".join(
+              f"pr_{number}: pullRequest(number: {number}) {{ reviewDecision mergeStateStatus statusCheckRollup {{ state }} }}"
+              for number in numbers
+          )
+          print("query($owner:String!,$name:String!){repository(owner:$owner,name:$name){"+fields+"}}")
+          PY
+          gh api graphql -F owner="$owner" -F name="$repo" \
+            -f query="$(cat "$RUNNER_TEMP/merge-evidence-query.graphql")" \
+            | jq '(.data.repository // {}) | with_entries(.key |= sub("^pr_"; ""))' \
+            > "$RUNNER_TEMP/merge-evidence.json"
+          python3 -m unittest discover -s .github/tests -p 'test_tms_pr_backlog_audit.py' -v
+          python3 .github/scripts/tms_pr_backlog_audit.py \
+            --prs "$RUNNER_TEMP/open-prs.json" \
+            --runs "$RUNNER_TEMP/workflow-runs.json" \
+            --repository "$GITHUB_REPOSITORY" \
+            --merge-evidence "$RUNNER_TEMP/merge-evidence.json" \
+            --output "$RUNNER_TEMP/pr-backlog-audit.json" \
+            --dispatch-output "$RUNNER_TEMP/pr-ci-dispatch.json" \
+            --summary "$RUNNER_TEMP/pr-backlog-summary.md"
+
+      - name: Revalidate only PRs missing current-SHA CI or awaiting a fresh validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          : > "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+          echo "## Kết quả kích hoạt CI" >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+          count="$(jq 'length' "$RUNNER_TEMP/pr-ci-dispatch.json")"
+          echo "PRs queued for CI revalidation: $count (maximum 100 dispatches per audit run)"
+          index=0
+          dispatch_count=0
+          while IFS= read -r item; do
+            index=$((index + 1))
+            if (( dispatch_count >= 100 )); then
+              echo "- Còn PR chưa được dispatch do hết hạn mức 100 lượt; sẽ xử lý ở lần audit kế tiếp." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+              echo "::notice::Dispatch budget reached; remaining PRs will be handled by the next scheduled/manual audit."
+              break
+            fi
+            branch="$(jq -r '.branch' <<< "$item")"
+            expected_sha="$(jq -r '.sha' <<< "$item")"
+            pr_number="$(jq -r '.number' <<< "$item")"
+            changed_paths="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$pr_number/files?per_page=100" | jq -r '[.[][] | .filename] | .[]')"
+            if grep -qE '^\.github/workflows/' <<< "$changed_paths"; then
+              echo "- PR #$pr_number: **SKIPPED_MANUAL_REVIEW** — thay đổi .github/workflows/**, không tự dispatch workflow đặc quyền." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+              echo "::notice::PR #$pr_number changes workflow definitions; skip privileged workflow_dispatch and report for manual review."
+              continue
+            fi
+            encoded="$(BRANCH="$branch" python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))')"
+            actual_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/$encoded" --jq '.commit.sha')"
+            if [[ "$actual_sha" != "$expected_sha" ]]; then
+              echo "- PR #$pr_number: **SKIPPED_STALE_HEAD** — branch đã đổi SHA sau lúc quét; cần audit lại." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+              echo "::notice::PR branch $branch moved since inventory; skip stale dispatch."
+              continue
+            fi
+            git fetch --no-tags origin main:refs/remotes/origin/main "refs/heads/$branch:refs/remotes/origin/pr-audit-$index"
+            fetched_sha="$(git rev-parse "refs/remotes/origin/pr-audit-$index")"
+            if [[ "$fetched_sha" != "$expected_sha" ]]; then
+              echo "- PR #$pr_number: **SKIPPED_STALE_HEAD** — branch đổi SHA trong lúc fetch; không dispatch CI sai commit." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+              echo "::notice::PR branch $branch changed during fetch; skip dispatch and let next audit pick up the new head."
+              continue
+            fi
+            base_sha="$(git merge-base origin/main "refs/remotes/origin/pr-audit-$index")"
+            [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
+            gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" -f base_sha="$base_sha"
+            dispatch_count=$((dispatch_count + 1))
+            echo "- PR #$pr_number: **DISPATCHED** — CI đã được kích hoạt trên branch $branch, SHA $expected_sha." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
+            echo "::notice::Dispatched CI for PR #$pr_number at $expected_sha."
+          done < <(jq -c '.[]' "$RUNNER_TEMP/pr-ci-dispatch.json")
+
+      - name: Proactively inspect every eligible open PR, including CI-green and Draft PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : > "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+          echo "## Kết quả rà soát chủ động PR" >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+          # workflow_dispatch must exist on the default branch before GitHub accepts dispatches.
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/tms-ai-auto-repair.yml?ref=main" --jq '.content' | base64 --decode > "$RUNNER_TEMP/worker-main.yml"
+          if ! grep -Eq '^[[:space:]]*workflow_dispatch:' "$RUNNER_TEMP/worker-main.yml"; then
+            echo "- **WAITING_FOR_MERGE** — worker trên main chưa khai báo workflow_dispatch; sẽ tự kích hoạt rà soát chủ động sau khi PR chứa trigger được merge." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+            echo "Proactive PR review dispatches: 0 (worker workflow_dispatch is not yet enabled on default branch)."
+            exit 0
+          fi
+          cutoff="$(date -u -d '24 hours ago' +'%Y-%m-%dT%H:%M:%SZ')"
+          dispatch_count=0
+          while IFS= read -r pr; do
+            if (( dispatch_count >= 100 )); then
+              echo "- Đã chạm giới hạn 100 lượt; PR còn lại sẽ được rà soát ở lượt audit tiếp theo." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              break
+            fi
+            number="$(jq -r '.number' <<< "$pr")"
+            branch="$(jq -r '.head.ref' <<< "$pr")"
+            sha="$(jq -r '.head.sha' <<< "$pr")"
+            head_repo="$(jq -r '.head.repo.full_name // ""' <<< "$pr")"
+            base="$(jq -r '.base.ref' <<< "$pr")"
+            if [[ "$head_repo" != "$GITHUB_REPOSITORY"  || "$branch" == "main" || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "- PR #$number: bỏ qua fork hoặc ref đầu nhánh không hợp lệ." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              continue
+            fi
+            run_title="TMS Proactive PR Review · PR #$number · $sha"
+            legacy_title="TMS AI Auto Repair CI · $branch · $sha"
+            if jq -e --arg title "$run_title" --arg legacy "$legacy_title" --arg cutoff "$cutoff" 'any(.[]; (.display_title == $title or .display_title == $legacy) and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or (.created_at // "") >= $cutoff))' "$RUNNER_TEMP/all-workflow-runs.json" >/dev/null; then
+              echo "- PR #$number: đã có lượt rà soát cùng SHA trong 24 giờ hoặc đang chạy; không tạo lượt trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              continue
+            fi
+            files="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$number/files?per_page=100" | jq -r '[.[][] | .filename] | .[]')"
+            if grep -qE '^\.github/workflows/' <<< "$files"; then
+              echo "- PR #$number: **MANUAL_REVIEW** — PR thay đổi workflow đặc quyền, không tự dispatch agent." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              continue
+            fi
+            gh workflow run tms-ai-auto-repair.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr_number="$number" -f head_sha="$sha"
+            dispatch_count=$((dispatch_count + 1))
+            echo "- PR #$number: **DISPATCHED** — giao agent đọc diff, review, comments và sửa trên đúng nhánh; SHA $sha." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+          done < <(jq -c 'sort_by(.updated_at)[]' "$RUNNER_TEMP/open-prs.json")
+          echo "Proactive PR review dispatches: $dispatch_count (maximum 100 per audit run)."
+
+      - name: Publish audit report
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/pr-backlog-summary.md" ]]; then
+            cat "$RUNNER_TEMP/pr-backlog-summary.md" >> "$GITHUB_STEP_SUMMARY"
+            if [[ -s "$RUNNER_TEMP/pr-ci-dispatch-results.md" ]]; then
+              cat "$RUNNER_TEMP/pr-ci-dispatch-results.md" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            if [[ -s "$RUNNER_TEMP/pr-proactive-dispatch-results.md" ]]; then
+              cat "$RUNNER_TEMP/pr-proactive-dispatch-results.md" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "PR audit did not produce a report; inspect the failed collection/test step." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Preserve machine-readable audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tms-pr-backlog-audit-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/pr-backlog-audit.json
+            ${{ runner.temp }}/pr-backlog-summary.md
+            ${{ runner.temp }}/pr-ci-dispatch.json
+            ${{ runner.temp }}/pr-ci-dispatch-results.md
+            ${{ runner.temp }}/pr-proactive-dispatch-results.md
+          if-no-files-found: ignore
+          retention-days: 30

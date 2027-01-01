@@ -1,18 +1,18 @@
 # TMS - Đọc lịch từ tab khác (Chrome Extension)
 
-## Phiên bản 1.2.46 – tự phát hiện thay đổi lịch, giữ riêng luồng Ctrl
+## Phiên bản 1.2.47 – đồng bộ tự động không can thiệp tab đang thao tác
 
-- Thêm watcher chạy độc lập trong isolated world, theo dõi thay đổi DOM Vexere và chỉ gửi fingerprint, không đọc clipboard hoặc bắt phím Ctrl.
-- Khi DOM ổn định, tiện ích tự đọc lại tab và chỉ đồng bộ snapshot đã xác minh đủ ngày, tất cả tuyến và phân trang. Snapshot thiếu/lỗi thì dừng an toàn.
+- Watcher chỉ gửi fingerprint; luồng tự động đọc ở chế độ thụ động, không đổi ngày, bộ lọc, không bấm phân trang hoặc tải lại tab.
+- Chỉ đồng bộ khi tab đang mở sẵn đúng ngày, Tất cả tuyến và lịch nằm trên một trang. Nếu đang chọn văn bản, khác ngày/bộ lọc hoặc có nhiều trang, tự động bỏ qua thay vì thao tác trên tab.
 - Chống đồng bộ lặp bằng fingerprint nội dung snapshot đã xác minh; các thay đổi đến trong lúc đang đồng bộ được xếp lại để xử lý sau.
-- Trạng thái/log tự động được lưu riêng; lỗi auto không khóa hàng đợi và không ghi đè log luồng thủ công.
+- Trạng thái/log tự động được lưu riêng; lỗi hoặc trạng thái không đủ điều kiện chỉ dừng nhánh tự động, không ảnh hưởng Ctrl+A/C/V.
 - Giữ nguyên hoàn toàn cơ chế Ctrl+A → Ctrl+C → Ctrl+V; hai luồng không dùng chung clipboard hoặc trạng thái thao tác.
 
 ## Phiên bản 1.2.44 – giữ nguyên ranh giới cột khi đọc DOM Vexere
 
 - Ưu tiên bóc DOM đang hiển thị thay vì `document.body.innerText`; các ô bảng được nối bằng tab, hạn chế mất cấu trúc cột khi đưa dữ liệu sang bộ phân tích.
 - Chỉ dùng `innerText` làm dự phòng khi bộ bóc DOM không thu được nội dung.
-- TMS yêu cầu tối thiểu tiện ích `1.2.45`. Cài/làm mới tiện ích để dùng bản mới.
+- TMS yêu cầu tối thiểu tiện ích `1.2.47`. Cài/làm mới tiện ích để dùng bản mới.
 
 
 Đọc bảng lịch / vé trên tab Vexere đang mở và đưa vào TMS, không cần Ctrl+A / Ctrl+C. Có hai cách dùng:
@@ -30,7 +30,7 @@
 - Chuyến mới thiếu xe/lái vẫn được tạo; chuyến hiện hữu có phân công trống theo snapshot sẽ được cập nhật NULL. Chuyến hủy theo nguồn chỉ đổi trạng thái và vô hiệu hóa phân công, không xóa vé/ghế/giao dịch/phiếu gửi/lịch sử; không chặn vì chuyến đã xuất bến hoặc có vé.
 - Toàn bộ snapshot ngày chạy trong một transaction. Lỗi cấu trúc, tenant, ngày hoặc danh tính chuyến làm rollback toàn bộ; lỗi phân công riêng của một chuyến trả `ok=false`, khôi phục phân công cũ của chính chuyến đó và không ngăn các chuyến hợp lệ khác. Nếu không thể khôi phục an toàn, giao dịch phải rollback thay vì báo thành công giả.
 - TMS đọc lại sau khi ghi. Chỉ báo hoàn tất khi RPC và đối chiếu sau ghi đều đạt; lỗi riêng từng chuyến phải báo **ĐÃ CẬP NHẬT MỘT PHẦN** và liệt kê chuyến chưa áp dụng, không gộp thành lỗi toàn ngày; lỗi snapshot/toàn cục phải báo **CHƯA HOÀN TẤT**.
-- TMS yêu cầu tối thiểu tiện ích 1.2.42. Bản 1.2.41 sửa đối soát chuyến thiếu phân công và thông báo khi mất phản hồi sau ghi; bản 1.2.42 sửa chuẩn hóa và xác minh ngày trước khi đọc lịch.
+- TMS yêu cầu tối thiểu tiện ích 1.2.47. Bản 1.2.41 sửa đối soát chuyến thiếu phân công và thông báo khi mất phản hồi sau ghi; bản 1.2.42 sửa chuẩn hóa và xác minh ngày trước khi đọc lịch.
 
 ## Tải và cài đặt (dùng nội bộ, một lần cho mỗi máy văn phòng)
 

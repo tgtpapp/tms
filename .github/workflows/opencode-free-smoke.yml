@@ -4,7 +4,13 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - fix/opencode-free-rotation-consolidated-20261230
+    paths:
+      - ".github/scripts/opencode_free_model_rotation.py"
+      - ".github/tests/test_opencode_free_model_rotation.py"
+      - ".github/workflows/opencode-free-smoke.yml"
+      - ".github/workflows/opencode-rotation-tests.yml"
 
 permissions:
   contents: read
@@ -135,5 +141,5 @@ jobs:
           PROMPT
           timeout 480s python .github/scripts/opencode_free_model_rotation.py \
             --task-file "$RUNNER_TEMP/opencode-readonly-smoke-task.md" \
-            --agent plan --model-timeout 150 --allow-no-changes
-          echo "PROOF: OIDC credential accepted and a free model in the shared rotation completed a read-only call."
+            --agent plan --model-timeout 150 --allow-no-changes --verify-all-models
+          echo "PROOF: OIDC credential accepted and every privacy-approved free model completed an independent read-only call."

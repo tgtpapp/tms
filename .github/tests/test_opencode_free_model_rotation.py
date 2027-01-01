@@ -33,6 +33,53 @@ class OpenCodeFreeRotationTests(unittest.TestCase):
             for token in ("gemini", "claude", "gpt-")
         ))
 
+
+
+    def test_verify_all_models_runs_each_privacy_approved_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            calls, processes = [], [Mock(), Mock()]
+            for process in processes:
+                process.returncode = 0
+                process.communicate.return_value = ("read-only smoke completed", None)
+
+            def fake_popen(command, **kwargs):
+                calls.append(command)
+                return processes[len(calls) - 1]
+
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-token"}):
+                self.assertEqual(
+                    MODULE.run_rotation(
+                        task, popen=fake_popen, require_changes=False, verify_all_models=True,
+                    ),
+                    0,
+                )
+            selected = [call[call.index("--model") + 1] for call in calls]
+            self.assertEqual(selected, list(MODULE.FREE_MODEL_PRIORITY))
+            self.assertEqual(len(calls), len(MODULE.PRIVACY_POLICY_ALLOWLIST))
+
+    def test_verify_all_models_is_restricted_to_read_only_tasks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-token"}):
+                with self.assertRaisesRegex(ValueError, "chỉ được dùng với tác vụ chỉ đọc"):
+                    MODULE.run_rotation(task, verify_all_models=True)
+
+    def test_provider_response_body_is_never_written_to_ci_logs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task = self.task_file(directory)
+            process = Mock()
+            process.returncode = 0
+            process.communicate.return_value = ("PRIVATE_TMS_SOURCE_SENTINEL", None)
+            with unittest.mock.patch.dict(os.environ, {"TMS_OPENCODE_TOKEN": "test-token"}):
+                with unittest.mock.patch("builtins.print") as logged:
+                    self.assertEqual(
+                        MODULE.run_rotation(task, popen=lambda *args, **kwargs: process, require_changes=False),
+                        0,
+                    )
+            emitted = "\\n".join(str(call.args) for call in logged.call_args_list)
+            self.assertNotIn("PRIVATE_TMS_SOURCE_SENTINEL", emitted)
+
     def test_redacts_open_code_console_keys_from_cli_output(self):
         output = MODULE._safe_cli_output("provider error oc_sk_1234567890abcdefghijklmnop")
         self.assertNotIn("oc_sk_1234567890", output)

@@ -6,8 +6,7 @@
 // - Bỏ mã rác: script, style, svg, nút bấm, ô nhập; bỏ phần đang ẩn.
 // File này chỉ được bơm khi người dùng nhờ đọc tab (không chạy trên mọi trang).
 (() => {
-  // Re-injection must replace the previous reader: an open Vexere tab can outlive
-  // an extension update, and an early return would leave stale code running forever.
+  // Re-injection replaces the previous page reader after an extension update.
 
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'IFRAME', 'CANVAS', 'VIDEO', 'AUDIO', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'OPTION']);
   const BLOCK = new Set(['DIV', 'P', 'LI', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER',
@@ -247,6 +246,12 @@
     const inp = dateInputs()[0];
     const shown = dateDisplay();
     return resolvePageDate(elementDateValues(inp), dateTextCandidates(shown), location.search, location.hash);
+  }
+
+  // Automatic reads must not interrupt the owner's manual Ctrl+A/C/V selection.
+  function hasActiveTextSelection() {
+    const selection = window.getSelection?.();
+    return !!selection && !selection.isCollapsed && String(selection).trim().length > 0;
   }
 
   function findExact(re) {
@@ -513,12 +518,24 @@
   }
 
   // Trả về null nếu trang đã sẵn sàng, hoặc {error, message} nếu phải dừng.
-  async function prepareVexere(ngayDich) {
+  async function prepareVexere(ngayDich, options = {}) {
     if (onLoginPage()) return problem('login', LOGIN_MSG);
 
     // Ngày cần đọc: ngày được yêu cầu (yyyy-mm-dd), mặc định là hôm nay
     const dich = /^\d{4}-\d{2}-\d{2}$/.test(String(ngayDich ?? '')) ? ngayDich : todayIso();
+    // Both automatic and user-triggered queue reads must yield while the owner is copying text.
+    if (hasActiveTextSelection()) return problem('manual_selection', 'Tạm dừng đọc lịch vì đang có vùng văn bản được chọn; giữ nguyên tab để Ctrl+A/C/V hoạt động.');
+    const passive = options?.passive === true;
+    if (passive) {
+      if (pageDate() !== dich) return problem('passive_not_ready', 'Tự động bỏ qua: tab Vexere đang xem ngày khác; không tự đổi ngày trên tab.');
+      const control = routeControl();
+      if (!allRoutesShown() && !(control && isAll(control))) {
+        return problem('passive_not_ready', 'Tự động bỏ qua: tab Vexere chưa ở chế độ Tất cả tuyến; không tự đổi bộ lọc trên tab.');
+      }
+      return null;
+    }
     if (pageDate() !== dich) {
+      if (hasActiveTextSelection()) return problem('manual_selection', 'Tạm dừng trước khi đổi ngày vì người dùng đang chọn văn bản.');
       if (!(await setToday(dich))) {
         // Không bấm được ô ngày: nhờ tiện ích mở lại trang với địa chỉ có ngày đích rồi đọc lại
         const urlMoi = urlVoiNgay(dich);
@@ -537,6 +554,7 @@
     if (allRoutesShown()) return null;   // đã là "Tất cả tuyến đường": không cần đổi bộ lọc
     const ctrl = routeControl();
     if (ctrl && !isAll(ctrl)) {
+      if (hasActiveTextSelection()) return problem('manual_selection', 'Tạm dừng trước khi đổi bộ lọc vì người dùng đang chọn văn bản.');
       const kq = await setAllRoutes(ctrl);
       if (kq === 'khong_co') {
         return problem('route_failed', 'Không tìm thấy mục "Tất cả tuyến" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.');
@@ -640,7 +658,7 @@
 
   // Đọc hết các trang/phần "xem thêm" của cùng một ngày. Nếu không chứng minh được
   // đã tới trang cuối, trả lỗi và tuyệt đối không đưa snapshot thiếu sang bước đồng bộ.
-  async function readAllPages() {
+  async function readAllPages(options = {}) {
     const deadlineAt = Date.now() + READ_PAGINATION_BUDGET_MS;
     const expectedDate = pageDate();
     const routeVerified = () => {
@@ -663,6 +681,12 @@
       if (Date.now() >= deadlineAt) return problem('incomplete', 'Đọc lịch VeXeRe vượt quá 75 giây; đã dừng an toàn, không đồng bộ snapshot chưa đầy đủ.');
       const state = paginationState();
       paginationDetected = paginationDetected || state.detected;
+      if (hasActiveTextSelection()) return problem('manual_selection', 'Tạm dừng đọc lịch vì người dùng đang chọn văn bản; không thay đổi trang Vexere.');
+      if (options?.passive === true) {
+        if (state.loadMore || state.next || (state.current !== null && state.total !== null && state.current < state.total)) {
+          return problem('passive_not_ready', 'Tự động bỏ qua lịch nhiều trang; không bấm Xem thêm hoặc chuyển trang trên tab đang mở.');
+        }
+      }
       if (pagesRead >= 50 && (state.loadMore || state.next || (state.current !== null && state.total !== null && state.current < state.total))) {
         return problem('incomplete', 'Lịch VeXeRe vượt quá giới hạn 50 trang; không đồng bộ snapshot chưa đầy đủ.');
       }
@@ -726,6 +750,9 @@
 
     const text = chunks.join('\n');
     if (text.length > 200000) return problem('incomplete', 'Tổng lịch VeXeRe vượt giới hạn đọc an toàn 200.000 ký tự; không đồng bộ bản đọc bị cắt.');
+    if (options?.passive === true && hasActiveTextSelection()) {
+      return problem('manual_selection', 'Tự động tạm dừng vì người dùng đang chọn văn bản; không đồng bộ snapshot.');
+    }
     const finalState = paginationState();
     if (finalState.current !== null && finalState.total !== null && finalState.current < finalState.total) {
       return problem('incomplete', 'Mới đọc đến trang ' + finalState.current + '/' + finalState.total + '; lịch VeXeRe chưa đầy đủ.');
@@ -737,11 +764,11 @@
     };
   }
 
-  window.__tmsTabRead = async (ngay) => {
+  window.__tmsTabRead = async (ngay, options = {}) => {
     if (onVexere()) {
-      const loi = await prepareVexere(ngay);
+      const loi = await prepareVexere(ngay, options);
       if (loi) return loi;
-      return readAllPages();
+      return readAllPages(options);
     }
     return readPage();
   };

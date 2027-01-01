@@ -546,6 +546,13 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 ### 20.5. Kiến trúc AI Self-Healing có kiểm soát – định hướng bắt buộc
 
+**Quy tắc quản lý PR tồn đọng (bắt buộc):** khi Chủ đầu tư hỏi còn PR nào đang làm dở, bị lỗi hoặc yêu cầu tiếp tục rà soát PR, phải quét toàn bộ PR đang mở trên GitHub; không lấy lỗi trên `main` làm phạm vi thay thế. Dùng `.github/workflows/tms-pr-backlog-audit.yml` để audit định kỳ hằng ngày hoặc chạy thủ công. Đối chiếu CI theo đúng branch + head SHA hiện tại; phân biệt PR Draft, PR target `main`, PR stacked target nhánh khác, PR từ fork, CI thiếu/lỗi/đang chạy, worker sửa đang chạy/thất bại và trạng thái mergeability. PR stacked phải được xử lý theo thứ tự phụ thuộc; không coi PR target nhánh khác là sẵn sàng merge thẳng vào `main`.
+
+Với PR cùng repository target `main`, nếu chưa có CI cho đúng SHA hoặc có CI lỗi chưa được worker tiếp nhận, audit được dispatch CI trên đúng nhánh để luồng `TMS AI Auto Repair CI` hiện có phân loại và sửa tiếp. Không tạo agent sửa code thứ hai. Không dispatch workflow đặc quyền cho PR thay đổi `.github/workflows/**`; không tự sửa PR từ fork; giữ giới hạn dispatch theo mỗi lượt audit. Khi worker đang chạy thì không tạo lượt trùng; khi worker đã thất bại thì báo BLOCKED kèm bằng chứng, không lặp vô hạn.
+
+Kết quả audit phải nêu rõ PR nào đã sửa và CI PASS đúng SHA, PR nào còn Draft, thiếu review/required check, conflict, stacked dependency hoặc blocker khác. Chỉ kết luận **đủ điều kiện merge vào main** khi PR không còn Draft, target đúng `main`, head SHA đã được CI xác thực, mergeability sạch và mọi required checks/review theo chính sách repo đều đạt. Không tự merge hoặc deploy Production. Không bao giờ sửa `main` để thay cho việc hoàn thiện một PR đang mở.
+
+
 **Mục tiêu:** phát triển TMS AI Self-Healing theo hướng nền tảng tự bảo trì phần mềm có kiểm soát, tham khảo các mô hình AIOps/SRE và AI code repair trên thế giới. Không được quảng bá hoặc kết luận TMS đã đạt mức tự vận hành hoàn chỉnh khi chưa có bằng chứng kiểm thử thực tế.
 
 **Các cấp năng lực cần triển khai theo thứ tự:**
@@ -664,6 +671,15 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 10. **Điều kiện hoàn tất:** main chứa bản sửa; Production tương ứng đang chạy đúng commit/artifact; deploy workflow thành công; smoke test phạm vi lỗi PASS; không còn lỗi hồi quy mới liên quan trong cửa sổ giám sát đã định. Nếu một điều kiện chưa đạt, trạng thái phải là DEPLOYED_UNVERIFIED hoặc BLOCKED, không được ghi PASS.
 
 **Chỉ số giám sát tối thiểu:** deploy status, HTTP/health, exception/error rate, failed RPC/Edge Function, database migration status, và kết quả smoke test nghiệp vụ liên quan. Với lỗi tài chính/vé/gửi hàng/phân quyền, bổ sung kiểm tra tính toàn vẹn dữ liệu và tenant isolation tương ứng.
+
+### 22.1. KÍCH HOẠT DEPLOY NGAY SAU MERGE – SLA 1 GIÂY
+
+1. **Sự kiện bắt đầu tính SLA:** thời điểm GitHub xác nhận PR đã MERGED vào `main` (hoặc commit được push trực tiếp vào `main` sau khi required checks PASS).
+2. **Trong vòng 1 giây:** phải kích hoạt pipeline Production tương ứng ngay lập tức. Với Cloudflare Pages/Workers có Git integration, push vào production branch phải tự động tạo deployment; workflow điều phối phải xác nhận deployment đã được tạo/đưa vào hàng đợi trong SLA này. Nếu nền tảng không tự kích hoạt hoặc không tạo deployment trong 1 giây, gọi cơ chế deploy/retry được hỗ trợ ngay, không chờ người dùng nhắc.
+3. **Không đồng nhất kích hoạt với hoàn tất:** SLA 1 giây áp dụng cho hành động trigger/ghi nhận deployment, không áp dụng thời gian build, upload, rollout hay smoke test. Tiếp tục theo dõi cho đến khi deployment thành công và smoke test PASS.
+4. **Không deploy sai commit/môi trường:** deployment phải trỏ đúng merge commit trên đúng production project/ứng dụng; không dùng preview, không deploy chéo TMS/Super Admin, không dùng artifact của commit khác.
+5. **Không bỏ qua cổng phát hành:** chỉ kích hoạt sau khi required checks PASS và các cổng bảo vệ dữ liệu/bảo mật bắt buộc đạt. Không bypass branch protection, không chạy migration phá hủy hoặc thay đổi secrets/quyền để đạt SLA.
+6. **Bằng chứng bắt buộc:** lưu merge timestamp/SHA, trigger timestamp, deployment ID, commit SHA, môi trường, build/deploy status và smoke-test result. Nếu không đạt SLA, ghi rõ độ trễ và nguyên nhân; không được ghi nhận đạt SLA nếu thiếu timestamp/bằng chứng.
 
 ## 23. CHẾ ĐỘ THỰC THI LIÊN TỤC – ƯU TIÊN SỬA CODE
 

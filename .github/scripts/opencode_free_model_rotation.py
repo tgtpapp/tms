@@ -109,7 +109,16 @@ def _write_summary(
     if require_changes:
         outcome = f"Model tạo thay đổi mới: {winner}" if winner else "Không có model được xác minh tạo patch mới"
     else:
-        outcome = f"Model hoàn thành smoke test chỉ đọc: {winner}" if winner else "Không có model hoàn thành smoke test chỉ đọc"
+        completed_models = [
+            str(attempt["model"]) for attempt in attempts
+            if attempt["result"] == "Smoke test chỉ đọc thành công"
+        ]
+        if winner:
+            outcome = f"Model hoàn thành smoke test chỉ đọc: {winner}"
+        elif completed_models:
+            outcome = f"Model hoàn thành smoke test chỉ đọc: {', '.join(completed_models)}"
+        else:
+            outcome = "Không có model hoàn thành smoke test chỉ đọc"
     lines = [
         "## OpenCode Free Model Rotation", "",
         f"**Kết quả:** {outcome}", "",
@@ -175,7 +184,10 @@ def _workspace_fingerprint() -> str:
 def run_rotation(task_file: Path, agent: str = "build",
                  model_timeout_seconds: int = DEFAULT_MODEL_TIMEOUT_SECONDS,
                  popen: Callable = subprocess.Popen,
-                 require_changes: bool = True) -> int:
+                 require_changes: bool = True,
+                 verify_all_models: bool = False) -> int:
+    if verify_all_models and require_changes:
+        raise ValueError("--verify-all-models chỉ được dùng với tác vụ chỉ đọc (--allow-no-changes).")
     if not (os.environ.get("OPENCODE_API_KEY", "").strip() or os.environ.get("TMS_OPENCODE_TOKEN", "").strip()):
         raise RuntimeError("Thiếu OPENCODE_API_KEY hoặc TMS_OPENCODE_TOKEN; không chuyển sang provider trả phí.")
     if not task_file.is_file():
@@ -209,8 +221,8 @@ def run_rotation(task_file: Path, agent: str = "build",
             )
             output, _ = process.communicate(timeout=model_timeout_seconds)
             output = output or ""
-            if output:
-                print(_safe_cli_output(output), end="\n", flush=True)
+            # Provider output may contain proprietary source, prompts, or personal data.
+            # Use it only in-memory for classification; never emit response bodies to CI logs.
             return_code = process.returncode
             elapsed = time.monotonic() - started
             if _is_non_retryable_provider_error(output):
@@ -238,12 +250,14 @@ def run_rotation(task_file: Path, agent: str = "build",
                     or (after != before and workspace_has_changes())
                 )
                 if created_new_patch:
-                    attempt["result"] = "Tạo thay đổi mới"
+                    attempt["result"] = "Tạo thay đổi mới" if require_changes else "Smoke test chỉ đọc thành công"
                     if require_changes:
                         message = f"{model} tạo thay đổi mới sau {elapsed:.1f}s."
                     else:
                         message = f"{model} hoàn thành smoke test chỉ đọc sau {elapsed:.1f}s."
                     print(f"[OpenCode rotation] {message}", flush=True)
+                    if verify_all_models:
+                        continue
                     _write_summary(attempts, model, require_changes)
                     return 0
                 attempt["result"] = "Không tạo thay đổi mới"
@@ -290,6 +304,19 @@ def run_rotation(task_file: Path, agent: str = "build",
                 flush=True,
             )
 
+    if verify_all_models:
+        verified_models = [
+            str(attempt["model"]) for attempt in attempts
+            if attempt["result"] == "Smoke test chỉ đọc thành công"
+        ]
+        if len(verified_models) == len(FREE_MODEL_PRIORITY):
+            _write_summary(attempts, ", ".join(verified_models), require_changes=False)
+            print(
+                f"[OpenCode rotation] Đã xác minh runtime chỉ đọc thành công "
+                f"toàn bộ {len(verified_models)} model miễn phí được duyệt.",
+                flush=True,
+            )
+            return 0
     _write_summary(attempts, None, require_changes)
     if no_route_failures == len(attempts) and no_route_failures > 0:
         raise RuntimeError(
@@ -309,6 +336,16 @@ def run_rotation(task_file: Path, agent: str = "build",
             "Danh mục miễn phí hiện không có model khả dụng để chạy; "
             "không chuyển sang provider hoặc model trả phí."
         )
+    if verify_all_models:
+        failed_models = [
+            str(attempt["model"]) for attempt in attempts
+            if attempt["result"] != "Smoke test chỉ đọc thành công"
+        ]
+        raise RuntimeError(
+            "Smoke test runtime chỉ đọc chưa đạt trên: "
+            + ", ".join(failed_models)
+            + ". Không chuyển sang provider hoặc model trả phí."
+        )
     raise RuntimeError(
         f"Cả {len(FREE_MODEL_PRIORITY)} model OpenCode miễn phí đều không tạo được "
         "patch mới có thể xác minh. Patch dở vẫn được giữ trong workspace để điều tra; "
@@ -327,10 +364,15 @@ def main() -> int:
         "--allow-no-changes", action="store_true",
         help="Allow read-only smoke tasks to succeed without a workspace change.",
     )
+    parser.add_argument(
+        "--verify-all-models", action="store_true",
+        help="Run every privacy-approved free model once; only valid for read-only smoke tasks.",
+    )
     args = parser.parse_args()
     return run_rotation(
         args.task_file, args.agent, args.model_timeout,
         require_changes=not args.allow_no_changes,
+        verify_all_models=args.verify_all_models,
     )
 
 

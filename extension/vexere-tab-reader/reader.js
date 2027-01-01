@@ -60,6 +60,22 @@ async function ensureLoaded(tab) {
 }
 
 /** Chờ tab tải xong (tối đa 25 giây) sau khi mở địa chỉ mới */
+async function pageHasTextSelection(tabId) {
+  try {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        const selection = window.getSelection?.();
+        return !!selection && !selection.isCollapsed && String(selection).trim().length > 0;
+      },
+    });
+    return result?.result === true;
+  } catch {
+    // Không xác minh được trạng thái chọn chữ thì fail-closed: không điều hướng tab.
+    return true;
+  }
+}
+
 async function waitComplete(tabId) {
   const end = Date.now() + 25_000;
   await new Promise((r) => setTimeout(r, 800));   // chờ tab kịp chuyển sang trạng thái loading
@@ -72,27 +88,34 @@ async function waitComplete(tabId) {
 }
 
 /** Bơm content.js vào tab rồi lấy chữ đã bóc tách. ngay (yyyy-mm-dd, tuỳ chọn): ngày Vexere cần hiển thị, mặc định hôm nay. */
-export async function readTab(tab, ngay) {
+export async function readTab(tab, ngay, options = {}) {
   if (INTERNAL.test(tab.url ?? '')) throw fail('internal_page', INTERNAL_MSG);
-  const t = await ensureLoaded(tab);
+  const passive = options?.passive === true;
+  if (passive && (tab.discarded || tab.status === 'unloaded')) {
+    throw fail('passive_unavailable', 'Tự động bỏ qua tab Vexere đang bị trình duyệt tạm ngừng; không tải lại hoặc làm gián đoạn tab.');
+  }
+  const t = passive ? tab : await ensureLoaded(tab);
   try {
     await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['date-utils.js', 'content.js'] });
     const [r] = await chrome.scripting.executeScript({
       target: { tabId: t.id },
-      args: [ngay ?? null],
-      func: (n) => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead(n) : null),
+      args: [ngay ?? null, { passive }],
+      func: (n, options) => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead(n, options) : null),
     });
     let res = r?.result;
     // Trang không có ô ngày bấm được: mở lại chính tab đó bằng địa chỉ có ngày đích rồi đọc lại một lần.
     // Nhờ vậy việc lấy lịch không phụ thuộc vào giao diện ô chọn ngày của Vexere.
-    if (res?.error === 'date_url' && res.message) {
+    if (!passive && res?.error === 'date_url' && res.message) {
+      if (await pageHasTextSelection(t.id)) {
+        throw fail('manual_selection', 'Không tự điều hướng tab Vexere vì đang có vùng văn bản được chọn hoặc không xác minh được trạng thái chọn chữ.');
+      }
       await chrome.tabs.update(t.id, { url: res.message });
       await waitComplete(t.id);
       await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['date-utils.js', 'content.js'] });
       const [r2] = await chrome.scripting.executeScript({
         target: { tabId: t.id },
-        args: [ngay ?? null],
-        func: (n) => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead(n) : null),
+        args: [ngay ?? null, { passive: false }],
+        func: (n, options) => (typeof window.__tmsTabRead === 'function' ? window.__tmsTabRead(n, options) : null),
       });
       res = r2?.result;
     }

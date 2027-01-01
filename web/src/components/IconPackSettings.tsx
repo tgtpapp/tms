@@ -71,13 +71,6 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
         <small style={{display:'block',textAlign:'center',marginTop:10}}>{current === p.id ? 'ĐANG ÁP DỤNG' : selected === p.id ? 'ĐANG CHỌN · CHỜ XÁC NHẬN' : 'XEM TRƯỚC · CHƯA ÁP DỤNG'} · 5 icon chính · 5 icon thu nhỏ</small>
       </button>)}
     </div>
-    <section className="ip-full-gallery" aria-label="Toàn bộ biểu tượng trong bộ đang chọn" style={{marginTop:22,padding:16,borderRadius:18,background:'var(--surface, #fff)',border:'1px solid var(--border, #e2e8f0)'}}>
-      <h3 style={{margin:'0 0 6px'}}>Kiểm tra toàn bộ artwork · {ICON_ARTWORK_GALLERY.length} biểu tượng</h3>
-      <p className="small muted" style={{margin:'0 0 14px'}}>Lưới này dùng đúng artwork PNG độc lập đang được ứng dụng gọi, theo bộ đang chọn. Kiểm tra 5 icon chính trước khi xác nhận.</p>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(76px,1fr))',gap:8}}>
-        {ICON_ARTWORK_GALLERY.map(name=><div key={name} title={name} style={{minWidth:0,minHeight:70,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:5,borderRadius:12,background:PACK[selected]?.bg??'#f8fafc',padding:7}}><PreviewIcon pack={selected} name={name} size={28}/><span style={{fontSize:10,lineHeight:1.2,textAlign:'center',overflowWrap:'anywhere',color:selected==='ai-holographic'||selected==='ai-iridescent-titanium'||selected==='ai-sculpted-ceramic'?'#fff':'#334155'}}>{name}</span></div>)}
-      </div>
-    </section>
     <div className="actions" style={{justifyContent:'center', marginTop:8}}><button type="button" className="btn primary" onClick={() => void confirm()} disabled={saving || selected === current}>✓ Xác nhận chọn bộ {String(ICON_PACKS.findIndex((p) => p.id === selected) + 1).padStart(2,'0')}</button><button type="button" className="btn" onClick={() => setSelected(current)} disabled={saving}>Hủy chọn</button></div><p className="small muted">Chạm một thẻ để chọn, sau đó nhấn Xác nhận. Lựa chọn được lưu trong tài khoản và đồng bộ khi đăng nhập trên thiết bị khác.</p>{error && <p className="error-text" role="alert">{error}</p>}{saving && <p className="small muted" role="status">Đang đồng bộ lựa chọn với tài khoản…</p>}
   </section>;
 }

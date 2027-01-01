@@ -90,7 +90,7 @@ class AuditTests(unittest.TestCase):
         self.assertIn("jq 'add // []' > \"$RUNNER_TEMP/open-prs.json\"", workflow)
         self.assertNotIn('actions/workflows/tms-ai-auto-repair.yml/runs" \\', workflow)
         self.assertIn("dispatch_count=0", workflow)
-        self.assertIn("if (( dispatch_count >= 50 )); then", workflow)
+        self.assertIn("if (( dispatch_count >= 100 )); then", workflow)
         self.assertLess(workflow.index('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"'), workflow.index("dispatch_count=$((dispatch_count + 1))"))
         self.assertIn('all-workflow-runs.json', workflow)
         self.assertIn('Proactively inspect every eligible open PR', workflow)

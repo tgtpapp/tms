@@ -18,6 +18,7 @@ import {
   type ProviderSecretStatus,
   type TenantRow,
 } from '../lib/superAdmin';
+import { listTenantAiAllocations } from '../lib/superAdminAi';
 import { formatPlatformError, platformDateTimeInput, platformDateTimeToIso, platformScopeLabel, platformStatusLabel } from '../lib/platformLocale';
 import { Modal } from '../components/Modal';
 
@@ -39,7 +40,10 @@ export function SuperAdminTenants() {
   const [planTarget, setPlanTarget] = useState<TenantRow | null>(null);
   const [planForm, setPlanForm] = useState({ plan: 'basic' as 'trial' | 'basic' | 'premium', trialDays: '14', expiresAt: '', reason: '' });
   const [aiTarget, setAiTarget] = useState<TenantRow | null>(null);
-  const [aiForm, setAiForm] = useState({ apiKey: '', model: 'gemini-3.5-flash-lite' });
+  const [aiForm, setAiForm] = useState({ apiKey: '', model: '' });
+  const [aiModels, setAiModels] = useState<string[]>([]);
+  const [aiModelsLoading, setAiModelsLoading] = useState(false);
+  const [aiAllocated, setAiAllocated] = useState(false);
   const [disconnectTarget, setDisconnectTarget] = useState<TenantRow | null>(null);
   const [openCreate, setOpenCreate] = useState(false);
   const [ownerOpen, setOwnerOpen] = useState<string | null>(null);
@@ -124,9 +128,39 @@ export function SuperAdminTenants() {
     } catch (e) { toast('error', formatPlatformError(e)); } finally { setBusy(false); }
   }
 
+  async function openAiEditor(t: TenantRow) {
+    setAiTarget(t);
+    setAiForm({ apiKey: '', model: t.gemini_model || '' });
+    setAiModels([]);
+    setAiAllocated(false);
+    setAiModelsLoading(true);
+    try {
+      const rows = await listTenantAiAllocations();
+      const row = rows.find((item) => item.tenant_id === t.id);
+      const allowed = row?.allowed_models ?? [];
+      setAiModels(allowed);
+      setAiAllocated(Boolean(row?.policy_enabled) && allowed.length > 0);
+      setAiForm((current) => ({ ...current, model: allowed.includes(current.model) ? current.model : (allowed[0] ?? '') }));
+    } catch (e) {
+      toast('error', formatPlatformError(e));
+    } finally {
+      setAiModelsLoading(false);
+    }
+  }
+
+  function closeAiEditor() {
+    setAiTarget(null);
+    setAiForm({ apiKey: '', model: '' });
+    setAiModels([]);
+    setAiAllocated(false);
+  }
+
   async function saveGemini(e: FormEvent) {
     e.preventDefault();
     if (!aiTarget) return;
+    if (!aiForm.model.trim() || !aiModels.includes(aiForm.model)) {
+      return toast('error', 'Chọn mô hình trong danh sách đã cấp cho nhà xe trước khi lưu khóa Gemini');
+    }
     const apiKey = aiForm.apiKey.trim();
     if (!apiKey) return toast('error', 'Nhập khóa API Gemini mới');
     if (!/^(?:AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z_-]{16,})$/.test(apiKey)) return toast('error', 'Gemini API Key không đúng định dạng (bắt đầu bằng AIza… hoặc AQ.…)');
@@ -134,8 +168,7 @@ export function SuperAdminTenants() {
     try {
       const result = await configureTenantGemini({ tenantId: aiTarget.id, apiKey, model: aiForm.model.trim() });
       toast('ok', 'Đã lưu cấu hình Gemini cho ' + aiTarget.name + ' · Mô hình: ' + result.model);
-      setAiTarget(null);
-      setAiForm({ apiKey: '', model: 'gemini-3.5-flash-lite' });
+      closeAiEditor();
       await load();
     } catch (e) { toast('error', formatPlatformError(e)); } finally { setBusy(false); }
   }
@@ -278,7 +311,7 @@ export function SuperAdminTenants() {
               </div>
               <div className="actions" style={{ gap: 6 }}>
                 <button className="btn small" onClick={() => openPlanEditor(t)}>Gói dịch vụ</button>
-                <button className="btn small" onClick={() => { setAiTarget(t); setAiForm({ apiKey: '', model: t.gemini_model || 'gemini-3.5-flash-lite' }); }}>Cấu hình Gemini</button>
+                <button className="btn small" onClick={() => void openAiEditor(t)}>Cấu hình Gemini</button>
                 {t.gemini_connected && <button className="btn small danger" onClick={() => setDisconnectTarget(t)}>Ngắt Gemini</button>}
                 <button
                   className="btn small"
@@ -389,12 +422,22 @@ export function SuperAdminTenants() {
         </Modal>
       )}
       {aiTarget && (
-        <Modal title={'Cấu hình Gemini · ' + aiTarget.name} onClose={() => { setAiTarget(null); setAiForm({ apiKey: '', model: 'gemini-3.5-flash-lite' }); }}>
+        <Modal title={'Cấu hình Gemini · ' + aiTarget.name} onClose={closeAiEditor}>
           <form className="form" onSubmit={saveGemini}>
             <p className="muted small">{aiTarget.gemini_connected ? `Đã lưu khóa API cho mô hình ${aiTarget.gemini_model || 'chưa rõ'} (chưa xác minh khóa còn hiệu lực). Nhập khóa API mới để thay thế.` : 'Nhà xe chưa cấu hình khóa API Gemini.'} Khóa API được lưu trực tiếp vào kho bí mật Supabase; không đọc lại hoặc hiển thị khóa đã lưu.</p>
             <label>Khóa API Gemini<input type="password" autoComplete="new-password" value={aiForm.apiKey} onChange={(e) => setAiForm(v => ({ ...v, apiKey: e.target.value }))} placeholder="AIza… hoặc AQ.…" required /></label>
-            <label>Mô hình Gemini<input value={aiForm.model} onChange={(e) => setAiForm(v => ({ ...v, model: e.target.value }))} placeholder="gemini-3.5-flash-lite" required /></label>
-            <button className="btn primary" disabled={busy}>{busy ? 'Đang lưu an toàn…' : 'Lưu cấu hình Gemini'}</button>
+            {aiModelsLoading
+              ? <p className="muted small" role="status">Đang đọc danh sách mô hình đã cấp…</p>
+              : aiAllocated
+                ? <label>Mô hình đang dùng (chỉ mô hình đã cấp cho nhà xe)
+                    <select value={aiForm.model} onChange={(e) => setAiForm(v => ({ ...v, model: e.target.value }))} required>
+                      {aiModels.map((model) => <option key={model} value={model}>{model}</option>)}
+                    </select>
+                  </label>
+                : <div className="notice notice-warn" role="note">
+                    Nhà xe chưa được cấp mô hình AI. Vào mục Nhà cung cấp &amp; mô hình AI → Cấp phát cho nhà xe để chọn model và hạn mức trước.
+                  </div>}
+            <button className="btn primary" disabled={busy || aiModelsLoading || !aiAllocated}>{busy ? 'Đang lưu an toàn…' : 'Lưu cấu hình Gemini'}</button>
           </form>
         </Modal>
       )}

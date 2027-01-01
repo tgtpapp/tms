@@ -226,7 +226,7 @@ tabs = [{ id: 5, url: 'https://vexere.com/dieu-hanh', title: 'Vexere - Điều h
 
 // Automatic sync must call the strictly passive reader mode; never mutate date/filter/pagination.
 const queueSource = await readFile(new URL('../queue.js', import.meta.url), 'utf8');
-assert.match(queueSource, /readTab\\(tab, ngay, \\{ passive: true \\}\\)/);
+assert.ok(queueSource.includes('readTab(tab, ngay, { passive: true })'));
 
 // Auto watcher không có phiên: chỉ ghi log trạng thái auto riêng, không đụng log/hàng đợi Ctrl.
 delete store.session;

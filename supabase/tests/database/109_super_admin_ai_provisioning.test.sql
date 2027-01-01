@@ -365,8 +365,16 @@ update public.tenant_gemini_model_policies
 select throws_ok($q$ select * from public.svc_tenant_ai_quota_reserve(
   (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-paid-text-test', 1, 300) $q$,
   '42501', null, 'Quota reserve rejects a paid model when allow_paid_models is false, even if stale allowlist contains it');
+-- A stale legacy allowlist must not bypass the separate unverified-pricing switch either.
 update public.tenant_gemini_model_policies
-   set allowed_models = array_remove(allowed_models, 'gemini-paid-text-test')
+   set allowed_models = array_append(allowed_models, 'gemini-2.5-flash-image')
+ where tenant_id = (select v from t.ids where k = 'A');
+select throws_ok($q$ select * from public.svc_tenant_ai_quota_reserve(
+  (select v from t.ids where k = 'A'), 'image', 'gemini', 'gemini-2.5-flash-image', 1, 300) $q$,
+  '42501', null, 'Quota reserve rejects an unverified model when allow_unverified_models is false, even if stale allowlist contains it');
+update public.tenant_gemini_model_policies
+   set allowed_models = array_remove(
+     array_remove(allowed_models, 'gemini-paid-text-test'), 'gemini-2.5-flash-image')
  where tenant_id = (select v from t.ids where k = 'A');
 insert into t.ids(k,v)
 select 'quota-reservation', reservation_id

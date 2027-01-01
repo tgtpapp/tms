@@ -6,7 +6,8 @@
 // - Bỏ mã rác: script, style, svg, nút bấm, ô nhập; bỏ phần đang ẩn.
 // File này chỉ được bơm khi người dùng nhờ đọc tab (không chạy trên mọi trang).
 (() => {
-  if (window.__tmsTabRead) return;
+  // Re-injection replaces the previous reader so already-open Vexere tabs can use updated extension code.
+  // Do not return early when an older reader is present.
 
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'IFRAME', 'CANVAS', 'VIDEO', 'AUDIO', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'OPTION']);
   const BLOCK = new Set(['DIV', 'P', 'LI', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER',

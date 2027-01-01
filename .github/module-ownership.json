@@ -328,7 +328,8 @@
       "app": "super-admin",
       "paths": [
         "web/src/screens/AdminLogin.tsx",
-        "web/src/screens/SuperAdminAccounts.tsx"
+        "web/src/screens/SuperAdminAccounts.tsx",
+        "supabase/tests/e2e/admin_users.e2e.ts"
       ]
     },
     {
@@ -363,7 +364,10 @@
         "web/src/lib/selfHealingScan.ts",
         "web/tests/unit/selfHealingScan.test.ts",
         "supabase/tests/unit/platform_self_heal_module_task.test.ts",
-        "supabase/tests/unit/platform_self_heal_ai_scanner.test.ts"
+        "supabase/tests/unit/platform_self_heal_ai_scanner.test.ts",
+        "supabase/tests/database/103_sa05_transient_run_cleanup.test.sql",
+        "web/src/lib/selfHealRepairHistory.ts",
+        "web/tests/unit/selfHealRepairHistory.test.ts"
       ]
     },
     {
@@ -400,7 +404,8 @@
         "supabase/functions/admin-users/**",
         "supabase/tests/database/96_super_admin_tenant_platform.test.sql",
         "supabase/tests/database/108_super_admin_on_off_subscription_key_isolation.test.sql",
-        "supabase/tests/database/109_platform_login_lockout.test.sql"
+        "supabase/tests/database/109_platform_login_lockout.test.sql",
+        "supabase/tests/e2e/admin_users.e2e.ts"
       ]
     },
     {

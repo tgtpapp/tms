@@ -1823,6 +1823,8 @@ async function handleRequest(req: Request) {
         }),
       ]);
       const workers = ordered.map(run => {
+        const isActive = run.status === "queued" || run.status === "in_progress";
+        const wasScheduledForDetails = jobsByRun.has(run.id);
         const jobResult = jobsByRun.get(run.id);
         const jobs = jobResult?.jobs ?? [];
         const currentJob = jobs.find(job => job.status === "in_progress")
@@ -1845,11 +1847,20 @@ async function handleRequest(req: Request) {
           status: run.status ?? "unknown", conclusion: run.conclusion ?? null,
           url: run.html_url, createdAt: run.created_at, updatedAt: run.updated_at,
           runNumber: run.run_number, jobName: currentJob?.name,
-          stage: currentStep?.name ?? (run.status === "queued" ? "Đang chờ GitHub Actions runner" : run.status === "completed" ? "Workflow đã kết thúc" : jobResult ? currentJob?.name ?? "Runner đang khởi tạo" : "Chưa tải được bước hiện tại"),
+          stage: currentStep?.name
+            ?? (run.status === "queued" ? "Đang chờ GitHub Actions runner"
+              : run.status === "completed" ? "Workflow đã kết thúc"
+              : jobResult?.error ? "Không tải được chi tiết job"
+              : jobResult ? currentJob?.name ?? "Runner đang khởi tạo"
+              : isActive ? "Đang chờ lượt đồng bộ chi tiết worker"
+              : "Chưa có bước chạy"),
+          detailsState: jobResult?.error ? "error"
+            : wasScheduledForDetails ? (jobs.length ? "loaded" : "pending")
+            : isActive ? "deferred" : "not_required",
           stageStatus: currentStep?.status ?? currentJob?.status ?? run.status ?? "unknown",
           stageConclusion: currentStep?.conclusion ?? currentJob?.conclusion ?? null,
           stageStartedAt: currentStep?.started_at, stageCompletedAt: currentStep?.completed_at,
-          activityError: jobResult?.error ?? ((run.status === "queued" || run.status === "in_progress") && !jobResult ? "Chi tiết job chưa được tải trong lượt đồng bộ này." : undefined),
+          activityError: jobResult?.error,
         };
       });
       return json(200, { source: "github_actions", workflow: "tms-ai-auto-repair.yml", fetched_at: new Date().toISOString(), workers });

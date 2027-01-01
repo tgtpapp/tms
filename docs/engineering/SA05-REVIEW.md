@@ -996,3 +996,18 @@ Deploy v38 vẫn bị chặn bởi lỗi wide-E2E thuộc phạm vi phiên song 
 
 ### 42.7 Kiểm chứng
 Python discover **59/59 OK** (thêm 4 test `.github/tests/test_workflow_hardening.py` khóa ba defect trên); `classify-module-scope.test.mjs` exit 0; `ci-deploy-contract.test.mjs` exit 0 với 21 subtest (đã cô lập: subtest 21 từng đỏ đúng do needle push cũ trước khi cập nhật — không phải lỗi có từ trước trên main). Validate YAML và toàn bộ pipeline do CI của PR đảm nhiệm; thay đổi chỉ ở workflows/tests/docs nên Edge và migrations không bị ảnh hưởng.
+
+
+---
+
+## §43 — Nhật ký vận hành tạm thời, chỉ lưu lịch sử sửa hoàn tất (2027-01-01)
+
+- Super Admin chỉ hiển thị các run `queued/dispatching/running` trong bảng tiến trình; run terminal không được coi là lịch sử nghiệp vụ.
+- Run terminal được giữ khoảng 1–2 phút (mốc tuổi tối thiểu một phút, cron mỗi phút) để worker hoàn tất bước bàn giao, sau đó cron cleanup xóa khỏi `platform_self_heal_runs`.
+- Mọi worker sửa code có kết luận CI `success` được chuyển thành bản ghi gọn, kể cả khi một worker khác trong cùng run thất bại trong `platform_self_heal_repair_history`; lượt quét chỉ đọc, run thất bại và run bị hủy không được lưu vào lịch sử sửa.
+- `platform_self_heal_run_now` không tạo thêm dòng audit cho mỗi lượt chạy; thay đổi cấu hình và Emergency Stop vẫn được audit.
+- Cleanup dùng `FOR UPDATE SKIP LOCKED`, giới hạn batch, chỉ xóa trạng thái terminal; run active/checkpoint/resume không bị đụng. Bảng lịch sử chỉ Super Admin đọc được qua RPC kiểm quyền.
+
+
+- Dọn thêm audit rác lịch sử do mỗi lần bấm chạy trước đây tạo `audit_logs(action='request', entity='platform_self_heal_run')`; chỉ xóa đúng loại event vận hành này. Audit thay đổi cấu hình và Emergency Stop vẫn giữ nguyên.
+- Bổ sung pgTAP `103_sa05_transient_run_cleanup.test.sql`: xác minh run terminal được xóa, worker CI thành công/OpenCode Draft PR được giữ, worker lỗi không được ghi lịch sử, active run và checkpoint resume được bảo toàn, quyền đọc lịch sử chỉ dành cho Super Admin.

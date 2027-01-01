@@ -128,10 +128,18 @@ jobs:
                   echo "- PR #$active_number: đã dispatch CI cho đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
                   ;;
                 CI_PASS_MERGEABILITY_PENDING|DRAFT_CI_PASS)
-                  gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/tms-ai-auto-repair.yml?ref=main" --jq '.content' | base64 --decode > "$RUNNER_TEMP/worker-main.yml"
-                  grep -Eq '^[[:space:]]*workflow_dispatch:' "$RUNNER_TEMP/worker-main.yml"
-                  gh workflow run tms-ai-auto-repair.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr_number="$active_number" -f head_sha="$expected_sha"
-                  echo "- PR #$active_number: đã dispatch worker rà soát/sửa trên đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+                  worker_title="TMS Proactive PR Review · PR #$active_number · $expected_sha"
+                  worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/all-workflow-runs.json")"
+                  if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" ]]; then
+                    echo "- PR #$active_number: worker đang chạy trên đúng SHA; không dispatch trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+                  elif [[ "$worker_state" == "completed" ]]; then
+                    echo "- PR #$active_number: worker đã hoàn tất trên SHA này; giữ khóa chờ CI/review/mergeability, không lặp lại agent." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+                  else
+                    gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/tms-ai-auto-repair.yml?ref=main" --jq '.content' | base64 --decode > "$RUNNER_TEMP/worker-main.yml"
+                    grep -Eq '^[[:space:]]*workflow_dispatch:' "$RUNNER_TEMP/worker-main.yml"
+                    gh workflow run tms-ai-auto-repair.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr_number="$active_number" -f head_sha="$expected_sha"
+                    echo "- PR #$active_number: đã dispatch worker rà soát/sửa trên đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+                  fi
                   ;;
                 *)
                   echo "- PR #$active_number: đang chờ điều kiện bên ngoài/duyệt thủ công hoặc xử lý blocker; khóa vẫn được giữ." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
@@ -190,10 +198,18 @@ jobs:
               echo "- PR #$active_number: đã dispatch CI cho đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
               ;;
             CI_PASS_MERGEABILITY_PENDING|DRAFT_CI_PASS)
-              gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/tms-ai-auto-repair.yml?ref=main" --jq '.content' | base64 --decode > "$RUNNER_TEMP/worker-main.yml"
-              grep -Eq '^[[:space:]]*workflow_dispatch:' "$RUNNER_TEMP/worker-main.yml"
-              gh workflow run tms-ai-auto-repair.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr_number="$active_number" -f head_sha="$expected_sha"
-              echo "- PR #$active_number: đã dispatch worker rà soát/sửa trên đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              worker_title="TMS Proactive PR Review · PR #$active_number · $expected_sha"
+              worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/all-workflow-runs.json")"
+              if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" ]]; then
+                echo "- PR #$active_number: worker đang chạy trên đúng SHA; không dispatch trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              elif [[ "$worker_state" == "completed" ]]; then
+                echo "- PR #$active_number: worker đã hoàn tất trên SHA này; giữ khóa chờ CI/review/mergeability, không lặp lại agent." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              else
+                gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/tms-ai-auto-repair.yml?ref=main" --jq '.content' | base64 --decode > "$RUNNER_TEMP/worker-main.yml"
+                grep -Eq '^[[:space:]]*workflow_dispatch:' "$RUNNER_TEMP/worker-main.yml"
+                gh workflow run tms-ai-auto-repair.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr_number="$active_number" -f head_sha="$expected_sha"
+                echo "- PR #$active_number: đã dispatch worker rà soát/sửa trên đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              fi
               ;;
             REPAIR_IN_PROGRESS|CI_IN_PROGRESS)
               echo "- PR #$active_number: đã có CI/worker đang chạy; giữ khóa và chờ kết quả." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"

@@ -11,7 +11,7 @@ AUTO_REPAIR_WORKFLOW_PATH = ".github/workflows/tms-ai-auto-repair.yml"
 def parse_time(value: str | None) -> str:
     return value or ""
 
-def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str) -> dict[str, Any]:
+def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str, merge_evidence: dict[str, Any] | None = None) -> dict[str, Any]:
     rows, dispatch = [], []
     for pr in sorted(prs, key=lambda x: int(x.get("number", 0))):
         head, base = pr.get("head") or {}, pr.get("base") or {}
@@ -59,10 +59,19 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
         elif ci.get("status") in {"queued", "in_progress", "waiting", "pending"}:
             status, detail = "CI_IN_PROGRESS", "CI của đúng SHA đang chạy."
         elif ci.get("conclusion") == "success":
+            evidence = (merge_evidence or {}).get(str(pr.get("number")), {})
+            review_decision = evidence.get("reviewDecision")
+            checks_state = (evidence.get("statusCheckRollup") or {}).get("state")
             if is_draft:
                 status, detail = "DRAFT_CI_PASS", "CI PASS đúng SHA; PR còn Draft."
+            elif review_decision == "CHANGES_REQUESTED":
+                status, detail = "BLOCKED_REVIEW_CHANGES_REQUESTED", "CI PASS nhưng reviewDecision=CHANGES_REQUESTED; phải xử lý review trước khi merge."
+            elif review_decision != "APPROVED":
+                status, detail = "BLOCKED_REVIEW_REQUIRED", "CI PASS nhưng chưa có bằng chứng GraphQL reviewDecision=APPROVED."
+            elif checks_state != "SUCCESS":
+                status, detail = "BLOCKED_REQUIRED_CHECKS_UNVERIFIED", f"CI PASS nhưng statusCheckRollup={checks_state or 'UNKNOWN'}; chưa đủ bằng chứng required checks."
             elif mergeable is True and merge_state == "clean":
-                status, detail = "READY_TO_MERGE", "CI PASS đúng SHA và GitHub xác nhận mergeable_state=clean; đủ điều kiện kỹ thuật để merge."
+                status, detail = "READY_TO_MERGE", "CI PASS đúng SHA; reviewDecision=APPROVED; statusCheckRollup=SUCCESS; GitHub mergeable_state=clean."
             elif merge_state == "blocked":
                 status, detail = "BLOCKED_REQUIRED_CHECKS_OR_REVIEW", "CI PASS nhưng GitHub báo còn required check/review hoặc branch protection chưa đạt."
             elif mergeable is False or merge_state == "dirty":
@@ -104,8 +113,10 @@ def main() -> None:
     p.add_argument("--prs", required=True); p.add_argument("--runs", required=True)
     p.add_argument("--repository", required=True); p.add_argument("--output", required=True)
     p.add_argument("--dispatch-output", required=True); p.add_argument("--summary", required=True)
+    p.add_argument("--merge-evidence", default=None)
     a = p.parse_args()
-    result = audit(json.loads(Path(a.prs).read_text()), json.loads(Path(a.runs).read_text()), a.repository)
+    evidence = json.loads(Path(a.merge_evidence).read_text()) if a.merge_evidence else {}
+    result = audit(json.loads(Path(a.prs).read_text()), json.loads(Path(a.runs).read_text()), a.repository, evidence)
     Path(a.output).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     Path(a.dispatch_output).write_text(json.dumps(result["dispatch"], ensure_ascii=False, indent=2) + "\n")
     lines = ["## TMS — PR backlog audit", "", f"- Tổng PR đang mở được quét: **{result['open_pr_count']}**",

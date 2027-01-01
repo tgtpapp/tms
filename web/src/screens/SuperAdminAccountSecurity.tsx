@@ -73,6 +73,7 @@ export function SuperAdminAccountSecurity() {
       // Update only the identity in the original authenticated session after re-verification.
       const { data: updated, error: updateError } = await supabase.auth.updateUser({
         password: newPassword,
+        current_password: currentPassword,
       });
       if (updateError || updated.user?.id !== session.user.id) {
         setError('Supabase Auth chưa xác nhận cập nhật mật khẩu. Vui lòng thử lại.');

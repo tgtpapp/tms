@@ -69,14 +69,32 @@ Mục tiêu là dùng **ít token ChatGPT nhất có thể**, ít lượt tạo 
 
 **Nguyên tắc hạn mức:** ưu tiên một lần tạo đạt chuẩn cho mỗi glyph; không có cam kết rằng ChatGPT hỗ trợ batch 5 ảnh độc lập hoặc rằng hạn mức miễn phí đủ cho 50 ảnh. Kiểm tra khả năng thực tế trước khi chọn batch; tuyệt đối không tiêu lượt vào thử nghiệm không cần thiết.
 
-## 6. Những cách làm bị cấm
+## 6. Sổ theo dõi lượt tạo đã sử dụng — KHÔNG TẠO LẠI
+
+Sổ này là nguồn kiểm soát chống tạo trùng. Một glyph đã xuất hiện trong kết quả tạo ảnh thì được xem là **đã tiêu lượt tạo**, kể cả ảnh ghép không đạt chuẩn file độc lập. Không được tạo lại glyph đó, trừ khi người dùng cho phép rõ ràng đúng glyph.
+
+| Pack | Glyph | Lượt tạo đã dùng | Kết quả đã quan sát | Trạng thái |
+|---|---|---:|---|---|
+| `ai-3d-realistic` | `home` | 2 | Xuất hiện trong ảnh ghép 5 biểu tượng; sau đó có thêm một ảnh Home độc lập | ĐÃ TẠO, BỊ TRÙNG; KHÔNG TẠO LẠI |
+| `ai-3d-realistic` | `ticket` | 1 | Xuất hiện trong ảnh ghép cùng Home, Bus, Chart, Settings | ĐÃ TẠO; KHÔNG TẠO LẠI |
+| `ai-3d-realistic` | `bus` | 1 | Xuất hiện trong ảnh ghép cùng Home, Ticket, Chart, Settings | ĐÃ TẠO; KHÔNG TẠO LẠI |
+| `ai-3d-realistic` | `chart` | 1 | Xuất hiện trong ảnh ghép cùng Home, Ticket, Bus, Settings | ĐÃ TẠO; KHÔNG TẠO LẠI |
+| `ai-3d-realistic` | `settings` | 1 | Xuất hiện trong ảnh ghép cùng Home, Ticket, Bus, Chart | ĐÃ TẠO; KHÔNG TẠO LẠI |
+
+**Bằng chứng hiện có trong phiên làm việc:**
+- Ảnh ghép 5 biểu tượng: `/mnt/data/a_clean_graphic_set_on_a_transparent_background_f.png` — 2172×724, RGBA. Đây là một ảnh ghép, không phải 5 PNG độc lập; không được crop để đưa vào manifest.
+- Ảnh Home độc lập: `/mnt/data/a_high_detail_polished_3d_cgi_app_icon_style_illu.png` — 1261×1247, RGBA. Đây là lần tạo Home thứ hai; kích thước không đạt chuẩn 1024×1024.
+
+**Quyết định:** Cả 5 glyph trên được đánh dấu đã tiêu lượt tạo và bị khóa chống tạo trùng. Hai ảnh hiện có không được tính là tài sản đạt chuẩn tích hợp PR vì không đáp ứng cấu trúc 5 file độc lập và/hoặc kích thước 1024×1024. Không tự crop, resize, chỉnh sửa, tạo lại hoặc thay thế. Các lượt tạo còn lại phải tra sổ này trước khi gọi công cụ; nếu glyph đã có trong sổ thì tuyệt đối bỏ qua và báo người dùng, không gọi tạo ảnh.
+
+## 7. Những cách làm bị cấm
 
 - Không dùng SVG, Canvas, CSS, polygon, hình học lập trình hoặc procedural generator để giả làm AI artwork.
 - Không dùng ảnh ghép, sprite sheet, crop infographic, ảnh stock, placeholder hoặc bản sao đổi màu.
 - Không khai báo AI-generated nếu ảnh không thực sự được tạo bằng AI.
 - Không dùng công cụ/model trả phí nếu chưa có chấp thuận rõ ràng.
 
-## 7. Manifest và kiểm định tự động
+## 8. Manifest và kiểm định tự động
 
 Manifest phải ghi trung thực cho từng ảnh: pack ID, glyph, đường dẫn, kích thước, định dạng, byte size, SHA-256, `generatedByAI: true`, `generatedFromGeometry: false`.
 
@@ -90,7 +108,7 @@ Validator phải kiểm tra:
 
 Validator chỉ kiểm tra tài sản và manifest; không tự vẽ, tạo hoặc raster hóa artwork.
 
-## 8. Kiểm định trực quan
+## 9. Kiểm định trực quan
 
 - Mở và kiểm tra riêng từng ảnh trong đủ 50 ảnh; bảng tổng hợp chỉ dùng để đối chiếu, không thay thế kiểm tra từng file.
 - Kiểm tra ở 20–24 px, 42 px, 64 px và 128 px.
@@ -98,7 +116,7 @@ Validator chỉ kiểm tra tài sản và manifest; không tự vẽ, tạo ho�
 - Xác minh hình tượng: home có mái nhà/cửa; ticket nhận diện rõ vé; bus là xe khách; chart là biểu đồ; settings là bánh răng.
 - Xác minh sự đồng nhất trong từng bộ và sự khác biệt thực sự giữa 10 phong cách.
 
-## 9. Kiểm thử, tích hợp và quyền hạn
+## 10. Kiểm thử, tích hợp và quyền hạn
 
 Sau khi đủ ảnh:
 - Chạy icon validator, typecheck, unit tests, Tenant build và Super Admin build.
@@ -108,7 +126,7 @@ Sau khi đủ ảnh:
 
 **Không merge, không deploy Production.** Chỉ thực hiện trong PR #729. Không tự ý phát sinh chi phí.
 
-## 10. Trạng thái nghiệm thu
+## 11. Trạng thái nghiệm thu
 
 Chỉ đánh dấu hoàn thành khi có đủ 50 PNG AI độc lập, manifest trung thực, validator PASS, Tenant và Super Admin build PASS, CI PASS và visual QA đủ 50 ảnh.
 

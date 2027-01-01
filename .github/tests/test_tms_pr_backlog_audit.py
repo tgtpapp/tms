@@ -88,7 +88,10 @@ class AuditTests(unittest.TestCase):
         self.assertIn('all-workflow-runs.json', workflow)
         self.assertIn('Proactively inspect every eligible open PR', workflow)
         self.assertIn('gh workflow run tms-ai-auto-repair.yml --repo', workflow)
-        self.assertIn('TMS Proactive PR Review · PR #$number · $sha', workflow)\n        self.assertIn('sort_by(.updated_at)[]', workflow)\n        self.assertIn('cron: \\\"17 * * * *\\\"', workflow)\n        self.assertIn('maximum 100 per audit run', workflow)
+        self.assertIn('TMS Proactive PR Review · PR #$number · $sha', workflow)
+        self.assertIn('sort_by(.updated_at)[]', workflow)
+        self.assertIn('cron: "17 * * * *"', workflow)
+        self.assertIn('maximum 100 per audit run', workflow)
 
     def test_green_exact_sha_is_not_dispatched(self):
         r=audit.audit([pr()], [ci()], REPO)

@@ -1747,7 +1747,7 @@ async function handleRequest(req: Request) {
 
   if (action === "worker_activity") {
     // Read real PR auto-repair runs (PR #739), not only the legacy SA05 worker.
-    type ActionRun = { id: number; name?: string; display_title?: string; path?: string; event?: string; status?: string; conclusion?: string | null; head_branch?: string; head_sha?: string; html_url?: string; created_at?: string; updated_at?: string; run_number?: number; pull_requests?: Array<{ number?: number }> };
+    type ActionRun = { id: number; name?: string; display_title?: string; path?: string; event?: string; status?: string; conclusion?: string | null; head_branch?: string; head_sha?: string; html_url?: string; created_at?: string; updated_at?: string; run_number?: number; pull_requests?: Array<{ number?: number; head?: { ref?: string } }> };
     type ActionStep = { name?: string; status?: string; conclusion?: string | null; started_at?: string; completed_at?: string };
     type ActionJob = { name?: string; status?: string; conclusion?: string | null; steps?: ActionStep[] };
     const listRuns = async (query: string) => {
@@ -1786,6 +1786,21 @@ async function handleRequest(req: Request) {
           jobsByRun.set(run.id, { jobs: [], error: String((error as Error)?.message ?? error).slice(0, 180) });
         }
       }));
+      // workflow_dispatch runs execute from main; resolve the actual target PR branch
+      // for active PR workers instead of falsely showing the workflow's main branch.
+      const activePrNumbers = [...new Set(active.map(run => {
+        const match = (run.display_title ?? "").match(/PR\s*#(\d+)/i);
+        return match ? Number(match[1]) : run.pull_requests?.[0]?.number;
+      }).filter((value): value is number => Number.isInteger(value) && value > 0))];
+      const targetBranches = new Map<number, string>();
+      await Promise.all(activePrNumbers.map(async prNumber => {
+        try {
+          const response = await ghFetch("https://api.github.com/repos/" + REPO + "/pulls/" + prNumber, { headers: ghHeaders });
+          if (!response.ok) return;
+          const payload = await response.json() as { head?: { ref?: string } };
+          if (payload.head?.ref) targetBranches.set(prNumber, payload.head.ref);
+        } catch { /* keep branch unknown; never substitute workflow branch */ }
+      }));
       const workers = ordered.map(run => {
         const jobResult = jobsByRun.get(run.id);
         const jobs = jobResult?.jobs ?? [];
@@ -1798,11 +1813,13 @@ async function handleRequest(req: Request) {
           ?? (run.status === "completed" ? [...steps].reverse().find(step => step.status === "completed") : undefined);
         const title = run.display_title ?? run.name ?? "TMS AI Auto Repair";
         const prMatch = title.match(/PR\s*#(\d+)/i);
+        const prNumber = prMatch ? Number(prMatch[1]) : run.pull_requests?.find(item => Number.isInteger(item.number))?.number;
         return {
           id: run.id, runId: String(run.id), title,
           workflow: "tms-ai-auto-repair.yml", event: run.event ?? "unknown",
-          prNumber: prMatch ? Number(prMatch[1]) : run.pull_requests?.find(item => Number.isInteger(item.number))?.number,
-          branch: run.head_branch, headSha: run.head_sha,
+          prNumber,
+          branch: (prNumber ? targetBranches.get(prNumber) : undefined) ?? run.pull_requests?.find(item => Number.isInteger(item.number))?.head?.ref ?? (run.event === "workflow_run" ? run.head_branch : undefined),
+          workflowBranch: run.head_branch, headSha: run.head_sha,
           status: run.status ?? "unknown", conclusion: run.conclusion ?? null,
           url: run.html_url, createdAt: run.created_at, updatedAt: run.updated_at,
           runNumber: run.run_number, jobName: currentJob?.name,

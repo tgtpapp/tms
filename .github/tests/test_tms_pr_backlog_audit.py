@@ -72,19 +72,24 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(r["prs"][0]["status"], "CI_PASS_MERGEABILITY_PENDING")
         self.assertEqual(r["dispatch"], [])
     def test_clean_github_mergeability_is_ready(self):
-        evidence={"1":{"reviewDecision":"APPROVED","statusCheckRollup":{"state":"SUCCESS"}}}
+        evidence={"1":{"reviewDecision":"APPROVED","mergeStateStatus":"CLEAN","statusCheckRollup":{"state":"SUCCESS"}}}
         r=audit.audit([pr(mergeable=True, mergeable_state="clean")], [ci()], REPO, evidence)
         self.assertEqual(r["prs"][0]["status"], "READY_TO_MERGE")
 
     def test_green_ci_without_approval_is_not_merge_ready(self):
-        evidence={"1":{"reviewDecision":"REVIEW_REQUIRED","statusCheckRollup":{"state":"SUCCESS"}}}
+        evidence={"1":{"reviewDecision":"REVIEW_REQUIRED","mergeStateStatus":"CLEAN","statusCheckRollup":{"state":"SUCCESS"}}}
         r=audit.audit([pr(mergeable=True, mergeable_state="clean")], [ci()], REPO, evidence)
         self.assertEqual(r["prs"][0]["status"], "BLOCKED_REVIEW_REQUIRED")
 
     def test_green_ci_without_successful_status_rollup_is_not_merge_ready(self):
-        evidence={"1":{"reviewDecision":"APPROVED","statusCheckRollup":{"state":"PENDING"}}}
+        evidence={"1":{"reviewDecision":"APPROVED","mergeStateStatus":"CLEAN","statusCheckRollup":{"state":"PENDING"}}}
         r=audit.audit([pr(mergeable=True, mergeable_state="clean")], [ci()], REPO, evidence)
         self.assertEqual(r["prs"][0]["status"], "BLOCKED_REQUIRED_CHECKS_UNVERIFIED")
+    def test_graphql_merge_state_must_be_clean(self):
+        evidence={"1":{"reviewDecision":"APPROVED","mergeStateStatus":"BEHIND","statusCheckRollup":{"state":"SUCCESS"}}}
+        r=audit.audit([pr(mergeable=True, mergeable_state="clean")], [ci()], REPO, evidence)
+        self.assertEqual(r["prs"][0]["status"], "BLOCKED_MERGE_STATE_UNVERIFIED")
+
     def test_branch_protection_block_is_not_called_ready(self):
         r=audit.audit([pr(mergeable=False, mergeable_state="blocked")], [ci()], REPO)
         self.assertEqual(r["prs"][0]["status"], "BLOCKED_REQUIRED_CHECKS_OR_REVIEW")

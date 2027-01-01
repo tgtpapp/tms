@@ -33,6 +33,10 @@ class AuditTests(unittest.TestCase):
         npm = workflow.index("npm ci --no-audit --no-fund", validate)
         self.assertLess(revoke, validate)
         self.assertLess(unset, npm)
+        opencode = workflow.index("Ask OpenCode to repair from actual CI evidence")
+        oidc_unset = workflow.index("unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL", opencode)
+        model_call = workflow.index("opencode_free_model_rotation.py --task-file", opencode)
+        self.assertLess(oidc_unset, model_call)
 
     def test_audit_revalidation_dispatches_ci_on_verified_pr_branch(self):
         root = Path(__file__).resolve().parents[2]

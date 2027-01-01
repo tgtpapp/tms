@@ -1795,7 +1795,7 @@ async function handleRequest(req: Request) {
         const steps = currentJob?.steps ?? [];
         const currentStep = steps.find(step => step.status === "in_progress")
           ?? steps.find(step => step.status === "queued")
-          ?? [...steps].reverse().find(step => step.status === "completed");
+          ?? (run.status === "completed" ? [...steps].reverse().find(step => step.status === "completed") : undefined);
         const title = run.display_title ?? run.name ?? "TMS AI Auto Repair";
         const prMatch = title.match(/PR\s*#(\d+)/i);
         return {
@@ -1806,7 +1806,7 @@ async function handleRequest(req: Request) {
           status: run.status ?? "unknown", conclusion: run.conclusion ?? null,
           url: run.html_url, createdAt: run.created_at, updatedAt: run.updated_at,
           runNumber: run.run_number, jobName: currentJob?.name,
-          stage: currentStep?.name ?? (run.status === "queued" ? "Đang chờ GitHub Actions runner" : currentJob?.name ?? "Đang khởi tạo worker"),
+          stage: currentStep?.name ?? (run.status === "queued" ? "Đang chờ GitHub Actions runner" : run.status === "completed" ? "Workflow đã kết thúc" : currentJob?.name ?? "Đang khởi tạo worker"),
           stageStatus: currentStep?.status ?? currentJob?.status ?? run.status ?? "unknown",
           stageConclusion: currentStep?.conclusion ?? currentJob?.conclusion ?? null,
           stageStartedAt: currentStep?.started_at, stageCompletedAt: currentStep?.completed_at,

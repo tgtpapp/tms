@@ -40,7 +40,7 @@ export function formatScheduleImportError(value: unknown): string {
     }
     return '';
   };
-  const message = extract(value).replace(/\\s+/g, ' ').trim();
+  const message = extract(value).replace(/\s+/g, ' ').trim();
   const lower = message.toLocaleLowerCase('en');
   if (!message) return 'Hệ thống chưa xác nhận được kết quả. Hãy tải lại lịch và đối chiếu trước khi thử lại.';
   if (/no_overlap|exclusion constraint|xe.*lái.*trùng|overlap/.test(lower)) return 'Có xung đột phân công xe hoặc lái xe. VeXeRe vẫn được ghi nhận lịch nguồn; vui lòng kiểm tra cảnh báo xung đột.';
@@ -50,7 +50,7 @@ export function formatScheduleImportError(value: unknown): string {
   if (/duplicate key|23505|already exists/.test(lower)) return 'Dữ liệu bị trùng với bản ghi đã tồn tại. Hãy tải lại lịch để đồng bộ trạng thái mới nhất.';
   if (/invalid input|22p02|date.*invalid/.test(lower)) return 'Ngày, giờ hoặc dữ liệu nguồn không hợp lệ. Hãy kiểm tra snapshot VeXeRe rồi nhập lại.';
   // Lỗi máy chủ có thể chứa SQL, JSON, UUID hoặc tên cột nội bộ; không hiển thị nguyên văn.
-  if (/^[\\[{]/.test(message) || /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i.test(message) || /\\b(select|insert|update|delete|constraint|schema|table|column)\\b/i.test(message)) {
+  if (/^[\[{]/.test(message) || /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i.test(message) || /\b(select|insert|update|delete|constraint|schema|table|column)\b/i.test(message)) {
     return 'Máy chủ gặp lỗi khi xử lý lịch VeXeRe. Hãy tải lại lịch; nếu lỗi tiếp diễn, gửi mã thời điểm thao tác cho quản trị viên kiểm tra log.';
   }
   return message.length > 180 ? message.slice(0, 177) + '…' : message;

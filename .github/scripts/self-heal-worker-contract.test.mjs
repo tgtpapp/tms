@@ -145,8 +145,8 @@ test("CI auto-repair OIDC accepts proactive workflow_dispatch only from its exac
 test('Super Admin worker activity reads the PR #739 auto-repair workflow and exposes real job steps', () => {
   assert.match(edge, /body\?\.action === "worker_activity"/, 'worker_activity action must be explicitly routed');
   assert.match(edge, /if \(action === "worker_activity"\)/, 'worker activity endpoint missing');
-  assert.match(edge, /actions\/runs\?status=queued&per_page=100/, 'queued Actions runs must be queried separately');
-  assert.match(edge, /actions\/runs\?status=in_progress&per_page=100/, 'in-progress Actions runs must be queried separately');
+  assert.match(edge, /listRuns\("status=queued&per_page=100"\)/, 'queued Actions runs must be queried separately');
+  assert.match(edge, /listRuns\("status=in_progress&per_page=100"\)/, 'in-progress Actions runs must be queried separately');
   assert.match(edge, /run\.path === "\.github\/workflows\/tms-ai-auto-repair\.yml"/, 'must filter the actual PR auto-repair workflow');
   assert.match(edge, /actions\/runs\/" \+ run\.id \+ "\/jobs\?per_page=100/, 'must fetch live job/step detail');
   assert.match(edge, /stage: currentStep\?\.name/, 'must expose the actual current step name');

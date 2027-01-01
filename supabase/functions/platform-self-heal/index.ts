@@ -1769,8 +1769,13 @@ async function handleRequest(req: Request) {
         listRuns("per_page=40"),
       ]);
       const byId = new Map<number, ActionRun>();
+      const workflowFileForRun = (run: ActionRun) =>
+        String(run.path ?? "").split("@", 1)[0].replace(/^\.github\/workflows\//, "");
       for (const run of [...recentRuns, ...queuedRuns, ...activeRuns]) {
-        if (SA05_WORKFLOW_FILES.includes(String(run.path ?? "") as typeof SA05_WORKFLOW_FILES[number])) byId.set(run.id, run);
+        // GitHub's workflow-run API returns path as
+        // ".github/workflows/name.yml@<ref>", not just the filename.
+        const workflowFile = workflowFileForRun(run);
+        if (SA05_WORKFLOW_FILES.includes(workflowFile as typeof SA05_WORKFLOW_FILES[number])) byId.set(run.id, run);
       }
       const ordered = [...byId.values()].sort((a, b) =>
         Date.parse(b.updated_at ?? b.created_at ?? "") - Date.parse(a.updated_at ?? a.created_at ?? "")
@@ -1795,12 +1800,13 @@ async function handleRequest(req: Request) {
       // for active PR workers instead of falsely showing the workflow's main branch.
       const branchFromRunTitle = (run: ActionRun) => {
         const title = run.display_title ?? run.name ?? "";
-        if (run.path === ".github/workflows/tms-self-heal-worker.yml") {
+        const workflowFile = workflowFileForRun(run);
+        if (workflowFile === "tms-self-heal-worker.yml") {
           // Branch workers run from main; their run-name carries the actual source branch.
           const match = title.match(/^Self-heal (.+) · [0-9a-f-]{36}$/i);
           return match?.[1]?.trim() || undefined;
         }
-        if (run.path === ".github/workflows/tms-ai-auto-repair.yml") {
+        if (workflowFile === "tms-ai-auto-repair.yml") {
           // workflow_run executes from main; the target PR branch is encoded in
           // "TMS AI Auto Repair CI · <branch> · <sha>" instead of run.head_branch.
           const match = title.match(/^TMS AI Auto Repair CI · (.+) · [0-9a-f]{7,40}$/i);
@@ -1853,7 +1859,7 @@ async function handleRequest(req: Request) {
         const prNumber = prMatch ? Number(prMatch[1]) : run.pull_requests?.find(item => Number.isInteger(item.number))?.number ?? (titleBranch ? branchPrNumbers.get(titleBranch) : undefined);
         return {
           id: run.id, runId: String(run.id), title,
-          workflow: String(run.path ?? "unknown").replace(/^\.github\/workflows\//, ""), event: run.event ?? "unknown",
+          workflow: workflowFileForRun(run) || "unknown", event: run.event ?? "unknown",
           prNumber,
           branch: (prNumber ? targetBranches.get(prNumber) : undefined) ?? run.pull_requests?.find(item => Number.isInteger(item.number))?.head?.ref ?? titleBranch,
           workflowBranch: run.head_branch, headSha: run.head_sha,

@@ -14,6 +14,23 @@ def worker(branch="feature/a", conclusion="failure", status="completed", created
     return {"path":".github/workflows/tms-ai-auto-repair.yml","display_title":f"TMS AI Auto Repair CI · {branch}","conclusion":conclusion,"status":status,"created_at":created}
 
 class AuditTests(unittest.TestCase):
+    def test_existing_pr_worker_accepts_exact_failed_pr_ci(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()
+        self.assertIn('github.event.workflow_run.event == \'pull_request\'', workflow)
+        self.assertIn('github.event.workflow_run.event == \'workflow_dispatch\'', workflow)
+        self.assertIn('"head_sha": run.get("head_sha") == sha', workflow)
+        self.assertIn('"matching_branch": run.get("head_branch") == branch', workflow)
+        self.assertIn('base=main', workflow)
+        self.assertIn('push origin "HEAD:refs/heads/$HEAD_BRANCH"', workflow)
+
+    def test_audit_revalidation_dispatches_ci_on_verified_pr_branch(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()
+        self.assertIn('actual_sha', workflow)
+        self.assertIn('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"', workflow)
+        self.assertIn('expected_sha', workflow)
+
     def test_green_exact_sha_is_not_dispatched(self):
         r=audit.audit([pr()], [ci()], REPO)
         self.assertEqual(r["prs"][0]["status"], "CI_PASS_MERGEABILITY_PENDING")

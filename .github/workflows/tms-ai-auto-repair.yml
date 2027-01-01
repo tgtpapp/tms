@@ -387,7 +387,7 @@ jobs:
           PR_NUMBER: ${{ steps.target.outputs.pr_number }}
           HEAD_SHA: ${{ inputs.head_sha }}
         run: |
-          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Self-Healing đã rà soát nội dung PR tại SHA `$HEAD_SHA` (diff, review và comments). Không tìm thấy lỗi có bằng chứng cần tự sửa; không tạo commit và không merge."
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Self-Healing đã rà soát nội dung PR tại SHA $HEAD_SHA (diff, review và comments). Không tìm thấy lỗi có bằng chứng cần tự sửa; không tạo commit và không merge."
 
       - name: SA05 Emergency Stop recheck before publishing proactive patch
         if: steps.validate-proactive.outputs.has_patch == 'true'

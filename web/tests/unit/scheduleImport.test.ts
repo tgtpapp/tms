@@ -243,7 +243,7 @@ test('Vexere import errors are rendered as safe Vietnamese messages without inte
   const raw = JSON.stringify({ code: '23514', message: 'trip assignment blocked', details: 'trip_id=eb3ea359-79be-42de-9d40-e3fff41ab657 has shipments' });
   const message = formatScheduleImportError(raw);
   assert.match(message, /Cơ sở dữ liệu từ chối thay đổi lịch/);
-  assert.doesNotMatch(message, /trip_id|eb3ea359|\\{|23514/);
+  assert.doesNotMatch(message, /trip_id|eb3ea359|\{|23514/);
   assert.match(formatScheduleImportError({ message: 'permission denied for table trips' }), /chưa đủ quyền/);
   assert.match(formatScheduleImportError('Failed to fetch'), /Kết nối bị gián đoạn/);
 });

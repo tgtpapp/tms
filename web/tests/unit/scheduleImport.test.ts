@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyDuplicateRows, duplicateKeys, isExplicitVexereUnassignedDriver, isSafeAutoApplyDate, parseVexere, uniqueMatch } from '../../src/lib/scheduleImport.ts';
+import { classifyDuplicateRows, cellDate, duplicateKeys, isExplicitVexereUnassignedDriver, isSafeAutoApplyDate, parseVexere, uniqueMatch } from '../../src/lib/scheduleImport.ts';
 
 test('uniqueMatch returns the only exact match', () => {
   const rows = [{ id: 'a', key: '06:00' }, { id: 'b', key: '07:00' }];
@@ -191,4 +191,46 @@ test('repeated Vexere route headers cannot reset the trip limit and duplicate th
     ...times(400, 22),
   ].join('\n'));
   assert.equal(parsed.items.length, 36, 'header lặp không được đặt lại hạn mức 36 chuyến');
+});
+
+
+test('M03 calendar parsing stays correct across the 2026-2027 year boundary', () => {
+  assert.equal(cellDate('31/12/2026'), '2026-12-31');
+  assert.equal(cellDate('01/01/2027'), '2027-01-01');
+  assert.equal(cellDate('1/1/2027'), '2027-01-01');
+  assert.equal(cellDate('2027-01-01'), '2027-01-01');
+  assert.equal(cellDate('29/02/2028'), '2028-02-29');
+  assert.equal(cellDate('29/02/2027'), '');
+  assert.equal(cellDate('31/04/2027'), '');
+});
+
+test('Vexere schedule parser accepts New Year dates and rejects invalid or conflicting dates', () => {
+  const makeSnapshot = (date: string) => [
+    date, 'Biên Hòa - Vũng Tàu', '1 Chuyến (0 Hủy)', '06:00',
+    '60F-004.39', 'Nguyễn Văn A', 'Ghế ngồi 16 chỗ', '10% (1 vé)',
+  ].join('\\n');
+  for (const [raw, expected] of [
+    ['31/12/2026', '2026-12-31'],
+    ['01/01/2027', '2027-01-01'],
+    ['1/1/2027', '2027-01-01'],
+    ['2027-01-01', '2027-01-01'],
+  ]) {
+    const parsed = parseVexere(makeSnapshot(raw));
+    assert.equal(parsed.ngay, expected, raw);
+    assert.equal(parsed.items.length, 1, raw);
+  }
+  const invalid = parseVexere(makeSnapshot('31/02/2027'));
+  assert.equal(invalid.ngay, '');
+  assert.ok(invalid.warn.some((warning) => warning.includes('không hợp lệ')));
+  const conflict = parseVexere(makeSnapshot('31/12/2026 01/01/2027'));
+  assert.equal(conflict.ngay, '');
+  assert.ok(conflict.warn.some((warning) => warning.includes('mâu thuẫn')));
+});
+
+test('M03 auto-apply refuses invalid dates and never crosses the New Year boundary', () => {
+  assert.equal(isSafeAutoApplyDate('2026-12-31', '2026-12-31'), true);
+  assert.equal(isSafeAutoApplyDate('2027-01-01', '2027-01-01'), true);
+  assert.equal(isSafeAutoApplyDate('2026-12-31', '2027-01-01'), false);
+  assert.equal(isSafeAutoApplyDate('2027-01-01', '2026-12-31'), false);
+  assert.equal(isSafeAutoApplyDate('2027-02-30', '2027-02-30'), false);
 });

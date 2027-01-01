@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 const root = new URL("../../", import.meta.url).pathname;
 const edgeFunction = readFileSync(`${root}supabase/functions/platform-self-heal/index.ts`, "utf8");
+const superAdminUi = readFileSync(`${root}web/src/screens/SuperAdminSelfHealing.tsx`, "utf8");
 const slotsModule = readFileSync(`${root}supabase/functions/platform-self-heal/slots.ts`, "utf8");
 const dispatchCore = readFileSync(`${root}supabase/functions/platform-self-heal/dispatch-core.ts`, "utf8");
 const scanCheckpoint = readFileSync(`${root}supabase/functions/platform-self-heal/scan-checkpoint.ts`, "utf8");
@@ -30,6 +31,19 @@ test("Emergency Stop hủy TẤT CẢ workflow SA05 (kể cả OpenCode) và tr�
   assert.match(stopBlock, /verified_clear/, "stop phải trả bằng chứng verified_clear");
   assert.match(stopBlock, /summarizeStopEvidence/, "stop phải tổng hợp bằng chứng qua bộ chung (remaining_active_runs, cancelled_runs, active_slots)");
   assert.match(stopBlock, /status !== "completed"/, "stop phải đọc lại trạng thái run thực tế sau khi hủy");
+});
+
+test("SA05 status polling is bounded and surfaces upstream GitHub errors", () => {
+  assert.match(superAdminUi, /statusRefreshAt\\.current>=30_000/,
+    "không poll trạng thái GitHub dày hơn 30 giây");
+  assert.match(superAdminUi, /slice\\(0,3\\)/,
+    "mỗi nhịp chỉ refresh tối đa ba run");
+  assert.match(superAdminUi, /statusRefreshCursor\\.current/,
+    "phải luân phiên run để không bỏ đói các run sau");
+  assert.match(superAdminUi, /context\\?\\.clone\\?\\.\\(\\) \\?\\? context/,
+    "UI phải đọc JSON lỗi Edge thay vì chỉ hiện lỗi SDK chung");
+  assert.match(edgeFunction, /rate_limit_remaining/,
+    "Edge Function phải trả bằng chứng quota GitHub khi upstream thất bại");
 });
 
 test("worker_activity hiển thị mọi workflow SA05 thay vì chỉ AI Auto Repair", () => {

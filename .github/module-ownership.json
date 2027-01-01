@@ -317,6 +317,7 @@
       "app": "super-admin",
       "paths": [
         "web/src/screens/SuperAdminTenants.tsx",
+        "web/src/lib/tenantStatus.ts",
         "web/tests/unit/superAdminTenants.test.ts"
       ]
     },

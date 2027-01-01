@@ -84,6 +84,19 @@ test("dispatch worker nhánh: slot claim nguyên tử TRƯỚC GitHub dispatch; 
   assert.match(edgeFunction, /p_kind: "branch", p_scope: candidate\.name/, "slot branch phải khóa theo đúng tên nhánh");
 });
 
+test("branch dispatch không được ghi running khi mọi slot candidate đều duplicate", () => {
+  const start = edgeFunction.indexOf("for (const candidate of candidatesToDispatch)");
+  const noWorkerGuard = edgeFunction.indexOf('result: "no_worker_dispatched"', start);
+  const finalRunningWrite = edgeFunction.indexOf('status: "running"', noWorkerGuard);
+  assert.ok(start > 0 && noWorkerGuard > start, "phải có guard sau vòng dispatch");
+  assert.ok(finalRunningWrite > noWorkerGuard, "guard phải chạy trước lần ghi running cuối");
+  const guard = edgeFunction.slice(start, finalRunningWrite);
+  assert.match(guard, /if \(dispatched\.length === 0\)/, "không có worker được nhận thì phải kết thúc riêng");
+  assert.match(guard, /status: "success"/, "lượt không dispatch worker phải kết thúc, không treo running");
+  assert.match(guard, /all_candidate_slots_already_claimed/, "phải lưu nguyên nhân duplicate slot");
+  assert.doesNotMatch(guard, /status: "running"/, "không được ghi running trong nhánh zero-dispatch");
+});
+
 test("migration: unique partial index chặn trùng slot; claim khóa cùng hàng settings với stop", () => {
   assert.match(migration, /create unique index if not exists platform_self_heal_slots_active_scope_uidx[\s\S]*?where released_at is null/,
     "unique partial index (kind, scope) WHERE released_at IS NULL là ràng buộc chống trùng cuối cùng");

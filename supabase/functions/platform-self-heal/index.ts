@@ -926,11 +926,12 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   // - branches already owned by an active worker are skipped so a double dispatch does
   //   not queue duplicate repair workers (and duplicate Draft PRs) for the same branch;
   // - fail closed when worker state cannot be read.
-  const [activeWorkerRuns, activePrRepairRuns] = await Promise.all([
+  const [activeWorkerRuns, activePrRepairRuns, activePrQueueLocks] = await Promise.all([
     readActiveWorkflowRuns(WORKFLOW),
     readActiveWorkflowRuns("tms-ai-auto-repair.yml"),
+    readActivePrQueueLocks(),
   ]);
-  if (activeWorkerRuns === null || activePrRepairRuns === null) {
+  if (activeWorkerRuns === null || activePrRepairRuns === null || activePrQueueLocks === null) {
     await service.from("platform_self_heal_runs").update({
       status: "failure",
       details: { ...((run.details ?? {}) as Record<string, unknown>), error: "Không đọc được trạng thái đầy đủ của worker nhánh/PR; từ chối dispatch (fail-closed)." },
@@ -943,7 +944,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   // Strict PR sequencing: do not start another branch worker while any branch
   // worker is queued/running. The workflow also shares the global Actions
   // concurrency group with tms-ai-auto-repair.yml.
-  if (activeWorkerRuns.length > 0 || activePrRepairRuns.length > 0) {
+  if (activeWorkerRuns.length > 0 || activePrRepairRuns.length > 0 || activePrQueueLocks.length > 0) {
     const { error: activeWorkerWriteError } = await service.from("platform_self_heal_runs").update({
       status: "skipped",
       details: {
@@ -951,8 +952,9 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
         result: "global_repair_worker_already_active",
         active_branch_workers: activeWorkerRuns.length,
         active_pr_repair_workers: activePrRepairRuns.length,
+        active_pr_queue_locks: activePrQueueLocks,
         max_concurrent_branches: maxConcurrentBranches,
-        note: "Đã có worker nhánh hoặc worker PR đang chờ/chạy; giữ khóa toàn cục, không dispatch worker khác.",
+        note: "Đã có worker nhánh/PR hoặc PR đang giữ khóa chờ CI, review, mergeability; không dispatch worker khác.",
       },
     }).eq("id", runId).eq("status", "dispatching");
     if (activeWorkerWriteError) return json(500, { error: "Không ghi được trạng thái lượt bảo trì vào DB; hãy thử lại." });
@@ -1139,6 +1141,21 @@ async function readActiveWorkflowRuns(workflowFile: string): Promise<Array<{ id:
     runs.push(...(payload.workflow_runs ?? []));
   }
   return runs;
+}
+
+// The PR queue lock outlives its worker run: it remains held through CI,
+// review and mergeability. Branch dispatch must honor the durable PR label,
+// not merely the transient Actions run state.
+async function readActivePrQueueLocks(): Promise<number[] | null> {
+  const response = await ghFetch(
+    `https://api.github.com/repos/${REPO}/issues?state=open&labels=self-healing-active&per_page=100`,
+    { headers: ghHeaders },
+  );
+  if (!response.ok) return null;
+  const payload = await response.json() as Array<{ number: number; pull_request?: unknown }>;
+  return payload
+    .filter((item) => Boolean(item.pull_request) && Number.isInteger(item.number))
+    .map((item) => item.number);
 }
 
 async function countActiveOpenCodeRuns(): Promise<number | null> {

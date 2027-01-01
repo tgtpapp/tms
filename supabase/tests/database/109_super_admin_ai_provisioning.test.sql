@@ -357,6 +357,17 @@ select lives_ok($$ select public.platform_tenant_ai_policy_set(
   'Đặt hạn mức 3 để kiểm tra reservation');
 reset role;
 set local role service_role;
+-- Simulate a stale legacy allowlist containing a paid model while the explicit
+-- paid-model switch remains OFF. Runtime reservation must still reject it.
+update public.tenant_gemini_model_policies
+   set allowed_models = array_append(allowed_models, 'gemini-paid-text-test')
+ where tenant_id = (select v from t.ids where k = 'A');
+select throws_ok($ select * from public.svc_tenant_ai_quota_reserve(
+  (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-paid-text-test', 1, 300) $,
+  '42501', null, 'Quota reserve rejects a paid model when allow_paid_models is false, even if stale allowlist contains it');
+update public.tenant_gemini_model_policies
+   set allowed_models = array_remove(allowed_models, 'gemini-paid-text-test')
+ where tenant_id = (select v from t.ids where k = 'A');
 insert into t.ids(k,v)
 select 'quota-reservation', reservation_id
   from public.svc_tenant_ai_quota_reserve(

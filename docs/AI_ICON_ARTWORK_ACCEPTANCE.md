@@ -109,9 +109,18 @@ Trước khi chấp nhận hoặc chuyển sang glyph tiếp theo, xác minh đ�
 
 **Chỉ khi cả 6 điều kiện PASS mới được ghi nhận PASS và chuyển sang icon tiếp theo.** Nếu bất kỳ điều kiện nào FAIL, khóa kết quả, không crop/không sửa/không tạo lại và báo người dùng.
 
+### Quy tắc bắt buộc cho mỗi lượt tạo
+
+- **Một lần gọi công cụ = đúng một icon = đúng một glyph = đúng một pack.**
+- Không yêu cầu hoặc chấp nhận nhiều icon, nhiều glyph, lưới, collage, sprite sheet hay nhiều biến thể trong cùng một lần gọi.
+- Ghi nhận kết quả ngay vào sổ trước khi chuyển sang lượt tiếp theo.
+- Nếu kết quả sai glyph, có nhiều icon, nền không đạt hoặc không đáp ứng tiêu chí, đánh dấu FAIL và dừng tại glyph đó; không tự gọi tạo lại.
+
 ## 6. Sổ theo dõi lượt tạo đã sử dụng — KHÔNG TẠO LẠI
 
 Sổ này là nguồn kiểm soát chống tạo trùng. Một glyph đã xuất hiện trong kết quả tạo ảnh thì được xem là **đã tiêu lượt tạo**, kể cả ảnh ghép không đạt chuẩn file độc lập. Không được tạo lại glyph đó, trừ khi người dùng cho phép rõ ràng đúng glyph.
+
+**Tồn kho theo xác nhận của chủ dự án:** Pack 01 = 29 icon độc lập; Pack 02 = 29 icon độc lập. Khóa toàn bộ 58 icon này, không gọi tạo lại. Phần còn thiếu cần tạo là Pack 03–10, đủ 29 glyph cho mỗi pack (232 icon). Sổ lượt tạo dưới đây phải được cập nhật theo từng lần tạo ảnh thực tế; không tự thêm trạng thái PASS khi chưa kiểm tra ảnh đầu ra.
 
 | Pack | Glyph | Lượt tạo đã dùng | Kết quả đã quan sát | Trạng thái |
 |---|---|---:|---|---|
@@ -125,7 +134,7 @@ Sổ này là nguồn kiểm soát chống tạo trùng. Một glyph đã xuất
 - Ảnh ghép 5 biểu tượng: `/mnt/data/a_clean_graphic_set_on_a_transparent_background_f.png` — 2172×724, RGBA. Đây là một ảnh ghép, không phải 5 PNG độc lập; không được crop để đưa vào manifest.
 - Ảnh Home độc lập: `/mnt/data/a_high_detail_polished_3d_cgi_app_icon_style_illu.png` — 1261×1247, RGBA. Đây là lần tạo Home thứ hai; kích thước không đạt chuẩn 1024×1024.
 
-**Quyết định:** Chỉ 5 glyph `home`, `ticket`, `bus`, `chart`, `settings` của pack 01 được ghi nhận đã tiêu lượt tạo; 24 glyph còn lại và các pack 02–10 chưa có bằng chứng tạo độc lập đạt chuẩn. Hai ảnh hiện có không được tính là tài sản đạt chuẩn tích hợp PR vì không đáp ứng cấu trúc file độc lập và/hoặc kích thước 1024×1024. Không tự crop, resize, chỉnh sửa, tạo lại hoặc thay thế. Các lượt tạo còn lại phải tra sổ này trước khi gọi công cụ; nếu glyph đã có trong sổ thì tuyệt đối bỏ qua và báo người dùng, không gọi tạo ảnh.
+**Quyết định cập nhật theo xác nhận mới nhất của chủ dự án:** Pack 01 (`ai-3d-realistic`) và Pack 02 (`ai-glassy-pastel`) được chủ dự án xác nhận đã có đủ 29 icon riêng lẻ mỗi bộ (58 icon tổng cộng); hai bộ này được khóa, tuyệt đối không tạo lại hoặc thay thế. Phần cần tạo mới là đúng 8 bộ Pack 03–10 × 29 glyph = **232 PNG**. Tổng mục tiêu là **290 PNG độc lập**. Xác nhận số lượng không thay thế việc kiểm kê file thực tế: trước khi lập manifest phải xác minh từng file, glyph, pack, kích thước, alpha và SHA-256. Không crop ảnh ghép để bù thiếu. Nếu không có ảnh tham chiếu độc lập đúng glyph của Pack 01 thì dừng glyph đó theo Mục 5.1 và báo chủ dự án; không tự suy đoán hoặc tạo lại ảnh tham chiếu.
 
 ## 7. Những cách làm bị cấm
 

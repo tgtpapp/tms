@@ -1770,8 +1770,8 @@ async function handleRequest(req: Request) {
       const ordered = [...byId.values()].sort((a, b) =>
         Date.parse(b.updated_at ?? b.created_at ?? "") - Date.parse(a.updated_at ?? a.created_at ?? "")
       ).slice(0, 60);
-      // Fetch job/step details only for active workers, bounded to 20 runs.
-      const active = ordered.filter(run => run.status === "queued" || run.status === "in_progress").slice(0, 20);
+      // Fetch job/step details only for active workers, bounded to 10 runs.
+      const active = ordered.filter(run => run.status === "queued" || run.status === "in_progress").slice(0, 10);
       const jobsByRun = new Map<number, { jobs: ActionJob[]; error?: string }>();
       await Promise.all(active.map(async run => {
         try {

@@ -87,5 +87,5 @@ assert.ok(readerSource.includes('state.loadMore || state.next'));
 const waitCalls = readerSource.match(/await waitForPageChange\([^;\n]*deadlineAt\)/g) ?? [];
 assert.equal(waitCalls.length, 3, 'cả ba nhánh phân trang phải truyền deadline chung');
 // 8. Regression: reinjection must not keep the previous content-script reader alive.
-assert.doesNotMatch(readerSource, /if\\s*\\(window\\.__tmsTabRead\\)\\s*return/);
+assert.doesNotMatch(readerSource, /if\s*\(window\.__tmsTabRead\)\s*return/);
 console.log('Đạt 8/8 ca (đọc tab + deadline phân trang + reader reinjection)');

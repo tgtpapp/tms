@@ -18,6 +18,44 @@ const isIsoCalendarDate = (value: string) => {
   return !!m && isoFromParts(m[1]!, m[2]!, m[3]!) === value;
 };
 /** bỏ dấu, viết thường, gọn khoảng trắng */
+
+/** Chuyển lỗi RPC/PostgREST thành thông báo tiếng Việt; không đưa JSON nội bộ hoặc ID bản ghi lên giao diện. */
+export function formatScheduleImportError(value: unknown): string {
+  const extract = (input: unknown): string => {
+    if (typeof input === 'string') {
+      const raw = input.trim();
+      if (!raw) return '';
+      if ((raw.startsWith('{') && raw.endsWith('}')) || (raw.startsWith('[') && raw.endsWith(']'))) {
+        try { return extract(JSON.parse(raw)); } catch { /* giữ nội dung để xử lý bên dưới */ }
+      }
+      return raw;
+    }
+    if (input && typeof input === 'object') {
+      const record = input as Record<string, unknown>;
+      for (const key of ['message', 'error_description', 'details', 'hint']) {
+        const candidate = record[key];
+        if (typeof candidate === 'string' && candidate.trim()) return extract(candidate);
+      }
+      return '';
+    }
+    return '';
+  };
+  const message = extract(value).replace(/\\s+/g, ' ').trim();
+  const lower = message.toLocaleLowerCase('en');
+  if (!message) return 'Hệ thống chưa xác nhận được kết quả. Hãy tải lại lịch và đối chiếu trước khi thử lại.';
+  if (/no_overlap|exclusion constraint|xe.*lái.*trùng|overlap/.test(lower)) return 'Có xung đột phân công xe hoặc lái xe. VeXeRe vẫn được ghi nhận lịch nguồn; vui lòng kiểm tra cảnh báo xung đột.';
+  if (/permission denied|row-level security|\brls\b|not authorized|unauthorized/.test(lower)) return 'Tài khoản hiện tại chưa đủ quyền cập nhật lịch. Vui lòng kiểm tra quyền điều hành.';
+  if (/timeout|timed out|network|fetch failed|connection/.test(lower)) return 'Kết nối bị gián đoạn khi cập nhật. Chưa thể xác nhận kết quả; hãy tải lại lịch trước khi thử lại.';
+  if (/23514|check constraint|trip.*guard|đã xuất bến|has tickets|shipment/.test(lower)) return 'Cơ sở dữ liệu từ chối thay đổi lịch. Vui lòng tải lại lịch; dữ liệu vé, hàng và lịch sử giao dịch được giữ nguyên.';
+  if (/duplicate key|23505|already exists/.test(lower)) return 'Dữ liệu bị trùng với bản ghi đã tồn tại. Hãy tải lại lịch để đồng bộ trạng thái mới nhất.';
+  if (/invalid input|22p02|date.*invalid/.test(lower)) return 'Ngày, giờ hoặc dữ liệu nguồn không hợp lệ. Hãy kiểm tra snapshot VeXeRe rồi nhập lại.';
+  // Lỗi máy chủ có thể chứa SQL, JSON, UUID hoặc tên cột nội bộ; không hiển thị nguyên văn.
+  if (/^[\\[{]/.test(message) || /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i.test(message) || /\\b(select|insert|update|delete|constraint|schema|table|column)\\b/i.test(message)) {
+    return 'Máy chủ gặp lỗi khi xử lý lịch VeXeRe. Hãy tải lại lịch; nếu lỗi tiếp diễn, gửi mã thời điểm thao tác cho quản trị viên kiểm tra log.';
+  }
+  return message.length > 180 ? message.slice(0, 177) + '…' : message;
+}
+
 export const norm = (s: string) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
 /** so tên tuyến: bỏ dấu, bỏ "bx", mọi kiểu gạch / mũi tên coi như nhau */
 export const routeKey = (s: string) => norm(s).replace(/\b(bx|ben xe)\b/g, ' ').replace(/[⇄→⇒>–—-]+/g, '|').replace(/\s*\|\s*/g, '|').replace(/\s+/g, ' ').trim();

@@ -637,7 +637,7 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/ci-failure-jobs.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/ci-failure-jobs.json"
           : > "$RUNNER_TEMP/ci-failure-log-error.txt"
           if ! gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/ci-failure-raw.log" 2> "$RUNNER_TEMP/ci-failure-log-error.txt"; then
             echo "::warning::CI log archive unavailable; collecting failed job/step metadata."

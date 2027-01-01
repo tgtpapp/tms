@@ -62,6 +62,7 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
             evidence = (merge_evidence or {}).get(str(pr.get("number")), {})
             review_decision = evidence.get("reviewDecision")
             checks_state = (evidence.get("statusCheckRollup") or {}).get("state")
+            graphql_merge_state = evidence.get("mergeStateStatus")
             if is_draft:
                 status, detail = "DRAFT_CI_PASS", "CI PASS đúng SHA; PR còn Draft."
             elif merge_state == "blocked":
@@ -69,7 +70,9 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
             elif mergeable is False or merge_state == "dirty":
                 status, detail = "BLOCKED_CONFLICT", "CI PASS nhưng GitHub báo có conflict; cần rebase/giải quyết trước khi merge."
             elif mergeable is True and merge_state == "clean":
-                if review_decision == "CHANGES_REQUESTED":
+                if graphql_merge_state != "CLEAN":
+                    status, detail = "BLOCKED_MERGE_STATE_UNVERIFIED", f"CI PASS nhưng mergeStateStatus={graphql_merge_state or 'UNKNOWN'}; GitHub chưa xác nhận trạng thái merge sạch."
+                elif review_decision == "CHANGES_REQUESTED":
                     status, detail = "BLOCKED_REVIEW_CHANGES_REQUESTED", "CI PASS nhưng reviewDecision=CHANGES_REQUESTED; phải xử lý review trước khi merge."
                 elif review_decision != "APPROVED":
                     status, detail = "BLOCKED_REVIEW_REQUIRED", "CI PASS nhưng chưa có bằng chứng GraphQL reviewDecision=APPROVED."

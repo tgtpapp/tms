@@ -37,7 +37,7 @@ test("worker_activity hiển thị mọi workflow SA05 thay vì chỉ AI Auto Re
   const end = edgeFunction.indexOf('if (action === "opencode_dispatch")', start);
   const block = edgeFunction.slice(start, end);
   assert.ok(start > 0 && end > start, "phải tìm được worker_activity handler");
-  assert.match(block, /SA05_WORKFLOW_FILES\\.includes/, "telemetry phải lấy danh sách workflow SA05 chuẩn");
+  assert.ok(block.includes("SA05_WORKFLOW_FILES.includes"), "telemetry phải lấy danh sách workflow SA05 chuẩn");
   assert.ok(block.includes("tms-self-heal-worker.yml"), "phải bao gồm worker được scheduler dispatch");
   assert.ok(block.includes('workflow: String(run.path'), "response phải nhận diện workflow thực tế");
   assert.ok(block.includes("Self-heal "), "phải nhận diện run-name của worker nhánh");

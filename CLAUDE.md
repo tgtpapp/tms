@@ -754,3 +754,12 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 - Lý do: TMS phục vụ nhiều nhà xe, nhiều tuyến và nhiều loại xe; artwork phải trung lập, tái sử dụng được cho mọi đơn vị và dữ liệu tuyến/phương tiện khác nhau.
 - Truyền tải ý nghĩa bằng hình ảnh trực quan (ví dụ: đường/lộ trình/điểm kết nối cho tuyến; hình xe cho phương tiện), không dùng chữ để thay cho hình tượng.
 - Quy tắc này áp dụng khi tạo prompt và nghiệm thu icon Bộ 01. Không tự ý sửa hoặc thay thế artwork đã được Chủ đầu tư duyệt nếu chưa có lệnh.
+
+### Quy tắc thể hiện đúng chức năng và phong cách công nghệ AI
+
+- Mỗi icon phải bám sát và truyền tải chính xác chức năng/nội dung mà tên icon đại diện. Ưu tiên hình tượng cốt lõi, dễ nhận biết ngay; không thêm chi tiết trang trí gây hiểu sai hoặc làm người xem nhầm sang chức năng khác.
+- Trước khi tạo, phải xác định rõ ý nghĩa nghiệp vụ, đối tượng sử dụng và các dấu hiệu hình ảnh đặc trưng của chức năng; đối chiếu với các icon đã duyệt để tránh trùng lặp ý nghĩa hoặc hình tượng.
+- Phong cách bắt buộc là **3D AI công nghệ cao, tiên tiến, hiện đại**, với hình khối có chiều sâu, vật liệu/ánh sáng cao cấp, hiệu ứng công nghệ tinh tế và độ hoàn thiện sắc nét. Ưu tiên ngôn ngữ thiết kế đương đại, không dùng kiểu clip-art, biểu tượng phẳng sơ sài hoặc phong cách lỗi thời.
+- Giữ sự đồng bộ của Bộ 01 về chất liệu, ánh sáng, độ nổi khối và bảng màu xanh neon – vàng kim – tím; chỉ dùng hiệu ứng khi chúng hỗ trợ nhận diện chức năng, không lấn át nội dung chính.
+- Icon phải dễ nhận diện ở kích thước sidebar nhỏ: bố cục gọn, chủ thể chính nổi bật, tương phản đủ, không nhồi quá nhiều chi tiết và không dùng chữ để giải thích thay cho hình ảnh.
+- Quy tắc này là tiêu chí bắt buộc khi viết prompt, kiểm tra artwork và nghiệm thu. Nếu hình không truyền tải đúng chức năng hoặc phong cách chưa đạt chuẩn thì đánh FAIL/NEEDS_REVIEW, không tự tính là hoàn thành. Không tự ý sửa hoặc thay thế artwork đã được Chủ đầu tư duyệt.

@@ -35,7 +35,7 @@ create or replace function public.ci_grant_first_test_platform_admin_permissions
 returns trigger
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 begin
   if (select count(*) from public.platform_admins) = 1 then

@@ -945,7 +945,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   // concurrency group with tms-ai-auto-repair.yml.
   if (activeWorkerRuns.length > 0 || activePrRepairRuns.length > 0) {
     const { error: activeWorkerWriteError } = await service.from("platform_self_heal_runs").update({
-      status: "success",
+      status: "skipped",
       details: {
         ...((run.details ?? {}) as Record<string, unknown>),
         result: "global_repair_worker_already_active",
@@ -1101,7 +1101,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   // dispatching. Never mark such a run "running": no worker was accepted by GitHub.
   if (dispatched.length === 0) {
     const { error: noWorkerWriteError } = await service.from("platform_self_heal_runs").update({
-      status: "success",
+      status: "skipped",
       details: {
         ...((run.details ?? {}) as Record<string, unknown>),
         branches: [],

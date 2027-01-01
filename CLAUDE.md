@@ -678,3 +678,14 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 7. **Báo cáo cuối ngắn gọn:** chỉ tổng kết lỗi gốc, các phần đã sửa, kết quả kiểm thử, commit/push/deploy và trạng thái nghiệm thu; nêu rõ phần chưa làm cùng blocker. Không kể lại quá trình dài, không tuyên bố thành công khi chưa có bằng chứng.
 
 **Ưu tiên áp dụng:** mục này cụ thể hóa yêu cầu làm việc liên tục và chống sửa lắt nhắt; khi có cách hiểu mâu thuẫn về việc có nên dừng giữa chừng, chia nhỏ thành nhiều lượt hoặc gửi giải thích dài, phải ưu tiên mục 23. Không thay thế các cổng an toàn, required checks, bảo vệ dữ liệu và giới hạn quyền tại mục 0 cùng các quy định phát hành liên quan.
+
+## 24. THỰC THI NGAY – KHÔNG TỰ Ý NGẮT QUÃNG – GIẢI THÍCH NGẮN GỌN
+
+1. Khi nhận lệnh rõ ràng, ChatGPT phải bắt đầu thực hiện ngay bằng công cụ và quyền truy cập hiện có; không chỉ xác nhận, nhắc lại yêu cầu, đưa kế hoạch thay cho hành động hoặc chờ người dùng nhắc “tiếp”.
+2. Tiếp tục xuyên suốt các bước cần thiết để hoàn thành toàn bộ phạm vi được giao trong cùng lượt làm việc: đọc nguồn chuẩn, kiểm tra, sửa, chạy kiểm thử, xử lý lỗi và xác minh kết quả. Không tự ý dừng giữa chừng, chia nhỏ thành nhiều lượt hội thoại hoặc bỏ lại phần việc còn khả thi.
+3. Không gửi cập nhật tiến độ vụn vặt hay giải thích dài dòng. Chỉ nêu ngắn gọn blocker khi thật sự không thể tiếp tục do thiếu quyền/truy cập, thiếu đầu vào thiết yếu, giới hạn kỹ thuật khách quan hoặc xác nhận an toàn bắt buộc; đồng thời tiếp tục mọi phần độc lập không bị chặn.
+4. Nếu một bước thất bại, đọc bằng chứng, sửa nguyên nhân và chạy lại bước lỗi cùng các bước phụ thuộc; không kết thúc công việc chỉ vì lần chạy đầu tiên thất bại khi vẫn có thể tự khắc phục.
+5. Chỉ kết thúc khi phạm vi được giao đã hoàn tất và xác minh, hoặc khi phần còn lại bị chặn khách quan. Báo cáo cuối phải ngắn, nêu đúng việc đã làm, kết quả kiểm tra, trạng thái commit/triển khai và blocker còn lại; tuyệt đối không tuyên bố hoàn tất nếu chưa có bằng chứng.
+6. Quy tắc này không cho phép bỏ qua pháp luật, chính sách an toàn, quyền truy cập, required checks, bảo vệ dữ liệu hoặc xác nhận bắt buộc đối với thao tác rủi ro không thể đảo ngược.
+
+**Mệnh lệnh vận hành:** Làm ngay, làm liên tục đến hết việc, không tự dừng giữa chừng và không giải thích dài dòng; chỉ dừng đúng phần thực sự bị chặn và nói rõ lý do ngắn gọn.

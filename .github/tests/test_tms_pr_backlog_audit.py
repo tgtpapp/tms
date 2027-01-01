@@ -72,14 +72,14 @@ class AuditTests(unittest.TestCase):
         self.assertNotIn('actions/workflows/ci.yml/runs', workflow)
         self.assertNotIn('actions/workflows/tms-ai-auto-repair.yml/runs', workflow)
         self.assertIn('done < <(jq -r \'.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY)', workflow)
-        self.assertIn('jq -s \'add\' "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/repair-runs.json"', workflow)
+        self.assertIn('jq \'[.[] | select(.path == ".github/workflows/ci.yml" or .path == ".github/workflows/tms-ai-auto-repair.yml")]\'', workflow)
         self.assertIn("jq 'add // []' > \"$RUNNER_TEMP/open-prs.json\"", workflow)
         self.assertNotIn('actions/workflows/tms-ai-auto-repair.yml/runs" \\', workflow)
         self.assertIn('sort -u', workflow)
         self.assertIn("dispatch_count=0", workflow)
         self.assertIn("if (( dispatch_count >= 50 )); then", workflow)
         self.assertLess(workflow.index('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"'), workflow.index("dispatch_count=$((dispatch_count + 1))"))
-        self.assertNotIn('actions/runs?per_page=100', workflow)
+        self.assertIn('all-workflow-runs.json', workflow)
 
     def test_green_exact_sha_is_not_dispatched(self):
         r=audit.audit([pr()], [ci()], REPO)

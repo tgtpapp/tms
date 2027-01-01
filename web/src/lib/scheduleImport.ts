@@ -14,7 +14,7 @@ function isoFromParts(year: string | number, month: string | number, day: string
   return `${String(y).padStart(4, '0')}-${pad(m)}-${pad(d)}`;
 }
 const isIsoCalendarDate = (value: string) => {
-  const m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   return !!m && isoFromParts(m[1]!, m[2]!, m[3]!) === value;
 };
 /** bỏ dấu, viết thường, gọn khoảng trắng */
@@ -77,9 +77,9 @@ export function cellDate(v: unknown): string {
   if (v instanceof Date && !Number.isNaN(v.getTime())) return `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`;
   if (typeof v === 'number' && v > 20000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5).toISOString().slice(0, 10);
   const s = String(v ?? '').trim();
-  let m = s.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return isoFromParts(m[1]!, m[2]!, m[3]!);
-  m = s.match(/^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{2,4})/);
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
   if (m) return isoFromParts(m[3]!.length === 2 ? `20${m[3]}` : m[3]!, m[2]!, m[1]!);
   return '';
 }
@@ -175,8 +175,8 @@ export function parseVexere(txt: string): Parsed {
   // Giới hạn số dòng giờ theo tổng chuyến Vexere công bố cho từng tuyến;
   // không nhận giờ rời rạc ở footer hoặc vùng DOM phụ sau khi đã đủ chuyến.
   const remaining: Record<string, number> = {};
-  const isoMatches = [...T.matchAll(/(?:^|[^\\d])(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})(?!\\d)/g)];
-  const dmyMatches = [...T.matchAll(/(?:^|[^\\d])(\\d{1,2})[./-](\\d{1,2})[./-](\\d{4})(?!\\d)/g)];
+  const isoMatches = [...T.matchAll(/(?:^|[^\d])(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/g)];
+  const dmyMatches = [...T.matchAll(/(?:^|[^\d])(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)/g)];
   const dateValues = [
     ...isoMatches.map((m) => isoFromParts(m[1]!, m[2]!, m[3]!)),
     ...dmyMatches.map((m) => isoFromParts(m[3]!, m[2]!, m[1]!)),

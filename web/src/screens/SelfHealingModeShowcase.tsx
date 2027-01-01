@@ -19,7 +19,7 @@ const styles = `
   .shm-tabs button:focus-visible{outline:2px solid var(--sh-accent);outline-offset:2px}
   .shm-stage{position:relative;min-height:220px;border:1px solid var(--line);border-radius:13px;overflow:hidden;background:linear-gradient(145deg,color-mix(in srgb,var(--sh-accent) 9%,var(--surface)),var(--surface));display:grid;place-items:center}
   .shm-stage svg{display:block;width:100%;height:100%;min-height:220px;max-height:310px}
-  .shm-status{position:absolute;left:12px;top:12px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:10px;font-weight:800;letter-spacing:.07em}
+  .shm-status{position:absolute;left:12px;top:12px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:10px;font-weight:800;letter-spacing:.07em;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .shm-idle{position:absolute;right:12px;top:12px;color:var(--muted);font-size:10px}
   .shm-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
   .shm-stat{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--surface)}
@@ -78,7 +78,7 @@ export function SelfHealingModeShowcase({ workers, activityLabel, workerSyncErro
   const failed = workers.filter(worker => worker.conclusion === 'failure' || worker.conclusion === 'timed_out').length;
   const isActive = Boolean(activityLabel || activeWorker);
   const hasSession = isActive || queuedWorkers > 0;
-  const status = activityLabel ?? (activeWorker ? 'ĐANG THỰC THI WORKER' : queuedWorkers ? 'WORKER ĐANG CHỜ' : 'KHÔNG CÓ PHIÊN ĐANG CHẠY');
+  const status = activeWorker?.stage ? activeWorker.stage + (activeWorker.prNumber ? ' · PR #' + activeWorker.prNumber : '') : activityLabel ?? (activeWorker ? 'ĐANG THỰC THI WORKER' : queuedWorkers ? 'WORKER ĐANG CHỜ' : 'KHÔNG CÓ PHIÊN ĐANG CHẠY');
   const currentStage = activityLabel?.toLocaleLowerCase().includes('quét') ? 'scan' : activeWorker ? 'repair' : queuedWorkers ? 'task' : '';
   const uniqueWorkers = useMemo(() => workers.filter((worker,index,all)=>all.findIndex(other=>other.runId===worker.runId&&other.title===worker.title)===index),[workers]);
 

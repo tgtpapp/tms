@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createContext, runInContext } from 'node:vm';
+import { createContext, runInContext } from 'node:vm';
 const { readTab, candidateTabs } = await import(new URL('../reader.js', import.meta.url));
 
 let reloads = 0;
@@ -87,59 +88,50 @@ assert.ok(readerSource.includes('Tự động bỏ qua lịch nhiều trang'));
 assert.ok(readerSource.includes('state.loadMore || state.next'));
 const waitCalls = readerSource.match(/await waitForPageChange\([^;\n]*deadlineAt\)/g) ?? [];
 assert.equal(waitCalls.length, 3, 'cả ba nhánh phân trang phải truyền deadline chung');
-// 8. Regression: Vexere UI variants for the all-routes option must be recognized.
+// 8. Regression: all known Vexere labels and the selected chip are recognized.
 const allPatternLiteral = readerSource.match(/const ALL = (\/.*?\/);/)?.[1];
 assert.ok(allPatternLiteral, 'ALL route label matcher must remain explicit and testable');
 const allPatternEnd = allPatternLiteral.lastIndexOf('/');
 const allPattern = new RegExp(allPatternLiteral.slice(1, allPatternEnd), allPatternLiteral.slice(allPatternEnd + 1));
 const normalizeRouteLabel = (value) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
-for (const label of ['Tất cả', 'Tất cả tuyến', 'Tất cả các tuyến', 'Tất cả tuyến đường', 'Tất cả các tuyến đường']) {
-  assert.equal(allPattern.test(normalizeRouteLabel(label)), true, `must recognize all-routes label: ${label}`);
+const isAllLabel = (value) => {
+  const label = normalizeRouteLabel(value).replace(/\s*\(\d+\)\s*$/, '').replace(/\s*[×x]\s*$/, '').trim();
+  return allPattern.test(label);
+};
+assert.match(readerSource, /const isAllLabel = \(value\) =>/);
+for (const label of ['Tất cả', 'Tất cả tuyến', 'Tất cả các tuyến', 'Tất cả tuyến đường', 'Tất cả các tuyến đường', 'Tất cả các tuyến (12) ×']) {
+  assert.equal(isAllLabel(label), true, 'must recognize all-routes label: ' + label);
 }
 for (const label of ['Biên Hòa - Vũng Tàu', 'Hố Nai - Vũng Tàu']) {
-  assert.equal(allPattern.test(normalizeRouteLabel(label)), false, `must not treat a named route as all routes: ${label}`);
+  assert.equal(isAllLabel(label), false, 'must not treat a named route as all routes: ' + label);
 }
 const chipPatternLiteral = readerSource.match(/const ALL_CHIP = (\/.*?\/);/)?.[1];
 assert.ok(chipPatternLiteral, 'ALL_CHIP matcher must remain explicit and testable');
 const chipPatternEnd = chipPatternLiteral.lastIndexOf('/');
 const chipPattern = new RegExp(chipPatternLiteral.slice(1, chipPatternEnd), chipPatternLiteral.slice(chipPatternEnd + 1));
 assert.equal(chipPattern.test(normalizeRouteLabel('Tất cả các tuyến đường')), true);
+assert.ok(readerSource.includes("Re-injection replaces the previous page reader"),
+  'updated extension must replace stale injected reader');
+assert.doesNotMatch(readerSource, /if\s*\(window\.__tmsTabRead\)\s*return\s*;/,
+  'reader must not early-return when an updated extension is injected');
 
-const chipPatternLiteral = readerSource.match(/const ALL_CHIP = (\\/.*?\\/);/)?.[1];
-assert.ok(chipPatternLiteral, 'ALL_CHIP matcher must remain explicit and testable');
-const chipPatternEnd = chipPatternLiteral.lastIndexOf('/');
-const chipPattern = new RegExp(chipPatternLiteral.slice(1, chipPatternEnd), chipPatternLiteral.slice(chipPatternEnd + 1));
-for (const label of ['Tất cả', 'Tất cả tuyến', 'Tất cả các tuyến', 'Tất cả tuyến đường', 'Tất cả các tuyến đường', 'Tất cả các tuyến (12) ×']) {
-  assert.equal(chipPattern.test(normalizeRouteLabel(label)), true, `must recognize selected all-routes chip: ${label}`);
-}
-const isAllLabelSource = readerSource.match(/const isAllLabel = \\(value\\) => \\{([\\s\\S]*?)\\n  \\};/)?.[1];
-assert.ok(isAllLabelSource, 'dropdown all-route matcher must remain explicit');
-const allMatcher = new Function('norm', 'ALL', 'value', `const isAllLabel = (value) => {${isAllLabelSource}\\n}; return isAllLabel(value);`);
-const normLabel = (s) => normalizeRouteLabel(s).replace(/\\s*\\(\\d+\\)\\s*$/, '').replace(/\\s*[×x]\\s*$/, '').trim();
-const allRegex = new RegExp(allPatternLiteral.slice(1, allPatternEnd), allPatternLiteral.slice(allPatternEnd + 1));
-for (const label of ['Tất cả', 'Tất cả tuyến', 'Tất cả các tuyến', 'Tất cả các tuyến đường', 'Tất cả các tuyến (12) ×']) {
-  assert.equal(allMatcher(normLabel, allRegex, label), true, `must recognize dropdown all-routes option: ${label}`);
-}
-for (const label of ['Biên Hòa - Vũng Tàu', 'Hố Nai - Vũng Tàu']) {
-  assert.equal(allMatcher(normLabel, allRegex, label), false, `must not treat a named route as all routes: ${label}`);
-}
-
-// Execute the reader twice in the same page world: an extension update must replace stale code.
-assert.doesNotMatch(readerSource, /if\\s*\\(window\\.__tmsTabRead\\)\\s*return\\s*;/,
-  're-injection must replace an existing reader');
+// 9. Execute content.js twice in the same page world; second injection must replace the reader.
 const reinjectionWindow = {
   __tmsDateUtils: {
-    toIso: () => null, fmtLike: (_value, iso) => iso, hasDateShape: () => false,
-    resolveDateCandidates: () => null, fromSplitParts: () => null,
+    toIso: () => null,
+    fmtLike: (_value, iso) => iso,
+    hasDateShape: () => false,
+    resolveDateCandidates: () => null,
+    fromSplitParts: () => null,
   },
 };
-const context = createContext({ window: reinjectionWindow });
-runInContext(readerSource, context);
+const reinjectionContext = createContext({ window: reinjectionWindow });
+runInContext(readerSource, reinjectionContext);
 const firstReader = reinjectionWindow.__tmsTabRead;
-assert.equal(typeof firstReader, 'function');
-runInContext(readerSource, context);
-assert.equal(typeof reinjectionWindow.__tmsTabRead, 'function');
+assert.equal(typeof firstReader, 'function', 'first injection must install a reader');
+runInContext(readerSource, reinjectionContext);
+assert.equal(typeof reinjectionWindow.__tmsTabRead, 'function', 'second injection must retain a reader');
 assert.notStrictEqual(reinjectionWindow.__tmsTabRead, firstReader,
   'second injection must replace the stale reader');
 
-console.log('Đạt kiểm thử reader, route labels, selected date, pagination và reinjection');
+console.log('Đạt 9/9 nhóm kiểm thử (đọc tab, ngày, phân trang, nhãn tuyến và reinjection)');

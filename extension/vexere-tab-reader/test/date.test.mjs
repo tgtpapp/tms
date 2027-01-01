@@ -11,6 +11,11 @@ const { toIso, hasDateShape, isDateText, fromSplitParts, resolveDateCandidates, 
 
 const cases = [
   ['25/12/2026', '2026-12-25'],
+  ['31/12/2026', '2026-12-31'],
+  ['01/01/2027', '2027-01-01'],
+  ['1/1/2027', '2027-01-01'],
+  ['2027-01-01', '2027-01-01'],
+  ['2027/01/01', '2027-01-01'],
   ['5/2/2026', '2026-02-05'],
   ['09.12.2026', '2026-12-09'],
   ['9-12-2026', '2026-12-09'],
@@ -20,11 +25,13 @@ const cases = [
 ];
 for (const [raw, expected] of cases) assert.equal(toIso(raw), expected, raw);
 
-for (const raw of ['', '31/02/2026', '29/02/2025', '2026-13-01', '2026/02/30', '01/01/1899', '01/01/2201', '25/12/2026 và 26/12/2026']) {
+for (const raw of ['', '31/02/2026', '29/02/2025', '2026-13-01', '2026/02/30', '01/01/1899', '01/01/2201', '25/12/2026 và 26/12/2026', '31/02/2027', '29/02/2027', '2027-13-01']) {
   assert.equal(toIso(raw), null, raw);
 }
 for (const [raw, expected] of [
   ['25 12 2026', '2026-12-25'],
+  ['31 12 2026', '2026-12-31'],
+  ['01 01 2027', '2027-01-01'],
   ['25 / 12 / 2026', '2026-12-25'],
   ['25/12/2026', '2026-12-25'],
   ['2026 12 25', '2026-12-25'],
@@ -41,8 +48,13 @@ assert.equal(hasDateShape('không có ngày'), false);
 assert.equal(resolveDateCandidates('25/12/2026', '2026-12-25', '2026/12/25'), '2026-12-25');
 assert.equal(resolveDateCandidates('31/02/2026', '25/12/2026'), null);
 assert.equal(resolveDateCandidates('25/12/2026', '26/12/2026'), null);
+assert.equal(resolveDateCandidates('31/12/2026', '2026-12-31'), '2026-12-31');
+assert.equal(resolveDateCandidates('01/01/2027', '2027-01-01'), '2027-01-01');
+assert.equal(resolveDateCandidates('31/12/2026', '2027-01-01'), null);
+assert.equal(resolveDateCandidates('31/02/2027', '2027-02-28'), null);
 assert.equal(resolveDateCandidates('', 'không có ngày', '2026-12-25'), '2026-12-25');
 assert.equal(fmtLike('9/12/2026', '2026-12-25'), '25/12/2026');
 assert.equal(fmtLike('2026/12/09', '2026-12-25'), '2026/12/25');
 assert.equal(fmtLike('2026-12-09', '2026-12-25'), '2026-12-25');
-console.log('Đạt 35 ca (chuẩn hóa ngày Vexere)');
+assert.equal(fmtLike('31/12/2026', '2027-01-01'), '01/01/2027');
+console.log('Đạt bộ ca chuẩn hóa ngày Vexere, bao gồm ranh giới năm 2026 → 2027');

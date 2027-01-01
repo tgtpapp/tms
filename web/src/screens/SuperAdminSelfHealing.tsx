@@ -16,7 +16,7 @@ type Settings = {
   max_concurrent_branches: number; max_concurrent_opencode_runs: number;
   repair_scope: 'source_ci'|'source_only'|'ci_only';
 };
-type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };
+type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };\ntype SelfHealRepairHistory = { id:number; source_run_id:string; requested_at:string; completed_at:string; mode:string; repair_items:Array<{worker_id?:number;title?:string;branch?:string;status?:string;conclusion?:string;workflow_url?:string;pull_request_url?:string;commit_sha?:string}> };
 type OpenCodeTask = { task_id:string; issue_number:number; issue_url:string; workflow_url?:string; status:string };
 const OPENCODE_STATUS_LABELS: Record<string,string> = { queued:'Đang chờ workflow', running:'Đang chạy', completed:'Hoàn tất (Draft PR đã tạo nếu có thay đổi)', failed:'Thất bại', blocked:'Bị dừng/hủy', unknown:'Chưa xác minh được run' };
 // 'unknown' vẫn poll: run vừa dispatch có thể chưa kịp hiện trong danh sách tra cứu (§31).
@@ -27,7 +27,7 @@ const field: CSSProperties = { padding:'9px 10px', border:'1px solid var(--line)
 const panel: React.CSSProperties = { border:'1px solid var(--line)', borderRadius:12, padding:16, background:'var(--surface)', marginBottom:14 };
 export function SuperAdminSelfHealing() {
   const [settings,setSettings] = useState<Settings>(DEFAULT);
-  const [runs,setRuns] = useState<Run[]>([]);
+  const [runs,setRuns] = useState<Run[]>([]);\n  const [repairHistory,setRepairHistory] = useState<SelfHealRepairHistory[]>([]);
   const [workerActivity,setWorkerActivity] = useState<GoldMinerWorker[]>([]);
   const [workerActivityError,setWorkerActivityError] = useState<string|null>(null);
   const [workerActivityFetchedAt,setWorkerActivityFetchedAt] = useState<string|null>(null);
@@ -61,9 +61,10 @@ export function SuperAdminSelfHealing() {
   const [moduleTask,setModuleTask] = useState<{task_id:string;run_id?:string;status:string;error?:string;issue_url?:string;draft_pr_url?:string}|null>(null);
   const [savedPrompts,setSavedPrompts] = useState<string[]>(() => { try { return normalizeSavedPrompts(JSON.parse(window.localStorage.getItem(SAVED_PROMPTS_STORAGE_KEY) ?? '[]')); } catch { return []; } });
   const load = useCallback(async () => {
-    const [s,r] = await Promise.all([
+    const [s,r,h] = await Promise.all([
       rpc<Settings>('platform_self_heal_settings_get'),
       rpc<Run[]>('platform_self_heal_runs_list'),
+      rpc<SelfHealRepairHistory[]>('platform_self_heal_repair_history_list',{p_limit:50,p_offset:0}),
     ]);
     setSettings({...DEFAULT,...s});
     setDatesText((s.selected_dates ?? []).join(', '));
@@ -72,7 +73,7 @@ export function SuperAdminSelfHealing() {
       await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
     }));
     const refreshed = currentRuns.some(x=>['queued','dispatching','running'].includes(x.status)) ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
-    setRuns(refreshed ?? []);
+    setRuns((refreshed ?? []).filter(x=>['queued','dispatching','running'].includes(x.status)));\n    setRepairHistory(h ?? []);
   },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
   useEffect(()=>{
@@ -476,8 +477,8 @@ export function SuperAdminSelfHealing() {
       </ul>
       <p className="small muted">Phạm vi tự sửa hiện tại là nhánh mã nguồn trên GitHub, quy trình kiểm tra tự động và mã nguồn. Bộ lập lịch kiểm tra mỗi 5 phút theo giờ Việt Nam; chỉ chạy khi bật, đúng ngày và khung giờ. Mỗi lượt xử lý tối đa 3 nhánh đủ điều kiện.</p>
     </div>
-    <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Lịch sử yêu cầu bảo trì</b><button className="btn small" disabled={busy || stopBusy} onClick={()=>void load()}>Làm mới</button></div>
-      {runs.length===0?<p className="small muted">Chưa có yêu cầu bảo trì.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=>{
+    <div style={panel}><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><b>Tiến trình đang chạy</b><button className="btn small" disabled={busy || stopBusy} onClick={()=>void load()}>Làm mới</button></div>
+      {runs.length===0?<p className="small muted">Hiện không có lượt bảo trì nào đang chạy.</p>:<div style={{display:'grid',gap:8,marginTop:10}}>{runs.map(r=>{
         const scan=r.details?.scan as {scan_id?:string;commit_sha?:string;depth?:string;complete?:boolean;summary?:{total?:number;critical?:number;high?:number;medium?:number};coverage?:{source_files_scanned?:number;source_files_eligible?:number;dependency_advisories?:string;runtime_health?:string};comparison?:{status?:string;counts?:{new?:number;resolved?:number;persistent?:number};baseline_commit_sha?:string|null};findings?:Array<{id:string;severity:string;path:string;line:number;message:string}>}|undefined;
         const scanState=String(r.details?.scan_state??'');
         const scanProgress=(r.details?.scan_progress??r.details?.scan) as {commit_sha?:string;coverage?:{source_files_scanned?:number;source_files_eligible?:number};incomplete_reasons?:string[]}|undefined;
@@ -518,6 +519,26 @@ export function SuperAdminSelfHealing() {
           </div>:null}
         </div>;
       })}</div>}
+    </div>
+    <div style={panel}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+        <b>Lịch sử sửa chữa hoàn thành</b>
+        <span className="small muted">Chỉ lưu các worker sửa code có kết quả CI thành công</span>
+      </div>
+      {repairHistory.length===0
+        ? <p className="small muted">Chưa có lần sửa code nào được xác minh hoàn thành.</p>
+        : <div style={{display:'grid',gap:8,marginTop:10}}>
+          {repairHistory.map(item=><div key={item.id} style={{padding:10,border:'1px solid var(--line)',borderRadius:8}}>
+            <b>{item.mode==='manual'?'Sửa thủ công':'Sửa theo lịch'} · {new Date(item.completed_at).toLocaleString('vi-VN')}</b>
+            <div className="small muted">Mã phiên: {item.source_run_id}</div>
+            {item.repair_items.map((repair,i)=><div key={repair.worker_id??i} className="small" style={{marginTop:6}}>
+              <b>{repair.branch??repair.title??'Nhánh sửa code'}</b> · CI {repair.conclusion??'success'}
+              {repair.commit_sha?<> · SHA {repair.commit_sha.slice(0,12)}</>:null}
+              {repair.workflow_url?<> · <a href={repair.workflow_url} target="_blank" rel="noreferrer">Workflow</a></>:null}
+              {repair.pull_request_url?<> · <a href={repair.pull_request_url} target="_blank" rel="noreferrer">Pull request</a></>:null}
+            </div>)}
+          </div>)}
+        </div>}
     </div>
     {message?<p role="status" className="small">{message}</p>:null}
   </section>;

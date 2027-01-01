@@ -51,14 +51,15 @@ Mục tiêu là dùng **ít token ChatGPT nhất có thể**, ít lượt tạo 
 2. Tạo một prompt nền tối giản, tái sử dụng xuyên suốt 50 ảnh. Mỗi yêu cầu chỉ truyền mã phong cách và glyph cần tạo; không lặp lại giải thích, checklist hay bối cảnh dài.
 3. Chia theo 10 pack, mỗi pack 5 glyph. Theo dõi trạng thái từng file bằng checklist/manifest để không tạo trùng hoặc mất lượt.
 4. Dùng lượt tạo ảnh miễn phí sẵn có của ChatGPT trước. Không nâng cấp gói, mua credit, gọi API, chuyển sang model trả phí hoặc dịch vụ bên ngoài tính phí nếu chưa có chấp thuận rõ ràng.
-5. Không tạo nháp, preview, biến thể, ảnh trang trí hoặc ảnh tổng hợp. Tạo đúng ảnh đầu ra cần dùng.
-6. Không tạo lại ảnh đã đạt. Chỉ tạo lại đúng file bị thiếu, lỗi định dạng/alpha hoặc không đạt QA; giữ nguyên 49 file còn lại.
-7. Nếu công cụ hỗ trợ tạo nhiều ảnh độc lập trong một lượt, chỉ dùng khi mỗi ảnh được trả về thành file riêng, đúng glyph/style và đạt đủ chất lượng. Không giả định một ảnh ghép có thể thay cho nhiều PNG độc lập.
-8. Không tạo sprite sheet, collage hay bảng 5/50 icon để crop. Mỗi icon phải là một artwork độc lập.
-9. Tối ưu câu lệnh văn bản, không tối ưu bằng cách bỏ kiểm tra. Chỉ kiểm tra theo checklist cô đọng; không yêu cầu model tóm tắt lại brief hoặc giải thích quy trình sau mỗi ảnh.
-10. Nếu hạn mức miễn phí ChatGPT hết hoặc công cụ không thể xuất PNG RGBA có alpha vào workspace, dừng tạo ảnh, giữ nguyên các file đã đạt và báo số file còn thiếu. Không tự chuyển sang phương án tính phí.
-11. Nếu cần chuyển file thủ công, chỉ đề xuất một lần đường chuyển ngắn nhất; không yêu cầu người dùng tải lên lại file đã có sẵn.
-12. Không tuyên bố đã tạo/tích hợp ảnh nếu chưa có 50 file thực tế, manifest và kết quả validator.
+5. Mỗi icon chỉ được phép **một lần gọi tạo ảnh duy nhất**. Trước khi gọi, phải chốt prompt và yêu cầu đầu ra đầy đủ; không tạo nháp, preview, biến thể hoặc ảnh trang trí.
+6. **Cấm tạo lại, chỉnh sửa bằng AI, inpaint, regenerate hoặc thử prompt lần hai** cho cùng một glyph, kể cả khi ảnh đầu tiên không đạt QA. Không tự tiêu thêm lượt miễn phí để sửa ảnh.
+7. Nếu ảnh đầu tiên bị lỗi hoặc không đạt, giữ nguyên file để báo cáo trạng thái FAIL/NEEDS_REVIEW; dừng ở icon đó hoặc tiếp tục các icon khác mà chưa cần tạo lại. Chỉ được tạo lần thứ hai khi người dùng ra lệnh riêng, rõ ràng cho đúng icon đó.
+8. Nếu công cụ hỗ trợ tạo nhiều ảnh độc lập trong một lượt, chỉ dùng khi mỗi ảnh trả về thành file riêng và ánh xạ chính xác một-một với glyph/style. Không dùng ảnh ghép thay cho các PNG độc lập.
+9. Không tạo sprite sheet, collage hay bảng 5/50 icon để crop. Mỗi icon phải là một artwork độc lập.
+10. Tối ưu câu lệnh văn bản, không bỏ kiểm tra. Chỉ kiểm tra theo checklist cô đọng; không yêu cầu model tóm tắt lại brief hoặc giải thích quy trình sau mỗi ảnh.
+11. Nếu hạn mức miễn phí ChatGPT hết hoặc công cụ không thể xuất PNG RGBA có alpha vào workspace, dừng tạo ảnh, giữ nguyên các file đã có và báo số file còn thiếu. Không tự chuyển sang phương án tính phí.
+12. Nếu cần chuyển file thủ công, chỉ đề xuất một lần đường chuyển ngắn nhất; không yêu cầu người dùng tải lên lại file đã có sẵn.
+13. Không tuyên bố đã tạo/tích hợp ảnh nếu chưa có 50 file thực tế, manifest và kết quả validator.
 
 **Bảng biến ngắn dùng cho prompt:** 10 pack ID và 5 glyph ID đã được liệt kê tại Mục 2–3. Chỉ truyền `STYLE=<pack-id>` và `GLYPH=<glyph>`; giữ cố định mọi quy chuẩn còn lại.
 

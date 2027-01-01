@@ -347,7 +347,7 @@ returns table (
   quota_blocked boolean
 )
 language plpgsql stable security definer set search_path = ''
-as $
+as $$
 begin
   perform app.require_platform_admin();
   return query
@@ -390,7 +390,7 @@ begin
   ) r on true
   order by t.created_at, t.code;
 end;
-$;
+$$;
 revoke all on function public.platform_tenant_ai_policy_list() from public, anon, authenticated;
 grant execute on function public.platform_tenant_ai_policy_list() to authenticated;
 

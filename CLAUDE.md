@@ -763,3 +763,14 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 - Giữ sự đồng bộ của Bộ 01 về chất liệu, ánh sáng, độ nổi khối và bảng màu xanh neon – vàng kim – tím; chỉ dùng hiệu ứng khi chúng hỗ trợ nhận diện chức năng, không lấn át nội dung chính.
 - Icon phải dễ nhận diện ở kích thước sidebar nhỏ: bố cục gọn, chủ thể chính nổi bật, tương phản đủ, không nhồi quá nhiều chi tiết và không dùng chữ để giải thích thay cho hình ảnh.
 - Quy tắc này là tiêu chí bắt buộc khi viết prompt, kiểm tra artwork và nghiệm thu. Nếu hình không truyền tải đúng chức năng hoặc phong cách chưa đạt chuẩn thì đánh FAIL/NEEDS_REVIEW, không tự tính là hoàn thành. Không tự ý sửa hoặc thay thế artwork đã được Chủ đầu tư duyệt.
+
+## Quy tắc chống trùng lặp tuyệt đối cho toàn bộ 10 bộ icon
+
+- Phạm vi áp dụng: **toàn bộ 10 bộ phong cách icon và mọi icon/chức năng thuộc từng bộ** trong TMS, không chỉ Bộ 01.
+- **Tỷ lệ trùng lặp mục tiêu và tiêu chí nghiệm thu = 0%**: không được có hai icon trùng nhau về chức năng được biểu đạt, ý tưởng/hình tượng chủ đạo, bố cục nhận diện hoặc artwork. Không được đổi màu, đổi hiệu ứng, đổi góc nhìn hay thêm/bớt chi tiết nhỏ để biến một icon trùng thành icon được coi là khác.
+- Mỗi icon phải có định danh chức năng riêng và hình tượng cốt lõi riêng, đồng thời vẫn tuân thủ ngôn ngữ thiết kế của bộ phong cách tương ứng. Cùng một chức năng có thể có cách thể hiện theo phong cách của từng bộ, nhưng không được nhầm lẫn giữa các chức năng khác nhau; không được dùng một artwork để đại diện cho nhiều chức năng khác nhau.
+- Trước khi tạo bất kỳ icon nào, bắt buộc đối chiếu với **toàn bộ danh mục và artwork đã tạo/đã duyệt của cả 10 bộ**, không chỉ bộ hiện tại. Kiểm tra ít nhất: tên/chức năng, ý nghĩa nghiệp vụ, chủ thể chính, hình tượng phụ, bố cục và dấu hiệu nhận diện.
+- Duy trì sổ đăng ký tập trung cho tất cả icon: mã bộ, mã icon, tên chức năng, mô tả hình tượng cốt lõi, trạng thái (PASS/FAIL/NEEDS_REVIEW) và tham chiếu artwork. Không được tạo tiếp nếu chưa kiểm tra được danh mục cần thiết hoặc chưa đủ dữ liệu để kết luận không trùng.
+- Nếu phát hiện một cặp có khả năng trùng hoặc không thể chứng minh tính khác biệt, phải dừng tạo và đánh dấu NEEDS_REVIEW để Chủ đầu tư xem xét; không được tự phỏng đoán hoặc tự duyệt.
+- Chỉ nghiệm thu PASS khi kiểm tra toàn bộ 10 bộ xác nhận không có cặp icon trùng lặp. Nếu có bất kỳ cặp trùng nào, tiêu chí 0% chưa đạt; không được báo hoàn thành.
+- Quy tắc này không cho phép tự ý sửa, xóa, tạo lại hoặc thay thế artwork đã được Chủ đầu tư duyệt. Mọi thay đổi đối với artwork đã duyệt phải có lệnh rõ ràng của Chủ đầu tư.

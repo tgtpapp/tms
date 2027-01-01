@@ -694,3 +694,18 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 7. **Báo cáo cuối ngắn gọn:** chỉ tổng kết lỗi gốc, các phần đã sửa, kết quả kiểm thử, commit/push/deploy và trạng thái nghiệm thu; nêu rõ phần chưa làm cùng blocker. Không kể lại quá trình dài, không tuyên bố thành công khi chưa có bằng chứng.
 
 **Ưu tiên áp dụng:** mục này cụ thể hóa yêu cầu làm việc liên tục và chống sửa lắt nhắt; khi có cách hiểu mâu thuẫn về việc có nên dừng giữa chừng, chia nhỏ thành nhiều lượt hoặc gửi giải thích dài, phải ưu tiên mục 23. Không thay thế các cổng an toàn, required checks, bảo vệ dữ liệu và giới hạn quyền tại mục 0 cùng các quy định phát hành liên quan.
+
+
+## 23.8. ĐIỀU PHỐI PR TUẦN TỰ – HOÀN TẤT PR HIỆN TẠI RỒI MỚI CHUYỂN PR TIẾP THEO
+
+**Chỉ thị của Chủ đầu tư: mọi công việc rà soát/sửa lỗi trên các Pull Request phải chạy theo hàng đợi tuần tự, không xử lý nhiều PR cùng lúc. Mục này ưu tiên hơn mọi câu chữ cho phép làm song song tại mục 23.4 đối với phạm vi PR.**
+
+1. **Chỉ một PR đang hoạt động:** xác định PR có thứ tự ưu tiên cao nhất trong hàng đợi và tập trung toàn bộ việc điều tra, sửa code, bổ sung test, chạy CI và xác minh vào PR đó. Không đồng thời sửa, commit hoặc push thay đổi cho PR kế tiếp.
+2. **Hoàn tất đến ngưỡng phát hành:** với PR đang hoạt động, tiếp tục xử lý mọi lỗi đã xác minh; theo dõi required checks; đọc log và sửa lỗi CI; chạy lại các bước bị ảnh hưởng; xác minh diff, test, bảo mật, migration và điều kiện tương thích. Không coi việc code đã sửa hoặc CI một phần PASS là hoàn tất.
+3. **Cổng chuyển PR:** chỉ chuyển sang PR kế tiếp khi PR hiện tại đã được xác minh đầy đủ và báo trạng thái **READY_FOR_MERGE_AND_DEPLOY**: PR không còn lỗi đã biết trong phạm vi, các kiểm tra bắt buộc đều PASS, không còn CI đang chạy/chưa rõ kết quả, không có blocker đã biết, và có bằng chứng commit/SHA cùng kết quả kiểm thử. Báo rõ PR đã đủ điều kiện merge và triển khai; sau đó mới tự động lấy PR kế tiếp trong hàng đợi.
+4. **Không tự merge/deploy chỉ vì đạt điều kiện:** READY_FOR_MERGE_AND_DEPLOY là kết luận về mức độ sẵn sàng, không phải quyền tự động thực hiện merge hoặc Production deployment. Chỉ merge/deploy khi có chỉ đạo hoặc quyền phê duyệt rõ ràng áp dụng cho PR/môi trường đó và các cổng bảo vệ tương ứng đã đạt. Không suy diễn quyền từ một PR hoặc workstream khác.
+5. **Blocker không được đánh tráo thành hoàn tất:** nếu PR hiện tại bị chặn bởi quyền, credential, dịch vụ ngoài, required check không thể chạy hoặc giới hạn kỹ thuật khách quan, ghi **BLOCKED** kèm bằng chứng, SHA và checkpoint cụ thể. Không tuyên bố đủ điều kiện merge/deploy. Không tự nhảy sang PR sau như thể PR hiện tại đã xong; chỉ chuyển thứ tự khi Chủ đầu tư chỉ đạo đổi ưu tiên hoặc xác nhận bỏ qua PR bị chặn.
+6. **Duy trì hàng đợi:** sau khi PR đạt READY_FOR_MERGE_AND_DEPLOY, ghi nhận kết quả và chuyển sang PR kế tiếp theo thứ tự ưu tiên đã xác định. Không quay lại sửa PR đã đạt chuẩn trừ khi phát sinh lỗi mới, CI hồi quy, thay đổi đầu vào hoặc có chỉ đạo mới.
+7. **Báo cáo gọn theo từng PR:** nêu PR/SHA, lỗi gốc đã sửa, kiểm tra bắt buộc và trạng thái. Dùng đúng một trong các trạng thái: IN_PROGRESS, BLOCKED hoặc READY_FOR_MERGE_AND_DEPLOY. Không dùng “xong” khi chỉ mới tạo commit hoặc còn kiểm tra chưa kết thúc.
+
+**Quy trình chuẩn:** PR #N đang hoạt động → rà soát sâu → sửa toàn bộ lỗi đã xác minh → test/CI đến khi rõ kết quả → xác minh đủ điều kiện merge & deploy → thông báo READY_FOR_MERGE_AND_DEPLOY → mới chuyển PR #N+1. Tuyệt đối không xử lý song song nhiều PR.

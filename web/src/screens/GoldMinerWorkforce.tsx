@@ -7,6 +7,7 @@ export type GoldMinerWorker = {
   url?: string;
   runId?: string;
   branch?: string;
+  workflowBranch?: string;
   verificationStatus?: string;
   id?: number;
   workflow?: string;

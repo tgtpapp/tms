@@ -58,7 +58,7 @@ Không tự ý đổi tên, đổi thứ tự, gộp phong cách hoặc thay pac
 1. Mỗi lần gọi công cụ tạo ảnh chỉ được yêu cầu và nhận **đúng 01 icon cho đúng 01 glyph của đúng 01 pack**.
 2. Một lượt tạo phải ánh xạ một-một: `STYLE=<pack-id>`, `GLYPH=<glyph>`. Không yêu cầu 5 icon, nhiều glyph, nhiều biểu tượng, bộ icon, bảng icon hoặc nhiều phương án trong cùng một lượt.
 3. Kết quả hợp lệ phải là **một ảnh độc lập chỉ có một biểu tượng hoàn chỉnh**. Nếu công cụ trả về ảnh có 2 biểu tượng trở lên, ảnh ghép 5 biểu tượng, sprite sheet, contact sheet hoặc bố cục nhiều ô thì kết quả đó là **FAIL ngay lập tức**.
-4. **Tỷ lệ cho phép ảnh ghép: 0%.** Không chấp nhận bất kỳ ngoại lệ nào, kể cả ảnh ghép đẹp, đủ 5 glyph, nền trong suốt hoặc có thể crop được.
+4. **ẢNH GHÉP TUYỆT ĐỐI KHÔNG ĐƯỢC PHÉP DƯỚI BẤT KỲ HÌNH THỨC NÀO.** Không tạo, nhận, sử dụng, crop hoặc tách ảnh ghép. Không có ngoại lệ, kể cả ảnh ghép đẹp, đủ 5 glyph, nền trong suốt hoặc có thể crop được.
 5. Khi phát hiện ảnh ghép hoặc sai glyph: không crop, không tách ô, không dùng lại một phần, không đưa vào manifest, không commit. Đánh dấu FAIL và dừng quy trình tại glyph đó để báo cáo.
 6. Không được tự động gọi tạo lại sau FAIL. Chỉ được tạo lần tiếp theo cho đúng glyph đó khi người dùng cho phép rõ ràng; lần tạo được cho phép vẫn phải tuân thủ đúng một icon độc lập.
 7. Trước mỗi lượt tạo, kiểm tra sổ tại Mục 6 để tránh tạo trùng. Sau mỗi lượt, cập nhật sổ ngay với pack, glyph, kết quả và trạng thái; không gọi lượt kế tiếp trước khi xác nhận kết quả chỉ có một glyph.

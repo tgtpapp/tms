@@ -5,6 +5,7 @@ import { SelfHealingModeShowcase } from './SelfHealingModeShowcase';
 import { formatPlatformError, platformStatusLabel } from '../lib/platformLocale';
 import { canDispatchOpenCodeModule, defaultOpenCodePrompt, OPENCODE_MODULE_PROMPTS, SUPER_ADMIN_MODULE_IDS, TMS_MODULE_IDS, type OpenCodeModuleId } from '../lib/opencodeTaskPrompts';
 import { addSavedPrompt, createModuleTaskId, DEFAULT_MODULE_TASK_PROMPT, MODULE_TASK_DEPTH_OPTIONS, normalizeSavedPrompts, openCodeTaskStatusLabel, SAVED_PROMPTS_STORAGE_KEY, validateOpenCodeTaskForm, type ModuleTaskDepth, type OpenCodeTaskStatus as ModuleTaskUiStatus } from '../lib/opencodeModuleTask';
+import { resumeDepthForPartialScan, shouldResumePartialScanInNewRun } from '../lib/selfHealingScan';
 
 type Settings = {
   enabled: boolean; schedule_mode: 'manual'|'recurring'|'date_range';
@@ -184,13 +185,25 @@ export function SuperAdminSelfHealing() {
     finally { setBusy(false); }
   }
   async function resumeSourceScan(r:Run) {
-    const depth=(r.details?.scan_depth==='quick'?'quick':'deep') as 'quick'|'deep';
+    const scanResult=r.details?.scan as {incomplete_reasons?:string[]}|undefined;
+    const depth=resumeDepthForPartialScan(r.details?.scan_depth==='quick'?'quick':'deep',scanResult?.incomplete_reasons??[]);
     setBusy(true);setMessage('');
     try {
-      const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'scan_resume',run_id:r.id}});
-      if(error) throw new Error(error.message);
-      if(data?.error) throw new Error(String(data.error));
-      await continueSourceScan(r.id,depth);
+      if(shouldResumePartialScanInNewRun(r.status,String(r.details?.scan_state??''))) {
+        // A terminal partial run cannot be reopened by scan_resume/executeScanStep.
+        // Create a fresh run so the server can adopt a still-valid checkpoint; if
+        // quick selection was truncated, upgrade to deep so the missing files enter scope.
+        const replacementRunId=await rpc<string>('platform_self_heal_run_now');
+        setMessage(depth==='deep' && r.details?.scan_depth==='quick'
+          ? 'Đang tạo phiên quét sâu mới để bao phủ toàn bộ mã nguồn…'
+          : 'Đang tạo phiên mới và khôi phục checkpoint còn hiệu lực…');
+        await continueSourceScan(replacementRunId,depth);
+      } else {
+        const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'scan_resume',run_id:r.id}});
+        if(error) throw new Error(error.message);
+        if(data?.error) throw new Error(String(data.error));
+        await continueSourceScan(r.id,depth);
+      }
     } catch(e) { setMessage(formatPlatformError(e)); await load().catch(()=>undefined); }
     finally { setScanActivity(null);setBusy(false); }
   }
@@ -441,7 +454,7 @@ export function SuperAdminSelfHealing() {
         const scanState=String(r.details?.scan_state??'');
         const scanProgress=(r.details?.scan_progress??r.details?.scan) as {commit_sha?:string;coverage?:{source_files_scanned?:number;source_files_eligible?:number};incomplete_reasons?:string[]}|undefined;
         const isScanRun=typeof r.details?.scan_depth==='string'||!!scan;
-        const scanStateLabel: Record<string,string>={running:'Đang quét',partial:'Chưa đủ phạm vi — đang tiếp tục tự động',paused:'Đã tạm dừng',issues_found:'Hoàn tất — có phát hiện',no_blocking_findings:'Hoàn tất — không có phát hiện chặn',failure:'Thất bại',cancelled:'Đã hủy'};
+        const scanStateLabel: Record<string,string>={running:'Đang quét',partial:'Chưa đủ phạm vi — có thể tiếp tục từ checkpoint',paused:'Đã tạm dừng',issues_found:'Hoàn tất — có phát hiện',no_blocking_findings:'Hoàn tất — không có phát hiện chặn',failure:'Thất bại',cancelled:'Đã hủy'};
         const reasonLabels: Record<string,string>={deadline_reached:'hết ngân sách thời gian mỗi lượt',file_read_failures:'có tệp đọc lỗi',selection_truncated:'danh sách tệp bị cắt theo giới hạn',tree_truncated:'cây mã nguồn từ GitHub bị cắt cụt',unowned_source_files:'có tệp nguồn ngoài ownership manifest',oversized_source_files:'có tệp nguồn quá lớn',paused:'đang tạm dừng',attempts_exhausted:'đã hết số lượt tiếp tục tối đa',stopped:'đã bị dừng'};
         const coverageNow=scanProgress?.coverage;
         const coveragePct=coverageNow&&coverageNow.source_files_eligible?Math.min(100,Math.round((coverageNow.source_files_scanned??0)/coverageNow.source_files_eligible*100)):null;
@@ -471,7 +484,7 @@ export function SuperAdminSelfHealing() {
           </div>:null}
           {isScanRun?<div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}>
             {(scanState==='running'||scanState==='partial')?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void pauseSourceScan(r.id)}>Tạm dừng quét</button>:null}
-            {(scanState==='paused'||scanState==='partial')?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void resumeSourceScan(r)}>Tiếp tục quét</button>:null}
+            {(scanState==='paused'||scanState==='partial')?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void resumeSourceScan(r)}>{scan?.coverage?.selection_truncated?'Tiếp tục bằng quét sâu':'Tiếp tục quét'}</button>:null}
             {(scanState==='running'||scanState==='partial'||scanState==='paused')?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void cancelSourceScan(r.id)}>Hủy lượt quét</button>:null}
             {scanState!=='running'?<button className="btn small" disabled={busy||stopBusy} onClick={()=>void rescanSource(r)}>Quét lại từ đầu</button>:null}
           </div>:null}

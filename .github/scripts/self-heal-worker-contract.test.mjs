@@ -12,6 +12,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const workerPath = process.env.SELF_HEAL_WORKFLOW_PATH ?? path.join(root, '.github/workflows/tms-self-heal-worker.yml');
 const worker = fs.readFileSync(workerPath, 'utf8');
 const edge = fs.readFileSync(path.join(root, 'supabase/functions/platform-self-heal/index.ts'), 'utf8');
+const showcase = fs.readFileSync(path.join(root, 'web/src/screens/SelfHealingModeShowcase.tsx'), 'utf8');
+const screen = fs.readFileSync(path.join(root, 'web/src/screens/SuperAdminSelfHealing.tsx'), 'utf8');
 
 function stepBlock(stepName) {
   const marker = `- name: ${stepName}`;

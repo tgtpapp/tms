@@ -1936,7 +1936,7 @@ async function handleRequest(req: Request) {
       ...evidence,
       workflows: workflowStates,
       cron_health: cronHealth,
-    });;
+    });
   }
 
   if (action === "runtime_health") {
@@ -1946,48 +1946,40 @@ async function handleRequest(req: Request) {
       (heartbeat ?? { last_tick_at: null, last_result: null, last_error: null }) as { last_tick_at: string | null; last_result: string | null; last_error: string | null },
       Date.now(),
     );
-        const collectedAt = new Date().toISOString();
-        const runtimeEvidence: RuntimeEvidence[] = heartbeat?.last_tick_at
-          ? [{
-            source: "tms-edge",
-            component: "scheduled-jobs",
-            status: cronHealth.healthy ? "healthy" : "unhealthy",
-            observedAt: heartbeat.last_tick_at,
-            collectedAt,
-            readOnly: true,
-            sourceVerified: true,
-          }]
-          : [];
-        const [latestWorkerEvidence, tenantAppEvidence, superAdminAppEvidence] = await Promise.all([
-          readLatestWorkflowRuntimeEvidence(WORKFLOW),
-          readPublicAppRuntimeEvidence(RUNTIME_PUBLIC_APP_TARGETS[0]),
-          readPublicAppRuntimeEvidence(RUNTIME_PUBLIC_APP_TARGETS[1]),
-        ]);
-        if (latestWorkerEvidence) runtimeEvidence.push(latestWorkerEvidence);
-        if (tenantAppEvidence) runtimeEvidence.push(tenantAppEvidence);
-        if (superAdminAppEvidence) runtimeEvidence.push(superAdminAppEvidence);
-        const runtimeHealth = evaluateRuntimeCoverage(
-          runtimeEvidence,
-          [
-            { source: "tms-edge", component: "scheduled-jobs" },
-            { source: "public-http", component: "super-admin-app" },
-            { source: "public-http", component: "tenant-app" },
-            { source: "supabase", component: "database-control-plane" },
-            { source: "supabase", component: "edge-functions" },
-            { source: "github-actions", component: "worker-heartbeat" },
-            { source: "github-actions", component: "workflow-status" },
-            { source: "cloudflare", component: "deployment-status" },
-          ],
-          Date.now(),
-        );
-        return json(200, {
-          ...evidence,
-          workflows: workflowStates,
-          cron_health: cronHealth,
-          runtime_health: runtimeHealth,
-          runtime_health_mode: "read_only",
-          runtime_health_note: "Đã kiểm tra heartbeat SA05, trạng thái workflow GitHub gần nhất và khả năng truy cập HTTPS công khai của hai ứng dụng. Metadata triển khai Cloudflare và sức khỏe Supabase vẫn unknown cho tới khi có adapter API chỉ đọc được cấp quyền.",
-        })
+    const collectedAt = new Date().toISOString();
+    const runtimeEvidence: RuntimeEvidence[] = heartbeat?.last_tick_at
+      ? [{
+        source: "tms-edge",
+        component: "scheduled-jobs",
+        status: cronHealth.healthy ? "healthy" : "unhealthy",
+        observedAt: heartbeat.last_tick_at,
+        collectedAt,
+        readOnly: true,
+        sourceVerified: true,
+      }]
+      : [];
+    const [latestWorkerEvidence, tenantAppEvidence, superAdminAppEvidence] = await Promise.all([
+      readLatestWorkflowRuntimeEvidence(WORKFLOW),
+      readPublicAppRuntimeEvidence(RUNTIME_PUBLIC_APP_TARGETS[0]),
+      readPublicAppRuntimeEvidence(RUNTIME_PUBLIC_APP_TARGETS[1]),
+    ]);
+    if (latestWorkerEvidence) runtimeEvidence.push(latestWorkerEvidence);
+    if (tenantAppEvidence) runtimeEvidence.push(tenantAppEvidence);
+    if (superAdminAppEvidence) runtimeEvidence.push(superAdminAppEvidence);
+    const runtimeHealth = evaluateRuntimeCoverage(
+      runtimeEvidence,
+      [
+        { source: "tms-edge", component: "scheduled-jobs" },
+        { source: "public-http", component: "super-admin-app" },
+        { source: "public-http", component: "tenant-app" },
+        { source: "supabase", component: "database-control-plane" },
+        { source: "supabase", component: "edge-functions" },
+        { source: "github-actions", component: "worker-heartbeat" },
+        { source: "github-actions", component: "workflow-status" },
+        { source: "cloudflare", component: "deployment-status" },
+      ],
+      Date.now(),
+    );
     return json(200, {
       runtime_health: runtimeHealth,
       runtime_health_mode: "read_only",

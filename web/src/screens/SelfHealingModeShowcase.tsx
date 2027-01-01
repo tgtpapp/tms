@@ -127,7 +127,7 @@ export function SelfHealingModeShowcase({ workers, activityLabel, workerSyncErro
             <div style={{minWidth:0}}>
               <b style={{fontSize:12,display:'block',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{worker.title??'TMS AI Auto Repair'}</b>
               <div style={{fontSize:11,marginTop:4,color:active?'var(--sh-accent)':worker.conclusion==='failure'?'var(--sh-bad)':'var(--muted)'}}>{statusLabel}{worker.prNumber?' · PR #'+worker.prNumber:''}{worker.branch?' · nhánh PR '+worker.branch:worker.workflowBranch?' · workflow '+worker.workflowBranch:''}</div>
-              <div style={{fontSize:11,marginTop:4}}><b>Bước thực tế:</b> {worker.stage??(worker.status==='queued'?'Đang chờ runner':'Chưa lấy được thông tin bước chạy')}</div>
+              <div style={{fontSize:11,marginTop:4}}><b>Bước thực tế:</b> {worker.stage??(worker.status==='queued'?'Đang chờ runner':worker.status==='completed'?'Workflow đã kết thúc':'Đang chờ dữ liệu bước chạy')}</div>
               {worker.jobName?<div style={{fontSize:10,color:'var(--muted)',marginTop:3}}>Job: {worker.jobName}{worker.stageStatus?' · '+worker.stageStatus:''}{worker.stageConclusion?' · '+worker.stageConclusion:''}</div>:null}
               {worker.activityError?<div style={{fontSize:10,color:'var(--sh-warn)',marginTop:3}}>{worker.activityError}</div>:null}
               {worker.updatedAt?<div style={{fontSize:10,color:'var(--muted)',marginTop:3}}>Cập nhật: {new Date(worker.updatedAt).toLocaleString('vi-VN')}</div>:null}

@@ -1,7 +1,7 @@
 // TMS AI Phase 02.6 — real, tenant-scoped task execution through the existing Gemini connection.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { recordTenantAiUsage, resolveTenantAiRuntime, TenantAiPolicyError, type TenantAiRuntimeConfig } from '../_shared/tenant_ai.ts';
+import { finalizeTenantAiQuota, reserveTenantAiQuota, resolveTenantAiRuntime, TenantAiPolicyError, type TenantAiRuntimeConfig } from '../_shared/tenant_ai.ts';
 import { AiProviderExecutionError, type ChatEnv, runAiChat } from '../_shared/ai_chat.ts';
 import { loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
@@ -88,29 +88,6 @@ async function loadTenantRuntime(tenantId: string): Promise<TenantAiRuntimeConfi
     }));
 }
 
-async function recordUsage(
-  tenantId: string,
-  provider: string,
-  model: string,
-  success: boolean,
-): Promise<void> {
-  await recordTenantAiUsage(
-    SERVICE_KEY,
-    tenantId,
-    'text',
-    provider,
-    model,
-    success,
-    async (tenant, capability, providerCode, modelId, ok) =>
-      await serviceClient().rpc('svc_tenant_ai_usage_record', {
-        p_tenant: tenant,
-        p_capability: capability,
-        p_provider: providerCode,
-        p_model_id: modelId,
-        p_success: ok,
-      }),
-  );
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -417,24 +394,49 @@ Deno.serve(async (req) => {
       allowModelFallback: true,
       timeoutMs: 45_000,
     };
-    const result = await runAiChat(
-      {
-        model: 'gemini',
-        mode: 'chat',
-        message: task.task_title,
-        screen: 'TMS AI Workforce',
-        context,
-        trustedData,
-      },
-      env,
-      createWorkerAiFetch(
-        Deno.env.get('TMS_AI_E2E_DETERMINISTIC_PROVIDER'),
-        SUPABASE_URL,
-      ),
+    const quotaReservation = await reserveTenantAiQuota(
+      SERVICE_KEY, tenantId, 'text', runtime.provider, runtime.configuredModel,
+      async (tenant, capability, provider, model, units) => await serviceClient().rpc('svc_tenant_ai_quota_reserve', {
+        p_tenant: tenant, p_capability: capability, p_provider: provider, p_model_id: model, p_units: units, p_ttl_seconds: 1800,
+      }),
     );
-
-    // Ghi nhận lượt sử dụng AI của nhà xe để thi hành hạn mức tháng (không chứa nội dung).
-    await recordUsage(tenantId, result.provider, result.model, true);
+    let result: Awaited<ReturnType<typeof runAiChat>>;
+    try {
+      result = await runAiChat(
+        {
+          model: 'gemini',
+          mode: 'chat',
+          message: task.task_title,
+          screen: 'TMS AI Workforce',
+          context,
+          trustedData,
+        },
+        env,
+        createWorkerAiFetch(
+          Deno.env.get('TMS_AI_E2E_DETERMINISTIC_PROVIDER'),
+          SUPABASE_URL,
+        ),
+      );
+    } catch (error) {
+      const failedModel = error instanceof AiProviderExecutionError
+        ? error.telemetry.attemptedModels[0] ?? error.telemetry.configuredModel
+        : runtime.configuredModel;
+      await finalizeTenantAiQuota(
+        SERVICE_KEY, quotaReservation, false,
+        error instanceof AiProviderExecutionError ? error.telemetry.provider : runtime.provider,
+        failedModel,
+        async (reservationId, success, provider, model, units) => await serviceClient().rpc('svc_tenant_ai_quota_finalize', {
+          p_reservation_id: reservationId, p_success: success, p_provider: provider, p_model_id: model, p_consumed_units: units,
+        }),
+      );
+      throw error;
+    }
+    await finalizeTenantAiQuota(
+      SERVICE_KEY, quotaReservation, true, result.provider, result.model,
+      async (reservationId, success, provider, model, units) => await serviceClient().rpc('svc_tenant_ai_quota_finalize', {
+        p_reservation_id: reservationId, p_success: success, p_provider: provider, p_model_id: model, p_consumed_units: units,
+      }),
+    );
 
     const resultPayload = {
       reply: result.reply + knowledgeSourceLines(sources),
@@ -516,14 +518,6 @@ Deno.serve(async (req) => {
     });
   } catch (error) {
     const failure = safeError(error);
-    if (tenantId && error instanceof AiProviderExecutionError) {
-      await recordUsage(
-        tenantId,
-        error.telemetry.provider,
-        error.telemetry.attemptedModels[0] ?? error.telemetry.configuredModel,
-        false,
-      );
-    }
     if (
       error instanceof AiProviderExecutionError && service && tenantId &&
       taskId && claimToken

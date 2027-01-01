@@ -15,7 +15,7 @@ import {
   normalizeLiveVoice,
   type LivePermissions,
 } from '../_shared/ai_live.ts';
-import { recordTenantAiUsage, resolveTenantAiRuntime, TenantAiPolicyError } from '../_shared/tenant_ai.ts';
+import { finalizeTenantAiQuota, reserveTenantAiQuota, resolveTenantAiRuntime, TenantAiPolicyError } from '../_shared/tenant_ai.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -132,54 +132,61 @@ Deno.serve(async (req) => {
       console.error('[gemini-live-token] cấu hình phiên sai cấu trúc:', setupProblems.join(' | '));
     }
 
-    // Xin ephemeral token có cấu hình khóa: expireTime = hạn dùng phiên (30 phút),
-    // newSessionExpireTime = hạn mở kết nối mới (2 phút).
-    const base = (Deno.env.get('GEMINI_BASE_URL') ?? 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20_000);
-    let res: Response;
-    try {
-      res = await fetch(`${base}/v1beta/auth_tokens`, {
-        method: 'POST',
-        headers: { 'x-goog-api-key': runtime.apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          uses: 1,
-          expireTime: isoIn(30 * 60_000),
-          newSessionExpireTime: isoIn(2 * 60_000),
-          bidiGenerateContentSetup: setup,
-        }),
-        signal: controller.signal,
-      });
-    } catch {
-      throw new ReaderError(502, 'Không kết nối được dịch vụ Gemini để mở phiên trợ lý.');
-    } finally {
-      clearTimeout(timer);
-    }
-    const payload = await res.json().catch(() => null) as { name?: string; error?: { message?: string } } | null;
-    if (!res.ok || !payload?.name) {
-      const raw = payload?.error?.message ?? '';
-      const hint = /model|permission|quota|403|429|denied|not\s+(found|supported)/i.test(raw)
-        ? ' (Khóa Gemini của nhà xe cần dùng được Gemini Live — model gemini-3.8-live; kiểm tra gói/hạn mức tại Google AI Studio.)'
-        : '';
-      throw new ReaderError(502, raw ? `Gemini từ chối mở phiên: ${raw}${hint}` : 'Không mở được phiên Trợ lý giọng nói, vui lòng thử lại.');
-    }
-
-    await recordTenantAiUsage(
-      SERVICE_KEY,
-      tenantId,
-      'audio',
-      runtime.provider,
-      model,
-      true,
-      async (tenant, capability, provider, modelId, success) =>
-        await svc.rpc('svc_tenant_ai_usage_record', {
-          p_tenant: tenant,
-          p_capability: capability,
-          p_provider: provider,
-          p_model_id: modelId,
-          p_success: success,
-        }),
+    // Reserve one quota unit before issuing the ephemeral Live token.
+    const reservationId = await reserveTenantAiQuota(
+      SERVICE_KEY, tenantId, 'audio', runtime.provider, model,
+      async (tenant, capability, provider, modelId, units) => await svc.rpc('svc_tenant_ai_quota_reserve', {
+        p_tenant: tenant, p_capability: capability, p_provider: provider, p_model_id: modelId,
+        p_units: units, p_ttl_seconds: 1800,
+      }),
     );
+    let payload: { name?: string; error?: { message?: string } } | null = null;
+    try {
+      // Xin ephemeral token có cấu hình khóa: expireTime = hạn dùng phiên (30 phút),
+      // newSessionExpireTime = hạn mở kết nối mới (2 phút).
+      const base = (Deno.env.get('GEMINI_BASE_URL') ?? 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20_000);
+      let res: Response;
+      try {
+        res = await fetch(`${base}/v1beta/auth_tokens`, {
+          method: 'POST',
+          headers: { 'x-goog-api-key': runtime.apiKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uses: 1,
+            expireTime: isoIn(30 * 60_000),
+            newSessionExpireTime: isoIn(2 * 60_000),
+            bidiGenerateContentSetup: setup,
+          }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      payload = await res.json().catch(() => null) as { name?: string; error?: { message?: string } } | null;
+      if (!res.ok || !payload?.name) {
+        const raw = payload?.error?.message ?? '';
+        const hint = /model|permission|quota|403|429|denied|not\s+(found|supported)/i.test(raw)
+          ? ' (Khóa Gemini của nhà xe cần dùng được Gemini Live — model gemini-3.8-live; kiểm tra gói/hạn mức tại Google AI Studio.)'
+          : '';
+        throw new ReaderError(502, raw ? `Gemini từ chối mở phiên: ${raw}${hint}` : 'Không mở được phiên Trợ lý giọng nói, vui lòng thử lại.');
+      }
+      await finalizeTenantAiQuota(
+        SERVICE_KEY, reservationId, true, runtime.provider, model,
+        async (id, success, provider, modelId, units) => await svc.rpc('svc_tenant_ai_quota_finalize', {
+          p_reservation_id: id, p_success: success, p_provider: provider, p_model_id: modelId, p_consumed_units: units,
+        }),
+      );
+    } catch (error) {
+      await finalizeTenantAiQuota(
+        SERVICE_KEY, reservationId, false, runtime.provider, model,
+        async (id, success, provider, modelId, units) => await svc.rpc('svc_tenant_ai_quota_finalize', {
+          p_reservation_id: id, p_success: success, p_provider: provider, p_model_id: modelId, p_consumed_units: units,
+        }),
+      );
+      if (error instanceof ReaderError) throw error;
+      throw new ReaderError(502, 'Không kết nối được dịch vụ Gemini để mở phiên trợ lý.');
+    }
 
     return json(200, {
       token: payload.name,

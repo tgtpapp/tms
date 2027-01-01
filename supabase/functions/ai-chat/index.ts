@@ -10,7 +10,7 @@ import { AiProviderExecutionError, availableModels, type ChatEnv, runAiChat, val
 import { loadMessengerFacts } from '../_shared/messenger_facts.ts';
 import { detectAiAnalysisIntent, detectAiResources, hasAiResourcePermissions, loadAiBusinessContext } from '../_shared/ai_business_context.ts';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { canReadTenantGeminiStatus, loadTenantAiRuntime, recordTenantAiUsage, type TenantAiRuntimeConfig } from '../_shared/tenant_ai.ts';
+import { canReadTenantGeminiStatus, finalizeTenantAiQuota, loadTenantAiRuntime, reserveTenantAiQuota, type TenantAiRuntimeConfig } from '../_shared/tenant_ai.ts';
 import { createWorkerAiFetch } from '../_shared/ai_e2e_provider.ts';
 import { knowledgeContextText, knowledgeSourceLines, loadAiIntelligenceContext, loadAiKnowledgeContext, persistKnowledgeSources } from '../_shared/ai_phase_context.ts';
 
@@ -306,6 +306,20 @@ Deno.serve(async (req) => {
       });
       input.facts = await loadMessengerFacts(svc, tenantId);
     }
+    if (!tenantRuntime.ok) throw new ReaderError(tenantRuntime.status, tenantRuntime.message);
+    const quotaReservation = await reserveTenantAiQuota(
+      SERVICE_KEY, tenantId, 'text', tenantRuntime.config.provider, tenantRuntime.config.configuredModel,
+      async (tenant, capability, provider, model, units) => await serviceClient().rpc('svc_tenant_ai_quota_reserve', {
+        p_tenant: tenant, p_capability: capability, p_provider: provider, p_model_id: model, p_units: units, p_ttl_seconds: 1800,
+      }),
+    );
+    const finalizeQuota = (success: boolean, provider: string, model: string) =>
+      finalizeTenantAiQuota(
+        SERVICE_KEY, quotaReservation, success, provider, model,
+        async (reservationId, ok, providerCode, modelId, units) => await serviceClient().rpc('svc_tenant_ai_quota_finalize', {
+          p_reservation_id: reservationId, p_success: ok, p_provider: providerCode, p_model_id: modelId, p_consumed_units: units,
+        }),
+      );
     let result: Awaited<ReturnType<typeof runAiChat>>;
     try {
       result = await runAiChat(
@@ -317,27 +331,12 @@ Deno.serve(async (req) => {
         ),
       );
     } catch (error) {
-      if (SERVICE_KEY) {
-        const failedModel = error instanceof AiProviderExecutionError
-          ? error.telemetry.attemptedModels[0] ?? error.telemetry.configuredModel
-          : tenantRuntime.config.configuredModel;
-        await recordTenantAiUsage(
-          SERVICE_KEY,
-          tenantId,
-          'text',
-          error instanceof AiProviderExecutionError ? error.telemetry.provider : tenantRuntime.config.provider,
-          failedModel,
-          false,
-          async (tenant, capability, provider, model, success) =>
-            await serviceClient().rpc('svc_tenant_ai_usage_record', {
-              p_tenant: tenant,
-              p_capability: capability,
-              p_provider: provider,
-              p_model_id: model,
-              p_success: success,
-            }),
-        );
-      }
+      const failedModel = error instanceof AiProviderExecutionError
+        ? error.telemetry.attemptedModels[0] ?? error.telemetry.configuredModel
+        : tenantRuntime.config.configuredModel;
+      await finalizeQuota(false,
+        error instanceof AiProviderExecutionError ? error.telemetry.provider : tenantRuntime.config.provider,
+        failedModel);
       if (error instanceof AiProviderExecutionError && SERVICE_KEY) {
         try {
           const svc = createClient(SUPABASE_URL, SERVICE_KEY, {
@@ -356,23 +355,8 @@ Deno.serve(async (req) => {
       }
       throw error;
     }
-    // Ghi nhận lượt sử dụng để thi hành hạn mức tháng của nhà xe (không chứa nội dung).
-    await recordTenantAiUsage(
-      SERVICE_KEY,
-      tenantId,
-      'text',
-      result.provider,
-      result.model,
-      true,
-      async (tenant, capability, provider, model, success) =>
-        await serviceClient().rpc('svc_tenant_ai_usage_record', {
-          p_tenant: tenant,
-          p_capability: capability,
-          p_provider: provider,
-          p_model_id: model,
-          p_success: success,
-        }),
-    );
+    // Fallback attempts remain one logical request and consume one reserved unit.
+    await finalizeQuota(true, result.provider, result.model);
     if (knowledgeSources.length) {
       result.reply += knowledgeSourceLines(knowledgeSources);
     }

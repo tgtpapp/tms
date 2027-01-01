@@ -8,7 +8,7 @@
 // - Dựng yêu cầu/đọc phản hồi/ánh xạ lỗi tách vào _shared/studio_logic.ts để `deno test` được (fetch giả).
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { ReaderError } from '../_shared/doc_reader.ts';
-import { recordTenantAiUsage, resolveTenantAiRuntime, TenantAiPolicyError } from '../_shared/tenant_ai.ts';
+import { finalizeTenantAiQuota, reserveTenantAiQuota, resolveTenantAiRuntime, TenantAiPolicyError } from '../_shared/tenant_ai.ts';
 import { imageMime, MAX_IMAGE_BYTES } from '../_shared/ai_image.ts';
 import { base64ToBytes, bytesToBase64, callGeminiImageWithFallback, exceededDbRateBrake, isGeminiImageModel, isStudioAspect, MAX_RESULT_BYTES, normalizeStudioPrompt, type RefImage, type RefImages, type StudioBrand, type StudioMode, StudioProviderExecutionError, type VariantResult } from '../_shared/studio_logic.ts';
 
@@ -562,35 +562,26 @@ Deno.serve(async (req) => {
     let failedFallbackAttempts = 0;
     let failedFallbackReason: string | null = null;
     for (let i = 0; i < variants; i++) {
+      let reservationId: string | null = null;
+      let quotaFinalized = false;
       try {
+        reservationId = await reserveTenantAiQuota(
+          SERVICE_KEY, ctx.tenantId, 'image', runtime.provider, model,
+          async (tenant, capability, provider, modelId, units) => await ctx.svc.rpc('svc_tenant_ai_quota_reserve', {
+            p_tenant: tenant, p_capability: capability, p_provider: provider, p_model_id: modelId, p_units: units, p_ttl_seconds: 1800,
+          }),
+        );
         const generated = await callGeminiImageWithFallback(
-          runtime.apiKey,
-          model,
-          approvedImageModels,
-          action,
-          normalized.prompt,
-          aspect,
-          i,
-          refImages,
-          brand,
-          !!baseCreation,
+          runtime.apiKey, model, approvedImageModels, action, normalized.prompt, aspect, i,
+          refImages, brand, !!baseCreation,
         );
-        await recordTenantAiUsage(
-          SERVICE_KEY,
-          ctx.tenantId,
-          'image',
-          'gemini',
-          generated.model,
-          true,
-          async (tenant, capability, provider, modelId, success) =>
-            await ctx.svc.rpc('svc_tenant_ai_usage_record', {
-              p_tenant: tenant,
-              p_capability: capability,
-              p_provider: provider,
-              p_model_id: modelId,
-              p_success: success,
-            }),
+        await finalizeTenantAiQuota(
+          SERVICE_KEY, reservationId, true, runtime.provider, generated.model,
+          async (id, success, provider, modelId, units) => await ctx.svc.rpc('svc_tenant_ai_quota_finalize', {
+            p_reservation_id: id, p_success: success, p_provider: provider, p_model_id: modelId, p_consumed_units: units,
+          }),
         );
+        quotaFinalized = true;
         results.push(
           await persistCreation(
             ctx,
@@ -607,6 +598,17 @@ Deno.serve(async (req) => {
           ),
         );
       } catch (e) {
+        if (reservationId && !quotaFinalized) {
+          const failedModel = e instanceof StudioProviderExecutionError
+            ? e.telemetry.attemptedModels[0] ?? model
+            : model;
+          await finalizeTenantAiQuota(
+            SERVICE_KEY, reservationId, false, runtime.provider, failedModel,
+            async (id, success, provider, modelId, units) => await ctx.svc.rpc('svc_tenant_ai_quota_finalize', {
+              p_reservation_id: id, p_success: success, p_provider: provider, p_model_id: modelId, p_consumed_units: units,
+            }),
+          );
+        }
         const message = e instanceof ReaderError ? e.message : 'Không tạo được ảnh từ nhà cung cấp AI.';
         if (failures.length === 0 && e instanceof ReaderError) {
           firstFailureStatus = e.status;
@@ -615,22 +617,6 @@ Deno.serve(async (req) => {
           failedFallbackAttempts = e.telemetry.fallbackAttempts;
           failedFallbackReason = e.telemetry.fallbackReason;
         }
-        await recordTenantAiUsage(
-          SERVICE_KEY,
-          ctx.tenantId,
-          'image',
-          'gemini',
-          model,
-          false,
-          async (tenant, capability, provider, modelId, success) =>
-            await ctx.svc.rpc('svc_tenant_ai_usage_record', {
-              p_tenant: tenant,
-              p_capability: capability,
-              p_provider: provider,
-              p_model_id: modelId,
-              p_success: success,
-            }),
-        );
         failures.push(message);
         break; // lỗi nhà cung cấp thì dừng, không thử tiếp để tránh đốt hạn mức
       }

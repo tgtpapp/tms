@@ -218,3 +218,38 @@ Deno.test('Ghi nhận sử dụng AI: lỗi ghi nhận không được làm hỏ
   });
   assertEquals(calls, 2);
 });
+
+
+Deno.test('Tenant AI quota: reserve is fail-closed and maps quota exhaustion to HTTP 429', async () => {
+  const id = await reserveTenantAiQuota(
+    'service-role', 'tenant-a', 'text', 'gemini', 'gemini-3.5-flash-lite',
+    async (tenant, capability, provider, model, units) => {
+      assertEquals([tenant, capability, provider, model, units], ['tenant-a', 'text', 'gemini', 'gemini-3.5-flash-lite', 1]);
+      return { data: [{ reservation_id: 'reservation-a' }] };
+    },
+  );
+  assertEquals(id, 'reservation-a');
+  const error = await assertRejects(() => reserveTenantAiQuota(
+    'service-role', 'tenant-a', 'text', 'gemini', 'gemini-3.5-flash-lite',
+    async () => ({ data: null, error: { message: 'quota_exceeded' } }),
+  ), ReaderError);
+  assertEquals(error.status, 429);
+});
+
+Deno.test('Tenant AI quota: finalization must succeed before a result is returned', async () => {
+  let calls = 0;
+  await finalizeTenantAiQuota(
+    'service-role', 'reservation-a', true, 'gemini', 'gemini-3.5-flash-lite',
+    async (id, success, provider, model, units) => {
+      calls++;
+      assertEquals([id, success, provider, model, units], ['reservation-a', true, 'gemini', 'gemini-3.5-flash-lite', 1]);
+      return { data: true };
+    },
+  );
+  assertEquals(calls, 1);
+  const error = await assertRejects(() => finalizeTenantAiQuota(
+    'service-role', 'reservation-a', true, 'gemini', 'gemini-3.5-flash-lite',
+    async () => ({ data: false }),
+  ), ReaderError);
+  assertEquals(error.status, 503);
+});

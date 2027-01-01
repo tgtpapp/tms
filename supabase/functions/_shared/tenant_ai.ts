@@ -286,3 +286,78 @@ export function canReadTenantGeminiStatus(
   return permissionCodes.includes('ai.use') ||
     tenantPermissionCodes.includes('settings.edit');
 }
+
+
+type QuotaRpcResult = { data: unknown; error?: unknown };
+type QuotaReserve = (
+  tenant: string, capability: TenantAiCapability, provider: string, model: string, units: number,
+) => Promise<QuotaRpcResult>;
+type QuotaFinalize = (
+  reservationId: string, success: boolean, provider: string, model: string, units: number,
+) => Promise<QuotaRpcResult>;
+
+function quotaRpcMessage(error: unknown): string {
+  if (error && typeof error === 'object' && 'message' in error) {
+    return String((error as { message?: unknown }).message ?? '');
+  }
+  return String(error ?? '');
+}
+
+/** Reserve quota atomically before contacting the provider. Failure is fail-closed. */
+export async function reserveTenantAiQuota(
+  serviceKey: string,
+  tenantId: string,
+  capability: TenantAiCapability,
+  provider: string,
+  model: string,
+  reserve: QuotaReserve,
+  units = 1,
+): Promise<string> {
+  if (!serviceKey.trim() || !tenantId.trim() || !provider.trim() || !model.trim()) {
+    throw new ReaderError(503, 'Không đủ thông tin để đặt trước hạn mức AI.');
+  }
+  let result: QuotaRpcResult;
+  try {
+    result = await reserve(tenantId, capability, provider, model, units);
+  } catch (error) {
+    const message = quotaRpcMessage(error);
+    if (/quota_exceeded/i.test(message)) throw new ReaderError(429, 'Nhà xe đã dùng hết hạn mức AI tháng này.');
+    if (/model_not_allocated|policy_disabled/i.test(message)) throw new ReaderError(403, 'Model AI không còn được cấp cho nhà xe.');
+    throw new ReaderError(503, 'Không thể đặt trước hạn mức AI; yêu cầu đã bị chặn an toàn.');
+  }
+  if (result.error) {
+    const message = quotaRpcMessage(result.error);
+    if (/quota_exceeded/i.test(message)) throw new ReaderError(429, 'Nhà xe đã dùng hết hạn mức AI tháng này.');
+    if (/model_not_allocated|policy_disabled/i.test(message)) throw new ReaderError(403, 'Model AI không còn được cấp cho nhà xe.');
+    throw new ReaderError(503, 'Không thể đặt trước hạn mức AI; yêu cầu đã bị chặn an toàn.');
+  }
+  const row = (Array.isArray(result.data) ? result.data[0] : result.data) as
+    | { reservation_id?: unknown } | null | undefined;
+  const id = typeof row?.reservation_id === 'string' ? row.reservation_id.trim() : '';
+  if (!id) throw new ReaderError(503, 'Máy chủ không trả mã đặt trước hạn mức AI hợp lệ.');
+  return id;
+}
+
+/** Finalize a reservation exactly once; unused units are released by the database. */
+export async function finalizeTenantAiQuota(
+  serviceKey: string,
+  reservationId: string,
+  success: boolean,
+  provider: string,
+  model: string,
+  finalize: QuotaFinalize,
+  units = 1,
+): Promise<void> {
+  if (!serviceKey.trim() || !reservationId.trim() || !provider.trim() || !model.trim()) {
+    throw new ReaderError(503, 'Thiếu thông tin để chốt hạn mức AI.');
+  }
+  let result: QuotaRpcResult;
+  try {
+    result = await finalize(reservationId, success, provider, model, units);
+  } catch {
+    throw new ReaderError(503, 'Không thể chốt hạn mức AI; hệ thống đã chặn kết quả để tránh vượt hạn mức.');
+  }
+  if (result.error || result.data !== true) {
+    throw new ReaderError(503, 'Không thể chốt hạn mức AI; lượt đặt trước đã hết hạn hoặc không còn hợp lệ.');
+  }
+}

@@ -17,6 +17,7 @@ create schema t;
 create table t.ids (k text primary key, v uuid not null);
 grant usage on schema t to authenticated, service_role;
 grant select on t.ids to authenticated, service_role;
+grant insert on t.ids to service_role;
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000e0001', 'ai-super@test.local'),
@@ -328,13 +329,62 @@ select ok((select quota_blocked from public.platform_tenant_ai_policy_list()
             where tenant_id = (select v from t.ids where k = 'A')),
   'Giao diện Super Admin nhìn thấy trạng thái bị chặn do hạn mức');
 
--- Nâng hạn mức trở lại để kiểm tra sự cố provider
+-- Atomic reservation: active reservations count immediately, concurrent calls cannot overspend,
+-- and finalization/release are idempotent.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
-select lives_ok($$ select public.platform_tenant_ai_policy_set(
+select lives_ok($ select public.platform_tenant_ai_policy_set(
   (select v from t.ids where k = 'A'),
-  array['gemini-3.5-flash-lite', 'gemini-3.8-flash'], false, 100, true, false, 'Nâng hạn mức') $$,
+  array['gemini-3.5-flash-lite', 'gemini-3.8-flash'], false, 3, true, false, 'Kiểm tra reservation nguyên tử') $,
+  'Đặt hạn mức 3 để kiểm tra reservation');
+reset role;
+set local role service_role;
+insert into t.ids(k,v)
+select 'quota-reservation', reservation_id
+  from public.svc_tenant_ai_quota_reserve(
+    (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-3.5-flash-lite', 1, 300);
+select is((select quota_used from public.svc_tenant_ai_runtime_config(
+  (select v from t.ids where k = 'A'), 'text')), 3::bigint,
+  'Runtime tính cả reservation đang hoạt động vào hạn mức');
+select throws_ok($ select * from public.svc_tenant_ai_quota_reserve(
+  (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-3.5-flash-lite', 1, 300) $,
+  'P0001', null, 'Reservation thứ hai bị từ chối khi tổng usage + reservation vượt quota');
+select is(public.svc_tenant_ai_quota_finalize(
+  (select v from t.ids where k = 'quota-reservation'), true, 'gemini', 'gemini-3.5-flash-lite', 1),
+  true, 'Finalize reservation ghi nhận đúng một lượt thành công');
+select is((select sum(success_count + failure_count)::int from public.tenant_ai_usage_daily
+  where tenant_id = (select v from t.ids where k = 'A')), 3,
+  'Finalize chuyển reservation thành usage đúng một lần');
+select is(public.svc_tenant_ai_quota_finalize(
+  (select v from t.ids where k = 'quota-reservation'), true, 'gemini', 'gemini-3.5-flash-lite', 1),
+  false, 'Finalize lặp lại không ghi trùng usage');
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
+select lives_ok($ select public.platform_tenant_ai_policy_set(
+  (select v from t.ids where k = 'A'),
+  array['gemini-3.5-flash-lite', 'gemini-3.8-flash'], false, 100, true, false, 'Nâng hạn mức') $,
   'Super Admin nâng hạn mức trở lại');
+reset role;
+set local role service_role;
+insert into t.ids(k,v)
+select 'quota-release', reservation_id
+  from public.svc_tenant_ai_quota_reserve(
+    (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-3.5-flash-lite', 1, 300);
+select is(public.svc_tenant_ai_quota_release((select v from t.ids where k = 'quota-release')),
+  true, 'Release reservation không dùng trả lại hạn mức');
+select is((select quota_used from public.svc_tenant_ai_runtime_config(
+  (select v from t.ids where k = 'A'), 'text')), 3::bigint,
+  'Release không làm tăng usage');
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0002","role":"authenticated"}';
+select throws_ok($ select * from public.svc_tenant_ai_quota_reserve(
+  (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-3.5-flash-lite', 1, 300) $,
+  '42501', null, 'Tenant không được tự đặt trước hạn mức qua RPC service-only');
+reset role;
 
 -- ---------------------------------------------------------------------
 -- CA 10: Provider gặp sự cố — runtime trả trạng thái có kiểm soát, rồi tự phục hồi

@@ -3,7 +3,7 @@ run-name: TMS PR backlog audit
 
 on:
   schedule:
-    - cron: "17 2 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -76,7 +76,7 @@ jobs:
           dispatch_count=0
           while IFS= read -r item; do
             index=$((index + 1))
-            if (( dispatch_count >= 50 )); then
+            if (( dispatch_count >= 100 )); then
               echo "- Còn PR chưa được dispatch do hết hạn mức 50 lượt; sẽ xử lý ở lần audit kế tiếp." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
               echo "::notice::Dispatch budget reached; remaining PRs will be handled by the next scheduled/manual audit."
               break
@@ -131,7 +131,7 @@ jobs:
             sha="$(jq -r '.head.sha' <<< "$pr")"
             head_repo="$(jq -r '.head.repo.full_name // ""' <<< "$pr")"
             base="$(jq -r '.base.ref' <<< "$pr")"
-            if [[ "$head_repo" != "$GITHUB_REPOSITORY" || "$base" != "main" || "$branch" == "main" || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            if [[ "$head_repo" != "$GITHUB_REPOSITORY"  || "$branch" == "main" || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
               echo "- PR #$number: bỏ qua fork/PR stacked/đầu nhánh không hợp lệ." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
               continue
             fi
@@ -148,8 +148,8 @@ jobs:
             gh workflow run tms-ai-auto-repair.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr_number="$number" -f head_sha="$sha"
             dispatch_count=$((dispatch_count + 1))
             echo "- PR #$number: **DISPATCHED** — giao agent đọc diff, review, comments và sửa trên đúng nhánh; SHA `$sha`." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
-          done < <(jq -c '.[]' "$RUNNER_TEMP/open-prs.json")
-          echo "Proactive PR review dispatches: $dispatch_count (maximum 50 per audit run)."
+          done < <(jq -c 'sort_by(.updated_at)[]' "$RUNNER_TEMP/open-prs.json")
+          echo "Proactive PR review dispatches: $dispatch_count (maximum 100 per audit run)."
 
       - name: Publish audit report
         if: always()

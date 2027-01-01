@@ -14,6 +14,15 @@ assert.ok(content.includes('async function readAllPages(options = {})'));
 assert.ok(content.includes('if (options?.passive === true)'));
 assert.ok(content.includes('Tự động bỏ qua lịch nhiều trang'));
 assert.ok(content.includes('state.loadMore || state.next'));
+const prepareStart = content.indexOf('async function prepareVexere');
+assert.ok(prepareStart >= 0);
+assert.ok(content.indexOf('if (hasActiveTextSelection())', prepareStart) < content.indexOf('if (pageDate() !== dich)', prepareStart),
+  'manual selection must be checked before any date/filter changes');
+const readAllStart = content.indexOf('async function readAllPages(options = {})');
+const readAllEnd = content.lastIndexOf('window.__tmsTabRead =');
+const readAll = content.slice(readAllStart, readAllEnd);
+assert.ok(readAll.indexOf('if (hasActiveTextSelection())') < readAll.indexOf('state.loadMore.click()'),
+  'manual selection must be checked before pagination clicks');
 assert.ok(reader.includes('const passive = options?.passive === true'));
 assert.ok(reader.includes("if (!passive && res?.error === 'date_url'"));
 assert.ok(reader.includes('Tự động bỏ qua tab Vexere đang bị trình duyệt tạm ngừng'));

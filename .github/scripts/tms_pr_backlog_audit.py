@@ -64,18 +64,19 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
             checks_state = (evidence.get("statusCheckRollup") or {}).get("state")
             if is_draft:
                 status, detail = "DRAFT_CI_PASS", "CI PASS đúng SHA; PR còn Draft."
-            elif review_decision == "CHANGES_REQUESTED":
-                status, detail = "BLOCKED_REVIEW_CHANGES_REQUESTED", "CI PASS nhưng reviewDecision=CHANGES_REQUESTED; phải xử lý review trước khi merge."
-            elif review_decision != "APPROVED":
-                status, detail = "BLOCKED_REVIEW_REQUIRED", "CI PASS nhưng chưa có bằng chứng GraphQL reviewDecision=APPROVED."
-            elif checks_state != "SUCCESS":
-                status, detail = "BLOCKED_REQUIRED_CHECKS_UNVERIFIED", f"CI PASS nhưng statusCheckRollup={checks_state or 'UNKNOWN'}; chưa đủ bằng chứng required checks."
-            elif mergeable is True and merge_state == "clean":
-                status, detail = "READY_TO_MERGE", "CI PASS đúng SHA; reviewDecision=APPROVED; statusCheckRollup=SUCCESS; GitHub mergeable_state=clean."
             elif merge_state == "blocked":
                 status, detail = "BLOCKED_REQUIRED_CHECKS_OR_REVIEW", "CI PASS nhưng GitHub báo còn required check/review hoặc branch protection chưa đạt."
             elif mergeable is False or merge_state == "dirty":
                 status, detail = "BLOCKED_CONFLICT", "CI PASS nhưng GitHub báo có conflict; cần rebase/giải quyết trước khi merge."
+            elif mergeable is True and merge_state == "clean":
+                if review_decision == "CHANGES_REQUESTED":
+                    status, detail = "BLOCKED_REVIEW_CHANGES_REQUESTED", "CI PASS nhưng reviewDecision=CHANGES_REQUESTED; phải xử lý review trước khi merge."
+                elif review_decision != "APPROVED":
+                    status, detail = "BLOCKED_REVIEW_REQUIRED", "CI PASS nhưng chưa có bằng chứng GraphQL reviewDecision=APPROVED."
+                elif checks_state != "SUCCESS":
+                    status, detail = "BLOCKED_REQUIRED_CHECKS_UNVERIFIED", f"CI PASS nhưng statusCheckRollup={checks_state or 'UNKNOWN'}; chưa đủ bằng chứng required checks."
+                else:
+                    status, detail = "READY_TO_MERGE", "CI PASS đúng SHA; reviewDecision=APPROVED; statusCheckRollup=SUCCESS; GitHub mergeable_state=clean."
             else:
                 status, detail = "CI_PASS_MERGEABILITY_PENDING", "CI PASS đúng SHA; GitHub chưa xác nhận đầy đủ mergeability/review/required checks."
         elif ci.get("conclusion") == "action_required":

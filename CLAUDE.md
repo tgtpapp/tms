@@ -739,3 +739,11 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 6. **Theo dõi số lượng trung thực:** chỉ tăng số icon hoàn thành khi có một ảnh độc lập, đúng chức năng, không trùng và đạt đầy đủ tiêu chuẩn đã chốt. Ghi rõ trạng thái PASS/FAIL/NEEDS_REVIEW; không lấy số lượt sinh ảnh làm số icon hoàn thành.
 7. **Tiết kiệm lượt tạo:** không tạo ảnh thử, ảnh xem trước, ảnh tổng hợp hoặc ảnh thay thế không được yêu cầu. Mỗi lần tạo phải dùng yêu cầu đã rà soát đầy đủ để tránh lãng phí token và lượt tạo.
 
+
+### Quy tắc bắt buộc với icon có hình người
+
+- Nếu nội dung/chức năng của icon có liên quan đến con người (người dùng, vai trò, tài khoản, nhân sự, lái xe, nhân viên, khách hàng hoặc nhân vật tương tự), nhân vật phải có khuôn mặt hoàn chỉnh và nhìn thấy rõ: mắt, mũi, miệng; có biểu cảm tự nhiên, sống động và phù hợp ngữ cảnh.
+- Không sử dụng đầu người trơn, mặt trắng/ẩn, mặt nạ trống hoặc hình người chỉ có bóng/silhouette thay cho khuôn mặt trong các icon thuộc nhóm này.
+- Có thể thể hiện tóc, mũ, đồng phục và phụ kiện theo đúng chức năng, nhưng không được để mũ/thiết bị che mất các đặc điểm chính của khuôn mặt.
+- Khuôn mặt phải được thể hiện theo phong cách 3D AI công nghệ cao, đồng bộ chất liệu, ánh sáng và bảng màu của Bộ 01; vẫn phải rõ nghĩa khi icon hiển thị ở kích thước nhỏ.
+- Quy tắc này áp dụng ngay từ prompt tạo ảnh và bước kiểm tra nghiệm thu. Artwork không có khuôn mặt đầy đủ không đạt (FAIL), phải tạo lại chỉ khi được Chủ đầu tư cho phép; artwork đã được Chủ đầu tư duyệt phải giữ nguyên, không tự ý chỉnh sửa hoặc thay thế.

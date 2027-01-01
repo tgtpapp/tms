@@ -18,6 +18,8 @@ TENANT_CODE="ai-quota-race"
 # Reuse the platform admin bootstrapped by the preceding Vexere two-session test.
 # Create a fresh tenant and policy with quota=1; no external Gemini key is needed.
 psql "$DB_URL" -v ON_ERROR_STOP=1 <<SQL
+delete from public.app_users
+ where tenant_id in (select id from public.tenants where code = '$TENANT_CODE');
 delete from public.tenants where code = '$TENANT_CODE';
 delete from auth.users where id = '$OWNER_ID';
 insert into auth.users (id, email) values ('$OWNER_ID', 'ai-quota-race-owner@test.local');
@@ -138,5 +140,5 @@ if [ "$USAGE" != "1" ]; then
 fi
 
 # Remove only this disposable tenant fixture.
-psql "$DB_URL" -v ON_ERROR_STOP=1 -c "delete from public.tenants where id='$TENANT_ID'; delete from auth.users where id='$OWNER_ID';"
+psql "$DB_URL" -v ON_ERROR_STOP=1 -c "delete from public.app_users where tenant_id='$TENANT_ID'; delete from public.tenants where id='$TENANT_ID'; delete from auth.users where id='$OWNER_ID';"
 echo "PASS: two concurrent requests with quota=1 serialize on tenant lock; exactly one reservation succeeds."

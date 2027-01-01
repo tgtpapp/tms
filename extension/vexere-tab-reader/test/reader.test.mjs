@@ -69,6 +69,26 @@ assert.deepEqual(cands.map((t) => t.id), [3]);
 // 5. Regression: nút "Xem thêm" biến mất nhưng nội dung không đổi không được coi là snapshot đầy đủ.
 const readerSource = await readFile(new URL('../content.js', import.meta.url), 'utf8');
 assert.match(readerSource, /không xác minh được dữ liệu mới đã tải; không đồng bộ snapshot có thể thiếu/);
+assert.doesNotMatch(readerSource, /if \(afterState\.loadMore\) return problem\('incomplete'[\s\S]{0,240}snapshot = after;[\s\S]{0,100}break;/);
+ 
+// 6. Đảm bảo readPage ưu tiên walker DOM để giữ tab phân cách các ô bảng.
+const readPageStart = readerSource.indexOf('  function readPage() {');
+const readPageEnd = readerSource.indexOf('\n  const paginationDisabled', readPageStart);
+const readPageSource = readerSource.slice(readPageStart, readPageEnd);
+assert.match(readPageSource, /walk\(document\.body \|\| document\.documentElement, parts\)/);
+assert.ok(readPageSource.indexOf('walk(document.body') < readPageSource.indexOf('document.body?.innerText'),
+  'DOM walker phải chạy trước innerText');
+// 7. Regression: mọi lần chờ chuyển trang phải dùng chung deadline tổng.
+assert.match(readerSource, /const READ_PAGINATION_BUDGET_MS = 75000;/);
+assert.ok(readerSource.includes('async function prepareVexere(ngayDich, options = {})'));
+assert.ok(readerSource.includes('options?.passive === true'));
+assert.ok(readerSource.includes('hasActiveTextSelection()'));
+assert.ok(readerSource.includes('Tự động bỏ qua lịch nhiều trang'));
+assert.ok(readerSource.includes('state.loadMore || state.next'));
+const waitCalls = readerSource.match(/await waitForPageChange\([^;\n]*deadlineAt\)/g) ?? [];
+assert.equal(waitCalls.length, 3, 'cả ba nhánh phân trang phải truyền deadline chung');
+
+// 8. Execute content.js twice in the same page world; the second injection must replace the old reader.
 assert.doesNotMatch(readerSource, /if\s*\(window\.__tmsTabRead\)\s*return\s*;/,
   'content.js must not keep a stale reader alive after extension updates');
 const reinjectionWindow = {

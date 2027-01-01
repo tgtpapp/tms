@@ -118,6 +118,24 @@ begin
         and coalesce(w.item ->> 'branch','') <> '';
     end if;
 
+    -- OpenCode module tasks finish when a verified Draft PR is found. Preserve
+    -- this compact outcome too; it is not a branch-worker CI run.
+    if v_run.status = 'success'
+       and v_run.details ->> 'module_task_status' = 'draft_pr_ready'
+       and coalesce(v_run.details ->> 'draft_pr_url','') <> '' then
+      v_items := coalesce(v_items, '[]'::jsonb) || jsonb_build_array(
+        jsonb_strip_nulls(jsonb_build_object(
+          'result_type', 'opencode_draft_pr',
+          'title', coalesce(v_run.details ->> 'module_code','OpenCode task'),
+          'status', 'draft_pr_ready',
+          'issue_url', v_run.details -> 'issue_url',
+          'workflow_url', v_run.details -> 'workflow_run_url',
+          'pull_request_url', v_run.details -> 'draft_pr_url',
+          'task_id', v_run.details -> 'task_id'
+        ))
+      );
+    end if;
+
     if coalesce(jsonb_array_length(v_items),0) > 0 then
       insert into public.platform_self_heal_repair_history
         (source_run_id,requested_at,completed_at,mode,repair_items)

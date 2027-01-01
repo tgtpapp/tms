@@ -192,6 +192,7 @@ jobs:
               {"action":"edit","resource":"**/secrets/**","effect":"deny"},
               {"action":"read","resource":".github/workflows/**","effect":"deny"},
               {"action":"edit","resource":".github/workflows/**","effect":"deny"},
+              {"action":"edit","resource":"supabase/functions/platform-self-heal/**","effect":"deny"},
               {"action":"read","resource":"supabase/functions/qr-login/index.ts","effect":"deny"},
               {"action":"edit","resource":"supabase/functions/qr-login/index.ts","effect":"deny"},
               {"action":"read","resource":"supabase/functions/support/index.ts","effect":"deny"},

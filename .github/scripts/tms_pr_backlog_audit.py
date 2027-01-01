@@ -69,6 +69,10 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
                 status, detail = "BLOCKED_CONFLICT", "CI PASS nhưng GitHub báo có conflict; cần rebase/giải quyết trước khi merge."
             else:
                 status, detail = "CI_PASS_MERGEABILITY_PENDING", "CI PASS đúng SHA; GitHub chưa xác nhận đầy đủ mergeability/review/required checks."
+        elif ci.get("conclusion") == "action_required":
+            status, detail = "CI_AWAITING_APPROVAL", "GitHub Actions chặn run để chờ phê duyệt thủ công; không tự vượt qua approval gate."
+        elif ci.get("conclusion") == "cancelled":
+            status, detail, target = "CI_CANCELLED_RETRY", "CI đúng SHA bị hủy; yêu cầu chạy lại để có kết quả xác thực hoàn chỉnh.", True
         elif ci.get("conclusion") in {"failure", "timed_out", "startup_failure"}:
             if repair and parse_time(repair.get("created_at")) >= parse_time(ci.get("created_at")):
                 if repair.get("conclusion") == "failure":

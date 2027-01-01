@@ -39,6 +39,8 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
     'CI gate phải yêu cầu tenant build cho module cụ thể, nhưng không ép build trên push feature branch bị policy bỏ qua');
   assert.ok(ci.includes(`${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),
     'admin-build phải chạy riêng mỗi khi Super Admin nằm trong phạm vi, kể cả khi shared/E2E tenant cũng chạy');
+  assert.ok(ci.includes('elif [ "${{ github.event_name }}" = "push" ]; then\n            base="${{ github.event.before }}"'),
+    'mọi push branch phải phân loại theo commit trước đó, không coi branch push là unknown/full database');
   assert.ok(ci.includes("needs.changes.outputs.tenant_modules != '[]'"),
     'tenant module matrix phải chạy trên mọi event chỉ với module tenant đã phân loại');
   assert.ok(ci.includes("needs.changes.outputs.admin_modules != '[]'"),

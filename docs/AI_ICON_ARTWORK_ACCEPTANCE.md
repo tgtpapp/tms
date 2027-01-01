@@ -75,6 +75,22 @@ Tên hiển thị trong giao diện và tài liệu phải dùng tiếng Việt.
 - Chỉ được dùng **một file icon độc lập** làm tham chiếu cho mỗi lần tạo. Cấm dùng ảnh ghép, sprite sheet, contact sheet hoặc ảnh chứa nhiều glyph làm ảnh tham chiếu.
 - Nếu chưa xác định được file độc lập đúng glyph trong pack 01, **dừng tại đó** và báo thiếu nguồn tham chiếu; không tự đoán, không lấy ảnh ghép thay thế.
 
+### 5.1A. BẮT BUỘC đọc lại MD và khóa glyph trước MỖI lần tạo
+
+**Không được gọi công cụ tạo ảnh nếu chưa hoàn thành đầy đủ bước tiền kiểm này ngay trong lượt làm việc hiện tại. Không được dựa vào trí nhớ, tóm tắt hội thoại hoặc prompt của lượt trước.**
+
+1. Mở và đọc lại **toàn bộ file MD phiên bản mới nhất trên đúng nhánh PR #729** trước mỗi lần gọi tạo ảnh; không chỉ đọc riêng đoạn prompt. Nếu không đọc được file hoặc không xác nhận được phiên bản mới nhất, dừng và báo người dùng.
+2. Đọc lại Mục 2, Mục 3, Mục 4, toàn bộ Mục 5 và Mục 6. Kiểm tra cả quy tắc, phong cách, sổ lượt tạo và các glyph đã FAIL/đã được nghiệm thu để tránh lặp hoặc nhảy thứ tự.
+3. Xác định glyph kế tiếp bằng **danh sách Mục 2 và trạng thái thực tế trong Mục 6**. Ghi rõ trước khi tạo: `PACK_ID`, số thứ tự pack, `GLYPH`, số thứ tự glyph, tên hình tượng tiếng Việt và mô tả hình dạng cốt lõi phải xuất hiện. Không suy đoán glyph kế tiếp từ lời nhắn ngắn hoặc từ hình ảnh của lượt trước.
+4. Đối chiếu hai chiều: (a) tên glyph trong yêu cầu tạo ảnh phải trùng chính xác với glyph kế tiếp trong Mục 2; (b) mô tả hình tượng trong prompt phải biểu đạt đúng glyph đó. Ví dụ: `ticket` phải là một vé có hình dáng nhận diện rõ; `steering` phải là vô lăng; `users` mới là nhóm người. Không dùng biểu tượng phụ làm chủ thể thay thế.
+5. Viết prompt chỉ cho đúng glyph đã khóa. Prompt phải nêu rõ chủ thể chính, silhouette, góc nhìn và các bộ phận bắt buộc; cấm thêm chủ thể hoặc biểu tượng không cần thiết có thể khiến ảnh bị hiểu thành glyph khác. Không tự ý đổi glyph để làm prompt dễ hơn.
+6. Trước khi gọi công cụ, tự kiểm tra lần cuối bằng câu xác nhận nội bộ: **“STYLE đúng? GLYPH đúng thứ tự? Chủ thể mô tả đúng nghĩa glyph? Chỉ một icon?”** Nếu bất kỳ câu trả lời nào là “không” hoặc chưa chắc chắn, không tạo ảnh.
+7. Sau khi tạo, kiểm tra trực quan ngay: gọi đúng tên glyph có thể nhận diện ngay từ hình chính không? Có đúng một chủ thể/icon không? Có bị thêm hình tượng khác làm sai nghĩa không? Nếu sai glyph, đánh dấu FAIL, khóa kết quả và dừng; không chuyển sang glyph sau.
+8. Cập nhật Mục 6 ngay sau mỗi lượt, bao gồm cả lượt FAIL, lượt được người dùng cho phép tạo lại và lượt đã được nghiệm thu. Không được xóa lịch sử lượt tạo hoặc ghi PASS chỉ vì người dùng muốn tiếp tục; trạng thái nghiệm thu của người dùng và trạng thái đạt chuẩn kỹ thuật phải ghi riêng, trung thực.
+9. Nếu người dùng yêu cầu “tiếp”, chỉ được hiểu là chuyển sang glyph kế tiếp **sau khi glyph hiện tại đã được nghiệm thu và tiền kiểm Mục 5.1A đã hoàn tất**. Nếu glyph trước FAIL, phải dừng và xin phép tạo lại đúng glyph đó theo Mục 5.2; không tự nhảy qua.
+
+**Vi phạm bất kỳ bước tiền kiểm nào thì không được gọi tạo ảnh. Ưu tiên tuyệt đối độ chính xác glyph hơn tốc độ tạo.**
+
 ### 5.2. Quy tắc tạo — mỗi lần đúng một icon
 
 1. Mỗi lần gọi công cụ tạo ảnh chỉ được yêu cầu và nhận **đúng 01 icon cho đúng 01 glyph của đúng 01 pack**.

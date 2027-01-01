@@ -316,7 +316,8 @@
       "scope": "SA02",
       "app": "super-admin",
       "paths": [
-        "web/src/screens/SuperAdminTenants.tsx"
+        "web/src/screens/SuperAdminTenants.tsx",
+        "web/tests/unit/superAdminTenants.test.ts"
       ]
     },
     {

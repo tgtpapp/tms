@@ -6,7 +6,7 @@
 // - Bỏ mã rác: script, style, svg, nút bấm, ô nhập; bỏ phần đang ẩn.
 // File này chỉ được bơm khi người dùng nhờ đọc tab (không chạy trên mọi trang).
 (() => {
-  if (window.__tmsTabRead) return;
+  // Re-injection must replace the previous reader after an extension update on an already-open tab.
 
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'IFRAME', 'CANVAS', 'VIDEO', 'AUDIO', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'OPTION']);
   const BLOCK = new Set(['DIV', 'P', 'LI', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER',

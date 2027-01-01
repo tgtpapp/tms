@@ -37,7 +37,10 @@ const THEMES: { id: ThemeName; label: string }[] = [
 const statusText = (worker: GoldMinerWorker) => {
   if (worker.verificationStatus === 'passed') return 'Verification Gate · PASS';
   if (worker.conclusion === 'success') return 'CI thành công · chờ Verification Gate';
-  if (worker.conclusion === 'failure') return 'CI thất bại';
+  if (worker.conclusion === 'failure' || worker.conclusion === 'startup_failure') return 'CI thất bại';
+  if (worker.conclusion === 'skipped') return 'Bỏ qua · worker không thực thi';
+  if (worker.conclusion === 'action_required') return 'Cần thao tác';
+  if (worker.conclusion === 'neutral') return 'Kết thúc không kết luận';
   if (worker.conclusion === 'cancelled') return 'Đã hủy';
   if (worker.conclusion === 'timed_out') return 'Quá thời gian';
   if (worker.status === 'in_progress') return 'Đang làm việc';

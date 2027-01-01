@@ -141,6 +141,8 @@ const iconAssetsOnly = classifyPaths(['web/public/assets/ai-icon-packs/ai-3d-rea
 has(iconAssetsOnly, 'icon-artwork');
 assert.deepEqual(iconAssetsOnly.modules, [], 'icon asset delivery must not trigger unrelated business-module suites');
 assert.deepEqual(iconAssetsOnly.apps, ['super-admin', 'tms-tenant']);
+lacks(iconAssetsOnly, 'shared-core');
+lacks(iconAssetsOnly, 'shared-ci');
 assert.equal(iconAssetsOnly.unknown, false);
 lacks(iconArtwork, 'shared-core');
 lacks(iconArtwork, 'app-shell');

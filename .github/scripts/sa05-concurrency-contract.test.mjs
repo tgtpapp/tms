@@ -52,6 +52,8 @@ test("worker_activity hiển thị mọi workflow SA05 thay vì chỉ AI Auto Re
   const block = edgeFunction.slice(start, end);
   assert.ok(start > 0 && end > start, "phải tìm được worker_activity handler");
   assert.ok(block.includes("SA05_WORKFLOW_FILES.includes"), "telemetry phải lấy danh sách workflow SA05 chuẩn");
+  assert.ok(block.includes('split("@", 1)'), "phải chuẩn hóa path API có hậu tố @ref trước khi đối chiếu workflow");
+  assert.ok(block.includes("workflowFileForRun(run)"), "lọc, nhận diện nhánh và nhãn phải dùng cùng workflow path đã chuẩn hóa");
   assert.ok(block.includes("tms-self-heal-worker.yml"), "phải bao gồm worker được scheduler dispatch");
   assert.ok(block.includes('workflow: String(run.path'), "response phải nhận diện workflow thực tế");
   assert.ok(block.includes('workflow: "multiple_sa05_workflows"'), "metadata tổng phải phản ánh nhiều workflow SA05");

@@ -175,3 +175,6 @@ __pycache__/
 
 # Môi trường kiểm thử tái sử dụng (trạng thái, workdir Supabase, log, báo cáo)
 .tms-test-env/
+
+# OpenCode local repair checkpoints/log queue (never commit)
+.opencode/repair-state/

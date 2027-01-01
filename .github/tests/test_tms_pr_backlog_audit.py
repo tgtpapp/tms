@@ -59,6 +59,7 @@ class AuditTests(unittest.TestCase):
         self.assertIn('actual_sha', workflow)
         self.assertIn('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"', workflow)
         self.assertIn('expected_sha', workflow)
+        self.assertIn('fetched_sha', workflow)
         self.assertIn('SKIPPED_MANUAL_REVIEW', workflow)
         self.assertIn('SKIPPED_STALE_HEAD', workflow)
         self.assertIn('pr-ci-dispatch-results.md', workflow)
@@ -77,6 +78,16 @@ class AuditTests(unittest.TestCase):
         r=audit.audit([pr()], [], REPO)
         self.assertEqual(r["prs"][0]["status"], "CI_MISSING")
         self.assertEqual(r["dispatch"][0]["sha"], "a"*40)
+    def test_action_required_is_reported_as_approval_block_not_code_failure(self):
+        r=audit.audit([pr()], [ci(conclusion="action_required")], REPO)
+        self.assertEqual(r["prs"][0]["status"], "CI_AWAITING_APPROVAL")
+        self.assertEqual(r["dispatch"], [])
+
+    def test_cancelled_current_sha_ci_is_revalidated(self):
+        r=audit.audit([pr()], [ci(conclusion="cancelled")], REPO)
+        self.assertEqual(r["prs"][0]["status"], "CI_CANCELLED_RETRY")
+        self.assertEqual(r["dispatch"][0]["sha"], "a"*40)
+
     def test_failed_ci_without_worker_reenters_existing_repair_flow(self):
         r=audit.audit([pr()], [ci(conclusion="failure")], REPO)
         self.assertEqual(r["prs"][0]["status"], "CI_FAILED_RETRY")

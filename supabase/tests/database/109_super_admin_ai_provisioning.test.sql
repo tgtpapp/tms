@@ -368,13 +368,13 @@ select throws_ok($ select public.svc_tenant_ai_quota_finalize(
   (select v from t.ids where k = 'quota-reservation'), true, 'gemini', 'gemini-3.8-flash', 1) $,
   '22023', null, 'Finalize từ chối model khác model đã đặt trước (không thể ghi sai nguồn usage)');
 select is(public.svc_tenant_ai_quota_finalize(
-  (select v from t.ids where k = 'quota-reservation'), true, 'gemini', 'gemini-3.5-flash-lite', 1),
-  true, 'Finalize reservation ghi nhận đúng một lượt thành công');
+  (select v from t.ids where k = 'quota-reservation'), true, 'gemini', 'gemini-3.8-flash', 1),
+  true, 'Finalize chấp nhận model dự phòng khác model đặt trước nếu model đó đã được cấp');
 select is((select sum(success_count + failure_count)::int from public.tenant_ai_usage_daily
   where tenant_id = (select v from t.ids where k = 'A')), 3,
   'Finalize chuyển reservation thành usage đúng một lần');
 select is(public.svc_tenant_ai_quota_finalize(
-  (select v from t.ids where k = 'quota-reservation'), true, 'gemini', 'gemini-3.5-flash-lite', 1),
+  (select v from t.ids where k = 'quota-reservation'), true, 'gemini', 'gemini-3.8-flash', 1),
   false, 'Finalize lặp lại không ghi trùng usage');
 reset role;
 

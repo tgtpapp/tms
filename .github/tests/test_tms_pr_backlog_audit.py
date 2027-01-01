@@ -28,7 +28,7 @@ class AuditTests(unittest.TestCase):
         self.assertIn('git diff --no-ext-diff --unified=3', workflow)
         self.assertIn('pr-review-context.md', workflow)
         self.assertIn('Ask OpenCode to inspect and fix the complete PR, even when CI is green', workflow)
-        self.assertIn('Commit and push proactive fix to the same PR branch', workflow)
+        self.assertIn('Commit and push proactive fix to the same PR branch', workflow)\n        self.assertIn('base_branch=base[\\\"ref\\\"]', workflow)\n        self.assertIn('origin/pr-base', workflow)
 
     def test_pr_worker_scopes_opencode_token_to_single_step(self):
         root = Path(__file__).resolve().parents[2]
@@ -88,7 +88,7 @@ class AuditTests(unittest.TestCase):
         self.assertIn('all-workflow-runs.json', workflow)
         self.assertIn('Proactively inspect every eligible open PR', workflow)
         self.assertIn('gh workflow run tms-ai-auto-repair.yml --repo', workflow)
-        self.assertIn('TMS Proactive PR Review · PR #$number · $sha', workflow)
+        self.assertIn('TMS Proactive PR Review · PR #$number · $sha', workflow)\n        self.assertIn('sort_by(.updated_at)[]', workflow)\n        self.assertIn('cron: \\\"17 * * * *\\\"', workflow)\n        self.assertIn('maximum 100 per audit run', workflow)
 
     def test_green_exact_sha_is_not_dispatched(self):
         r=audit.audit([pr()], [ci()], REPO)

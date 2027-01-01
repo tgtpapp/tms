@@ -73,6 +73,9 @@ class AuditTests(unittest.TestCase):
         self.assertIn("jq 'add // []' > \"$RUNNER_TEMP/open-prs.json\"", workflow)
         self.assertNotIn('actions/workflows/tms-ai-auto-repair.yml/runs" \\', workflow)
         self.assertIn('sort -u', workflow)
+        self.assertIn("dispatch_count=0", workflow)
+        self.assertIn("if (( dispatch_count >= 50 )); then", workflow)
+        self.assertLess(workflow.index('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"'), workflow.index("dispatch_count=$((dispatch_count + 1))"))
         self.assertNotIn('actions/runs?per_page=100', workflow)
 
     def test_green_exact_sha_is_not_dispatched(self):

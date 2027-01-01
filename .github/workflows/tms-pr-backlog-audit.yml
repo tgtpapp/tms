@@ -33,8 +33,9 @@ jobs:
         run: |
           set -euo pipefail
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" | jq 'add' > "$RUNNER_TEMP/open-prs.json"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" |
-            jq '.workflow_runs // []' > "$RUNNER_TEMP/workflow-runs.json"
+          # Paginate workflow evidence: a single 100-run page can omit CI for older open PR heads.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" |
+            jq '[.[] | .workflow_runs // []] | add' > "$RUNNER_TEMP/workflow-runs.json"
           python3 -m unittest discover -s .github/tests -p 'test_tms_pr_backlog_audit.py' -v
           python3 .github/scripts/tms_pr_backlog_audit.py \
             --prs "$RUNNER_TEMP/open-prs.json" \

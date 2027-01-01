@@ -46,6 +46,12 @@ class WorkerHardeningTest(unittest.TestCase):
 
 
 class CiBaselineTest(unittest.TestCase):
+    def test_missing_edge_function_entrypoint_is_skipped_without_failing_loop(self) -> None:
+        text = (WF / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn('if [ -f "supabase/functions/$dir/index.ts" ]; then', text)
+        self.assertIn('deno check "supabase/functions/$dir/index.ts"', text)
+        self.assertNotIn('[ -f "supabase/functions/$dir/index.ts" ] && deno check', text)
+
     def test_tag_and_release_runs_get_parent_baseline(self) -> None:
         text = (WF / "ci.yml").read_text(encoding="utf-8")
         self.assertIn(

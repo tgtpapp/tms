@@ -1,3 +1,5 @@
+import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -92,6 +94,37 @@ class AuditTests(unittest.TestCase):
         self.assertIn('sort_by(.updated_at)[]', workflow)
         self.assertIn('cron: "17 * * * *"', workflow)
         self.assertIn('maximum 100 per audit run', workflow)
+
+
+    def test_proactive_worker_shell_blocks_have_valid_bash_syntax(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()
+        start = workflow.index("  proactive-open-pr-review:")
+        end = workflow.index("  repair-failed-pr:", start)
+        block = workflow[start:end]
+        lines = block.splitlines()
+        run_blocks = []
+        for i, line in enumerate(lines):
+            match = re.match(r"^(\\s*)run:\\s*\\|\\s*$", line)
+            if not match:
+                continue
+            indent = len(match.group(1))
+            body = []
+            for candidate in lines[i + 1:]:
+                if candidate.strip() and len(candidate) - len(candidate.lstrip()) <= indent:
+                    break
+                body.append(candidate)
+            nonblank = [x for x in body if x.strip()]
+            if not nonblank:
+                continue
+            base = min(len(x) - len(x.lstrip()) for x in nonblank)
+            script = "\\n".join(x[base:] if len(x) >= base else "" for x in body)
+            script = re.sub(r"\\$\\{\\{[^}]*\\}\\}", "PLACEHOLDER", script)
+            run_blocks.append(script)
+        self.assertGreater(len(run_blocks), 8)
+        for index, script in enumerate(run_blocks, start=1):
+            result = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, f"proactive run block {index} has invalid bash: {result.stderr}")
 
     def test_green_exact_sha_is_not_dispatched(self):
         r=audit.audit([pr()], [ci()], REPO)

@@ -31,6 +31,16 @@ export function SuperAdminSelfHealing() {
   const [workerActivity,setWorkerActivity] = useState<GoldMinerWorker[]>([]);
   const [workerActivityError,setWorkerActivityError] = useState<string|null>(null);
   const [workerActivityFetchedAt,setWorkerActivityFetchedAt] = useState<string|null>(null);
+  const refreshWorkerActivity = useCallback(async () => {
+    const {data,error} = await supabase.functions.invoke('platform-self-heal',{body:{action:'worker_activity'}});
+    if(error || data?.error) {
+      setWorkerActivityError(String(data?.error ?? error?.message ?? 'Không đọc được trạng thái worker.'));
+      return;
+    }
+    setWorkerActivity(Array.isArray(data?.workers) ? data.workers as GoldMinerWorker[] : []);
+    setWorkerActivityFetchedAt(typeof data?.fetched_at === 'string' ? data.fetched_at : new Date().toISOString());
+    setWorkerActivityError(null);
+  },[]);
   const [loading,setLoading] = useState(true);
   const [busy,setBusy] = useState(false);
   const [stopBusy,setStopBusy] = useState(false);
@@ -51,30 +61,28 @@ export function SuperAdminSelfHealing() {
     setSettings({...DEFAULT,...s});
     setDatesText((s.selected_dates ?? []).join(', '));
     const currentRuns = r ?? [];
-    const activityPromise = supabase.functions.invoke('platform-self-heal',{body:{action:'worker_activity'}})
-      .catch(error=>({data:null,errorMessage:String(error)}));
-    await Promise.all(currentRuns.filter(x=>['queued','dispatching','running'].includes(x.status)).map(async x=>{
-      await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
-    }));
+    await Promise.all([
+      refreshWorkerActivity(),
+      ...currentRuns.filter(x=>['queued','dispatching','running'].includes(x.status)).map(async x=>{
+        await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
+      }),
+    ]);
     const refreshed = currentRuns.some(x=>['queued','dispatching','running'].includes(x.status)) ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
-    const activityResult = await activityPromise;
-    const activityError = 'errorMessage' in activityResult ? activityResult.errorMessage : activityResult.error?.message;
-    if(activityError || activityResult.data?.error) {
-      setWorkerActivityError(String(activityResult.data?.error ?? activityError ?? 'Không đọc được trạng thái worker.'));
-    } else {
-      setWorkerActivity(Array.isArray(activityResult.data?.workers) ? activityResult.data.workers as GoldMinerWorker[] : []);
-      setWorkerActivityFetchedAt(typeof activityResult.data?.fetched_at === 'string' ? activityResult.data.fetched_at : new Date().toISOString());
-      setWorkerActivityError(null);
-    }
     setRuns(refreshed ?? []);
-  },[]);
+  },[refreshWorkerActivity]);
   useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
   useEffect(()=>{
-    // Keep discovery polling even when the first response has no workers yet;
-    // a workflow may be dispatched after the page is opened.
-    const timer = window.setInterval(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))); },8000);
+    // Poll worker telemetry independently so periodic refresh never overwrites
+    // editable configuration fields while an administrator is typing.
+    const timer = window.setInterval(()=>{ void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e))); },8000);
     return ()=>window.clearInterval(timer);
-  },[load]);
+  },[refreshWorkerActivity]);
+  useEffect(()=>{
+    const active = runs.some(r=>['queued','dispatching','running'].includes(r.status));
+    if(!active) return;
+    const timer = window.setInterval(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))); },5000);
+    return ()=>window.clearInterval(timer);
+  },[runs,load]);
   const legacyWorkers: GoldMinerWorker[] = runs.flatMap(run => {
     const workers = Array.isArray(run.details?.worker_runs) ? run.details.worker_runs as Array<GoldMinerWorker & {id?:number}> : [];
     return workers.map(worker => ({ ...worker, runId: String(worker.id ?? run.id), branch: worker.branch ?? undefined }));

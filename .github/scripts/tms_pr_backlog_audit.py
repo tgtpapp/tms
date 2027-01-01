@@ -18,12 +18,6 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
         branch, sha = head.get("ref") or "", head.get("sha") or ""
         if pr.get("state") != "open":
             continue
-        if (head.get("repo") or {}).get("full_name") != repository or (base.get("repo") or {}).get("full_name") != repository:
-            rows.append({"number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"), "base_ref": base.get("ref"), "status": "BLOCKED_FORK_OR_EXTERNAL", "detail": "Không tự sửa PR từ repository khác."})
-            continue
-        if base.get("ref") != "main":
-            rows.append({"number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"), "branch": branch, "sha": sha, "base_ref": base.get("ref"), "draft": bool(pr.get("draft")), "status": "STACKED_BASE", "detail": f"PR đang target nhánh {base.get('ref')}; phải xử lý PR cha trước khi đủ điều kiện vào main."})
-            continue
         if not branch or branch == "main" or len(sha) != 40:
             rows.append({"number": pr.get("number"), "title": pr.get("title"), "base_ref": base.get("ref"), "status": "BLOCKED_INVALID_HEAD", "detail": "Thiếu branch/SHA hợp lệ."})
             continue
@@ -34,6 +28,22 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
         ]
         ci_runs.sort(key=lambda r: (parse_time(r.get("created_at")), int(r.get("run_number") or 0)), reverse=True)
         ci = ci_runs[0] if ci_runs else None
+        ci_label = (
+            "chưa có CI" if ci is None else
+            "CI đang chạy" if ci.get("status") in {"queued", "in_progress", "waiting", "pending"} else
+            "CI PASS" if ci.get("conclusion") == "success" else
+            "CI chờ phê duyệt" if ci.get("conclusion") == "action_required" else
+            "CI FAIL" if ci.get("conclusion") in {"failure", "timed_out", "startup_failure"} else
+            "CI đã hủy" if ci.get("conclusion") == "cancelled" else
+            f"CI {ci.get('conclusion') or ci.get('status')}"
+        )
+        ci_fields = {"ci_run": ci.get("html_url") if ci else None, "ci_conclusion": ci.get("conclusion") if ci else None, "ci_status": ci.get("status") if ci else None}
+        if (head.get("repo") or {}).get("full_name") != repository or (base.get("repo") or {}).get("full_name") != repository:
+            rows.append({"number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"), "base_ref": base.get("ref"), "branch": branch, "sha": sha, **ci_fields, "status": "BLOCKED_FORK_OR_EXTERNAL", "detail": f"Không tự sửa PR từ repository khác; {ci_label} trên đúng SHA."})
+            continue
+        if base.get("ref") != "main":
+            rows.append({"number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"), "branch": branch, "sha": sha, "base_ref": base.get("ref"), "draft": bool(pr.get("draft")), **ci_fields, "status": "STACKED_BASE", "detail": f"PR đang target nhánh {base.get('ref')}; phải xử lý PR cha trước; {ci_label} trên đúng SHA."})
+            continue
         repair_runs = [
             r for r in runs
             if r.get("path") == AUTO_REPAIR_WORKFLOW_PATH

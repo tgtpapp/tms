@@ -325,7 +325,7 @@ test('Super Admin secondary account verifies its current password before changin
   expect(verificationPayload?.password).toBe('correct-current-password');
   expect(updateCount).toBe(1);
   expect(authUpdatePayload?.password).toBe('new-password-123');
-  expect(authUpdatePayload?.current_password).toBeUndefined();
+  expect(authUpdatePayload?.current_password).toBe('correct-current-password');
 });
 
 test('Super Admin owner can complete the email recovery callback and return to the platform workspace', async ({ page }) => {

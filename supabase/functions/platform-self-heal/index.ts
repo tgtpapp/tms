@@ -1806,11 +1806,11 @@ async function handleRequest(req: Request) {
           status: run.status ?? "unknown", conclusion: run.conclusion ?? null,
           url: run.html_url, createdAt: run.created_at, updatedAt: run.updated_at,
           runNumber: run.run_number, jobName: currentJob?.name,
-          stage: currentStep?.name ?? (run.status === "queued" ? "Đang chờ GitHub Actions runner" : run.status === "completed" ? "Workflow đã kết thúc" : currentJob?.name ?? "Đang khởi tạo worker"),
+          stage: currentStep?.name ?? (run.status === "queued" ? "Đang chờ GitHub Actions runner" : run.status === "completed" ? "Workflow đã kết thúc" : jobResult ? currentJob?.name ?? "Runner đang khởi tạo" : "Chưa tải được bước hiện tại"),
           stageStatus: currentStep?.status ?? currentJob?.status ?? run.status ?? "unknown",
           stageConclusion: currentStep?.conclusion ?? currentJob?.conclusion ?? null,
           stageStartedAt: currentStep?.started_at, stageCompletedAt: currentStep?.completed_at,
-          activityError: jobResult?.error,
+          activityError: jobResult?.error ?? ((run.status === "queued" || run.status === "in_progress") && !jobResult ? "Chi tiết job chưa được tải trong lượt đồng bộ này." : undefined),
         };
       });
       return json(200, { source: "github_actions", workflow: "tms-ai-auto-repair.yml", fetched_at: new Date().toISOString(), workers });

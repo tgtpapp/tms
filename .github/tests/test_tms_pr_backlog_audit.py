@@ -42,6 +42,7 @@ class AuditTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         worker = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()
         ci = (root / ".github/workflows/ci.yml").read_text()
+        self.assertIn('git fetch --no-tags origin main:refs/remotes/origin/main', worker)
         self.assertIn('git merge-base origin/main "$HEAD_SHA"', worker)
         self.assertIn('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD_BRANCH" -f base_sha="$base_sha"', worker)
         self.assertIn("github.event_name == 'workflow_dispatch' && inputs.base_sha", ci)

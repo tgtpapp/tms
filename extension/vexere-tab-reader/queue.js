@@ -118,11 +118,20 @@ async function parse(res) {
 }
 
 /** Cầu nối đọc / ghi dữ liệu cho lib/tabImport.js: đi qua REST với token của người đăng nhập (RLS áp dụng) */
+export function postgrestFilter(key, value) {
+  if (Array.isArray(value)) {
+    const values = value.map((item) => encodeURIComponent(String(item))).join(',');
+    return `${key}=in.(${values})`;
+  }
+  return `${key}=eq.${encodeURIComponent(String(value))}`;
+}
+
+/** Cầu nối đọc / ghi dữ liệu cho lib/tabImport.js: mảng phải dùng PostgREST in.(...), không phải eq. */
 function makeDb(s) {
   const hdr = () => ({ ...KEY_HDR, Authorization: `Bearer ${s.access_token}` });
   return {
     async select(table, cols, eq = {}) {
-      const q = [`select=${encodeURIComponent(cols)}`, ...Object.entries(eq).map(([k, v]) => `${k}=eq.${encodeURIComponent(String(v))}`)];
+      const q = [`select=${encodeURIComponent(cols)}`, ...Object.entries(eq).map(([k, v]) => postgrestFilter(k, v))];
       return parse(await fetch(`${CONFIG.url}/rest/v1/${table}?${q.join('&')}`, { headers: hdr() }));
     },
     async rpc(fn, args) {
@@ -281,6 +290,70 @@ async function handle(s, cmd) {
     const text = `${e instanceof Error ? e.message : String(e)} [tiện ích ${ver}]`;
     await patchCmd(s, cmd.id, '', { status: 'loi', error: text });
     await log(`Lệnh lỗi: ${text}`);
+  }
+}
+
+
+// Auto sync có state/lock/log riêng, không dùng chung queue command hay luồng clipboard Ctrl+A/C/V.
+const AUTO_SNAPSHOTS = 'autoSnapshots';
+const AUTO_LAST = 'autoLastLog';
+const autoInFlight = new Set();
+const autoPending = new Map();
+function snapshotFingerprint(text, date) {
+  const value = `${date}|${String(text ?? '')}`;
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) { hash ^= value.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+  return (hash >>> 0).toString(16);
+}
+
+async function autoLog(text) {
+  await chrome.storage.local.set({ [AUTO_LAST]: { at: new Date().toISOString(), text } });
+}
+export async function getAutoLastLog() {
+  return (await chrome.storage.local.get(AUTO_LAST))[AUTO_LAST] ?? null;
+}
+
+/** Đồng bộ tự động một tab Vexere sau khi watcher phát hiện DOM ổn định. */
+export async function autoSyncFromTab(tabId, signature) {
+  if (!Number.isInteger(tabId) || !signature) return;
+  if (autoInFlight.has(tabId)) { autoPending.set(tabId, signature); return; }
+  autoInFlight.add(tabId);
+  try {
+    const s = await validSession();
+    if (!s) {
+      await autoLog('Tự động đang chờ đăng nhập tiện ích; luồng Ctrl+A/C/V không bị ảnh hưởng.');
+      return;
+    }
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!tab || !/(^|\.)vexere\.com$/i.test(new URL(tab.url ?? '').hostname)) return;
+    const ngay = todayVn();
+    const read = await readTab(tab, ngay, { passive: true });
+    if (read.complete !== true || read.pageDate !== ngay || read.allRoutesVerified !== true) {
+      throw fail('incomplete', 'Tự động dừng: snapshot Vexere chưa xác minh đầy đủ ngày, tất cả tuyến và phân trang.');
+    }
+    const saved = (await chrome.storage.local.get(AUTO_SNAPSHOTS))[AUTO_SNAPSHOTS] ?? {};
+    const snapshotKey = snapshotFingerprint(read.text, ngay);
+    if (saved[String(tabId)] === snapshotKey) return;
+    const result = await importNewTrips(read.text, makeDb(s), ngay, {
+      huyChuyenCon: true, requireDateMatch: true, verifiedDate: read.pageDate,
+    });
+    if (result?.loi?.length) {
+      await autoLog(`Tự động cập nhật một phần: ${result.loi.length} lỗi — ${result.loi[0]}. Ctrl+A/C/V vẫn độc lập.`);
+      return; // Không đánh dấu fingerprint đã xử lý; lần thay đổi kế tiếp có thể thử lại.
+    }
+    await chrome.storage.local.set({ [AUTO_SNAPSHOTS]: { ...saved, [String(tabId)]: snapshotKey } });
+    await autoLog(result?.chua_co_lich
+      ? `Tự động: Vexere chưa có lịch ngày ${ngay}; không ghi dữ liệu.`
+      : `Tự động đồng bộ xong ngày ${ngay}: thêm ${result?.moi ?? 0}, cập nhật ${result?.cap_nhat ?? 0}, bỏ qua ${result?.da_co ?? 0} chuyến.`);
+  } catch (e) {
+    await autoLog(`Tự động dừng an toàn: ${e instanceof Error ? e.message : String(e)}. Ctrl+A/C/V vẫn độc lập.`);
+  } finally {
+    autoInFlight.delete(tabId);
+    const pending = autoPending.get(tabId);
+    if (pending) {
+      autoPending.delete(tabId);
+      setTimeout(() => { void autoSyncFromTab(tabId, pending); }, 0);
+    }
   }
 }
 

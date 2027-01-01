@@ -320,7 +320,7 @@ jobs:
           $REQUEST_LABEL
 
           ## Coding Agent
-          OpenCode Console Free model rotation (11 models). Chỉ ghi nhận model thắng khi model đó tạo ra thay đổi mới trong workspace.
+          OpenCode Console Free model rotation (2 models được phê duyệt ZDR/no-training). Chỉ ghi nhận model thắng khi model đó tạo ra thay đổi mới trong workspace.
 
           ## Kiểm tra
           - Frontend checks: ${FRONTEND_OUTCOME}

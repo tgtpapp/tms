@@ -39,29 +39,53 @@
 
 Tệp này là "hiến pháp" của dự án. Mọi phiên làm việc phải đọc và tuân theo. Tài liệu thiết kế gốc (Giai đoạn 1, đã phê duyệt 14/11/2026): xem `docs/README.md`.
 
+
+
+### 0.2.1. TÁCH BIỆT TUYỆT ĐỐI TIỆN ÍCH TỰ ĐỘNG VÀ LUỒNG CTRL A/C/V (BẮT BUỘC)
+
+**Chỉ thị của Chủ đầu tư: hai cơ chế phải độc lập; không được sửa chồng hoặc làm hỏng chức năng Ctrl đang hoạt động.** Quy tắc này áp dụng cho mọi AI, agent, worker, developer và mọi nhiệm vụ sửa tiện ích Vexere.
+
+1. **Cơ chế tự động** chịu trách nhiệm phát hiện thay đổi ở tab Vexere, đọc snapshot và đồng bộ TMS. Chỉ được đồng bộ khi snapshot đầy đủ, đúng ngày/tenant và xác minh được; dữ liệu thiếu, không rõ hoặc lỗi thì phải dừng an toàn, ghi log/báo lỗi, không gửi snapshot không hoàn chỉnh.
+2. **Cơ chế Ctrl dự phòng** là luồng Ctrl+A → Ctrl+C → Ctrl+V hiện có. Phải giữ nguyên hành vi, điểm tích hợp, xử lý clipboard/dán và khả năng sử dụng độc lập. Không được xóa, thay thế, đổi phím, tái cấu trúc hoặc phụ thuộc luồng Ctrl vào cơ chế tự động nếu chưa có chỉ đạo riêng, rõ ràng của Chủ đầu tư.
+3. **Cấm dùng chung trạng thái gây xung đột:** không để auto watcher, polling, queue, retry, debounce, tab selection hay lỗi của cơ chế tự động chiếm quyền, khóa, xóa, ghi đè dữ liệu/trạng thái hoặc làm gián đoạn phiên Ctrl. Hai luồng phải có lifecycle, trạng thái, lỗi và xử lý retry được cô lập; chỉ chia sẻ thành phần thuần/không trạng thái khi chứng minh không tạo side effect và không thay đổi hợp đồng Ctrl.
+4. **Lỗi tự động không được kéo sập Ctrl:** khi auto không phát hiện được tab, không đọc được trang, snapshot không đầy đủ, mất mạng, hết phiên hoặc backend lỗi, chỉ dừng/đánh dấu lỗi ở nhánh tự động. Không khóa giao diện, không làm treo extension, không làm mất clipboard và không vô hiệu hóa thao tác Ctrl thủ công.
+5. **Sửa đổi phải có kiểm thử hồi quy riêng:** kiểm thử tự động phát hiện–đọc–đồng bộ và kiểm thử Ctrl+A/C/V độc lập. Mọi thay đổi auto phải chứng minh các ca Ctrl hiện có vẫn PASS; nếu bất kỳ test Ctrl nào FAIL thì không chấp nhận thay đổi auto. Không được ghi PASS cho ca chưa chạy hoặc bị bỏ qua.
+6. **Tiêu chí nghiệm thu:** (a) auto hoạt động khi đủ điều kiện; (b) auto dừng an toàn khi dữ liệu không đủ; (c) Ctrl vẫn dùng được kể cả khi auto lỗi/tắt; (d) chạy hai cơ chế không gây double-submit, ghi đè, tranh chấp tab/clipboard hoặc đồng bộ trùng; (e) không thay đổi nghiệp vụ Vexere source-of-truth và bảo toàn dữ liệu vé/ghế/giao dịch/lịch sử.
+7. **Phạm vi thay đổi:** ưu tiên chỉ thêm/điều chỉnh module auto và adapter riêng. Trước khi sửa bất kỳ file/hàm nào thuộc luồng Ctrl, phải chứng minh không có cách triển khai độc lập khác; nếu thực sự bắt buộc phải thay đổi hợp đồng Ctrl thì dừng và xin chỉ đạo riêng của Chủ đầu tư.
+
+**Mặc định vận hành:** tự động là cơ chế chính; Ctrl+A/C/V là cơ chế dự phòng luôn sẵn sàng. Không được biến Ctrl thành phương án chỉ hoạt động khi auto bật hoặc không lỗi.
+
 ## 0.2. KHÓA CỨNG NGHIỆP VỤ ĐỒNG BỘ LỊCH VÉ XE RẺ (VEXERE) – VÙNG ĐƯỢC BẢO VỆ
 
 **CHỦ ĐẦU TƯ ĐÃ PHÊ DUYỆT – ƯU TIÊN NGHIỆP VỤ TUYỆT ĐỐI.** Vé xe rẻ (Vexere) là nguồn dữ liệu chuẩn duy nhất cho lịch chạy của nhà xe khi thực hiện thao tác đồng bộ Vexere → TMS.
 
-1. Khi nhận snapshot Vexere hợp lệ, TMS phải cập nhật lịch theo nguồn: ngày, tuyến/chiều, giờ khởi hành, xe, lái xe, phụ xe (nếu nguồn có), chuyến mới, trạng thái hủy/mở lại. Không dùng quy tắc điều hành nội bộ TMS để tự ý giữ lịch cũ, từ chối, trì hoãn hoặc ghi đè dữ liệu lịch từ Vexere.
-2. Khi Vexere đổi giờ, đổi xe/lái hoặc hủy/mở lại chuyến đã có vé/phiếu gửi/đã xuất bến, vẫn phải cập nhật trạng thái lịch theo Vexere trong khi **giữ nguyên tuyệt đối** vé, ghế, hành khách, thông tin liên hệ, thanh toán, công nợ, phiếu gửi, ledger, webhook/payment references và lịch sử xuất bến. Không xóa, hủy vé, đổi chủ vé, đổi ghế, hoàn tiền, sửa giao dịch hoặc xóa lịch sử để ép lịch khớp.
-3. Hủy/mở lại là cập nhật trạng thái chuyến, không phải xóa bản ghi. Phải giữ nguyên trip_id khi xác định được cùng một chuyến; ghi audit/source/version và thời điểm đồng bộ để truy vết.
-4. Không được ghép chuyến chỉ theo giờ gần nhất. Ưu tiên khóa định danh ổn định từ Vexere nếu có; nếu snapshot không có ID ổn định, chỉ ghép bằng bộ khóa nghiệp vụ xác định duy nhất. Nếu có hơn một ứng viên hoặc không thể chứng minh danh tính, phải BLOCKED riêng các dòng mơ hồ, không đoán, không tạo chuyến trùng và không làm mất vé.
-5. Xung đột xe/lái/khung giờ hoặc sơ đồ ghế không được phép làm TMS âm thầm bỏ qua lịch Vexere. Phải áp dụng phần lịch có thể xác định an toàn, đồng thời ghi nhận xung đột vận hành để xử lý riêng; không phá dữ liệu vé/giao dịch. Việc thay xe có vé phải giữ nguyên seat_inventory và kiểm tra khả năng tương thích sơ đồ; tuyệt đối không tự đổi nhãn ghế. Nếu không thể đồng thời giữ nguyên vé và áp dụng xe mới do ràng buộc vật lý/sơ đồ ghế, báo BLOCKED có chi tiết, không giả vờ PASS.
-6. Đồng bộ phải nguyên tử theo từng ngày/tenant ở phạm vi có thể; idempotent khi chạy lại cùng snapshot; tenant isolation bắt buộc. Không để một nhà xe tác động dữ liệu nhà xe khác.
-7. Kiểm thử bắt buộc: đổi giờ chuyến có vé; đổi xe/lái chuyến có vé; hủy chuyến có vé; mở lại chuyến có vé; chuyến đã xuất bến; phiếu gửi; vé đã thanh toán; chạy lặp snapshot; snapshot thiếu/nhầm ID; xung đột phân công; rollback; tenant isolation. Xác minh sau ghi cả lịch và toàn bộ số lượng/ID/trạng thái vé, ghế, giao dịch, phiếu gửi không đổi.
-8. **KHÓA PHẠM VI:** đánh dấu các file, RPC, migration, trigger, test, extension và tài liệu thuộc luồng Vexere là PROTECTED / OWNER-LOCKED. Worker/AI không được refactor, đổi logic, đổi schema/API, tối ưu, đổi tên, xóa hoặc chỉnh sửa phần này trong nhiệm vụ khác. Chỉ được thay đổi khi Chủ đầu tư trực tiếp yêu cầu rõ ràng sửa chính luồng Vexere. Mọi diff ngoài phạm vi được BLOCKED; không tự động mở khóa vì dependency hoặc yêu cầu tổng quát.
-9. Không được coi việc thêm tài liệu hoặc đổi giao diện là hoàn tất. Chỉ chuyển trạng thái khóa vận hành sang FROZEN / PASS sau khi code, migration, test và kiểm chứng runtime đều đạt; cho đến lúc đó ghi PROTECTED / IMPLEMENTATION-IN-PROGRESS, không tuyên bố đã hoàn tất.
+**CHỈ THỊ BỔ SUNG CỦA CHỦ ĐẦU TƯ – VEXERE QUYẾT ĐỊNH, TMS TUÂN THEO (BẮT BUỘC, KHÔNG ĐƯỢC DIỄN GIẢI THU HẸP):**
 
-**Danh mục vùng được bảo vệ tối thiểu:** web/src/components/ScheduleImport.tsx, web/src/lib/scheduleImport.ts, web/src/lib/tabImport.ts, web/src/lib/tabBridge.ts, extension/vexere-tab-reader/**, mọi RPC/migration/trigger chứa Vexere, sync_vexere_day, import_schedule_atomic, import_schedule_atomic_full, import_schedule_atomic_auto, các test Vexere và tài liệu quy trình Vexere. Khi phát hiện thêm file phụ thuộc trực tiếp, phải bổ sung vào danh mục trước khi sửa.
+- Mỗi lần nhận lịch mới hoặc snapshot cập nhật hợp lệ từ Vexere, TMS phải gỡ các phân công xe/lái/phụ xe cũ của chính các chuyến thuộc phạm vi snapshot trước khi áp dụng phân công mới; sau đó lưu đúng xe, lái xe, phụ xe và thời gian Vexere cung cấp. Không giữ lại phân công cũ chỉ vì kiểm tra nội bộ TMS không đồng ý.
+- **Ánh xạ lái xe:** khi Vexere cung cấp tên lái, đối chiếu tên chuẩn hóa với hồ sơ nhân sự trong đúng tenant và chỉ chấp nhận đúng một hồ sơ khớp. Trường `position`, trạng thái hoạt động hoặc phân loại nhân sự nội bộ TMS không được phủ quyết phân công do Vexere xác nhận; nếu tên trùng nhiều hồ sơ hoặc không khớp duy nhất thì BLOCKED vì không xác định được danh tính, không tự chọn.
+- Quy tắc trên áp dụng đầy đủ cho chuyến đổi giờ/qua giờ, chuyến mới, chuyến tăng cường, chuyến hủy, chuyến mở lại, chuyến đổi xe/lái và chuyến được Vexere cập nhật theo bất kỳ trạng thái nào. Chuyến hủy phải phản ánh đúng trạng thái Vexere và không giữ phân công vận hành đang hoạt động nếu Vexere đã bỏ phân công; không xóa bản ghi/lịch sử.
+- Nếu Vexere đổi xe/lái từ chuyến cũ sang chuyến mới hoặc giữa nhiều chuyến trong cùng snapshot, phải giải phóng phân công cũ của toàn bộ batch trước, rồi áp dụng phân công mới theo snapshot để tránh thứ tự xử lý từng dòng làm sai kết quả cuối.
+- Không được dùng bất kỳ quy tắc nội bộ TMS nào về trùng xe, trùng lái, chồng giờ, thời gian nghỉ, tuyến, chiều, giới hạn chuyến, chuyến đã qua giờ, chuyến hủy/tăng cường, định mức hoặc trạng thái điều hành để chặn, từ chối, trì hoãn, tự đổi hoặc ghi đè dữ liệu lịch/phân công hợp lệ do Vexere cung cấp. Không tự gỡ phân công nguồn Vexere để ưu tiên quy tắc điều hành TMS.
+- Khi dữ liệu Vexere thực sự cho thấy cùng một xe/lái xuất hiện ở nhiều chuyến chồng giờ, vẫn phải ghi đúng dữ liệu nguồn; chỉ phát cảnh báo/audit để con người xử lý, không biến cảnh báo thành lỗi ghi dữ liệu hoặc rollback batch.
+- TMS chỉ được từ chối dữ liệu khi không xác minh được snapshot/tenant/định danh, sai định dạng hoặc vi phạm ranh giới bảo mật/cách ly dữ liệu. Các kiểm tra này không được dùng làm cớ để áp đặt quy tắc điều hành riêng lên Vexere.
+- Bảo toàn vé, ghế, hành khách, thanh toán, công nợ, phiếu gửi, ledger và lịch sử. Nếu thay đổi lịch/xe từ Vexere xung đột cấu trúc dữ liệu vé hiện hữu, phải giữ nguyên dữ liệu vé và báo cáo tình trạng không tương thích riêng; không được âm thầm áp quy tắc TMS để bỏ lịch Vexere hoặc phá vé/giao dịch.
 
-### 0.2.1. Trạng thái triển khai và khóa vận hành
+**Tiêu chí nghiệm thu tối cao:** Với cùng một snapshot Vexere hợp lệ, trạng thái cuối của TMS về chuyến, giờ, xe, lái, phụ xe, hủy/mở lại và chuyến tăng cường phải khớp Vexere; không phụ thuộc thứ tự dòng, dữ liệu phân công cũ hoặc quy tắc điều hành TMS. Chạy lặp snapshot phải idempotent.
 
-- Trạng thái hiện tại của đợt sửa: **PROTECTED / IMPLEMENTATION-IN-PROGRESS**. Chưa được tuyên bố PASS/FROZEN khi migration chưa được kiểm thử trong môi trường TEST, chưa chạy đủ pgTAP/build liên quan và chưa xác minh runtime.
-- Khi toàn bộ nghiệm thu đạt PASS, chuyển vùng này sang **FROZEN / OWNER-LOCKED**. Từ thời điểm đó, cấm mọi AI/worker sửa, refactor, format lại, đổi schema/RPC/trigger, đổi giao diện hoặc cập nhật dependency có ảnh hưởng đến luồng Vexere.
-- Chỉ Chủ đầu tư mới có quyền mở khóa. Lệnh mở khóa phải nêu rõ phạm vi file/chức năng và mục tiêu sửa; yêu cầu chung như “nâng cấp”, “dọn code”, “tối ưu” không được xem là cho phép chạm vùng này.
-- Mọi PR/commit ngoài phạm vi phải kiểm tra diff theo danh mục trên; phát hiện một file thuộc vùng khóa bị thay đổi mà không có lệnh mở khóa thì BLOCKED và không merge/deploy.
-- Không triển khai migration này trực tiếp lên Production. Phải chạy trên TEST trước, xác minh tenant isolation, ID/trạng thái vé, ghế, thanh toán, phiếu gửi, lịch sử xuất bến không đổi; sau khi Chủ đầu tư phê duyệt triển khai mới được đưa lên Production.
+1. Khi nhận snapshot Vexere hợp lệ, TMS phải cập nhật lịch theo nguồn: ngày, tuyến/chiều, giờ khởi hành/kết thúc, xe, toàn bộ lái xe, phụ xe (nếu nguồn có), chuyến mới/tăng cường, chuyến đổi giờ/qua giờ, trạng thái hủy/mở lại. Vexere là nguồn quyết định cuối cùng; TMS không được áp đặt bất kỳ quy tắc điều hành nội bộ nào để từ chối, trì hoãn, giữ dữ liệu cũ hoặc ghi đè dữ liệu Vexere.
+2. Với mọi chuyến được xác định thuộc snapshot, trước khi ghi phải gỡ toàn bộ phân công xe/lái/phụ xe cũ của chính chuyến đó; sau đó áp dụng đúng các giá trị nguồn Vexere, kể cả giá trị trống (NULL). Không dùng COALESCE để giữ lại phân công TMS cũ khi Vexere không còn phân công. Không gỡ phân công chuyến khác để che xung đột; ghi cảnh báo riêng và giữ nguyên dữ liệu nguồn.
+3. Chuyến mới/tăng cường phải được tạo theo giờ và phân công Vexere, kể cả khi nguồn chưa xếp đủ xe/lái. Chuyến đổi giờ hoặc qua giờ phải cập nhật đúng chuyến khi có khóa định danh; chuyến hủy/mở lại phải cập nhật trạng thái theo nguồn kể cả chuyến đã qua giờ, đã xuất bến hoặc đang có vé/phiếu gửi. Hủy/mở lại chỉ đổi trạng thái chuyến và phân công; không xóa bản ghi.
+4. Khi Vexere đổi giờ, đổi xe/lái hoặc hủy/mở lại chuyến đã có vé/phiếu gửi/đã xuất bến, vẫn phải áp dụng lịch và phân công nguồn trong khi **giữ nguyên tuyệt đối** vé, ghế, hành khách, thông tin liên hệ, thanh toán, công nợ, phiếu gửi, ledger, webhook/payment references và lịch sử xuất bến. Không xóa/hủy vé, đổi chủ vé, đổi ghế, hoàn tiền, sửa giao dịch hoặc xóa lịch sử để ép lịch khớp.
+5. Không ghép chuyến chỉ theo giờ gần nhất. Ưu tiên khóa định danh ổn định từ Vexere; nếu không có, chỉ ghép bằng bộ khóa nghiệp vụ xác định duy nhất. Nếu danh tính thực sự mơ hồ, chỉ BLOCKED dòng mơ hồ vì không thể xác định bản ghi đích — không được biến thành lý do áp quy tắc điều hành TMS lên các dòng đã xác định.
+6. Xung đột xe/lái/khung giờ/sơ đồ ghế chỉ là cảnh báo vận hành, không phải điều kiện từ chối đồng bộ. Nếu xe nguồn có sơ đồ ghế không khớp vé hiện hữu, vẫn cập nhật vehicle_id theo Vexere, giữ nguyên seat_inventory và sơ đồ ghế gắn với vé hiện hữu, ghi cảnh báo seat_layout; tuyệt đối không tự đổi nhãn ghế.
+7. Chỉ được từ chối dữ liệu sai định dạng, snapshot không xác minh được/ngày không khớp, tenant sai, khóa định danh không xác định duy nhất hoặc tham chiếu xe/lái không thể ánh xạ chính xác. Đây là bảo vệ tính toàn vẹn dữ liệu, không phải quy tắc điều hành TMS.
+8. **Cô lập lỗi theo chuyến:** lỗi ghi xe/lái hoặc sơ đồ của một chuyến phải trả kết quả lỗi riêng, giữ nguyên dữ liệu phân công cũ của chuyến đó và tiếp tục áp dụng mọi chuyến hợp lệ khác. Chỉ lỗi toàn snapshot như sai cấu trúc, tenant, ngày hoặc định danh không thể xác minh mới được rollback toàn bộ ngày. Kết quả RPC phải nêu rõ partial_success và từng trip_id. Không ghi lịch sử giả cho bước giải phóng phân công tạm thời của batch; chỉ ghi lịch sử thay đổi sau khi dòng đó áp dụng thành công.
+9. Đồng bộ phải nằm trong một transaction theo ngày/tenant, idempotent khi chạy lại cùng snapshot; transaction commit các chuyến hợp lệ cùng trạng thái giữ nguyên của chuyến lỗi. Tenant isolation bắt buộc. Không để một nhà xe tác động dữ liệu nhà xe khác. RPC backend phải tự xác minh một ngày dịch vụ duy nhất, tenant, route_id/direction của từng trip_id và trạng thái reopen/cancel; không chỉ dựa vào preflight giao diện. Vexere chỉ ánh xạ danh mục tuyến/xe/lái hiện có, không tự tạo master data. `p_scope` của Vexere là danh sách tuyến nguồn để kiểm tra phạm vi; tuyệt đối không dùng nó để gỡ xe/lái của chuyến khác ngoài snapshot.
+10. Kiểm thử bắt buộc: đổi giờ chuyến có vé; đổi xe/lái chuyến có vé; hủy chuyến có vé; mở lại chuyến có vé; chuyến đã xuất bến; phiếu gửi; vé đã thanh toán; chạy lặp snapshot; snapshot thiếu/nhầm ID; xung đột phân công; rollback; tenant isolation. Xác minh sau ghi cả lịch và toàn bộ số lượng/ID/trạng thái vé, ghế, giao dịch, phiếu gửi không đổi.
+11. **KHÓA PHẠM VI:** đánh dấu các file, RPC, migration, trigger, test, extension và tài liệu thuộc luồng Vexere là PROTECTED / OWNER-LOCKED. Worker/AI không được refactor, đổi logic, đổi schema/API, tối ưu, đổi tên, xóa hoặc chỉnh sửa phần này trong nhiệm vụ khác. Chỉ được thay đổi khi Chủ đầu tư trực tiếp yêu cầu rõ ràng sửa chính luồng Vexere. Mọi diff ngoài phạm vi được BLOCKED; không tự động mở khóa vì dependency hoặc yêu cầu tổng quát.
+12. Không được coi việc thêm tài liệu hoặc đổi giao diện là hoàn tất. Chỉ chuyển trạng thái khóa vận hành sang FROZEN / PASS sau khi code, migration, test và kiểm chứng runtime đều đạt; cho đến lúc đó ghi PROTECTED / IMPLEMENTATION-IN-PROGRESS, không tuyên bố đã hoàn tất.
+
+**Danh mục vùng được bảo vệ tối thiểu:** web/src/components/ScheduleImport.tsx, web/src/lib/scheduleImport.ts, web/src/lib/tabImport.ts, web/src/lib/tabBridge.ts, extension/vexere-tab-reader/**, mọi RPC/migration/trigger chứa Vexere, sync_vexere_day, import_schedule_atomic_auto, các test Vexere và tài liệu quy trình Vexere. Khi phát hiện thêm file phụ thuộc trực tiếp, phải bổ sung vào danh mục trước khi sửa.
 ## 1. Cách làm việc với chủ đầu tư
 
 - Trao đổi bằng tiếng Việt, ngắn gọn, không báo cáo dài. Khi được giao sửa, ưu tiên bắt tay làm ngay; không hỏi lại những điều đã rõ.
@@ -522,6 +546,13 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 ### 20.5. Kiến trúc AI Self-Healing có kiểm soát – định hướng bắt buộc
 
+**Quy tắc quản lý PR tồn đọng (bắt buộc):** khi Chủ đầu tư hỏi còn PR nào đang làm dở, bị lỗi hoặc yêu cầu tiếp tục rà soát PR, phải quét toàn bộ PR đang mở trên GitHub; không lấy lỗi trên `main` làm phạm vi thay thế. Dùng `.github/workflows/tms-pr-backlog-audit.yml` để audit định kỳ hằng ngày hoặc chạy thủ công. Đối chiếu CI theo đúng branch + head SHA hiện tại; phân biệt PR Draft, PR target `main`, PR stacked target nhánh khác, PR từ fork, CI thiếu/lỗi/đang chạy, worker sửa đang chạy/thất bại và trạng thái mergeability. PR stacked phải được xử lý theo thứ tự phụ thuộc; không coi PR target nhánh khác là sẵn sàng merge thẳng vào `main`.
+
+Với PR cùng repository target `main`, nếu chưa có CI cho đúng SHA hoặc có CI lỗi chưa được worker tiếp nhận, audit được dispatch CI trên đúng nhánh để luồng `TMS AI Auto Repair CI` hiện có phân loại và sửa tiếp. Không tạo agent sửa code thứ hai. Không dispatch workflow đặc quyền cho PR thay đổi `.github/workflows/**`; không tự sửa PR từ fork; giữ giới hạn dispatch theo mỗi lượt audit. Khi worker đang chạy thì không tạo lượt trùng; khi worker đã thất bại thì báo BLOCKED kèm bằng chứng, không lặp vô hạn.
+
+Kết quả audit phải nêu rõ PR nào đã sửa và CI PASS đúng SHA, PR nào còn Draft, thiếu review/required check, conflict, stacked dependency hoặc blocker khác. Chỉ kết luận **đủ điều kiện merge vào main** khi PR không còn Draft, target đúng `main`, head SHA đã được CI xác thực, mergeability sạch và mọi required checks/review theo chính sách repo đều đạt. Không tự merge hoặc deploy Production. Không bao giờ sửa `main` để thay cho việc hoàn thiện một PR đang mở.
+
+
 **Mục tiêu:** phát triển TMS AI Self-Healing theo hướng nền tảng tự bảo trì phần mềm có kiểm soát, tham khảo các mô hình AIOps/SRE và AI code repair trên thế giới. Không được quảng bá hoặc kết luận TMS đã đạt mức tự vận hành hoàn chỉnh khi chưa có bằng chứng kiểm thử thực tế.
 
 **Các cấp năng lực cần triển khai theo thứ tự:**
@@ -606,34 +637,6 @@ Một màn hình hiện tại có thể chứa nhiều nhóm chức năng; việ
 
 **Ví dụ áp dụng:** giao M04 thì chỉ xử lý M04 và chạy test/kiểm tra M04 có liên quan. Không chạy M01–M03, M05–M10, Super Admin hoặc Shared CI chỉ vì chúng nằm trong cùng repository. Nếu thay đổi M04 thực sự chạm một dependency dùng chung, chỉ kiểm tra dependency và các consumer trực tiếp bị ảnh hưởng; phải giải thích căn cứ trước khi mở rộng.
 
-## 20.8. ĐỌC QUY TẮC TRƯỚC KHI LÀM VÀ KIỂM THỬ TRONG TEST (BẮT BUỘC)
-
-1. **Thứ tự đọc không thể bỏ qua:** trước khi agent/worker/ChatGPT đọc task-specific source hoặc log, lập kế hoạch, gọi lệnh, sửa code, chạy test hay giao việc cho agent khác, phải đọc đầy đủ theo thứ tự: (a) `CLAUDE.md` từ đầu đến cuối; (b) `AGENTS.md`; (c) `docs/MODULE-REGISTRY.md` và tài liệu module được liên kết; (d) `docs/TEST_ENVIRONMENT.md`; (e) tài liệu test/acceptance trực tiếp của module. M06 phải đọc thêm `docs/rules/TMS-DOC-BASELINE-01.md`. Không được chỉ đọc tiêu đề, trích đoạn hoặc dựa vào nội dung nhớ từ phiên trước.
-2. **Xác nhận trước khi sửa:** ghi nhận trong task log/repair report các tài liệu đã đọc, app/module scope, path ownership và tầng test dự kiến trước source edit đầu tiên. Nếu thiếu tài liệu, không đọc được toàn văn hoặc có xung đột quy tắc, dừng đúng phần bị chặn và báo chính xác; không suy đoán.
-3. **Môi trường TEST là cổng kiểm chứng:** sau khi sửa phải chọn đúng tier `unit`, `edge`, `db`, `e2e` hoặc `all` theo thay đổi và chạy trong môi trường TEST cô lập. Ưu tiên CLI dùng chung `.github/scripts/test-env/cli.mjs` (doctor → status/plan → bootstrap/start/health nếu cần → test theo tier); trên GitHub Actions, dùng kết quả CI chính thức của đúng commit khi pipeline đã thực hiện các kiểm tra tương đương. Không dùng Production làm môi trường test.
-4. **Không đồng nhất quick check với nghiệm thu:** `git diff --check`, typecheck, build hoặc unit test cục bộ chỉ là kiểm tra sớm. Không kết luận PASS hoặc kết thúc vòng self-healing cho đến khi các test bắt buộc theo ownership scope và required CI gate của đúng commit đều PASS. Với repair branch, phải chờ CI của đúng SHA hoàn tất; nếu FAIL thì đọc log mới, sửa root cause và lặp lại, giữ nguyên các kết quả PASS còn hợp lệ.
-5. **Bằng chứng bắt buộc:** ghi rõ SHA, môi trường/ID, tier và lệnh đã chạy, kết quả từng job, log/report/artifact và PASS/FAIL/NOT RUN. Không biến skipped/NOT RUN thành PASS; nếu CI hoặc TEST không chạy được thì trạng thái là BLOCKED/NOT RUN, không phải thành công.
-6. **Ranh giới Self-Healing:** agent SA05/worker chỉ được tạo patch hoặc Draft PR theo quyền được cấp; không tự merge/deploy Production nếu workflow và quy định an toàn không cấp quyền rõ ràng. Quy trình phát hành tại mục 22 chỉ áp dụng cho tác nhân/quy trình được phép phát hành; không mở rộng quyền của AI Self-Healing.
-
-**Ưu tiên:** mục này là hợp đồng đọc và kiểm thử chung cho mọi agent/worker. Prompt, workflow và tài liệu module phải dẫn chiếu và không được hạ thấp các cổng trên.
-
-## 20.9. CHẾ ĐỘ LÀM VIỆC LIÊN TỤC – KHÔNG TỰ Ý NGẮT QUÃNG (CHỦ ĐẦU TƯ ĐÃ XÁC NHẬN)
-
-**Áp dụng bắt buộc cho ChatGPT điều phối, mọi AI coding agent, worker và TMS Self-Healing.** Mục tiêu là thực hiện liên tục toàn bộ nhiệm vụ được giao, không biến từng thao tác nhỏ thành một lượt báo cáo rồi chờ người dùng nhắc tiếp.
-
-1. **Không tự kết thúc sớm:** khi đã nhận nhiệm vụ rõ ràng, ChatGPT/agent phải tiếp tục chuỗi hành động khả thi: đọc quy tắc → xác định phạm vi → điều tra → sửa → kiểm thử → đọc log → sửa lỗi phát sinh → kiểm thử lại → xác minh → phát hành/giám sát nếu được cấp quyền. Không dừng sau một bước, một file, một patch hoặc một lần test chỉ để thông báo tiến độ.
-2. **Cấm hỏi “có tiếp tục không”:** không yêu cầu người dùng nhắn “tiếp”, không xin xác nhận lại các bước kỹ thuật thông thường đã nằm trong phạm vi chỉ đạo, không chia nhỏ nhiệm vụ thành các lượt chờ duyệt do thói quen. Tự quyết định thứ tự kỹ thuật trong phạm vi đã được giao.
-3. **Cấm báo cáo vụn vặt:** trong khi còn có thể thực hiện công việc, không gửi báo cáo tiến độ trung gian, không lặp lại kế hoạch, không chỉ liệt kê lỗi rồi dừng. Chỉ báo cáo khi hoàn tất, khi gặp blocker thật sự, hoặc khi nền tảng sắp/đã buộc kết thúc lượt và cần lưu điểm tiếp tục. Việc ghi log nội bộ/task record vẫn bắt buộc.
-4. **Không được dừng khi còn việc có thể làm:** nếu một test/job thất bại, phải đọc log đúng SHA, tìm root cause, sửa và chạy lại. Nếu một job đang chờ, tiếp tục các nhánh công việc độc lập an toàn; sau đó quay lại kiểm tra job. Nếu một phần bị chặn, đánh dấu riêng phần đó và tiếp tục mọi phần không bị chặn.
-5. **Tiếp tục đúng trạng thái:** lưu task ID, mục tiêu, read-set, module/app scope, nhánh/commit SHA, file đã sửa, giả thuyết đã thử, kết quả PASS/FAIL/NOT RUN, workflow/run ID, log/artifact, bước đang làm và bước kế tiếp. Khi lượt chạy bị ngắt hoặc chạm quota, lượt sau phải khôi phục từ checkpoint gần nhất, không làm lại từ đầu, không mất kết quả PASS còn hợp lệ và không tạo tác vụ trùng.
-6. **Chỉ được dừng trong các trường hợp khách quan:** (a) đã đạt PASS theo đầy đủ acceptance criteria; (b) đã xử lý hết phần được phép nhưng còn blocker thực sự như thiếu quyền/credential/dịch vụ/đầu vào bắt buộc; (c) cần xác nhận riêng theo quy định an toàn cho thao tác nguy hiểm/không thể đảo ngược; hoặc (d) đã chạm giới hạn nền tảng/cấu hình như token, thời gian, quota, giới hạn lượt chạy hay tài nguyên. Không được tự gắn nhãn BLOCKED cho việc có thể tự xử lý.
-7. **Khi chạm giới hạn:** không tuyên bố hoàn tất. Lưu checkpoint/bằng chứng nếu hệ thống hỗ trợ, ghi chính xác giới hạn và trạng thái còn dang dở, chỉ rõ điểm tiếp tục. Khi được tiếp tục, nối lại ngay từ checkpoint.
-8. **TMS Agent chạy bền vững:** worker phải dùng trạng thái task bền vững và cơ chế resume/retry có kiểm soát; không phụ thuộc một phiên chat còn mở. Retry phải có backoff, chống trùng, nhận diện lỗi lặp và emergency stop. Không được bỏ giới hạn an toàn hoặc lặp vô hạn một lỗi không đổi; khi chạm giới hạn cấu hình phải checkpoint và báo đúng trạng thái.
-9. **Không hứa vượt giới hạn sản phẩm:** quy tắc repo không thể vô hiệu hóa giới hạn cứng của ChatGPT, API, GitHub Actions, quota, timeout hoặc quyền truy cập. Không được giả vờ đang chạy nền sau khi lượt chat kết thúc. Tự động tiếp tục sau giới hạn chỉ khả thi khi có worker/scheduler bên ngoài được triển khai, cấp quyền và cấu hình phù hợp.
-10. **Báo cáo cuối:** một báo cáo tổng hợp ngắn, nêu kết quả, commit/SHA, kiểm thử/CI, deploy/runtime và blocker còn lại. Không gửi nhiều báo cáo nhỏ thay cho một kết quả nghiệm thu.
-
-**Quy tắc thực thi:** “Còn bước an toàn và khả thi thì tiếp tục làm; không dừng để báo cáo. Chỉ dừng khi PASS, BLOCKED có bằng chứng, cần xác nhận an toàn bắt buộc, hoặc chạm giới hạn vận hành thực tế.”
-
 ## 21. QUY TẮC ĐỒNG BỘ HAI SUPABASE SV1–SV2 (BẮT BUỘC)
 
 **Nguyên tắc bắt buộc:** Kể từ khi dự án có SV2, SV1 và SV2 phải duy trì **cùng phiên bản hệ thống và tương đương đầy đủ chức năng nghiệp vụ**. SV2 không phải bản sao tạm thời hoặc máy chủ dự phòng chỉ được cấu hình một lần. Mọi thay đổi, sửa lỗi hoặc nâng cấp ảnh hưởng lớp Supabase dùng chung phải được quản lý để cả hai máy chủ cùng đạt một trạng thái phiên bản đã kiểm chứng.
@@ -669,6 +672,15 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 
 **Chỉ số giám sát tối thiểu:** deploy status, HTTP/health, exception/error rate, failed RPC/Edge Function, database migration status, và kết quả smoke test nghiệp vụ liên quan. Với lỗi tài chính/vé/gửi hàng/phân quyền, bổ sung kiểm tra tính toàn vẹn dữ liệu và tenant isolation tương ứng.
 
+### 22.1. KÍCH HOẠT DEPLOY NGAY SAU MERGE – SLA 1 GIÂY
+
+1. **Sự kiện bắt đầu tính SLA:** thời điểm GitHub xác nhận PR đã MERGED vào `main` (hoặc commit được push trực tiếp vào `main` sau khi required checks PASS).
+2. **Trong vòng 1 giây:** phải kích hoạt pipeline Production tương ứng ngay lập tức. Với Cloudflare Pages/Workers có Git integration, push vào production branch phải tự động tạo deployment; workflow điều phối phải xác nhận deployment đã được tạo/đưa vào hàng đợi trong SLA này. Nếu nền tảng không tự kích hoạt hoặc không tạo deployment trong 1 giây, gọi cơ chế deploy/retry được hỗ trợ ngay, không chờ người dùng nhắc.
+3. **Không đồng nhất kích hoạt với hoàn tất:** SLA 1 giây áp dụng cho hành động trigger/ghi nhận deployment, không áp dụng thời gian build, upload, rollout hay smoke test. Tiếp tục theo dõi cho đến khi deployment thành công và smoke test PASS.
+4. **Không deploy sai commit/môi trường:** deployment phải trỏ đúng merge commit trên đúng production project/ứng dụng; không dùng preview, không deploy chéo TMS/Super Admin, không dùng artifact của commit khác.
+5. **Không bỏ qua cổng phát hành:** chỉ kích hoạt sau khi required checks PASS và các cổng bảo vệ dữ liệu/bảo mật bắt buộc đạt. Không bypass branch protection, không chạy migration phá hủy hoặc thay đổi secrets/quyền để đạt SLA.
+6. **Bằng chứng bắt buộc:** lưu merge timestamp/SHA, trigger timestamp, deployment ID, commit SHA, môi trường, build/deploy status và smoke-test result. Nếu không đạt SLA, ghi rõ độ trễ và nguyên nhân; không được ghi nhận đạt SLA nếu thiếu timestamp/bằng chứng.
+
 ## 23. CHẾ ĐỘ THỰC THI LIÊN TỤC – ƯU TIÊN SỬA CODE
 
 **Quy tắc bắt buộc cho ChatGPT và mọi AI/agent khi được giao công việc kỹ thuật:** tập trung thực hiện công việc đến khi hoàn tất phạm vi được giao hoặc gặp blocker khách quan thực sự; không tự ý ngắt quãng để chờ người dùng nhắc “tiếp”, không dừng ở mức phân tích/đề xuất khi có thể trực tiếp sửa code.
@@ -682,15 +694,3 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 7. **Báo cáo cuối ngắn gọn:** chỉ tổng kết lỗi gốc, các phần đã sửa, kết quả kiểm thử, commit/push/deploy và trạng thái nghiệm thu; nêu rõ phần chưa làm cùng blocker. Không kể lại quá trình dài, không tuyên bố thành công khi chưa có bằng chứng.
 
 **Ưu tiên áp dụng:** mục này cụ thể hóa yêu cầu làm việc liên tục và chống sửa lắt nhắt; khi có cách hiểu mâu thuẫn về việc có nên dừng giữa chừng, chia nhỏ thành nhiều lượt hoặc gửi giải thích dài, phải ưu tiên mục 23. Không thay thế các cổng an toàn, required checks, bảo vệ dữ liệu và giới hạn quyền tại mục 0 cùng các quy định phát hành liên quan.
-
-
-## 24. GHI NHẬN ĐẦY ĐỦ CHỈ ĐẠO CỦA CHỦ ĐẦU TƯ VÀO TÀI LIỆU DỰ ÁN
-
-1. Khi Chủ đầu tư nêu yêu cầu, quyết định, nguyên tắc, ưu tiên hoặc định hướng có ý nghĩa lâu dài đối với TMS, phải cập nhật nội dung đó vào tài liệu Markdown phù hợp trong repository; không chỉ ghi nhận trong hội thoại.
-2. Chọn đúng tài liệu theo phạm vi: quy tắc làm việc ghi tại `CLAUDE.md`; kiến trúc Super Admin/tenant/AI ghi tại tài liệu kiến trúc tương ứng; nghiệp vụ module ghi tại tài liệu module/nghiệp vụ tương ứng. Tránh tạo file trùng lặp nếu đã có tài liệu chuẩn.
-3. Giữ nguyên ý và mức độ chắc chắn trong phát biểu của Chủ đầu tư. Phân biệt rõ: **đã quyết định**, **định hướng tương lai**, **đề xuất đang xem xét**, và **ý tưởng tham khảo**. Không biến đề xuất của AI thành quyết định của Chủ đầu tư; không tự thêm giả định hoặc mở rộng phạm vi.
-4. Nếu một phát biểu chỉ là trao đổi nhất thời, câu hỏi hoặc ý tưởng chưa được chốt, không ghi thành yêu cầu bắt buộc. Khi chưa rõ việc người dùng muốn chốt hay chỉ tham khảo và sự khác biệt ảnh hưởng đáng kể đến thiết kế, hỏi đúng một câu ngắn để xác nhận.
-5. Sau khi cập nhật, đọc lại phần vừa ghi để xác minh nội dung, đường dẫn và nhánh. Chỉ báo đã ghi vào repository khi GitHub xác nhận commit thành công; không được đánh đồng ghi nhớ hội thoại với cập nhật file trên GitHub.
-6. Khi tiếp tục công việc liên quan, phải tra cứu và tuân thủ các quyết định đã ghi; nếu chỉ đạo mới nhất của Chủ đầu tư thay đổi nội dung cũ, cập nhật tài liệu để phản ánh quyết định mới và giữ lịch sử/ý nghĩa cần thiết.
-
-**Nguyên tắc bắt buộc:** Những nội dung Chủ đầu tư đã nói rõ và chốt cho dự án TMS phải được lưu trong tài liệu dự án phù hợp để các phiên làm việc và AI worker sau này có thể áp dụng nhất quán.

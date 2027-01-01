@@ -4,7 +4,7 @@
 
 export const TAB_EXT_ID = 'ellhlfoiegcfiacmjpdnhjkacpnplinc';
 /** Bản tiện ích tối thiểu được dùng. Bản cũ hơn không báo lỗi chi tiết và có thể còn lỗi đã sửa: báo cài lại. Đổi cùng lúc với manifest.json. */
-export const TAB_EXT_MIN_VERSION = '1.2.44';
+export const TAB_EXT_MIN_VERSION = '1.2.47';
 
 /** So sánh số phiên bản dạng a.b.c; không có số thì coi là cũ */
 export function tabExtTooOld(version: string | undefined | null, min = TAB_EXT_MIN_VERSION): boolean {
@@ -49,38 +49,45 @@ interface ChromeRuntime {
   lastError?: { message?: string };
 }
 
-// 50 trang × tối đa 12 giây chờ mỗi lần chuyển trang, cộng thời gian tải ban đầu.
-const TIMEOUT_MS = 660000;
+// Giới hạn cứng ở phía giao diện để thao tác không treo nhiều phút nếu tab/extension không phản hồi.
+// Extension tự giới hạn thời gian đọc phân trang thấp hơn mức này.
+const TIMEOUT_MS = 90000;
 
 /** Gửi lệnh đọc tab sang extension. Không gợi ý thì extension tự chọn tab Vexere, hoặc tab dùng gần nhất. */
 export function readOtherTab(hint = '', date?: string): Promise<{ text: string; title: string; url: string }> {
   const runtime = (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime;
   if (!runtime?.sendMessage) return Promise.reject(new TabReadError('no_extension'));
   return new Promise((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new TabReadError('timeout')), TIMEOUT_MS);
+    let settled = false;
+    const finish = (fn: (value?: any) => void, value?: any) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      fn(value);
+    };
+    const timer = window.setTimeout(() => finish(reject, new TabReadError('timeout')), TIMEOUT_MS);
     try {
       runtime.sendMessage(TAB_EXT_ID, { type: 'read', hint, date }, (r) => {
-        window.clearTimeout(timer);
+        if (settled) return; // Bỏ phản hồi đến muộn sau khi giao diện đã báo timeout.
         const le = runtime.lastError;
         if (le) {
           // Không có extension nào mang mã này: Chrome báo "Receiving end does not exist"
           const code: TabReadErr = /Receiving end|Could not establish|not exist/i.test(le.message ?? '') ? 'no_extension' : 'failed';
-          reject(new TabReadError(code));
+          finish(reject, new TabReadError(code));
           return;
         }
         const res = r as { ok?: boolean; version?: string; error?: string; message?: string; text?: string; title?: string; url?: string } | undefined;
         // Bản cũ (không có số phiên bản hoặc thấp hơn bản tối thiểu): báo cài lại, không tin kết quả của bản cũ
-        if (tabExtTooOld(res?.version)) { reject(new TabReadError('outdated')); return; }
+        if (tabExtTooOld(res?.version)) { finish(reject, new TabReadError('outdated')); return; }
         if (!res?.ok || !res.text) {
           const code: TabReadErr = res?.error && res.error in MSG ? (res.error as TabReadErr) : 'failed';
-          reject(new TabReadError(code, res?.message || undefined));
+          finish(reject, new TabReadError(code, res?.message || undefined));
           return;
         }
-        resolve({ text: res.text, title: res.title ?? '', url: res.url ?? '' });
+        finish(resolve, { text: res.text, title: res.title ?? '', url: res.url ?? '' });
       });
     } catch {
-      window.clearTimeout(timer);
-      reject(new TabReadError('no_extension'));
+      finish(reject, new TabReadError('no_extension'));
     }
   });
 }

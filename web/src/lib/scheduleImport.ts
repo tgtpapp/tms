@@ -2,9 +2,21 @@
 // Chỉ đọc chữ có sẵn, không đoán. Kết quả là danh sách { ngày, tuyến, giờ, biển số, lái xe }.
 
 export interface ImportItem { ngay: string; tuyen: string; gio: string; bks: string; lai: string; cho: number; xacNhanChuaXe?: boolean; xacNhanChuaLai?: boolean }
-export interface Parsed { kind: 'vexere' | 'list' | 'grid' | ''; items: ImportItem[]; warn: string[]; routes: number; routeNames: string[]; ngay: string; nHuy: number }
+export interface Parsed { kind: 'vexere' | 'list' | 'grid' | ''; items: ImportItem[]; cancelledItems?: ImportItem[]; warn: string[]; routes: number; routeNames: string[]; ngay: string; nHuy: number }
 
 const pad = (n: number) => String(n).padStart(2, '0');
+/** Chuẩn hóa ngày lịch có kiểm tra thật, không để 31/02 tự tràn sang tháng kế tiếp. */
+function isoFromParts(year: string | number, month: string | number, day: string | number): string {
+  const y = Number(year), m = Number(month), d = Number(day);
+  if (!Number.isInteger(y) || y < 1900 || y > 2200 || !Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(d) || d < 1 || d > 31) return '';
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return '';
+  return `${String(y).padStart(4, '0')}-${pad(m)}-${pad(d)}`;
+}
+const isIsoCalendarDate = (value: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return !!m && isoFromParts(m[1]!, m[2]!, m[3]!) === value;
+};
 /** bỏ dấu, viết thường, gọn khoảng trắng */
 export const norm = (s: string) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
 /** so tên tuyến: bỏ dấu, bỏ "bx", mọi kiểu gạch / mũi tên coi như nhau */
@@ -53,9 +65,9 @@ export function classifyDuplicateRows(keys: readonly string[], fingerprints: rea
   return { repeats, conflicts };
 }
 
-/** Ô lái trống chỉ được coi là lệnh hủy khi snapshot Vexere xác nhận rõ trạng thái chưa xếp lái. */
+/** Trường lái trống trong snapshot Vexere là NULL nguồn; không giữ lái TMS cũ. */
 export function isExplicitVexereUnassignedDriver(source: string, item: Pick<ImportItem, 'lai' | 'xacNhanChuaLai'>): boolean {
-  return source === 'lịch Vexere' && !item.lai.trim() && item.xacNhanChuaLai === true;
+  return source === 'lịch Vexere' && !item.lai.trim();
 }
 
 /** NGUYỄN QUANG DUY → Nguyễn Quang Duy */
@@ -66,9 +78,9 @@ export function cellDate(v: unknown): string {
   if (typeof v === 'number' && v > 20000) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5).toISOString().slice(0, 10);
   const s = String(v ?? '').trim();
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
+  if (m) return isoFromParts(m[1]!, m[2]!, m[3]!);
   m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
-  if (m) return `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${pad(+m[2])}-${pad(+m[1])}`;
+  if (m) return isoFromParts(m[3]!.length === 2 ? `20${m[3]}` : m[3]!, m[2]!, m[1]!);
   return '';
 }
 
@@ -163,8 +175,15 @@ export function parseVexere(txt: string): Parsed {
   // Giới hạn số dòng giờ theo tổng chuyến Vexere công bố cho từng tuyến;
   // không nhận giờ rời rạc ở footer hoặc vùng DOM phụ sau khi đã đủ chuyến.
   const remaining: Record<string, number> = {};
-  const dm = T.match(/(\d{2})\/(\d{2})\/(\d{4})/) ?? T.match(/(\d{2})-(\d{2})-(\d{4})/);
-  const ngay = dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : '';
+  const isoMatches = [...T.matchAll(/(?:^|[^\d])(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/g)];
+  const dmyMatches = [...T.matchAll(/(?:^|[^\d])(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)/g)];
+  const dateValues = [
+    ...isoMatches.map((m) => isoFromParts(m[1]!, m[2]!, m[3]!)),
+    ...dmyMatches.map((m) => isoFromParts(m[3]!, m[2]!, m[1]!)),
+  ];
+  const invalidOrConflictingDate = dateValues.some((value) => !value) || new Set(dateValues.filter(Boolean)).size > 1;
+  const ngay = !invalidOrConflictingDate && dateValues.length ? dateValues[0]! : '';
+  if (invalidOrConflictingDate) warn.push('Ngày Vexere không hợp lệ hoặc có nhiều ngày mâu thuẫn; không được áp dụng lịch này.');
   const plateRe = /^\d{2}[A-ZĐ]{1,2}-\d{3,4}\.\d{2}$/i;
   const tmRe = /^(?:Đổi giờ)?\s*(\d{1,2}):(\d{2})$/;
   const chon = /^Chọn loại xe$/i;
@@ -265,8 +284,10 @@ export function parseVexere(txt: string): Parsed {
   const routeNames = Object.keys(hdr);
   const routes = routeNames.length;
   if (routes && !ngay) warn.push('Không thấy ngày trong nội dung dán: dùng ngày đang xem.');
-  const items = out.filter((x) => !x.huy).map((x) => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho, xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai }));
-  return { kind: routes ? 'vexere' : '', items, warn, routes, routeNames, ngay, nHuy: out.length - items.length };
+  const toItem = (x: Cur): ImportItem => ({ ngay, tuyen: x.tuyen, gio: x.gio, bks: x.bks, lai: x.lai, cho: x.cho, xacNhanChuaXe: x.xacNhanChuaXe, xacNhanChuaLai: x.xacNhanChuaLai });
+  const items = out.filter((x) => !x.huy).map(toItem);
+  const cancelledItems = out.filter((x) => x.huy).map(toItem);
+  return { kind: routes ? 'vexere' : '', items, cancelledItems, warn, routes, routeNames, ngay, nHuy: cancelledItems.length };
 }
 
 /** File mẫu CSV (mở bằng Excel được) */
@@ -276,16 +297,17 @@ export function templateCsv(rows: string[][]): string {
 }
 /** Auto-apply requires an explicit source date matching the TMS day. */
 export function isSafeAutoApplyDate(sourceDate: string, targetDate: string): boolean {
-  return !!sourceDate && sourceDate === targetDate;
+  return isIsoCalendarDate(sourceDate) && isIsoCalendarDate(targetDate) && sourceDate === targetDate;
 }
 
-/** Fail-closed gate: only complete changed rows matched to one active trip can be auto-applied. */
+/** Auto-apply Vexere only when source row maps to one exact TMS trip/route; TMS trip state is not a blocker. */
 export function isSafeAutoApplyRow(
-  row: { trip: { id: string; departed_at: string | null } | null; route: { id: string | null } | null;
-    ok: boolean; same: boolean; del?: boolean; v: unknown; e: unknown },
-  busyTripIds: ReadonlySet<string>,
+  row: { trip: { id: string; departed_at: string | null } | null; reopen?: { id: string; departed_at: string | null } | null; create?: boolean;
+    route: { id: string | null } | null; ok: boolean; same: boolean; del?: boolean; v: unknown; e: unknown },
+  _busyTripIds: ReadonlySet<string>,
 ): boolean {
-  return !!(row.trip && row.route?.id && row.ok && !row.same && !row.del && row.v && row.e
-    && !row.trip.departed_at && !busyTripIds.has(row.trip.id));
+  // Vexere is authoritative even for departed trips and trips with tickets/shipments.
+  // Those records remain untouched; this gate only checks exact identity and source mapping.
+  return !!((row.trip || row.reopen || row.create) && row.route?.id && row.ok && !row.same);
 }
 

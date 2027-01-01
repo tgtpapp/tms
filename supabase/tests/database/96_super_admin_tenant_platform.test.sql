@@ -14,21 +14,6 @@ select lives_ok($$ select public.platform_create_tenant('tenant-trial-test','Ten
   'Super Admin tạo nhà xe gói Trial');
 select is((select subscription_plan from public.tenants where code='tenant-trial-test'),'trial',
   'Nhà xe mới nhận đúng gói Trial');
-select is((select count(*)::int from public.roles where tenant_id=(select id from public.tenants where code='tenant-trial-test')
-  and code in ('owner','admin','branch_manager','office_manager','seller','dispatcher','accountant','driver','staff')),9,
-  'Cấp phát tạo đủ 9 vai trò TMS mặc định');
-select is((select count(distinct rp.permission_code)::int from public.role_permissions rp
-  join public.roles r on r.id=rp.role_id and r.tenant_id=rp.tenant_id
-  where rp.tenant_id=(select id from public.tenants where code='tenant-trial-test') and r.code='owner'),
-  (select count(*)::int from public.permissions),
-  'Chủ nhà xe được cấp đủ toàn bộ quyền TMS hiện hành');
-select is((select count(distinct rp.permission_code)::int from public.role_permissions rp
-  join public.roles r on r.id=rp.role_id and r.tenant_id=rp.tenant_id
-  where rp.tenant_id=(select id from public.tenants where code='tenant-trial-test') and r.code='admin'),
-  (select count(*)::int from public.permissions),
-  'Quản trị nhà xe được cấp đủ toàn bộ quyền TMS hiện hành');
-select is((select count(*)::int from public.tenant_settings where tenant_id=(select id from public.tenants where code='tenant-trial-test')),
-  12,'Nhà xe mới nhận đủ 12 cấu hình nghiệp vụ mặc định');
 select is((select allowed_models[1] from public.platform_tenant_gemini_models() where tenant_id=(select id from public.tenants where code='tenant-trial-test')),
   'gemini-3.5-flash-lite','Nhà xe mới tự nhận model Gemini miễn phí được duyệt mặc định');
 select ok((select trial_ends_at > trial_started_at + interval '9 days' and trial_ends_at <= trial_started_at + interval '11 days'

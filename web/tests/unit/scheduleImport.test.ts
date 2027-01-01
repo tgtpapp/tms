@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyDuplicateRows, duplicateKeys, isExplicitVexereUnassignedDriver, isSafeAutoApplyDate, parseVexere, uniqueMatch } from '../../src/lib/scheduleImport.ts';
+import { classifyDuplicateRows, cellDate, duplicateKeys, isExplicitVexereUnassignedDriver, isSafeAutoApplyDate, parseVexere, uniqueMatch } from '../../src/lib/scheduleImport.ts';
 
 test('uniqueMatch returns the only exact match', () => {
   const rows = [{ id: 'a', key: '06:00' }, { id: 'b', key: '07:00' }];
@@ -102,7 +102,7 @@ test('Vexere departure status is not mistaken for the driver name', () => {
 
 test('only an explicit Vexere unassigned-driver marker authorizes cancellation', () => {
   assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: '', xacNhanChuaLai: true }), true);
-  assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: '', xacNhanChuaLai: false }), false);
+  assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: '', xacNhanChuaLai: false }), true, 'ô phân công trống của snapshot Vexere là NULL nguồn');
   assert.equal(isExplicitVexereUnassignedDriver('lịch Vexere', { lai: 'Nguyễn Văn A', xacNhanChuaLai: true }), false);
 });
 
@@ -113,19 +113,21 @@ test('auto-apply requires an explicit Vexere snapshot date matching the TMS day'
   assert.equal(isSafeAutoApplyDate('', '2026-12-27'), false);
 });
 
-test('auto-apply only accepts complete matched rows without protected trip state', async () => {
+test('Vexere auto-apply follows source assignments regardless of TMS trip state', async () => {
   const { isSafeAutoApplyRow } = await import('../../src/lib/scheduleImport.ts');
   const safe = { trip: { id: 't1', departed_at: null }, route: { id: 'r1' }, ok: true, same: false, del: false, v: { id: 'v1' }, e: { id: 'e1' } };
   assert.equal(isSafeAutoApplyRow(safe, new Set()), true);
-  assert.equal(isSafeAutoApplyRow({ ...safe, trip: { id: 't1', departed_at: '2026-12-26T01:00:00Z' } }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow(safe, new Set(['t1'])), false, 'chuyến có vé/hàng phải được giữ lại');
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: { id: 't1', departed_at: '2026-12-26T01:00:00Z' } }, new Set()), true);
+  assert.equal(isSafeAutoApplyRow(safe, new Set(['t1'])), true, 'vé/hàng không chặn cập nhật lịch nguồn');
   assert.equal(isSafeAutoApplyRow({ ...safe, route: { id: null } }, new Set()), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, ok: false }, new Set()), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, same: true }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, del: true }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, v: null }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, e: null }, new Set()), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, del: true }, new Set()), true, 'trạng thái hủy từ Vexere vẫn được áp dụng');
+  assert.equal(isSafeAutoApplyRow({ ...safe, v: null }, new Set()), true, 'xe trống trong nguồn phải xóa phân công cũ');
+  assert.equal(isSafeAutoApplyRow({ ...safe, e: null }, new Set()), true, 'lái trống trong nguồn phải xóa phân công cũ');
   assert.equal(isSafeAutoApplyRow({ ...safe, trip: null }, new Set()), false);
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: null, reopen: { id: 'cancelled-trip', departed_at: '2026-12-26T01:00:00Z' } }, new Set()), true, 'chuyến Vexere mở lại được auto-apply dù có lịch sử xuất bến');
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: null, create: true }, new Set()), true, 'chuyến mới Vexere được auto-create khi đã ánh xạ tuyến');
 });
 
 test('identical Vexere source rows are deduplicated but conflicting assignments stay blocked', () => {
@@ -189,4 +191,49 @@ test('repeated Vexere route headers cannot reset the trip limit and duplicate th
     ...times(400, 22),
   ].join('\n'));
   assert.equal(parsed.items.length, 36, 'header lặp không được đặt lại hạn mức 36 chuyến');
+});
+
+
+test('M03 calendar parsing stays correct across the 2026-2027 year boundary', () => {
+  assert.equal(cellDate('31/12/2026'), '2026-12-31');
+  assert.equal(cellDate('01/01/2027'), '2027-01-01');
+  assert.equal(cellDate('1/1/2027'), '2027-01-01');
+  assert.equal(cellDate('2027-01-01'), '2027-01-01');
+  assert.equal(cellDate(new Date(Date.UTC(2027, 0, 1))), '2027-01-01');
+  const excelNewYearSerial = (Date.UTC(2027, 0, 1) - Date.UTC(1899, 11, 30)) / 864e5;
+  assert.equal(cellDate(excelNewYearSerial), '2027-01-01');
+  assert.equal(cellDate('29/02/2028'), '2028-02-29');
+  assert.equal(cellDate('29/02/2027'), '');
+  assert.equal(cellDate('31/04/2027'), '');
+});
+
+test('Vexere schedule parser accepts New Year dates and rejects invalid or conflicting dates', () => {
+  const makeSnapshot = (date: string) => [
+    date, 'Biên Hòa - Vũng Tàu', '1 Chuyến (0 Hủy)', '06:00',
+    '60F-004.39', 'Nguyễn Văn A', 'Ghế ngồi 16 chỗ', '10% (1 vé)',
+  ].join('\n');
+  for (const [raw, expected] of [
+    ['31/12/2026', '2026-12-31'],
+    ['01/01/2027', '2027-01-01'],
+    ['1/1/2027', '2027-01-01'],
+    ['2027-01-01', '2027-01-01'],
+  ]) {
+    const parsed = parseVexere(makeSnapshot(raw));
+    assert.equal(parsed.ngay, expected, raw);
+    assert.equal(parsed.items.length, 1, raw);
+  }
+  const invalid = parseVexere(makeSnapshot('31/02/2027'));
+  assert.equal(invalid.ngay, '');
+  assert.ok(invalid.warn.some((warning) => warning.includes('không hợp lệ')));
+  const conflict = parseVexere(makeSnapshot('31/12/2026 01/01/2027'));
+  assert.equal(conflict.ngay, '');
+  assert.ok(conflict.warn.some((warning) => warning.includes('mâu thuẫn')));
+});
+
+test('M03 auto-apply refuses invalid dates and never crosses the New Year boundary', () => {
+  assert.equal(isSafeAutoApplyDate('2026-12-31', '2026-12-31'), true);
+  assert.equal(isSafeAutoApplyDate('2027-01-01', '2027-01-01'), true);
+  assert.equal(isSafeAutoApplyDate('2026-12-31', '2027-01-01'), false);
+  assert.equal(isSafeAutoApplyDate('2027-01-01', '2026-12-31'), false);
+  assert.equal(isSafeAutoApplyDate('2027-02-30', '2027-02-30'), false);
 });

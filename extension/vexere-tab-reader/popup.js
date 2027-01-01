@@ -1,6 +1,6 @@
 // Popup đăng nhập / đăng xuất tiện ích. Logic đăng nhập nằm trong queue.js.
 import { CONFIG } from './config.js';
-import { getLastLog, getSession, signIn, signOut } from './queue.js';
+import { getAutoLastLog, getLastLog, getSession, signIn, signOut } from './queue.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,9 +15,9 @@ async function render() {
   $('login').hidden = !!s;
   $('in').hidden = !s;
   if (s) $('who').textContent = `Đã đăng nhập: ${s.account}. Tiện ích đang nghe lệnh khi Chrome mở.`;
-  const last = await getLastLog();
-  $('log').hidden = !last;
-  if (last) $('log').textContent = `Gần nhất: ${last.text}`;
+  const [last, auto] = await Promise.all([getLastLog(), getAutoLastLog()]);
+  $('log').hidden = !last && !auto;
+  $('log').textContent = [auto && `Tự động: ${auto.text}`, last && `Thủ công/hàng đợi: ${last.text}`].filter(Boolean).join(' | ');
 }
 
 $('tenant').value = CONFIG.tenantCode;

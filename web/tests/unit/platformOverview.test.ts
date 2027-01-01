@@ -293,9 +293,13 @@ test('buildOverview: capacity giữ gauge thật (database/storage LIVE) + ngư�
 });
 
 test('buildOverview: backup từ telemetry neon thật; restore/runtime UNAVAILABLE, không PASS giả', () => {
+  // Snapshot là 10:00 UTC, telemetry backup 02:00 UTC cùng ngày: tuổi 8 giờ phải HEALTHY
+  // bất kể đồng hồ CI thực tế đang ở ngày nào.
   const data = buildOverview(baseSources(), { dbLimitMb: 512, fileLimitMb: 1024 });
   const backup = data.health.find((h) => h.id === 'backup-restore')!;
   assert.equal(backup.level, 'HEALTHY');
+  assert.equal(backup.source, 'CACHED');
+  assert.equal(backup.lastCheckedAt, '2026-12-29T02:00:00Z');
   assert.equal(data.security.restoreTest.level, 'UNKNOWN');
   assert.equal(data.security.restoreTest.source, 'UNAVAILABLE');
   assert.equal(data.security.runtimeScan.level, 'UNKNOWN');

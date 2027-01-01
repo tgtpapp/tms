@@ -19,13 +19,17 @@ const patterns = rules.flatMap((rule) => rule.paths.map(globToRegExp));
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 const owned = tracked.filter((file) => patterns.some((pattern) => pattern.test(file))).sort();
 const hash = crypto.createHash('sha256');
+hash.update(JSON.stringify({ node: process.version, platform: process.platform, arch: process.arch }));
 const inputs = [
   '.github/module-ownership.json',
   '.github/scripts/classify-module-scope.mjs',
   '.github/scripts/run-module-unit-tests.mjs',
   '.github/scripts/module-test-fingerprint.mjs',
   '.github/workflows/ci.yml',
+  '.github/actions/tms-node-setup/action.yml',
+  'web/package.json',
   'web/package-lock.json',
+  'deno.json',
   'deno.lock',
   ...owned
 ];

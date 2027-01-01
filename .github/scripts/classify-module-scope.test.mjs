@@ -68,6 +68,26 @@ assert.deepEqual(sharedAuth.apps, ['super-admin', 'tms-tenant']);
 const tenantApp = classifyPaths(['web/src/App.tsx'], manifest);
 has(tenantApp, 'shared-core');
 assert.deepEqual(tenantApp.apps, ['tms-tenant'], 'tenant entrypoint changes must not trigger Super Admin build');
+assert.deepEqual(tenantApp.modules, expectedModules.filter((scope) => scope.startsWith('M')),
+  'tenant-only Shared Core must expand only M01–M10');
+
+const adminCore = classifyPaths(['web/src/lib/superAdmin.ts'], manifest);
+has(adminCore, 'shared-core');
+assert.deepEqual(adminCore.apps, ['super-admin']);
+assert.deepEqual(adminCore.modules, expectedModules.filter((scope) => scope.startsWith('SA')),
+  'Super Admin-only Shared Core must expand only SA01–SA11');
+
+const crossAppCore = classifyPaths(['web/src/lib/supabase.ts'], manifest);
+has(crossAppCore, 'shared-core');
+assert.deepEqual(crossAppCore.apps, ['super-admin', 'tms-tenant']);
+assert.deepEqual(crossAppCore.modules, expectedModules,
+  'cross-app Shared Core must expand both app module families');
+
+const platformOverview = classifyPaths(['web/src/lib/platformOverview.ts'], manifest);
+has(platformOverview, 'SA06'); has(platformOverview, 'SA10'); lacks(platformOverview, 'shared-core');
+assert.deepEqual(platformOverview.modules, ['SA06', 'SA10'],
+  'Platform Overview logic is module-owned and must not fan out to unrelated modules');
+assert.deepEqual(platformOverview.apps, ['super-admin']);
 
 const adminRuntime = classifyPaths(['web/src/screens/SuperAdminControlCenter.tsx'], manifest);
 has(adminRuntime, 'app-shell');

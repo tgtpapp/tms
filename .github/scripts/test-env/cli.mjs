@@ -367,11 +367,18 @@ function emitLogAnnotations(logFile, label) {
     .split('\n')
     .map((line) => line.replace(/\u001b\[[0-9;]*m/g, '').trim())
     .filter(Boolean);
-  // Lấy cửa sổ ngay TRƯỚC dòng gợi ý --debug: đó là chỗ CLI in nguyên nhân thật.
+  // Ưu tiên in lỗi test thực tế (TAP/spec assertion + stack) thay vì chỉ in summary
+  // pass/fail; nếu không có lỗi test thì mới dùng cửa sổ --debug như trước.
+  const tapFailure = lines.findIndex((line) => /^not ok \d+\b/.test(line));
+  const assertionFailure = lines.findIndex((line) => /AssertionError|ERR_ASSERTION|failureType:|error:/.test(line));
+  const failure = tapFailure >= 0 ? tapFailure : assertionFailure;
   const hint = lines.findIndex((line) => /Try rerunning the command with --debug/i.test(line));
-  const window = hint > 0 ? lines.slice(Math.max(0, hint - 12), hint + 1) : lines.slice(0, 12);
+  const window = failure >= 0
+    ? lines.slice(Math.max(0, failure - 2), Math.min(lines.length, failure + 28))
+    : hint > 0 ? lines.slice(Math.max(0, hint - 12), hint + 1) : lines.slice(0, 12);
   const tailLines = lines.slice(-6);
-  for (const line of [...new Set([...window, ...tailLines])].slice(-9)) {
+  const diagnostics = failure >= 0 ? window.slice(0, 9) : [...new Set([...window, ...tailLines])].slice(-9);
+  for (const line of diagnostics) {
     console.error(`::error::${label}: ${line.slice(0, 900)}`);
   }
 }

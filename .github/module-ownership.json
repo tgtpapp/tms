@@ -54,7 +54,10 @@
         "web/src/lib/kmImport.ts",
         "supabase/tests/database/05_loai_xe_so_do_ghe.test.sql",
         "supabase/tests/database/06_xe_giay_to.test.sql",
-        "supabase/tests/database/24_ly_lich_phuong_tien.test.sql"
+        "supabase/tests/database/24_ly_lich_phuong_tien.test.sql",
+        "supabase/migrations/20270113130000_manual_schedule_import_reject_unsaved_assignment.sql",
+        "supabase/migrations/20270115160000_vexere_departed_trip_state_authority.sql",
+        "supabase/migrations/20270124100000_vexere_preserve_inactive_crew_history_ranges.sql"
       ]
     },
     {
@@ -350,6 +353,8 @@
         "web/tests/unit/opencodeTaskPrompts.test.ts",
         "web/src/lib/opencodeModuleTask.ts",
         "web/tests/unit/opencodeModuleTask.test.ts",
+        "web/src/lib/selfHealingScan.ts",
+        "web/tests/unit/selfHealingScan.test.ts",
         "supabase/tests/unit/platform_self_heal_module_task.test.ts",
         "supabase/tests/unit/platform_self_heal_runtime_health.test.ts",
         "supabase/tests/unit/platform_self_heal_ai_scanner.test.ts"
@@ -363,7 +368,8 @@
         "web/src/screens/SuperAdminOverview.css",
         "web/src/components/PlatformOverviewPanels.tsx",
         "web/tests/unit/platformOverview.test.ts",
-        "supabase/functions/platform-health/**"
+        "supabase/functions/platform-health/**",
+        "web/src/lib/platformOverview.ts"
       ]
     },
     {
@@ -407,7 +413,8 @@
         "web/src/screens/SuperAdminOverview.css",
         "web/src/components/PlatformOverviewPanels.tsx",
         "web/tests/unit/platformOverview.test.ts",
-        "supabase/functions/platform-health/**"
+        "supabase/functions/platform-health/**",
+        "web/src/lib/platformOverview.ts"
       ]
     },
     {
@@ -468,7 +475,6 @@
       ],
       "paths": [
         "web/src/lib/superAdmin.ts",
-        "web/src/lib/platformOverview.ts",
         "web/src/lib/platformLocale.ts"
       ]
     },
@@ -760,7 +766,12 @@
         "web/src/lib/tabImport.ts",
         "supabase/functions/app-install/index.ts",
         "supabase/tests/database/15_nhap_du_lieu_cu.test.sql",
-        "supabase/tests/database/48_chuyen_du_lieu_cu.test.sql"
+        "supabase/tests/database/48_chuyen_du_lieu_cu.test.sql",
+        "web/tests/unit/tabImport.test.ts",
+        "web/src/lib/vexereCrewParity.ts",
+        "supabase/migrations/20270113130000_manual_schedule_import_reject_unsaved_assignment.sql",
+        "supabase/migrations/20270115160000_vexere_departed_trip_state_authority.sql",
+        "supabase/migrations/20270124100000_vexere_preserve_inactive_crew_history_ranges.sql"
       ]
     },
     {
@@ -1489,6 +1500,36 @@
         "supabase/tests/database/sa11_wallet_sms.test.sql",
         "web/tests/unit/platformWallet.test.ts",
         "supabase/tests/sa11_wallet_rls_test.sql"
+      ]
+    },
+    {
+      "scope": "shared-ci",
+      "app": "shared-ci",
+      "paths": [
+        "web/playwright.vexere.config.ts"
+      ]
+    },
+    {
+      "scope": "shared-ci",
+      "app": "shared-ci",
+      "paths": [
+        ".github/scripts/ci-stage-fingerprint.mjs"
+      ]
+    },
+    {
+      "scope": "M03",
+      "app": "tms-tenant",
+      "paths": [
+        "docs/engineering/M03-FREEZE.md"
+      ]
+    },
+    {
+      "scope": "shared-ci",
+      "app": "shared-ci",
+      "paths": [
+        ".github/CODEOWNERS",
+        ".github/scripts/m03-freeze-guard.mjs",
+        ".github/workflows/m03-freeze-guard.yml"
       ]
     },
     {

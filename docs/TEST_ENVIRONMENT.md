@@ -430,39 +430,6 @@ NOT RUN, không được báo PASS giả.
 
 ---
 
-### 14.1. Cổng đọc quy tắc và nghiệm thu TEST
-
-Trước khi agent/worker bắt đầu xử lý task, phải đọc đầy đủ theo thứ tự `CLAUDE.md`,
-`AGENTS.md`, `docs/MODULE-REGISTRY.md` + hướng dẫn module, rồi tài liệu này và
-test/acceptance criteria trực tiếp. M06 đọc thêm baseline văn bản/chứng từ.
-Ghi lại read-set, app/module scope và tier dự kiến trước source edit đầu tiên.
-Thiếu file/không đọc được toàn văn/xung đột quy tắc thì BLOCKED; không tiếp tục
-bằng giả định hoặc kiến thức từ phiên cũ.
-
-Sau mỗi patch, dùng môi trường TEST cô lập cho tier phù hợp. Các lệnh nhanh như
-`git diff --check`, typecheck hoặc build chỉ là preflight. Trên repair branch,
-worker phải đợi CI chạy trên chính SHA của patch; chỉ CI success mới là bằng
-chứng hoàn tất cổng kiểm thử. Nếu CI fail, đọc log của đúng run/SHA, sửa nguyên
-nhân và lặp lại; không chạy lại các bước PASS còn hợp lệ. Nếu CI không khởi chạy,
-không có kết quả hoặc timeout, trạng thái là BLOCKED/NOT RUN.
-
-`tms-test-env.yml` là workflow xác nhận công cụ/môi trường dùng chung; nó không
-thay thế `ci.yml`. `ci.yml` là cổng nghiệm thu chính thức cho PR/main và phải
-chạy các test module/shared scope được classifier chọn. Khi dùng CLI cục bộ,
-chạy `doctor` trước, sau đó `status/plan`, `bootstrap`, `start/health` nếu
-tier cần database/browser, rồi `test --tier <tier>`; lưu report/log và không
-dùng Production credentials hoặc dữ liệu Production.
-
-## 14.2. Không ngắt quãng và khôi phục công việc
-
-- Khi task đã rõ, agent phải tiếp tục toàn bộ chu trình sửa–kiểm thử–xác minh; không dừng sau một thao tác nhỏ để gửi báo cáo tiến độ hoặc chờ người dùng nhắc tiếp.
-- Không hỏi lại có tiếp tục không đối với bước kỹ thuật thông thường trong phạm vi. Chỉ báo cáo khi hoàn tất, gặp blocker khách quan, cần phê duyệt an toàn bắt buộc hoặc chạm giới hạn vận hành thực tế.
-- Khi CI/test đang chờ, tiếp tục các việc độc lập an toàn; khi thất bại, đọc log đúng SHA, sửa root cause và chạy lại kiểm tra bị ảnh hưởng. FAIL còn sửa được không phải điều kiện kết thúc.
-- Trước khi timeout/quota/gián đoạn, lưu checkpoint gồm task ID, scope, read-set, branch/SHA, file đã sửa, giả thuyết đã thử, log/test/CI, bước hiện tại và bước tiếp theo. Khi resume phải tiếp tục từ checkpoint, không làm lại mù hoặc tạo task trùng.
-- Chỉ kết thúc ở PASS có bằng chứng, BLOCKED có bằng chứng, ranh giới xác nhận an toàn bắt buộc hoặc giới hạn tài nguyên thực tế. Không được báo PASS giả.
-- Giới hạn ChatGPT/API/GitHub Actions không thể bị vô hiệu hóa bằng tài liệu repo. Không được tuyên bố chạy nền sau khi lượt ChatGPT đã kết thúc; muốn tự chạy tiếp phải có worker/scheduler bền vững được triển khai và cấp quyền.
-- Worker TMS phải có task state bền vững, resume, retry/backoff, deduplication, loop detection và emergency stop. Retry có giới hạn cấu hình; chạm giới hạn thì checkpoint và báo đúng trạng thái.
-
 ## 14. Vòng lặp sửa lỗi A→Z — bắt buộc
 
 Đây là quy trình sửa lỗi chuẩn của TMS, áp dụng cho người vận hành, OpenCode, AI worker và Self-Healing. **Không được dừng ở việc chỉ liệt kê lỗi.**

@@ -33,24 +33,37 @@ test('mọi Edge Function trong repo đều có dòng deploy trong CI', () => {
 test('module và app build chạy độc lập trên PR/main/dispatch; shared scopes đi qua shared regression', () => {
   const ci = fs.readFileSync(ciPath, 'utf8');
   const independentBuildEvents = "(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/ai/self-heal-'))))";
-  assert.ok(ci.includes(`if: ${independentBuildEvents} && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && needs.changes.outputs.shared_ci != 'true' && needs.changes.outputs.e2e != 'true'`),
-    'tenant-build phải chạy độc lập trên PR, main và nhánh repair ai/self-heal-* khi tenant đổi, không kéo shared scopes');
-  assert.ok(ci.includes(`if: ${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),
+  assert.ok(ci.includes(`${independentBuildEvents} && needs.changes.outputs.tenant == 'true' && needs.changes.outputs.shared_core != 'true' && needs.changes.outputs.shared_database != 'true' && needs.changes.outputs.shared_integration != 'true' && (needs.changes.outputs.shared_ci != 'true' || needs.changes.outputs.tenant_modules != '[]') && (needs.changes.outputs.e2e != 'true' || needs.changes.outputs.tenant_modules != '[]')`),
+    'tenant-build phải chạy độc lập trên PR/main/self-heal và vẫn build khi module tenant cụ thể đổi cùng CI/E2E scope');
+  assert.ok(ci.includes('if [ "$TENANT" = true ] && [ "$BUILD_REQUIRED" = true ]; then') && ci.includes('if [ "$TENANT_MODULES" != "[]" ] ||'),
+    'CI gate phải yêu cầu tenant build cho module cụ thể, nhưng không ép build trên push feature branch bị policy bỏ qua');
+  assert.ok(ci.includes(`${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),
     'admin-build phải chạy riêng mỗi khi Super Admin nằm trong phạm vi, kể cả khi shared/E2E tenant cũng chạy');
-  assert.ok(ci.includes("if: needs.changes.outputs.tenant_modules != '[]'"),
+  assert.ok(ci.includes('elif [ "${{ github.event_name }}" = "push" ]; then\n            base="${{ github.event.before }}"'),
+    'mọi push branch phải phân loại theo commit trước đó, không coi branch push là unknown/full database');
+  assert.ok(ci.includes("needs.changes.outputs.tenant_modules != '[]'"),
     'tenant module matrix phải chạy trên mọi event chỉ với module tenant đã phân loại');
-  assert.ok(ci.includes("if: needs.changes.outputs.admin_modules != '[]'"),
+  assert.ok(ci.includes("needs.changes.outputs.admin_modules != '[]'"),
     'Super Admin module matrix phải chạy trên mọi event chỉ với module Super Admin đã phân loại');
+  for (const jobName of ['tenant-module-tests', 'admin-module-tests']) {
+    const start = ci.indexOf(`  ${jobName}:\n`);
+    const nextJobPattern = /^  [a-z][a-z0-9-]*:\s*$/gm;
+    nextJobPattern.lastIndex = start + 1;
+    const nextJob = nextJobPattern.exec(ci);
+    const job = ci.slice(start, nextJob ? nextJob.index : undefined);
+    assert.match(job, /strategy:\n      fail-fast: true\n      #[^\n]*\n      max-parallel: 1\n      matrix:/,
+      `${jobName} phải chạy tuần tự để không khởi chạy module mới sau lỗi đầu tiên`);
+  }
   const adminE2eStart = ci.indexOf('  admin-e2e:');
   const adminE2eEnd = ci.indexOf('  tenant-ci-gate:', adminE2eStart);
   const adminE2eJob = ci.slice(adminE2eStart, adminE2eEnd);
-  assert.ok(adminE2eJob.includes(`if: ${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),
+  assert.ok(adminE2eJob.includes(`${independentBuildEvents} && needs.changes.outputs.admin == 'true'`),
     'Super Admin smoke E2E phải chạy riêng khi Super Admin nằm trong phạm vi, không bị bỏ qua vì tenant/shared E2E');
-  assert.ok(adminE2eJob.includes('needs: [changes, scope-validation, admin-build]'),
-    'Super Admin smoke E2E chỉ phụ thuộc build Super Admin, không phụ thuộc tenant');
+  assert.ok(adminE2eJob.includes('needs: [changes, scope-validation, admin-build, test]'),
+    'Super Admin smoke E2E phải đợi build Super Admin và shared regression để áp dụng stop-on-first-failure toàn app; runtime/build vẫn tách riêng');
   assert.ok(ci.includes('needs.admin-e2e.result'),
     'aggregate gate phải đợi và xác minh Super Admin smoke E2E trên main');
-  assert.ok(ci.includes("if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'"),
+  assert.ok(ci.includes("needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true'"),
     'shared regression chỉ chạy khi diff chạm shared scope, E2E, backend hoặc unknown');
   assert.ok(ci.includes('needs: [changes, scope-validation, test, tenant-module-tests, admin-module-tests, tenant-build, admin-build,'),
     'aggregate gate phải đợi đúng các module/app build jobs trước khi tổng hợp');
@@ -69,6 +82,51 @@ test('module và app build chạy độc lập trên PR/main/dispatch; shared sc
     'Shared CI-only PR không được chọn Super Admin build/Preview');
   assert.doesNotMatch(tenantSelector, /shared-ci/,
     'Shared CI-only PR không được chọn TMS tenant build/Preview');
+});
+
+test('Playwright E2E stops at the first failure and does not cache an empty suite as PASS', () => {
+  const moduleRunner = fs.readFileSync(path.join(repoRoot, '.github/scripts/run-module-unit-tests.mjs'), 'utf8');
+  assert.match(moduleRunner, /if \(!selected\.length\)[\s\S]*process\.exit\(1\)/,
+    'a changed module without an owned unit test must fail closed, never report a successful empty test run');
+  const moduleFingerprint = fs.readFileSync(path.join(repoRoot, '.github/scripts/module-test-fingerprint.mjs'), 'utf8');
+  for (const input of ['.github/actions/tms-node-setup/action.yml', 'web/package.json', 'deno.json', 'deno.lock']) {
+    assert.ok(moduleFingerprint.includes(input),
+      `module PASS fingerprint must include test execution input ${input}`);
+  }
+  assert.match(moduleFingerprint, /process\.version[\s\S]*process\.platform[\s\S]*process\.arch/,
+    'module PASS fingerprint must include runtime identity');
+
+  for (const configPath of ['playwright.config.ts', 'playwright.admin.config.ts', 'playwright.vexere.config.ts']) {
+    const config = fs.readFileSync(path.join(repoRoot, 'web', configPath), 'utf8');
+    assert.match(config, /fullyParallel: false/,
+      `${configPath} must not start browser tests in parallel after a failure`);
+    assert.match(config, /retries: 0/,
+      `${configPath} must not retry a failed test and hide the first failure`);
+    assert.match(config, /workers: process\.env\.CI \? 1 : undefined/,
+      `${configPath} must use one worker in CI`);
+    assert.match(config, /maxFailures: process\.env\.CI \? 1 : 0/,
+      `${configPath} must stop the suite after the first failed test in CI`);
+  }
+
+  const ci = fs.readFileSync(ciPath, 'utf8');
+  const fingerprints = fs.readFileSync(path.join(repoRoot, '.github/scripts/ci-stage-fingerprint.mjs'), 'utf8');
+  for (const input of ['web/public/', 'web/.env', 'web/index.html', 'web/vite.config.', 'web/tsconfig', 'web/postcss.config.', 'web/tailwind.config.']) {
+    assert.ok(fingerprints.includes(input),
+      `E2E/build fingerprint must include app input ${input} so cached PASS is invalidated when it changes`);
+  }
+  assert.match(fingerprints, /'tenant-e2e': \[[^\n]*web\/public\/[^\n]*web\/vite\.config\./,
+    'tenant E2E fingerprint must cover the built app entrypoint and Vite config');
+  assert.match(fingerprints, /'admin-e2e': \[[^\n]*web\/public\/[^\n]*web\/admin\.html[^\n]*web\/vite\.config\./,
+    'admin E2E fingerprint must cover the built Super Admin entrypoint and Vite config');
+  const start = ci.indexOf('      - name: Chạy kiểm thử giao diện theo spec module');
+  const end = ci.indexOf('      - name: Tóm tắt lỗi kiểm thử giao diện', start);
+  const e2eBlock = ci.slice(start, end);
+  assert.match(e2eBlock, /id: tenant-e2e-specs[\s\S]*?selected=false[\s\S]*?exit 0/,
+    'empty module E2E selection must be explicitly N/A');
+  assert.match(e2eBlock, /Ghi dấu PASS E2E TMS tenant\n        if: [^\n]*tenant-e2e-specs\.outputs\.selected == 'true'/,
+    'an empty E2E selection must never create a PASS marker');
+  assert.match(e2eBlock, /Lưu PASS E2E TMS tenant\n        if: [^\n]*tenant-e2e-specs\.outputs\.selected == 'true'/,
+    'an empty E2E selection must never create a reusable PASS cache');
 });
 
 test('Shared gate aggregate references each independent gate without self-reference', () => {

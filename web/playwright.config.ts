@@ -9,6 +9,10 @@ const e2eBaseUrl = process.env.TMS_E2E_BASE_URL ?? `http://127.0.0.1:${e2ePort}`
 // Kiểm thử giao diện trên trình duyệt thật (chạy trong CI với Supabase local).
 export default defineConfig({
   testDir: './e2e',
+  fullyParallel: false,
+  retries: 0,
+  workers: process.env.CI ? 1 : undefined,
+  maxFailures: process.env.CI ? 1 : 0,
   testIgnore: ['**/e2e/admin/**', '**/e2e/vexere-*.spec.ts'], // Vexere extension tests không thuộc shared TMS Playwright suite.
   timeout: 600_000,   // kịch bản đầu-cuối dài (có lúc tới ~5,5 phút trên CI chậm); 180s rồi 300s đều đã bị vượt (run 46602959074, 49565594107)
   expect: { timeout: 15_000 },

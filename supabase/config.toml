@@ -86,10 +86,6 @@ enable_confirmations = true
 [functions.platform-auth]
 verify_jwt = false
 
-# Read-only tenant readiness verifier; the function additionally checks my_account_context and is_platform_admin.
-[functions.platform-tenant-provisioning]
-verify_jwt = false
-
 # AI Self-Healing dispatcher: tự xác thực JWT và quyền Super Admin bên trong Edge Function.
 [functions.platform-self-heal]
 verify_jwt = false

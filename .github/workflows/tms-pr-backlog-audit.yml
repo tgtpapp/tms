@@ -34,19 +34,20 @@ jobs:
         run: |
           set -euo pipefail
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" | jq 'add' > "$RUNNER_TEMP/open-prs.json"
-          # Collect only CI and repair evidence for branches that are actually open PR heads.
-          # This avoids paging through the repository's entire historical Actions archive.
-          : > "$RUNNER_TEMP/workflow-runs.ndjson"
+          # CI runs execute on PR head branches; collect them for every same-repo PR, including stacked PRs.
+          : > "$RUNNER_TEMP/ci-runs.ndjson"
           while IFS= read -r branch; do
             [[ -n "$branch" ]] || continue
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
               -f branch="$branch" -F per_page=100 --jq '.workflow_runs[]' \
-              >> "$RUNNER_TEMP/workflow-runs.ndjson"
-            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tms-ai-auto-repair.yml/runs" \
-              -f branch="$branch" -F per_page=100 --jq '.workflow_runs[]' \
-              >> "$RUNNER_TEMP/workflow-runs.ndjson"
-          done < <(jq -r '.[] | select(.base.ref == "main" and .head.repo.full_name == env.GITHUB_REPOSITORY) | .head.ref' "$RUNNER_TEMP/open-prs.json" | sort -u)
-          jq -s '.' "$RUNNER_TEMP/workflow-runs.ndjson" > "$RUNNER_TEMP/workflow-runs.json"
+              >> "$RUNNER_TEMP/ci-runs.ndjson"
+          done < <(jq -r '.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY) | .head.ref' "$RUNNER_TEMP/open-prs.json" | sort -u)
+          jq -s '.' "$RUNNER_TEMP/ci-runs.ndjson" > "$RUNNER_TEMP/ci-runs.json"
+          # workflow_run repair jobs execute on main, not on the source PR branch.
+          # Query this workflow globally so active/completed repairs are not missed.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/workflows/tms-ai-auto-repair.yml/runs?per_page=100" \
+            | jq '[.[] | .workflow_runs // []] | add' > "$RUNNER_TEMP/repair-runs.json"
+          jq -s 'add' "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/repair-runs.json" > "$RUNNER_TEMP/workflow-runs.json"
           # Collect GitHub's authoritative review decision and aggregate check state per open PR.
           owner="${GITHUB_REPOSITORY%%/*}"
           repo="${GITHUB_REPOSITORY##*/}"

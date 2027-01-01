@@ -60,7 +60,7 @@ test('Vexere canceled status after the ticket summary is not imported as an acti
   assert.deepEqual(parsed.items.map((item) => item.gio), [
     '06:00', '08:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '17:00', '18:00',
   ]);
-  assert.equal(parsed.warn.length, 2, 'fixture intentionally includes only a sample of the 14-trip routes');
+  assert.deepEqual(parsed.warn, []);
 });
 
 
@@ -309,5 +309,5 @@ test('PR748 regression: real copied Vexere text layout with concatenated control
   assert.equal(parsed.items.length, 4);
   assert.equal(parsed.nHuy, 2);
   assert.deepEqual(parsed.routeNames, ['Vũng Tàu - Hố Nai', 'Hố Nai - Vũng Tàu', 'Vũng Tàu - Biên Hòa', 'Biên Hòa - Vũng Tàu']);
-  assert.deepEqual(parsed.warn, []);
+  assert.equal(parsed.warn.length, 4, 'fixture intentionally samples only one active trip per route');
 });

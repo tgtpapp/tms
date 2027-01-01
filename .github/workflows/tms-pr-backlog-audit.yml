@@ -50,12 +50,22 @@ jobs:
         run: |
           set -euo pipefail
           count="$(jq 'length' "$RUNNER_TEMP/pr-ci-dispatch.json")"
-          echo "PRs queued for CI revalidation: $count"
+          echo "PRs queued for CI revalidation: $count (maximum 10 dispatches per audit run)"
           index=0
           while IFS= read -r item; do
             index=$((index + 1))
+            if (( index > 10 )); then
+              echo "::notice::Dispatch budget reached; remaining PRs will be handled by the next scheduled/manual audit."
+              break
+            fi
             branch="$(jq -r '.branch' <<< "$item")"
             expected_sha="$(jq -r '.sha' <<< "$item")"
+            pr_number="$(jq -r '.number' <<< "$item")"
+            changed_paths="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$pr_number/files?per_page=100" | jq -r '[.[][] | .filename] | .[]')"
+            if grep -qE '^\.github/workflows/' <<< "$changed_paths"; then
+              echo "::notice::PR #$pr_number changes workflow definitions; skip privileged workflow_dispatch and report for manual review."
+              continue
+            fi
             encoded="$(BRANCH="$branch" python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))')"
             actual_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/$encoded" --jq '.commit.sha')"
             if [[ "$actual_sha" != "$expected_sha" ]]; then

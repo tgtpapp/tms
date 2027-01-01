@@ -24,7 +24,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: tms-ai-auto-repair-${{ github.event.workflow_run.head_branch }}
+  group: tms-ai-auto-repair-${{ github.event_name == 'workflow_dispatch' && format('pr-{0}', inputs.pr_number) || github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
@@ -148,7 +148,7 @@ jobs:
           (root/'pr-review-context.md').write_text(clean('\n\n'.join(sections))[-500000:],encoding='utf-8')
           PY
 
-      - name: Install OpenCode free CLI
+      - name: Install OpenCode for proactive PR review
         if: steps.target.outputs.eligible == 'true'
         run: |
           set -euo pipefail
@@ -175,6 +175,8 @@ jobs:
               {"action":"edit","resource":"*.pem","effect":"deny"},
               {"action":"edit","resource":"*.key","effect":"deny"},
               {"action":"edit","resource":"**/secrets/**","effect":"deny"},
+              {"action":"read","resource":".github/workflows/**","effect":"deny"},
+              {"action":"edit","resource":".github/workflows/**","effect":"deny"},
               {"action":"read","resource":"supabase/functions/qr-login/index.ts","effect":"deny"},
               {"action":"edit","resource":"supabase/functions/qr-login/index.ts","effect":"deny"},
               {"action":"read","resource":"supabase/functions/support/index.ts","effect":"deny"},
@@ -286,7 +288,7 @@ jobs:
           }
           JSON
 
-      - name: Exchange GitHub OIDC token with OpenCode
+      - name: Exchange GitHub OIDC token for proactive PR review
         if: steps.target.outputs.eligible == 'true'
         shell: bash
         env:

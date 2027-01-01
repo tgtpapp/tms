@@ -95,7 +95,7 @@ const allPatternEnd = allPatternLiteral.lastIndexOf('/');
 const allPattern = new RegExp(allPatternLiteral.slice(1, allPatternEnd), allPatternLiteral.slice(allPatternEnd + 1));
 const normalizeRouteLabel = (value) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
 const isAllLabel = (value) => {
-  const label = normalizeRouteLabel(value).replace(/\s*\(\d+\)\s*$/, '').replace(/\s*[×x]\s*$/, '').trim();
+  const label = normalizeRouteLabel(value).replace(/\s*[×x]\s*$/, '').replace(/\s*\(\d+\)\s*$/, '').trim();
   return allPattern.test(label);
 };
 assert.match(readerSource, /const isAllLabel = \(value\) =>/);

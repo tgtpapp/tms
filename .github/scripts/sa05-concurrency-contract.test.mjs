@@ -34,15 +34,15 @@ test("Emergency Stop hủy TẤT CẢ workflow SA05 (kể cả OpenCode) và tr�
 });
 
 test("SA05 status polling is bounded and surfaces upstream GitHub errors", () => {
-  assert.match(superAdminUi, /statusRefreshAt\\.current>=30_000/,
+  assert.ok(superAdminUi.includes("statusRefreshAt.current>=30_000"),
     "không poll trạng thái GitHub dày hơn 30 giây");
-  assert.match(superAdminUi, /slice\\(0,3\\)/,
+  assert.ok(superAdminUi.includes(".slice(0,3)"),
     "mỗi nhịp chỉ refresh tối đa ba run");
-  assert.match(superAdminUi, /statusRefreshCursor\\.current/,
+  assert.ok(superAdminUi.includes("statusRefreshCursor.current"),
     "phải luân phiên run để không bỏ đói các run sau");
-  assert.match(superAdminUi, /context\\?\\.clone\\?\\.\\(\\) \\?\\? context/,
+  assert.ok(superAdminUi.includes("context?.clone?.() ?? context"),
     "UI phải đọc JSON lỗi Edge thay vì chỉ hiện lỗi SDK chung");
-  assert.match(edgeFunction, /rate_limit_remaining/,
+  assert.ok(edgeFunction.includes("rate_limit_remaining"),
     "Edge Function phải trả bằng chứng quota GitHub khi upstream thất bại");
 });
 

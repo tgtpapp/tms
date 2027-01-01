@@ -5,6 +5,16 @@ on:
   workflow_run:
     workflows: ["CI"]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Open PR number to proactively inspect and repair
+        required: true
+        type: string
+      head_sha:
+        description: Exact PR head SHA from the trusted backlog auditor
+        required: true
+        type: string
 
 permissions:
   actions: write
@@ -18,6 +28,288 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+
+  proactive-open-pr-review:
+    if: github.event_name == 'workflow_dispatch' && inputs.pr_number != '' && inputs.head_sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    concurrency:
+      group: tms-proactive-pr-${{ inputs.pr_number }}
+      cancel-in-progress: false
+    steps:
+      - name: Checkout trusted mainline repair policy
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate exact open same-repository PR and collect its full context
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"
+          python3 - "$RUNNER_TEMP/pr.json" "$GITHUB_REPOSITORY" "$HEAD_SHA" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, pathlib, re, sys
+          pr=json.loads(pathlib.Path(sys.argv[1]).read_text())
+          repo,sha=sys.argv[2:]
+          head=pr.get("head") or {}; base=pr.get("base") or {}
+          checks={
+            "open":pr.get("state")=="open",
+            "same_repository":(head.get("repo") or {}).get("full_name")==repo and (base.get("repo") or {}).get("full_name")==repo,
+            "base_main":base.get("ref")=="main",
+            "exact_sha":head.get("sha")==sha,
+            "safe_branch":bool(re.fullmatch(r"[A-Za-z0-9._/-]+",head.get("ref") or "")) and head.get("ref")!="main",
+          }
+          rejected=[k for k,v in checks.items() if not v]
+          if rejected: raise SystemExit("Refusing PR repair: "+", ".join(rejected))
+          print("branch="+head["ref"])
+          print("pr_number="+str(pr["number"]))
+          PY
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" | jq '[.[][] | {filename, status, additions, deletions}]' > "$RUNNER_TEMP/pr-files.json"
+          if jq -e 'any(.[]; .filename | startswith(".github/workflows/"))' "$RUNNER_TEMP/pr-files.json" >/dev/null; then
+            echo "::notice::PR changes privileged workflow definitions; proactive auto-edit is blocked for manual review."
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments?per_page=100" | jq '[.[][]]' > "$RUNNER_TEMP/pr-issue-comments.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews?per_page=100" | jq '[.[][]]' > "$RUNNER_TEMP/pr-reviews.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/comments?per_page=100" | jq '[.[][]]' > "$RUNNER_TEMP/pr-review-comments.json"
+
+      - name: SA05 Emergency Stop and enabled gate before OpenCode
+        if: steps.target.outputs.eligible == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" -H "Authorization: Bearer $oidc" \
+            --data '{"action":"ci_worker_claim"}')"
+          unset oidc
+          jq -e '.claimed == true and .enabled == true and .emergency_stop == false' <<< "$response" >/dev/null
+
+      - name: Checkout exact PR head and prepare review evidence
+        if: steps.target.outputs.eligible == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify head and build sanitized PR review context
+        if: steps.target.outputs.eligible == 'true'
+        env:
+          PR_NUMBER: ${{ steps.target.outputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          base_sha="$(git merge-base origin/main "$HEAD_SHA")"
+          [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
+          git diff --no-ext-diff --unified=3 "$base_sha...$HEAD_SHA" > "$RUNNER_TEMP/pr-diff-raw.patch"
+          python3 - "$RUNNER_TEMP" "$PR_NUMBER" "$HEAD_SHA" "$base_sha" <<'PY'
+          import json,pathlib,re,sys
+          root=pathlib.Path(sys.argv[1])
+          pr,sha,base=sys.argv[2:]
+          patterns=[
+            (r'(?i)(authorization:\s*(?:bearer|basic)\s+)\S+',r'\1[REDACTED]'),
+            (r'(?i)((?:token|password|secret|api[_-]?key)\s*[=:]\s*)[^\s,;]+',r'\1[REDACTED]'),
+            (r'gh[pousr]_[A-Za-z0-9_]{20,}','[REDACTED_GITHUB_TOKEN]'),
+            (r'sb_secret_[A-Za-z0-9_-]{10,}','[REDACTED_SUPABASE_SECRET]'),
+            (r'AIza[0-9A-Za-z_-]{30,}','[REDACTED_GEMINI_KEY]'),
+            (r'sk-[A-Za-z0-9_-]{20,}','[REDACTED_API_KEY]'),
+          ]
+          def clean(s):
+            for p,r in patterns:s=re.sub(p,r,s)
+            return s
+          prdata=json.loads((root/'pr.json').read_text())
+          sections=[
+            '# PR metadata\n'+json.dumps({k:prdata.get(k) for k in ('number','title','body','draft','state','mergeable','mergeable_state','head','base')},ensure_ascii=False,indent=2),
+            '# Changed files\n'+(root/'pr-files.json').read_text(),
+            '# Issue comments\n'+(root/'pr-issue-comments.json').read_text(),
+            '# Reviews\n'+(root/'pr-reviews.json').read_text(),
+            '# Inline review comments\n'+(root/'pr-review-comments.json').read_text(),
+            f'# Exact head SHA: {sha}\n# Merge base SHA: {base}',
+            '# Complete PR diff\n'+(root/'pr-diff-raw.patch').read_text(errors='replace'),
+          ]
+          (root/'pr-review-context.md').write_text(clean('\n\n'.join(sections))[-500000:],encoding='utf-8')
+          PY
+
+      - name: Install OpenCode free CLI
+        if: steps.target.outputs.eligible == 'true'
+        run: |
+          set -euo pipefail
+          unset TMS_OPENCODE_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL GH_TOKEN || true
+          npm install --global @opencode/cli
+
+      - name: Configure restricted proactive review permissions
+        if: steps.target.outputs.eligible == 'true'
+        run: |
+          cat > opencode.json <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "permissions": [
+              {"action":"read","resource":"*","effect":"allow"},
+              {"action":"glob","resource":"*","effect":"allow"},
+              {"action":"grep","resource":"*","effect":"allow"},
+              {"action":"list","resource":"*","effect":"allow"},
+              {"action":"edit","resource":"*","effect":"allow"},
+              {"action":"read","resource":"*.env*","effect":"deny"},
+              {"action":"read","resource":"*.pem","effect":"deny"},
+              {"action":"read","resource":"*.key","effect":"deny"},
+              {"action":"read","resource":"**/secrets/**","effect":"deny"},
+              {"action":"edit","resource":"*.env*","effect":"deny"},
+              {"action":"edit","resource":"*.pem","effect":"deny"},
+              {"action":"edit","resource":"*.key","effect":"deny"},
+              {"action":"edit","resource":"**/secrets/**","effect":"deny"},
+              {"action":"shell","resource":"*","effect":"deny"},
+              {"action":"subagent","resource":"*","effect":"deny"},
+              {"action":"webfetch","resource":"*","effect":"deny"},
+              {"action":"websearch","resource":"*","effect":"deny"},
+              {"action":"question","resource":"*","effect":"deny"}
+            ],
+            "providers":{"opencode":{"env":["TMS_OPENCODE_TOKEN"],"settings":{"apiKey":"{env:TMS_OPENCODE_TOKEN}"}}}
+          }
+          JSON
+
+      - name: Exchange GitHub OIDC token with OpenCode
+        if: steps.target.outputs.eligible == 'true'
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 15 --max-time 60 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er '.value')"
+          token="$(curl --fail-with-body --silent --show-error --connect-timeout 15 --max-time 60 \
+            https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id=sk_c2475f13-3bfc-4eca-aa44-1c69abcf654a \
+            --data-urlencode "subject_token=$oidc" | jq -er '.access_token')"
+          unset oidc
+          echo "::add-mask::$token"
+          umask 077
+          printf '%s' "$token" > "$RUNNER_TEMP/opencode-token"
+          chmod 600 "$RUNNER_TEMP/opencode-token"
+          unset token
+
+      - name: Ask OpenCode to inspect and fix the complete PR, even when CI is green
+        if: steps.target.outputs.eligible == 'true'
+        env:
+          PR_NUMBER: ${{ steps.target.outputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+        run: |
+          set -euo pipefail
+          unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL || true
+          cat > "$RUNNER_TEMP/proactive-task.md" <<'PROMPT'
+          You are the TMS proactive PR self-healing coding agent.
+          Read CLAUDE.md and AGENTS.md. Read the supplied pr-review-context.md completely: it contains the exact PR metadata, complete diff against main, changed files, issue comments, review submissions and inline review comments.
+          Independently inspect relevant source, callers/callees, tests, module registry and architecture rules. Do not assume a green CI means the PR is complete. Find actual correctness defects, incomplete implementation, TODO/stub paths, missing regression coverage, security/data-integrity issues, and unresolved review feedback. Do not invent defects or make stylistic churn.
+          Fix all actionable, evidence-backed defects within this PR on its existing branch. Add focused regression tests where appropriate. Never merge or deploy.
+          Do not hide, delete, skip, weaken, or rewrite valid tests. Never weaken RLS/RBAC, tenant isolation, authentication, authorization, approval gates, or data integrity.
+          Do not inspect or edit M07 files, protected auth/support files, secrets, .env files, private keys, production data, or any .github/workflows/** file. If the PR requires changes in those protected areas, stop and report the blocker without changing them.
+          Do not use shell, subagents, web access, external models, git, push, PR, or deployment. Only edit code/test files in the current PR scope. If no actionable defect exists, leave the working tree unchanged.
+          PROMPT
+          token_file="$RUNNER_TEMP/opencode-token"
+          test -s "$token_file"
+          trap 'rm -f "$token_file"' EXIT
+          { cat "$RUNNER_TEMP/proactive-task.md"; echo; echo "PR #$PR_NUMBER at exact SHA $HEAD_SHA"; echo; cat "$RUNNER_TEMP/pr-review-context.md"; } > "$RUNNER_TEMP/full-proactive-task.md"
+          python .github/tests/test_opencode_free_model_rotation.py
+          TMS_OPENCODE_TOKEN="$(cat "$token_file")" python .github/scripts/opencode_free_model_rotation.py --task-file "$RUNNER_TEMP/full-proactive-task.md" --agent build --model-timeout 240
+
+      - name: Validate proactive patch and run focused checks
+        id: validate-proactive
+        if: steps.target.outputs.eligible == 'true'
+        env:
+          HEAD_SHA: ${{ inputs.head_sha }}
+        run: |
+          set -euo pipefail
+          unset TMS_OPENCODE_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL GH_TOKEN || true
+          rm -f "$RUNNER_TEMP/opencode-token" opencode.json
+          git diff --check
+          git add -u
+          mapfile -t changed < <(git diff --cached --name-only)
+          if [[ ${#changed[@]} -eq 0 ]]; then
+            echo "has_patch=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for path in "${changed[@]}"; do
+            case "$path" in
+              .github/workflows/*|CLAUDE.md|AGENTS.md|*.env|*.env.*|*.pem|*.key|supabase/config.toml|wrangler.toml)
+                echo "::error::Proactive agent touched protected path: $path"; exit 1 ;;
+              supabase/functions/qr-login/index.ts|supabase/functions/support/index.ts|web/src/screens/Login.tsx|web/src/screens/Users.tsx|web/src/screens/Roles.tsx|web/src/screens/Settings.tsx|web/src/screens/Branches.tsx|web/src/lib/permissions.ts|web/src/lib/login.ts)
+                echo "::error::Proactive agent touched protected auth/M07 path: $path"; exit 1 ;;
+            esac
+          done
+          echo "has_patch=true" >> "$GITHUB_OUTPUT"
+          if printf '%s\n' "${changed[@]}" | grep -q '^web/'; then
+            cd web
+            npm ci --no-audit --no-fund
+            npm run check
+            cd ..
+          fi
+
+      - name: Report no-change proactive review
+        if: steps.validate-proactive.outputs.has_patch == 'false' && steps.target.outputs.eligible == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.target.outputs.pr_number }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+        run: |
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Self-Healing đã rà soát nội dung PR tại SHA `$HEAD_SHA` (diff, review và comments). Không tìm thấy lỗi có bằng chứng cần tự sửa; không tạo commit và không merge."
+
+      - name: SA05 Emergency Stop recheck before publishing proactive patch
+        if: steps.validate-proactive.outputs.has_patch == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub OIDC token}"
+          oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
+          response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -H "Content-Type: application/json" -H "Authorization: Bearer $oidc" \
+            --data '{"action":"ci_worker_claim"}')"
+          unset oidc
+          jq -e '.claimed == true and .enabled == true and .emergency_stop == false' <<< "$response" >/dev/null
+
+      - name: Commit and push proactive fix to the same PR branch, then validate with CI
+        if: steps.validate-proactive.outputs.has_patch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.target.outputs.pr_number }}
+          HEAD_BRANCH: ${{ steps.target.outputs.branch }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+        run: |
+          set -euo pipefail
+          remote_sha="$(git ls-remote origin "refs/heads/$HEAD_BRANCH" | cut -f1)"
+          [[ "$remote_sha" == "$HEAD_SHA" ]] || { echo "::error::PR head changed; refusing stale push."; exit 1; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --cached --check
+          git commit -m "fix: proactively repair open PR #$PR_NUMBER"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$HEAD_BRANCH"
+          base_sha="$(git merge-base origin/main HEAD)"
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD_BRANCH" -f base_sha="$base_sha"
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Self-Healing đã phát hiện và sửa lỗi trong PR, đẩy commit mới lên đúng nhánh. Đã kích hoạt CI đầy đủ trên commit mới; chưa merge/deploy."
   repair-failed-pr:
     if: >-
       github.event.workflow_run.conclusion != 'success' &&

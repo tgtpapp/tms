@@ -146,12 +146,15 @@ class AuditTests(unittest.TestCase):
         r=audit.audit([pr()], [ci(conclusion="failure"), worker(conclusion="success")], REPO)
         self.assertEqual(r["prs"][0]["status"], "REPAIR_NEEDS_REVALIDATION")
         self.assertEqual(len(r["dispatch"]), 1)
-    def test_fork_and_non_main_are_not_repaired(self):
-        r=audit.audit([pr(head_repo="someone/fork"), pr(number=2, base="release")], [], REPO)
+    def test_fork_and_non_main_are_not_repaired_but_ci_evidence_is_reported(self):
+        failed_ci = ci(conclusion="failure")
+        r=audit.audit([pr(head_repo="someone/fork"), pr(number=2, base="release")], [failed_ci], REPO)
         self.assertEqual(r["dispatch"], [])
         self.assertEqual(len(r["prs"]), 2)
         self.assertEqual(r["prs"][0]["status"], "BLOCKED_FORK_OR_EXTERNAL")
         self.assertEqual(r["prs"][1]["status"], "STACKED_BASE")
+        self.assertEqual(r["prs"][1]["ci_conclusion"], "failure")
+        self.assertIn("CI FAIL", r["prs"][1]["detail"])
     def test_draft_is_reported_even_when_ci_green(self):
         r=audit.audit([pr(draft=True)], [ci()], REPO)
         self.assertEqual(r["prs"][0]["status"], "DRAFT_CI_PASS")

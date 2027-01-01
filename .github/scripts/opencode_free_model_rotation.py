@@ -209,8 +209,8 @@ def run_rotation(task_file: Path, agent: str = "build",
             )
             output, _ = process.communicate(timeout=model_timeout_seconds)
             output = output or ""
-            if output:
-                print(_safe_cli_output(output), end="\n", flush=True)
+            # Provider output may contain proprietary source, prompts, or personal data.
+            # Use it only in-memory for classification; never emit response bodies to CI logs.
             return_code = process.returncode
             elapsed = time.monotonic() - started
             if _is_non_retryable_provider_error(output):

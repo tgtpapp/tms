@@ -16,7 +16,8 @@ type Settings = {
   max_concurrent_branches: number; max_concurrent_opencode_runs: number;
   repair_scope: 'source_ci'|'source_only'|'ci_only';
 };
-type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };\ntype SelfHealRepairHistory = { id:number; source_run_id:string; requested_at:string; completed_at:string; mode:string; repair_items:Array<{worker_id?:number;title?:string;branch?:string;status?:string;conclusion?:string;workflow_url?:string;pull_request_url?:string;commit_sha?:string}> };
+type Run = { id:string; requested_at:string; status:string; mode:string; details:Record<string,unknown> };
+type SelfHealRepairHistory = { id:number; source_run_id:string; requested_at:string; completed_at:string; mode:string; repair_items:Array<{worker_id?:number;title?:string;branch?:string;status?:string;conclusion?:string;workflow_url?:string;pull_request_url?:string;commit_sha?:string}> };
 type OpenCodeTask = { task_id:string; issue_number:number; issue_url:string; workflow_url?:string; status:string };
 const OPENCODE_STATUS_LABELS: Record<string,string> = { queued:'Đang chờ workflow', running:'Đang chạy', completed:'Hoàn tất (Draft PR đã tạo nếu có thay đổi)', failed:'Thất bại', blocked:'Bị dừng/hủy', unknown:'Chưa xác minh được run' };
 // 'unknown' vẫn poll: run vừa dispatch có thể chưa kịp hiện trong danh sách tra cứu (§31).
@@ -27,7 +28,8 @@ const field: CSSProperties = { padding:'9px 10px', border:'1px solid var(--line)
 const panel: React.CSSProperties = { border:'1px solid var(--line)', borderRadius:12, padding:16, background:'var(--surface)', marginBottom:14 };
 export function SuperAdminSelfHealing() {
   const [settings,setSettings] = useState<Settings>(DEFAULT);
-  const [runs,setRuns] = useState<Run[]>([]);\n  const [repairHistory,setRepairHistory] = useState<SelfHealRepairHistory[]>([]);
+  const [runs,setRuns] = useState<Run[]>([]);
+  const [repairHistory,setRepairHistory] = useState<SelfHealRepairHistory[]>([]);
   const [workerActivity,setWorkerActivity] = useState<GoldMinerWorker[]>([]);
   const [workerActivityError,setWorkerActivityError] = useState<string|null>(null);
   const [workerActivityFetchedAt,setWorkerActivityFetchedAt] = useState<string|null>(null);
@@ -73,7 +75,8 @@ export function SuperAdminSelfHealing() {
       await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
     }));
     const refreshed = currentRuns.some(x=>['queued','dispatching','running'].includes(x.status)) ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
-    setRuns((refreshed ?? []).filter(x=>['queued','dispatching','running'].includes(x.status)));\n    setRepairHistory(h ?? []);
+    setRuns((refreshed ?? []).filter(x=>['queued','dispatching','running'].includes(x.status)));
+    setRepairHistory(h ?? []);
   },[]);
   useEffect(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))).finally(()=>setLoading(false)); },[load]);
   useEffect(()=>{

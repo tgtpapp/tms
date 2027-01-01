@@ -121,6 +121,13 @@ jobs:
           set -euo pipefail
           : > "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
           echo "## Kết quả rà soát chủ động PR" >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+          # workflow_dispatch must exist on the default branch before GitHub accepts dispatches.
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/tms-ai-auto-repair.yml?ref=main" --jq '.content' | base64 --decode > "$RUNNER_TEMP/worker-main.yml"
+          if ! grep -Eq '^[[:space:]]*workflow_dispatch:' "$RUNNER_TEMP/worker-main.yml"; then
+            echo "- **WAITING_FOR_MERGE** — worker trên main chưa khai báo workflow_dispatch; sẽ tự kích hoạt rà soát chủ động sau khi PR chứa trigger được merge." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+            echo "Proactive PR review dispatches: 0 (worker workflow_dispatch is not yet enabled on default branch)."
+            exit 0
+          fi
           cutoff="$(date -u -d '24 hours ago' +'%Y-%m-%dT%H:%M:%SZ')"
           dispatch_count=0
           while IFS= read -r pr; do

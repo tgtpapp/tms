@@ -224,7 +224,7 @@ export function SuperAdminSelfHealing() {
     catch(e){setMessage(formatPlatformError(e));} finally{setStopBusy(false);}
   }
   async function verifyStop() {
-    setStopBusy(true);setMessage('');
+    setStopBusy(true);setMessage('');setRuntimeHealthNote(null);
     try {
       const {data,error}=await supabase.functions.invoke('platform-self-heal',{body:{action:'stop_status'}});
       if(error) throw new Error(error.message);

@@ -66,7 +66,7 @@ jobs:
             base_sha="$(git merge-base origin/main "refs/remotes/origin/pr-audit-$index")"
             [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
             gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" -f base_sha="$base_sha"
-            echo "::notice::Dispatched CI for PR #$(jq -r '.number' <<< "$item") at $expected_sha."
+            echo "::notice::Dispatched CI for PR #$pr_number at $expected_sha."
           done < <(jq -c '.[]' "$RUNNER_TEMP/pr-ci-dispatch.json")
 
       - name: Publish audit report

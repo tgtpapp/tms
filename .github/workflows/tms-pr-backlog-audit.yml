@@ -136,7 +136,8 @@ jobs:
               continue
             fi
             run_title="TMS Proactive PR Review · PR #$number · $sha"
-            if jq -e --arg title "$run_title" --arg cutoff "$cutoff" 'any(.[]; .display_title == $title and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or (.created_at // "") >= $cutoff))' "$RUNNER_TEMP/all-workflow-runs.json" >/dev/null; then
+            legacy_title="TMS AI Auto Repair CI · $branch · $sha"
+            if jq -e --arg title "$run_title" --arg legacy "$legacy_title" --arg cutoff "$cutoff" 'any(.[]; (.display_title == $title or .display_title == $legacy) and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or (.created_at // "") >= $cutoff))' "$RUNNER_TEMP/all-workflow-runs.json" >/dev/null; then
               echo "- PR #$number: đã có lượt rà soát cùng SHA trong 24 giờ hoặc đang chạy; không tạo lượt trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
               continue
             fi

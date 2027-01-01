@@ -86,4 +86,9 @@ assert.ok(readerSource.includes('Tự động bỏ qua lịch nhiều trang'));
 assert.ok(readerSource.includes('state.loadMore || state.next'));
 const waitCalls = readerSource.match(/await waitForPageChange\([^;\n]*deadlineAt\)/g) ?? [];
 assert.equal(waitCalls.length, 3, 'cả ba nhánh phân trang phải truyền deadline chung');
-console.log('Đạt 7/7 ca (đọc tab + deadline phân trang)');
+
+// Regression: reinjection must not preserve a stale reader from the previous extension version.
+assert.doesNotMatch(readerSource, /if\s*\(window\.__tmsTabRead\)\s*return\s*;/,
+  'content.js must allow a fresh reader to replace stale code after extension updates');
+
+console.log('Đạt 8/8 ca (đọc tab + deadline + reader reinjection)');

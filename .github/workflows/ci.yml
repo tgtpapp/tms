@@ -349,7 +349,7 @@ jobs:
       - name: Chạy unit test icon hiện có trong app
         working-directory: web
         run: node --test tests/unit/iconPack.test.ts
-      - name: Kiểm tra đủ 50 artwork PNG độc lập
+      - name: Kiểm tra đủ 290 artwork PNG độc lập
         working-directory: web
         run: npm run build:icons && node scripts/check-icons.mjs
 

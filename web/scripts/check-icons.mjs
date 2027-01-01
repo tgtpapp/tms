@@ -1,5 +1,5 @@
 // Validate Material Symbols Rounded aliases and navigation mappings.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
@@ -79,7 +79,7 @@ if (manifest) {
   }
   if (manifest.expectedCount !== 290 || manifest.assets?.length !== 290) errors.push('Manifest must contain exactly 290 assets.');
   if (JSON.stringify(manifest.packs) !== JSON.stringify(pngPacks)) errors.push('Manifest pack order/list does not match the required 10 styles.');
-  if (JSON.stringify(manifest.glyphs) !== JSON.stringify(coreGlyphs)) errors.push('Manifest glyph order/list does not match the 5 core icons.');
+  if (JSON.stringify(manifest.glyphs) !== JSON.stringify(coreGlyphs)) errors.push('Manifest glyph order/list does not match the 29 sidebar glyphs.');
   if (!String(manifest.artworkSource || '').includes('AI-generated independent PNG artwork') || !String(manifest.artworkSource).toLowerCase().includes('no procedural geometry')) errors.push('Manifest must attest genuinely AI-generated independent artwork and explicitly prohibit procedural geometry.');
 }
 const expectedPaths = new Set(pngPacks.flatMap(pack => coreGlyphs.map(glyph => `${root}/${pack}/${glyph}.png`)));
@@ -167,7 +167,8 @@ const walkPngs = (dir) => readdirSync(dir, { withFileTypes: true }).forEach((ent
   if (entry.isDirectory()) walkPngs(path);
   else if (entry.isFile() && path.endsWith('.png')) actualPngs.push(path);
 });
-walkPngs(root);
+if (existsSync(root)) walkPngs(root);
+else errors.push(`AI artwork directory is missing: ${root}`);
 for (const path of actualPngs) if (!expectedPaths.has(path)) errors.push(`Unexpected PNG file outside the 290-icon contract: ${path}`);
 for (const path of expectedPaths) if (!actualPngs.includes(path)) errors.push(`PNG file missing from generated asset inventory: ${path}`);
 if (manifest) for (const path of manifestByPath.keys()) if (!expectedPaths.has(path)) errors.push(`Unexpected manifest asset: ${path}`);

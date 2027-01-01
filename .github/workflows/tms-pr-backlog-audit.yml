@@ -2,7 +2,7 @@ name: TMS PR Backlog Audit and Revalidation
 run-name: TMS PR backlog audit
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
   schedule:
     - cron: "17 * * * *"

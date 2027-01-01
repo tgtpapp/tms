@@ -1876,7 +1876,7 @@ async function handleRequest(req: Request) {
           activityError: jobResult?.error,
         };
       });
-      return json(200, { source: "github_actions", workflow: "tms-ai-auto-repair.yml", fetched_at: new Date().toISOString(), workers });
+      return json(200, { source: "github_actions", workflow: "multiple_sa05_workflows", fetched_at: new Date().toISOString(), workers });
     } catch (error) {
       const message = String((error as Error)?.message ?? error).slice(0, 220);
       return json(502, { error: "Không đồng bộ được trạng thái AI worker từ GitHub: " + message, source: "github_actions" });

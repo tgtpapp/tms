@@ -1007,3 +1007,7 @@ Python discover **59/59 OK** (thêm 4 test `.github/tests/test_workflow_hardenin
 - Mọi worker sửa code có kết luận CI `success` được chuyển thành bản ghi gọn, kể cả khi một worker khác trong cùng run thất bại trong `platform_self_heal_repair_history`; lượt quét chỉ đọc, run thất bại và run bị hủy không được lưu vào lịch sử sửa.
 - `platform_self_heal_run_now` không tạo thêm dòng audit cho mỗi lượt chạy; thay đổi cấu hình và Emergency Stop vẫn được audit.
 - Cleanup dùng `FOR UPDATE SKIP LOCKED`, giới hạn batch, chỉ xóa trạng thái terminal; run active/checkpoint/resume không bị đụng. Bảng lịch sử chỉ Super Admin đọc được qua RPC kiểm quyền.
+
+
+- Dọn thêm audit rác lịch sử do mỗi lần bấm chạy trước đây tạo `audit_logs(action='request', entity='platform_self_heal_run')`; chỉ xóa đúng loại event vận hành này. Audit thay đổi cấu hình và Emergency Stop vẫn giữ nguyên.
+- Bổ sung pgTAP `103_sa05_transient_run_cleanup.test.sql`: xác minh run terminal được xóa, worker CI thành công/OpenCode Draft PR được giữ, worker lỗi không được ghi lịch sử, active run và checkpoint resume được bảo toàn, quyền đọc lịch sử chỉ dành cho Super Admin.

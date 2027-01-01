@@ -1831,7 +1831,7 @@ async function handleRequest(req: Request) {
   if (action === "module_task_status") return await refreshModuleTaskStatus(service, body ?? {});
 
   const runId = typeof body?.run_id === "string" ? body.run_id : "";
-  if (action !== "stop" && !isUuid(runId)) return json(400, { error: "Mã yêu cầu không hợp lệ." });
+  if (action !== "stop" && action !== "stop_status" && action !== "runtime_health" && !isUuid(runId)) return json(400, { error: "Mã yêu cầu không hợp lệ." });
 
   if (action === "stop") {
     // 1) Nguyên tử ở tầng DB: bật stop_requested + hủy mọi run row queued/dispatching/running.

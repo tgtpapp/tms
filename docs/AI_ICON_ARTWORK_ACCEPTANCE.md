@@ -43,26 +43,30 @@ Không tự ý đổi tên, đổi thứ tự, gộp phong cách hoặc thay pac
 - Artwork: `web/public/assets/ai-icon-packs/<pack-id>/<glyph>.png`
 - Manifest: `web/public/assets/ai-icon-packs/manifest.json`
 
-## 5. Quy trình tạo ảnh — tối ưu token và lượt tạo
+## 5. Quy trình tạo ảnh — tối ưu token ChatGPT và lượt tạo miễn phí
 
-Mục tiêu là giảm tối đa token văn bản, lượt tạo dư thừa và chi phí; **không được giảm chất lượng hoặc vi phạm tính độc lập của 50 ảnh**.
+Mục tiêu là dùng **ít token ChatGPT nhất có thể**, ít lượt tạo nhất có thể và không phát sinh chi phí; tuyệt đối không đánh đổi chất lượng hoặc tính độc lập của 50 ảnh.
 
-1. Đọc toàn bộ tài liệu và quy chuẩn này một lần trước khi tạo.
-2. Soạn một prompt nền ngắn, dùng chung cho cả 50 ảnh.
-3. Với mỗi ảnh chỉ thay hai biến: tên phong cách và glyph/mô tả hình tượng. Không lặp lại các chỉ dẫn dài giống nhau.
-4. Tạo theo từng bộ 5 icon để kiểm soát tính nhất quán và phát hiện lỗi sớm.
-5. Không tạo ảnh nháp, ảnh xem thử hoặc biến thể không cần thiết.
-6. Không tạo lại ảnh đã đạt tiêu chuẩn; chỉ tái tạo file lỗi hoặc không đạt QA.
-7. Tái sử dụng prompt nền và quy tắc đã thiết lập; không yêu cầu model phân tích lại toàn bộ brief cho từng ảnh.
-8. Ưu tiên công cụ tạo ảnh AI sẵn có và đã được cho phép. Không tự ý dùng API/model trả phí, dịch vụ tính phí hoặc phát sinh chi phí.
-9. Không tạo một sprite sheet/bảng tổng hợp rồi crop ra 5 hay 50 file. Mỗi đầu ra phải là ảnh độc lập.
-10. Nếu công cụ không hỗ trợ xuất ảnh trực tiếp thành file PNG có alpha vào workspace, báo rõ giới hạn và đề xuất đường chuyển file ngắn nhất. Không tuyên bố đã tích hợp khi chưa có file thực tế.
+1. Chỉ đọc brief và quy chuẩn đầy đủ một lần trong phiên làm việc. Sau đó dùng bảng thông số ngắn bên dưới, không dán lại toàn bộ tài liệu vào từng yêu cầu tạo ảnh.
+2. Tạo một prompt nền tối giản, tái sử dụng xuyên suốt 50 ảnh. Mỗi yêu cầu chỉ truyền mã phong cách và glyph cần tạo; không lặp lại giải thích, checklist hay bối cảnh dài.
+3. Chia theo 10 pack, mỗi pack 5 glyph. Theo dõi trạng thái từng file bằng checklist/manifest để không tạo trùng hoặc mất lượt.
+4. Dùng lượt tạo ảnh miễn phí sẵn có của ChatGPT trước. Không nâng cấp gói, mua credit, gọi API, chuyển sang model trả phí hoặc dịch vụ bên ngoài tính phí nếu chưa có chấp thuận rõ ràng.
+5. Không tạo nháp, preview, biến thể, ảnh trang trí hoặc ảnh tổng hợp. Tạo đúng ảnh đầu ra cần dùng.
+6. Không tạo lại ảnh đã đạt. Chỉ tạo lại đúng file bị thiếu, lỗi định dạng/alpha hoặc không đạt QA; giữ nguyên 49 file còn lại.
+7. Nếu công cụ hỗ trợ tạo nhiều ảnh độc lập trong một lượt, chỉ dùng khi mỗi ảnh được trả về thành file riêng, đúng glyph/style và đạt đủ chất lượng. Không giả định một ảnh ghép có thể thay cho nhiều PNG độc lập.
+8. Không tạo sprite sheet, collage hay bảng 5/50 icon để crop. Mỗi icon phải là một artwork độc lập.
+9. Tối ưu câu lệnh văn bản, không tối ưu bằng cách bỏ kiểm tra. Chỉ kiểm tra theo checklist cô đọng; không yêu cầu model tóm tắt lại brief hoặc giải thích quy trình sau mỗi ảnh.
+10. Nếu hạn mức miễn phí ChatGPT hết hoặc công cụ không thể xuất PNG RGBA có alpha vào workspace, dừng tạo ảnh, giữ nguyên các file đã đạt và báo số file còn thiếu. Không tự chuyển sang phương án tính phí.
+11. Nếu cần chuyển file thủ công, chỉ đề xuất một lần đường chuyển ngắn nhất; không yêu cầu người dùng tải lên lại file đã có sẵn.
+12. Không tuyên bố đã tạo/tích hợp ảnh nếu chưa có 50 file thực tế, manifest và kết quả validator.
 
-**Mẫu prompt nền ngắn để tái sử dụng:**
+**Bảng biến ngắn dùng cho prompt:** 10 pack ID và 5 glyph ID đã được liệt kê tại Mục 2–3. Chỉ truyền `STYLE=<pack-id>` và `GLYPH=<glyph>`; giữ cố định mọi quy chuẩn còn lại.
 
-"Tạo một icon ứng dụng TMS duy nhất mô tả [GLYPH], theo phong cách [STYLE]. Artwork cao cấp, rõ nghĩa, cân đối, căn giữa, silhouette dễ nhận diện ở 20–24 px, chi tiết tinh gọn, ánh sáng/chất liệu đúng phong cách, không chữ, không watermark, không khung, không vật thể phụ, nền trong suốt thực sự. Xuất một ảnh PNG độc lập 1024×1024 RGBA."
+**Prompt nền tối giản tái sử dụng:**
 
-Có thể bổ sung một câu mô tả riêng cho glyph/phong cách khi cần để tránh hình tượng sai; không kéo dài prompt bằng cách lặp lại quy chuẩn chung.
+`TMS app icon; glyph={GLYPH}; style={STYLE}. Premium, instantly recognizable at 20–24px, centered balanced composition, clean silhouette, style-specific material/lighting, no text/watermark/frame/extra objects, genuinely transparent background. Return ONE independent 1024x1024 RGBA PNG.`
+
+**Nguyên tắc hạn mức:** ưu tiên một lần tạo đạt chuẩn cho mỗi glyph; không có cam kết rằng ChatGPT hỗ trợ batch 5 ảnh độc lập hoặc rằng hạn mức miễn phí đủ cho 50 ảnh. Kiểm tra khả năng thực tế trước khi chọn batch; tuyệt đối không tiêu lượt vào thử nghiệm không cần thiết.
 
 ## 6. Những cách làm bị cấm
 

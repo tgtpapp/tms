@@ -58,7 +58,7 @@ const NAV_GROUPS: { label: string; items: { key: Tab; label: string; hint: strin
   },
 ];
 
-const SCREEN: Record<Tab, ComponentType<{ onNavigate?: (tab: Tab) => void }>> = {
+const SCREEN: Record<Tab, ComponentType<{ onNavigate?: (tab: Tab) => void; canManage?: boolean }>> = {
   overview: SuperAdminOverview,
   tenants: SuperAdminTenants,
   infrastructure: SuperAdminInfrastructure,
@@ -96,7 +96,7 @@ export function SuperAdminControlCenter() {
 
   const allowedGroups = useMemo(() => NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => item.ownerOnly ? owner : !!item.permission && permissions.includes(item.permission)),
+    items: group.items.filter((item) => item.ownerOnly ? owner : !!item.permission && (permissions.includes(item.permission) || (item.permission.endsWith('.view') && permissions.includes(item.permission.replace('.view', '.manage')))),
   })).filter((group) => group.items.length > 0), [owner, permissions]);
   const allowedItems = allowedGroups.flatMap((group) => group.items);
   const active = allowedItems.find((item) => item.key === tab) ?? allowedItems[0] ?? null;
@@ -232,7 +232,7 @@ export function SuperAdminControlCenter() {
           <div className="sa-content super-admin-content">
             {accessLoading ? <p className="muted">Đang tải quyền truy cập…</p>
               : accessError ? <p role="alert" className="error-text">{accessError}</p>
-              : Screen ? <Screen onNavigate={(next) => setTab(next)} /> : <section className="card"><h2>Chưa được cấp quyền phân hệ</h2><p>Liên hệ Chủ đầu tư để được cấp quyền phù hợp. Tài khoản phụ không thể tự nâng quyền.</p></section>}
+              : Screen ? <Screen onNavigate={(next) => setTab(next)} canManage={owner || permissions.includes('SA11.manage')} /> : <section className="card"><h2>Chưa được cấp quyền phân hệ</h2><p>Liên hệ Chủ đầu tư để được cấp quyền phù hợp. Tài khoản phụ không thể tự nâng quyền.</p></section>}
           </div>
           <footer className="sa-main-footer">
             <span>TMS AI · Hệ sinh thái điều hành bằng trí tuệ nhân tạo</span>

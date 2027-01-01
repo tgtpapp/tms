@@ -2406,13 +2406,13 @@ html[data-ui='premium'][data-experience='premium'] .ux-page .actions > .btn {
    ===================================================================== */
 @media (min-width: 900px) {
   /* (Nền sidebar theo Chế độ hiển thị + Mẫu giao diện — xem mục 25; không hardcode navy ở đây.) */
-  /* Mục menu: hàng phẳng, bo 8px, không viền */
+  /* Mục menu: hàng phẳng, bo 11px (đồng bộ token Premium ở styles.css), không viền */
   html[data-ui='premium'][data-experience='premium'] .side-link {
     gap: 12px;
     min-height: 42px;
     padding: 0 12px;
     margin: 1px 0;
-    border-radius: 8px;
+    border-radius: 11px;
     background: none;
     color: #cbd5e1;
     font-size: .875rem;
@@ -2808,6 +2808,19 @@ html[data-ui='premium'][data-experience='premium'] .side-link:hover .tms-menu-ic
   transform: translateY(-1px) scale(1.06);
 }
 html[data-ui='premium'][data-experience='premium'] .side-link.on .tms-menu-icon { color: #fff; }
+/* Premium sáng: hàng đang mở nền tint rất nhạt theo --primary (mục 25) nên icon trắng
+   sẽ chìm; giữ màu nhận diện theo --ic của mục như các mục chưa mở. Rule cũ ở mục 2 đặt
+   icon đang mở theo --primary !important nên tại đây cần !important + độ đặc hiệu cao hơn
+   để thắng nó — chỉ trong Premium sáng, không đụng Classic (nền đặc --primary, icon trắng).
+   Premium tối / mẫu Nhân Sự Pro: nền tối nên icon đang mở giữ màu trắng như mục 25 đã định,
+   cũng thắng rule --primary !important ở mục 2. Bộ icon AI (ai-*) giữ nguyên màu riêng của bộ. */
+html[data-ui='premium'][data-experience='premium']:not([data-mode='dark']):not([data-preset='nhansu']):not([data-icon-pack^='ai-']) .side-link.on .tms-menu-icon {
+  color: var(--ic, var(--primary)) !important;
+}
+html[data-ui='premium'][data-experience='premium'][data-mode='dark']:not([data-icon-pack^='ai-']) .side-link.on .tms-menu-icon,
+html[data-ui='premium'][data-experience='premium'][data-preset='nhansu']:not([data-icon-pack^='ai-']) .side-link.on .tms-menu-icon {
+  color: #fff !important;
+}
 @media (prefers-reduced-motion: reduce) {
   .side-link .tms-menu-icon { transition: none !important; }
   .side-link:hover .tms-menu-icon { transform: none !important; filter: none !important; }

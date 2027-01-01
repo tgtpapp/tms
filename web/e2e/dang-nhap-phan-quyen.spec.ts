@@ -2903,9 +2903,12 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
       })(),
     };
   });
-  // Classic phải quay lại đúng hình thức cũ: icon có ô nền, bo góc; không còn dấu hiệu Premium.
-  expect(classic.iconBg, 'Classic bị ảnh hưởng: icon mất ô nền').not.toMatch(/rgba\(0, 0, 0, 0\)/);
-  expect(classic.iconRadius, 'Classic bị ảnh hưởng: icon mất bo góc').not.toBe('0px');
+  // Classic dùng icon phẳng trong suốt màu theo --ic như thiết kế hiện hành (styles.css:
+  // icon điều hướng không còn ô nền ở cả hai giao diện); điểm khác Premium là bo góc icon
+  // 10px thay vì 0px. Các dấu Premium còn lại (gap lưới theme, viền thẻ, token --ux-accent)
+  // ở dưới phải biến mất khi về Classic.
+  expect(classic.iconBg, 'Classic icon phải phẳng trong suốt theo màu --ic').toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  expect(classic.iconRadius, 'Classic bị ảnh hưởng: icon phải bo 10px (Premium là 0px)').toBe('10px');
   expect(classic.presGap, `Classic bị ảnh hưởng: gap lưới theme = ${classic.presGap} (Classic là 10px)`).toBe('10px');
   expect(classic.preBorderW, 'Classic bị ảnh hưởng: theme card bị đổi viền').toBe('1px');
   expect(classic.accentToken, 'Classic bị ảnh hưởng: còn token --ux-accent của Premium').toBe('');

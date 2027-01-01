@@ -35,7 +35,7 @@ jobs:
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" | jq 'add' > "$RUNNER_TEMP/open-prs.json"
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" |
             jq '[.[] | .workflow_runs[]?]' > "$RUNNER_TEMP/workflow-runs.json"
-          python3 -m unittest .github.tests.test_tms_pr_backlog_audit -v
+          python3 -m unittest discover -s .github/tests -p 'test_tms_pr_backlog_audit.py' -v
           python3 .github/scripts/tms_pr_backlog_audit.py \
             --prs "$RUNNER_TEMP/open-prs.json" \
             --runs "$RUNNER_TEMP/workflow-runs.json" \
@@ -56,7 +56,7 @@ jobs:
             index=$((index + 1))
             branch="$(jq -r '.branch' <<< "$item")"
             expected_sha="$(jq -r '.sha' <<< "$item")"
-            encoded="$(python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))' BRANCH="$branch")"
+            encoded="$(BRANCH="$branch" python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))')"
             actual_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/$encoded" --jq '.commit.sha')"
             if [[ "$actual_sha" != "$expected_sha" ]]; then
               echo "::notice::PR branch $branch moved since inventory; skip stale dispatch."

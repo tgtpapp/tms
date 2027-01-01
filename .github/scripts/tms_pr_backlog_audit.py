@@ -17,10 +17,13 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
     for pr in sorted(prs, key=lambda x: int(x.get("number", 0))):
         head, base = pr.get("head") or {}, pr.get("base") or {}
         branch, sha = head.get("ref") or "", head.get("sha") or ""
-        if pr.get("state") != "open" or base.get("ref") != "main":
+        if pr.get("state") != "open":
             continue
         if (head.get("repo") or {}).get("full_name") != repository or (base.get("repo") or {}).get("full_name") != repository:
-            rows.append({"number": pr.get("number"), "title": pr.get("title"), "status": "BLOCKED_FORK_OR_EXTERNAL", "detail": "Không tự sửa PR từ repository khác."})
+            rows.append({"number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"), "status": "BLOCKED_FORK_OR_EXTERNAL", "detail": "Không tự sửa PR từ repository khác."})
+            continue
+        if base.get("ref") != "main":
+            rows.append({"number": pr.get("number"), "title": pr.get("title"), "url": pr.get("html_url"), "branch": branch, "sha": sha, "draft": bool(pr.get("draft")), "status": "STACKED_BASE", "detail": f"PR đang target nhánh {base.get('ref')}; phải xử lý PR cha trước khi đủ điều kiện vào main."})
             continue
         if not branch or branch == "main" or len(sha) != 40:
             rows.append({"number": pr.get("number"), "title": pr.get("title"), "status": "BLOCKED_INVALID_HEAD", "detail": "Thiếu branch/SHA hợp lệ."})
@@ -78,7 +81,7 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
     counts: dict[str, int] = {}
     for row in rows:
         counts[row["status"]] = counts.get(row["status"], 0) + 1
-    return {"repository": repository, "open_main_pr_count": len(rows), "counts": counts, "prs": rows, "dispatch": dispatch}
+    return {"repository": repository, "open_pr_count": len(rows), "open_main_pr_count": sum(1 for row in rows if row.get("status") != "STACKED_BASE"), "counts": counts, "prs": rows, "dispatch": dispatch}
 
 def main() -> None:
     p = argparse.ArgumentParser()
@@ -89,14 +92,15 @@ def main() -> None:
     result = audit(json.loads(Path(a.prs).read_text()), json.loads(Path(a.runs).read_text()), a.repository)
     Path(a.output).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     Path(a.dispatch_output).write_text(json.dumps(result["dispatch"], ensure_ascii=False, indent=2) + "\n")
-    lines = ["## TMS — PR backlog audit", "", f"- PR mở target `main`: **{result['open_main_pr_count']}**",
+    lines = ["## TMS — PR backlog audit", "", f"- Tổng PR đang mở được quét: **{result['open_pr_count']}**",
+             f"- PR target trực tiếp `main`: **{result['open_main_pr_count']}**",
              f"- PR cần chạy/kiểm tra lại CI: **{len(result['dispatch'])}**", "", "| PR | Trạng thái | Draft | CI | Ghi chú |", "|---:|---|:---:|---|---|"]
     for row in result["prs"]:
         ci = row.get("ci_conclusion") or "chưa có"
         lines.append(f"| [#{row['number']}]({row.get('url') or ''}) | {row['status']} | {'Có' if row.get('draft') else 'Không'} | {ci} | {row['detail'].replace('|', '/')} |")
     lines += ["", "### Quy tắc", "- Chỉ kiểm tra PR cùng repository, target `main`; không sửa PR từ fork.", "- CI lỗi được chuyển cho luồng `TMS AI Auto Repair CI` hiện có; audit không tạo agent sửa lỗi thứ hai.", "- Không tự merge, không deploy Production; CI PASS không tự động đồng nghĩa đủ mọi điều kiện merge."]
     Path(a.summary).write_text("\n".join(lines) + "\n")
-    print(json.dumps({"open_main_pr_count": result["open_main_pr_count"], "dispatch_count": len(result["dispatch"]), "counts": result["counts"]}, ensure_ascii=False))
+    print(json.dumps({"open_pr_count": result["open_pr_count"], "open_main_pr_count": result["open_main_pr_count"], "dispatch_count": len(result["dispatch"]), "counts": result["counts"]}, ensure_ascii=False))
 
 if __name__ == "__main__":
     main()

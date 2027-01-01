@@ -237,3 +237,41 @@ test('M03 auto-apply refuses invalid dates and never crosses the New Year bounda
   assert.equal(isSafeAutoApplyDate('2027-01-01', '2026-12-31'), false);
   assert.equal(isSafeAutoApplyDate('2027-02-30', '2027-02-30'), false);
 });
+
+
+test('PR748 regression: exact Vexere clipboard layout for 4 routes, 36 trips and 2 cancellations on 02/01/2027', () => {
+  const lines = [
+    'Đặt vé', 'Vé online', 'QL XB', 'QL Bán vé', 'Báo cáo', 'Kh.Hàng', 'Nhân sự', 'QL Xe',
+    'Công nợ', 'Cài đặtMới', 'vexere-campVexere', 'Camp', 'Thúc đẩy vé bán',
+    'Thịnh Phát Limo', 'Trương Văn Hùng', 'ĐHX', 'ĐHX MỚI', 'ĐHX TRUNG CHUYỂN',
+    'Tuyến đường Nhóm tuyến đường', '02/01/2027',
+  ];
+  const addRoute = (name: string, count: number, cancelled: number, start: number, plate: string, driver: string) => {
+    lines.push(name, 'Chọn loại xe', 'Chọn loại chuyến', 'Ẩn các chuyến đã hủy', 'Ẩn các chuyến trước',
+      `${count} Chuyến (0 X.Bến, ${cancelled} Hủy, 0 T.Cường)`,
+      `${count * 2} Vé (4 Đ/c, 0 T.toán), 52 Trống`,
+      'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú');
+    for (let i = 0; i < count; i++) {
+      lines.push(i === 0 && cancelled ? '05:00' : `Đổi giờ${String(start + i).padStart(2, '0')}:00`);
+      if (i === 0 && cancelled) {
+        lines.push('Chuyến bán vé', 'Chuyến chở hàng', 'Ghế ngồi 14 chỗ',
+          '0% (0 vé: 0 ĐC, 0 T.t, 0 T)', 'Hủy', 'hung.thinhphatlimo', '-');
+      } else {
+        lines.push('Chuyến bán vé', 'Chuyến chở hàng', 'Vị trí xe', plate, 'Ghế ngồi 14 chỗ',
+          driver, '7% (1 vé: 1 ĐC, 0 T.t, 13 T)', 'Chưa XB', '-');
+      }
+    }
+  };
+  addRoute('Vũng Tàu - Hố Nai', 4, 0, 6, '60F-004.58', 'Triệu Việt Hải');
+  addRoute('Hố Nai - Vũng Tàu', 4, 0, 6, '60H-126.63', 'Phạm Mạnh Hùng');
+  addRoute('Vũng Tàu - Biên Hòa', 14, 1, 6, '60F-008.56', 'Khổng Minh Ninh');
+  addRoute('Biên Hòa - Vũng Tàu', 14, 1, 6, '60B-056.83', 'NGUYỄN QUANG DUY');
+  const parsed = parseVexere(lines.join('\\n'));
+  assert.equal(parsed.kind, 'vexere');
+  assert.equal(parsed.ngay, '2027-01-02');
+  assert.equal(parsed.routes, 4);
+  assert.equal(parsed.items.length, 34);
+  assert.equal(parsed.nHuy, 2);
+  assert.deepEqual(parsed.routeNames, ['Vũng Tàu - Hố Nai', 'Hố Nai - Vũng Tàu', 'Vũng Tàu - Biên Hòa', 'Biên Hòa - Vũng Tàu']);
+  assert.deepEqual(parsed.warn, []);
+});

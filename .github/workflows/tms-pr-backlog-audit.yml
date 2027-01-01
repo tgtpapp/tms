@@ -79,7 +79,7 @@ jobs:
               echo "::notice::PR branch $branch moved since inventory; skip stale dispatch."
               continue
             fi
-            git fetch --no-tags origin main "refs/heads/$branch:refs/remotes/origin/pr-audit-$index"
+            git fetch --no-tags origin main:refs/remotes/origin/main "refs/heads/$branch:refs/remotes/origin/pr-audit-$index"
             base_sha="$(git merge-base origin/main "refs/remotes/origin/pr-audit-$index")"
             [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
             gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch" -f base_sha="$base_sha"

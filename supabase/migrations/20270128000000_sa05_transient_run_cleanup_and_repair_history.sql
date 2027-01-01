@@ -202,5 +202,12 @@ begin
 end;
 $$;
 
+-- Existing terminal rows predate completed_at; mark them terminal now so this
+-- migration's initial cleanup compacts verified repairs and removes transient logs.
+update public.platform_self_heal_runs
+set completed_at = now()
+where status in ('success','failure','cancelled')
+  and completed_at is null;
+
 -- Compact already-finished rows on migration so legacy run logs do not keep accumulating.
 select public.platform_self_heal_runs_cleanup_terminal(1000);

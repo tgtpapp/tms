@@ -113,8 +113,11 @@ select lives_ok($$ select public.platform_ai_model_registry_upsert('gemini', 'ge
   true, true, 20, 'https://ai.google.dev/gemini-api/docs/pricing', null, 'Model dự phòng thứ hai') $$, 'Thêm model dự phòng thứ hai');
 select lives_ok($$ select public.platform_ai_model_registry_upsert('gemini', 'gemini-2.5-flash-image', 'image',
   false, true, 100, null, null, 'Chưa xác minh giá, cần duyệt tường minh') $$, 'Thêm model ảnh chưa xác minh giá');
-select lives_ok($$ select public.platform_ai_model_registry_upsert('gemini', 'gemini-3.8-flash', 'text',
-  true, true, 15, 'https://ai.google.dev/gemini-api/docs/pricing', null, 'Đổi thứ tự ưu tiên') $$, 'Sửa model (đổi thứ tự ưu tiên)');
+select lives_ok($ select public.platform_ai_model_registry_upsert('gemini', 'gemini-3.8-flash', 'text',
+  true, true, 15, 'https://ai.google.dev/gemini-api/docs/pricing', null, 'Đổi thứ tự ưu tiên') $, 'Sửa model (đổi thứ tự ưu tiên)');
+select lives_ok($ select public.platform_ai_model_registry_upsert('gemini', 'gemini-paid-text-test', 'text',
+  false, true, 30, 'https://ai.google.dev/gemini-api/docs/pricing', null, 'Model trả phí dùng để kiểm tra chặn quota') $,
+  'Đăng ký model trả phí để kiểm tra policy quota');
 reset role;
 select is((select pricing_class from public.platform_ai_models
             where provider = 'gemini' and model_id = 'gemini-3.5-flash-lite' and capability = 'text'),

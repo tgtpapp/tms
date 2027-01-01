@@ -82,8 +82,12 @@ def main() -> None:
 
     payload = json.loads(Path(args.jobs).read_text(encoding="utf-8"))
     log_text = Path(args.log).read_text(encoding="utf-8", errors="replace")
+    log_error = (
+        Path(args.log_error).read_text(encoding="utf-8", errors="replace")
+        if args.log_error else ""
+    )
     evidence, mode = build_evidence(
-        payload, log_text, args.run_id, args.repository, args.log_error
+        payload, log_text, args.run_id, args.repository, log_error
     )
     Path(args.output).write_text(evidence, encoding="utf-8")
     Path(args.mode_file).write_text(mode, encoding="utf-8")

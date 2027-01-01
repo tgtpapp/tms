@@ -62,7 +62,9 @@ test('worker không tự merge, không deploy Production, không nới lỏng ki
 test('coordinator chốt cap toàn cục cho worker nhánh và fail-closed khi không đọc được trạng thái', () => {
   assert.match(edge, /readActiveWorkflowRuns\(WORKFLOW\)/, 'must read active branch worker runs');
   assert.match(edge, /readActiveWorkflowRuns\("tms-ai-auto-repair\.yml"\)/, 'must read active PR repair runs before branch dispatch');
-  assert.match(edge, /activeWorkerRuns\.length > 0 \|\| activePrRepairRuns\.length > 0/, 'branch worker must respect the repository-wide repair lock');
+  assert.match(edge, /readActivePrQueueLocks\(\)/, 'branch dispatch must read durable active PR queue labels');
+  assert.match(edge, /issues\?state=open&labels=self-healing-active/, 'branch dispatch must honor PR locks after PR workers finish');
+  assert.match(edge, /activeWorkerRuns\.length > 0 \|\| activePrRepairRuns\.length > 0 \|\| activePrQueueLocks\.length > 0/, 'branch worker must respect both active workers and the durable PR queue lock');
   assert.match(edge, /branch_worker_concurrency_cap/, 'cap-hit result marker missing');
   assert.match(edge, /Không đọc được trạng thái đầy đủ của worker nhánh\/PR; từ chối dispatch \(fail-closed\)/, 'fail-closed message missing');
   assert.match(edge, /branches_already_being_repaired/, 'per-branch dedupe result marker missing');

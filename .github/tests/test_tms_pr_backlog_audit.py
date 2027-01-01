@@ -24,19 +24,25 @@ class AuditTests(unittest.TestCase):
         self.assertIn('base=main', workflow)
         self.assertIn('push origin "HEAD:refs/heads/$HEAD_BRANCH"', workflow)
 
-    def test_pr_worker_revokes_credentials_before_running_pr_scripts(self):
+    def test_pr_worker_scopes_opencode_token_to_single_step(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()
-        revoke = workflow.index("Revoke OpenCode credential before executing PR-controlled checks")
+        exchange = workflow.index("Exchange GitHub OIDC token with OpenCode")
+        token_file = workflow.index('printf \'%s\' "$token" > "$RUNNER_TEMP/opencode-token"', exchange)
+        install = workflow.index("Install OpenCode free CLI")
+        model = workflow.index("Ask OpenCode to repair from actual CI evidence")
+        scoped_use = workflow.index('TMS_OPENCODE_TOKEN="$(cat "$token_file")" python', model)
+        cleanup = workflow.index("trap 'rm -f \"$token_file\"' EXIT", model)
         validate = workflow.index("Validate patch and run focused checks without GitHub write credentials")
-        unset = workflow.index("unset TMS_OPENCODE_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL GH_TOKEN")
         npm = workflow.index("npm ci --no-audit --no-fund", validate)
-        self.assertLess(revoke, validate)
-        self.assertLess(unset, npm)
-        opencode = workflow.index("Ask OpenCode to repair from actual CI evidence")
-        oidc_unset = workflow.index("unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL", opencode)
-        model_call = workflow.index("opencode_free_model_rotation.py --task-file", opencode)
-        self.assertLess(oidc_unset, model_call)
+        self.assertLess(exchange, token_file)
+        self.assertLess(token_file, install)
+        self.assertLess(install, model)
+        self.assertLess(model, scoped_use)
+        self.assertLess(scoped_use, cleanup)
+        self.assertLess(cleanup, validate)
+        self.assertLess(validate, npm)
+        self.assertNotIn('TMS_OPENCODE_TOKEN=$token" >> "$GITHUB_ENV"', workflow)
 
     def test_repair_worker_revalidates_full_pr_diff_and_security_baseline(self):
         root = Path(__file__).resolve().parents[2]

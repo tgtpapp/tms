@@ -2,6 +2,7 @@
 // Chạy: node --experimental-default-type=module test/reader.test.mjs
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createContext, runInContext } from 'node:vm';
 const { readTab, candidateTabs } = await import(new URL('../reader.js', import.meta.url));
 
 let reloads = 0;
@@ -103,4 +104,42 @@ assert.ok(chipPatternLiteral, 'ALL_CHIP matcher must remain explicit and testabl
 const chipPatternEnd = chipPatternLiteral.lastIndexOf('/');
 const chipPattern = new RegExp(chipPatternLiteral.slice(1, chipPatternEnd), chipPatternLiteral.slice(chipPatternEnd + 1));
 assert.equal(chipPattern.test(normalizeRouteLabel('Tất cả các tuyến đường')), true);
-console.log('Đạt 8/8 nhóm kiểm thử (đọc tab + deadline phân trang + nhãn tất cả tuyến)');
+
+const chipPatternLiteral = readerSource.match(/const ALL_CHIP = (\\/.*?\\/);/)?.[1];
+assert.ok(chipPatternLiteral, 'ALL_CHIP matcher must remain explicit and testable');
+const chipPatternEnd = chipPatternLiteral.lastIndexOf('/');
+const chipPattern = new RegExp(chipPatternLiteral.slice(1, chipPatternEnd), chipPatternLiteral.slice(chipPatternEnd + 1));
+for (const label of ['Tất cả', 'Tất cả tuyến', 'Tất cả các tuyến', 'Tất cả tuyến đường', 'Tất cả các tuyến đường', 'Tất cả các tuyến (12) ×']) {
+  assert.equal(chipPattern.test(normalizeRouteLabel(label)), true, `must recognize selected all-routes chip: ${label}`);
+}
+const isAllLabelSource = readerSource.match(/const isAllLabel = \\(value\\) => \\{([\\s\\S]*?)\\n  \\};/)?.[1];
+assert.ok(isAllLabelSource, 'dropdown all-route matcher must remain explicit');
+const allMatcher = new Function('norm', 'ALL', 'value', `const isAllLabel = (value) => {${isAllLabelSource}\\n}; return isAllLabel(value);`);
+const normLabel = (s) => normalizeRouteLabel(s).replace(/\\s*\\(\\d+\\)\\s*$/, '').replace(/\\s*[×x]\\s*$/, '').trim();
+const allRegex = new RegExp(allPatternLiteral.slice(1, allPatternEnd), allPatternLiteral.slice(allPatternEnd + 1));
+for (const label of ['Tất cả', 'Tất cả tuyến', 'Tất cả các tuyến', 'Tất cả các tuyến đường', 'Tất cả các tuyến (12) ×']) {
+  assert.equal(allMatcher(normLabel, allRegex, label), true, `must recognize dropdown all-routes option: ${label}`);
+}
+for (const label of ['Biên Hòa - Vũng Tàu', 'Hố Nai - Vũng Tàu']) {
+  assert.equal(allMatcher(normLabel, allRegex, label), false, `must not treat a named route as all routes: ${label}`);
+}
+
+// Execute the reader twice in the same page world: an extension update must replace stale code.
+assert.doesNotMatch(readerSource, /if\\s*\\(window\\.__tmsTabRead\\)\\s*return\\s*;/,
+  're-injection must replace an existing reader');
+const reinjectionWindow = {
+  __tmsDateUtils: {
+    toIso: () => null, fmtLike: (_value, iso) => iso, hasDateShape: () => false,
+    resolveDateCandidates: () => null, fromSplitParts: () => null,
+  },
+};
+const context = createContext({ window: reinjectionWindow });
+runInContext(readerSource, context);
+const firstReader = reinjectionWindow.__tmsTabRead;
+assert.equal(typeof firstReader, 'function');
+runInContext(readerSource, context);
+assert.equal(typeof reinjectionWindow.__tmsTabRead, 'function');
+assert.notStrictEqual(reinjectionWindow.__tmsTabRead, firstReader,
+  'second injection must replace the stale reader');
+
+console.log('Đạt kiểm thử reader, route labels, selected date, pagination và reinjection');

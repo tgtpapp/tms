@@ -6,8 +6,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import tms_pr_backlog_audit as audit
 
 REPO = "tgtpapp/tms"
-def pr(number=1, branch="feature/a", sha="a"*40, draft=False, base="main", head_repo=REPO):
-    return {"number":number,"title":"PR","state":"open","draft":draft,"base":{"ref":base,"repo":{"full_name":REPO}},"head":{"ref":branch,"sha":sha,"repo":{"full_name":head_repo}}}
+def pr(number=1, branch="feature/a", sha="a"*40, draft=False, base="main", head_repo=REPO, mergeable=None, mergeable_state="unknown"):
+    return {"number":number,"title":"PR","state":"open","draft":draft,"mergeable":mergeable,"mergeable_state":mergeable_state,"base":{"ref":base,"repo":{"full_name":REPO}},"head":{"ref":branch,"sha":sha,"repo":{"full_name":head_repo}}}
 def ci(branch="feature/a", sha="a"*40, conclusion="success", status="completed", created="2027-01-01T00:00:00Z"):
     return {"path":".github/workflows/ci.yml","head_branch":branch,"head_sha":sha,"event":"pull_request","conclusion":conclusion,"status":status,"created_at":created}
 def worker(branch="feature/a", conclusion="failure", status="completed", created="2027-01-01T00:01:00Z"):
@@ -16,8 +16,14 @@ def worker(branch="feature/a", conclusion="failure", status="completed", created
 class AuditTests(unittest.TestCase):
     def test_green_exact_sha_is_not_dispatched(self):
         r=audit.audit([pr()], [ci()], REPO)
-        self.assertEqual(r["prs"][0]["status"], "CI_PASS_REVIEW_MERGE")
+        self.assertEqual(r["prs"][0]["status"], "CI_PASS_MERGEABILITY_PENDING")
         self.assertEqual(r["dispatch"], [])
+    def test_clean_github_mergeability_is_ready(self):
+        r=audit.audit([pr(mergeable=True, mergeable_state="clean")], [ci()], REPO)
+        self.assertEqual(r["prs"][0]["status"], "READY_TO_MERGE")
+    def test_branch_protection_block_is_not_called_ready(self):
+        r=audit.audit([pr(mergeable=False, mergeable_state="blocked")], [ci()], REPO)
+        self.assertEqual(r["prs"][0]["status"], "BLOCKED_REQUIRED_CHECKS_OR_REVIEW")
     def test_missing_ci_is_dispatched(self):
         r=audit.audit([pr()], [], REPO)
         self.assertEqual(r["prs"][0]["status"], "CI_MISSING")

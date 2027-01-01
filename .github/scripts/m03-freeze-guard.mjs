@@ -13,7 +13,7 @@ if (baseFreeze.status !== 0) {
   process.exit(0);
 }
 
-const changed = execFileSync('git', ['diff', '--name-only', `origin/${base}...HEAD'], { encoding: 'utf8' })
+const changed = execFileSync('git', ['diff', '--name-only', `origin/${base}...HEAD`], { encoding: 'utf8' })
   .split(/\r?\n/)
   .map((path) => path.trim())
   .filter(Boolean);

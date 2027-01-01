@@ -9,7 +9,7 @@ import { buildModuleTaskIssue, decideModuleTaskDedup, findOpenDraftModuleTaskPul
 import { dispatchOpenCodeTaskCore, type OpenCodeDeps } from "./dispatch-core.ts";
 import { decideSlotReleases, normalizeOpenCodeTaskScope, SA05_WORKFLOW_FILES, SLOT_TTL_MINUTES, summarizeStopEvidence, type SlotClaimOutcome, type WorkflowActiveState } from "./slots.ts";
 import { isDayAllowed, isScheduleModeKnown, isWithinWindow, localScheduleParts, type ScheduleSettings } from "./schedule.ts";
-import { evaluateCronHealth, type CronHealth } from "./reconcile.ts";
+import { evaluateCronHealth, evaluateCronHealthRead, type CronHealth } from "./reconcile.ts";
 import { classifyRuntimeHttpStatus, evaluateRuntimeCoverage, type RuntimeEvidence } from "./runtime-health.ts";
 import { canAdoptCheckpoint, collectIncompleteReasons, decideScanContinuation, finalizeScanOutcome, filterRemainingFiles, hasPermanentCoverageBlocker, mergeCheckpointProgress, shouldPersistProgress, MAX_CONSECUTIVE_SCAN_ERRORS, MAX_SCAN_INVOCATIONS, SCAN_DEADLINE_MS, SCAN_HISTORY_LIMIT, SCAN_LEASE_MS, type ScanCheckpointRow, type ScanCheckpointStatus } from "./scan-checkpoint.ts";
 
@@ -1930,8 +1930,9 @@ async function handleRequest(req: Request) {
     const { data: heartbeat, error: heartbeatError } = await service.rpc("platform_self_heal_cron_heartbeat_get");
     // A failed read is not evidence of an empty/healthy heartbeat. Force the
     // evaluator onto its fail-closed "no heartbeat" path and expose the read error.
-    const cronHealth: CronHealth = evaluateCronHealth(
-      (!heartbeatError && heartbeat ? heartbeat : { last_tick_at: null, last_result: null, last_error: null }) as { last_tick_at: string | null; last_result: string | null; last_error: string | null },
+    const cronHealth: CronHealth = evaluateCronHealthRead(
+      heartbeat as { last_tick_at: string | null; last_result: string | null; last_error: string | null } | null,
+      heartbeatError,
       Date.now(),
     );
     return json(200, {
@@ -1945,8 +1946,9 @@ async function handleRequest(req: Request) {
   if (action === "runtime_health") {
     // Runtime telemetry is an independent read-only request; it must never delay Emergency Stop verification.
     const { data: heartbeat, error: heartbeatError } = await service.rpc("platform_self_heal_cron_heartbeat_get");
-    const cronHealth: CronHealth = evaluateCronHealth(
-      (!heartbeatError && heartbeat ? heartbeat : { last_tick_at: null, last_result: null, last_error: null }) as { last_tick_at: string | null; last_result: string | null; last_error: string | null },
+    const cronHealth: CronHealth = evaluateCronHealthRead(
+      heartbeat as { last_tick_at: string | null; last_result: string | null; last_error: string | null } | null,
+      heartbeatError,
       Date.now(),
     );
     const collectedAt = new Date().toISOString();

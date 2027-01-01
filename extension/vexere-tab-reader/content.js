@@ -535,6 +535,7 @@
       return null;
     }
     if (pageDate() !== dich) {
+      if (hasActiveTextSelection()) return problem('manual_selection', 'Tạm dừng trước khi đổi ngày vì người dùng đang chọn văn bản.');
       if (!(await setToday(dich))) {
         // Không bấm được ô ngày: nhờ tiện ích mở lại trang với địa chỉ có ngày đích rồi đọc lại
         const urlMoi = urlVoiNgay(dich);
@@ -553,6 +554,7 @@
     if (allRoutesShown()) return null;   // đã là "Tất cả tuyến đường": không cần đổi bộ lọc
     const ctrl = routeControl();
     if (ctrl && !isAll(ctrl)) {
+      if (hasActiveTextSelection()) return problem('manual_selection', 'Tạm dừng trước khi đổi bộ lọc vì người dùng đang chọn văn bản.');
       const kq = await setAllRoutes(ctrl);
       if (kq === 'khong_co') {
         return problem('route_failed', 'Không tìm thấy mục "Tất cả tuyến" trong bộ lọc tuyến của Vexere. Chọn "Tất cả" rồi thử lại.');

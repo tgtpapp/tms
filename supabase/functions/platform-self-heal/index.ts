@@ -1068,6 +1068,14 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     dispatched.push({ branch: candidate.name, ci_run_id: candidate.ciRunId });
     claimedBranches.splice(claimedBranches.indexOf(candidate.name), 1);
   }
+  const finalStopReason = await stopReason(service, runId);
+  if (finalStopReason) {
+    await service.from("platform_self_heal_runs").update({
+      status: "cancelled",
+      details: { ...((run.details ?? {}) as Record<string, unknown>), cancel_reason: "emergency_stop", cancel_message: finalStopReason, branches: dispatched },
+    }).eq("id", runId).in("status", ["queued", "dispatching"]);
+    return json(409, { error: finalStopReason, dispatched });
+  }
   // A duplicate slot claim can skip every candidate after the run has entered
   // dispatching. Never mark such a run "running": no worker was accepted by GitHub.
   if (dispatched.length === 0) {
@@ -1086,14 +1094,6 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     return json(200, { accepted: false, dispatched: 0, message: "Không dispatch worker mới; các slot nhánh đã được giữ bởi worker khác." });
   }
 
-  const finalStopReason = await stopReason(service, runId);
-  if (finalStopReason) {
-    await service.from("platform_self_heal_runs").update({
-      status: "cancelled",
-      details: { ...((run.details ?? {}) as Record<string, unknown>), cancel_reason: "emergency_stop", cancel_message: finalStopReason, branches: dispatched },
-    }).eq("id", runId).in("status", ["queued", "dispatching"]);
-    return json(409, { error: finalStopReason, dispatched });
-  }
   const { error: finalDispatchWriteError } = await service.from("platform_self_heal_runs").update({
     status: "running",
     details: { ...((run.details ?? {}) as Record<string, unknown>), branches: dispatched, dispatched_at: new Date().toISOString(), note: "Worker tạo Draft PR; không tự merge." },

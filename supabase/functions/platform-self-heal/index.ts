@@ -926,13 +926,16 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   // - branches already owned by an active worker are skipped so a double dispatch does
   //   not queue duplicate repair workers (and duplicate Draft PRs) for the same branch;
   // - fail closed when worker state cannot be read.
-  const activeWorkerRuns = await readActiveWorkflowRuns(WORKFLOW);
-  if (activeWorkerRuns === null) {
+  const [activeWorkerRuns, activePrRepairRuns] = await Promise.all([
+    readActiveWorkflowRuns(WORKFLOW),
+    readActiveWorkflowRuns("tms-ai-auto-repair.yml"),
+  ]);
+  if (activeWorkerRuns === null || activePrRepairRuns === null) {
     await service.from("platform_self_heal_runs").update({
       status: "failure",
-      details: { ...((run.details ?? {}) as Record<string, unknown>), error: "Không đọc được trạng thái worker tự sửa; từ chối dispatch (fail-closed)." },
+      details: { ...((run.details ?? {}) as Record<string, unknown>), error: "Không đọc được trạng thái đầy đủ của worker nhánh/PR; từ chối dispatch (fail-closed)." },
     }).eq("id", runId).eq("status", "dispatching");
-    return json(502, { error: "Không đọc được trạng thái worker tự sửa; từ chối dispatch (fail-closed)." });
+    return json(502, { error: "Không đọc được trạng thái đầy đủ của worker nhánh/PR; từ chối dispatch (fail-closed)." });
   }
   const activeBranches = new Set(activeWorkerRuns
     .map(workerRun => /^Self-heal (.+) · \d+$/.exec(workerRun.display_title ?? "")?.[1])
@@ -940,19 +943,20 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   // Strict PR sequencing: do not start another branch worker while any branch
   // worker is queued/running. The workflow also shares the global Actions
   // concurrency group with tms-ai-auto-repair.yml.
-  if (activeWorkerRuns.length > 0) {
+  if (activeWorkerRuns.length > 0 || activePrRepairRuns.length > 0) {
     const { error: activeWorkerWriteError } = await service.from("platform_self_heal_runs").update({
       status: "success",
       details: {
         ...((run.details ?? {}) as Record<string, unknown>),
-        result: "branch_worker_already_active",
+        result: "global_repair_worker_already_active",
         active_branch_workers: activeWorkerRuns.length,
+        active_pr_repair_workers: activePrRepairRuns.length,
         max_concurrent_branches: maxConcurrentBranches,
-        note: "Đã có worker nhánh đang chờ/chạy; giữ tuần tự, không dispatch nhánh khác.",
+        note: "Đã có worker nhánh hoặc worker PR đang chờ/chạy; giữ khóa toàn cục, không dispatch worker khác.",
       },
     }).eq("id", runId).eq("status", "dispatching");
     if (activeWorkerWriteError) return json(500, { error: "Không ghi được trạng thái lượt bảo trì vào DB; hãy thử lại." });
-    return json(200, { accepted: true, dispatched: 0, message: "Đã có worker nhánh đang hoạt động; giữ tuần tự." });
+    return json(200, { accepted: true, dispatched: 0, message: "Đã có worker Self-Healing khác đang hoạt động; giữ tuần tự." });
   }
   const availableSlots = Math.max(0, maxConcurrentBranches - activeWorkerRuns.length);
   if (availableSlots === 0) {

@@ -56,6 +56,13 @@ jobs:
           [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"
+          # A manually dispatched proactive worker must obey the same global
+          # queue lock as workers started by the backlog auditor.
+          if ! gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --jq 'any(.[]; .name == "self-healing-active")' | grep -qx true; then
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::PR #$PR_NUMBER does not hold the global Self-Healing queue lock; refusing parallel repair."
+            exit 0
+          fi
           python3 - "$RUNNER_TEMP/pr.json" "$GITHUB_REPOSITORY" "$HEAD_SHA" >> "$GITHUB_OUTPUT" <<'PY'
           import json, pathlib, re, subprocess, sys
           pr=json.loads(pathlib.Path(sys.argv[1]).read_text())

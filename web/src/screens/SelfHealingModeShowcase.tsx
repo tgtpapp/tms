@@ -19,7 +19,7 @@ const styles = `
   .shm-tabs button:focus-visible{outline:2px solid var(--sh-accent);outline-offset:2px}
   .shm-stage{position:relative;min-height:220px;border:1px solid var(--line);border-radius:13px;overflow:hidden;background:linear-gradient(145deg,color-mix(in srgb,var(--sh-accent) 9%,var(--surface)),var(--surface));display:grid;place-items:center}
   .shm-stage svg{display:block;width:100%;height:100%;min-height:220px;max-height:310px}
-  .shm-status{position:absolute;left:12px;top:12px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:10px;font-weight:800;letter-spacing:.07em}
+  .shm-status{position:absolute;left:12px;top:12px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:10px;font-weight:800;letter-spacing:.07em;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .shm-idle{position:absolute;right:12px;top:12px;color:var(--muted);font-size:10px}
   .shm-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
   .shm-stat{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--surface)}
@@ -70,7 +70,7 @@ function RadarScene({ active }: { active: boolean }) {
   </svg>;
 }
 
-export function SelfHealingModeShowcase({ workers, activityLabel }: { workers: GoldMinerWorker[]; activityLabel?: string }) {
+export function SelfHealingModeShowcase({ workers, activityLabel, workerSyncError, workerFetchedAt }: { workers: GoldMinerWorker[]; activityLabel?: string; workerSyncError?: string|null; workerFetchedAt?: string|null }) {
   const [mode, setMode] = useState<Mode>('command');
   const activeWorker = workers.find(worker => worker.status === 'in_progress');
   const queuedWorkers = workers.filter(worker => worker.status === 'queued').length;
@@ -78,7 +78,7 @@ export function SelfHealingModeShowcase({ workers, activityLabel }: { workers: G
   const failed = workers.filter(worker => worker.conclusion === 'failure' || worker.conclusion === 'timed_out').length;
   const isActive = Boolean(activityLabel || activeWorker);
   const hasSession = isActive || queuedWorkers > 0;
-  const status = activityLabel ?? (activeWorker ? 'ĐANG THỰC THI WORKER' : queuedWorkers ? 'WORKER ĐANG CHỜ' : 'KHÔNG CÓ PHIÊN ĐANG CHẠY');
+  const status = activeWorker?.stage ? activeWorker.stage + (activeWorker.prNumber ? ' · PR #' + activeWorker.prNumber : '') : activityLabel ?? (activeWorker ? 'ĐANG THỰC THI WORKER' : queuedWorkers ? 'WORKER ĐANG CHỜ' : 'KHÔNG CÓ PHIÊN ĐANG CHẠY');
   const currentStage = activityLabel?.toLocaleLowerCase().includes('quét') ? 'scan' : activeWorker ? 'repair' : queuedWorkers ? 'task' : '';
   const uniqueWorkers = useMemo(() => workers.filter((worker,index,all)=>all.findIndex(other=>other.runId===worker.runId&&other.title===worker.title)===index),[workers]);
 
@@ -113,13 +113,31 @@ export function SelfHealingModeShowcase({ workers, activityLabel }: { workers: G
       <div className="shm-stat"><strong>{passed}</strong><span>Verification Gate PASS</span></div>
       <div className="shm-stat"><strong>{failed}</strong><span>Worker lỗi / timeout</span></div>
     </div>
-    {uniqueWorkers.length ? <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:8,marginTop:10}}>
-      {uniqueWorkers.map((worker,index)=><div key={worker.runId??worker.title??index} style={{border:'1px solid var(--line)',borderRadius:9,padding:10,minWidth:0}}>
-        <b style={{display:'block',fontSize:12,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{worker.title??'OpenCode Worker'}</b>
-        <span style={{display:'block',fontSize:10,color:'var(--muted)',marginTop:4}}>{worker.conclusion==='success'?'CI thành công':worker.conclusion==='failure'?'CI thất bại':worker.conclusion==='cancelled'?'Đã hủy':worker.status==='in_progress'?'Đang thực thi':worker.status==='queued'?'Đang chờ':'Chưa có kết luận'}{worker.branch?' · '+worker.branch:''}</span>
-        {worker.url?<a href={worker.url} target="_blank" rel="noreferrer" style={{fontSize:11}}>Mở GitHub Actions</a>:null}
-      </div>)}
-    </div>:null}
-    <div className="shm-note">{MODES.find(item=>item.id===mode)?.description}. {uniqueWorkers.length?'Thông tin worker lấy từ lịch sử Self-Healing hiện có.':'Chưa có dữ liệu worker; hệ thống đang chờ phiên chạy thực tế.'} Radar không đại diện cho quét Production hoặc dữ liệu tenant.</div>
+    <div className="shm-worker-feed" aria-live="polite" style={{marginTop:12,border:'1px solid var(--line)',borderRadius:11,padding:12}}>
+      <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap',alignItems:'center'}}>
+        <b style={{fontSize:13}}>Trạng thái AI Worker theo GitHub Actions</b>
+        <span style={{fontSize:10,color:'var(--muted)'}}>{workerFetchedAt ? "Đồng bộ lúc " + new Date(workerFetchedAt).toLocaleTimeString('vi-VN') : 'Chưa có lần đồng bộ thành công'}</span>
+      </div>
+      {workerSyncError?<div role="alert" style={{marginTop:8,color:'var(--sh-bad)',fontSize:12}}>Không đồng bộ được trạng thái mới: {workerSyncError}. Dữ liệu cũ (nếu có) được giữ lại và không được coi là trạng thái hiện tại.</div>:null}
+      {uniqueWorkers.length===0?<div className="shm-note">Chưa tìm thấy run của workflow AI Auto Repair trong lịch sử gần đây. Không có hoạt cảnh giả lập worker.</div>:<div style={{display:'grid',gap:8,marginTop:10}}>
+        {uniqueWorkers.map((worker,index)=>{
+          const active=worker.status==='in_progress'||worker.status==='queued';
+          const statusLabel=worker.status==='in_progress'?'ĐANG CHẠY':worker.status==='queued'?'ĐANG CHỜ':worker.conclusion==='success'?'HOÀN TẤT':worker.conclusion==='failure'?'THẤT BẠI':worker.conclusion==='startup_failure'?'KHỞI TẠO THẤT BẠI':worker.conclusion==='action_required'?'CẦN THAO TÁC':worker.conclusion==='skipped'?'BỎ QUA · KHÔNG CHẠY WORKER':worker.conclusion==='neutral'?'KẾT THÚC KHÔNG KẾT LUẬN':worker.conclusion==='cancelled'?'ĐÃ HỦY':worker.conclusion==='timed_out'?'QUÁ THỜI GIAN':worker.status==='completed'?'ĐÃ KẾT THÚC':'CHƯA XÁC MINH';
+          return <div key={worker.runId??worker.id??worker.title??index} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:8,alignItems:'start',padding:'9px 10px',border:'1px solid var(--line)',borderRadius:9}}>
+            <div style={{minWidth:0}}>
+              <b style={{fontSize:12,display:'block',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{worker.title??'TMS AI Auto Repair'}</b>
+              <div style={{fontSize:11,marginTop:4,color:active?'var(--sh-accent)':worker.conclusion==='failure'?'var(--sh-bad)':'var(--muted)'}}>{statusLabel}{worker.prNumber?' · PR #'+worker.prNumber:''}{worker.branch?' · nhánh PR '+worker.branch:worker.workflowBranch?' · workflow '+worker.workflowBranch:''}</div>
+              <div style={{fontSize:11,marginTop:4}}><b>Bước thực tế:</b> {worker.stage??(worker.status==='queued'?'Đang chờ runner':'Chưa lấy được thông tin bước chạy')}</div>
+              {worker.jobName?<div style={{fontSize:10,color:'var(--muted)',marginTop:3}}>Job: {worker.jobName}{worker.stageStatus?' · '+worker.stageStatus:''}{worker.stageConclusion?' · '+worker.stageConclusion:''}</div>:null}
+              {worker.activityError?<div style={{fontSize:10,color:'var(--sh-warn)',marginTop:3}}>{worker.activityError}</div>:null}
+              {worker.updatedAt?<div style={{fontSize:10,color:'var(--muted)',marginTop:3}}>Cập nhật: {new Date(worker.updatedAt).toLocaleString('vi-VN')}</div>:null}
+              {worker.headSha?<div style={{fontSize:10,color:'var(--muted)',marginTop:3}}>SHA: {worker.headSha.slice(0,12)}</div>:null}
+            </div>
+            {worker.url?<a href={worker.url} target="_blank" rel="noreferrer" style={{fontSize:11,whiteSpace:'nowrap'}}>Mở log ↗</a>:null}
+          </div>;
+        })}
+      </div>}
+    </div>
+    <div className="shm-note">{MODES.find(item=>item.id===mode)?.description}. {uniqueWorkers.length?'Trạng thái và bước thực tế được lấy từ GitHub Actions, không phải animation mô phỏng.':'Chưa có dữ liệu worker; hệ thống đang chờ phiên chạy thực tế.'} Radar không đại diện cho quét Production hoặc dữ liệu tenant.</div>
   </section>;
 }

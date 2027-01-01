@@ -12,6 +12,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const workerPath = process.env.SELF_HEAL_WORKFLOW_PATH ?? path.join(root, '.github/workflows/tms-self-heal-worker.yml');
 const worker = fs.readFileSync(workerPath, 'utf8');
 const edge = fs.readFileSync(path.join(root, 'supabase/functions/platform-self-heal/index.ts'), 'utf8');
+const showcase = fs.readFileSync(path.join(root, 'web/src/screens/SelfHealingModeShowcase.tsx'), 'utf8');
+const screen = fs.readFileSync(path.join(root, 'web/src/screens/SuperAdminSelfHealing.tsx'), 'utf8');
 
 function stepBlock(stepName) {
   const marker = `- name: ${stepName}`;
@@ -137,4 +139,44 @@ test("CI auto-repair OIDC accepts proactive workflow_dispatch only from its exac
   assert.match(block, /payload\.ref === "refs\/heads\/main"/);
   assert.match(block, /payload\.event_name === "workflow_run" \|\| payload\.event_name === "workflow_dispatch"/);
   assert.match(block, /tgtpapp\/tms\/\.github\/workflows\/tms-ai-auto-repair\.yml@refs\/heads\/main/);
+});
+
+
+test('Super Admin worker activity reads the PR #739 auto-repair workflow and exposes real job steps', () => {
+  assert.match(edge, /body\?\.action === "worker_activity"/, 'worker_activity action must be explicitly routed');
+  assert.match(edge, /if \(action === "worker_activity"\)/, 'worker activity endpoint missing');
+  assert.match(edge, /listRuns\("status=queued&per_page=100"\)/, 'queued Actions runs must be queried separately');
+  assert.match(edge, /listRuns\("status=in_progress&per_page=100"\)/, 'in-progress Actions runs must be queried separately');
+  assert.match(edge, /run\.path === "\.github\/workflows\/tms-ai-auto-repair\.yml"/, 'must filter the actual PR auto-repair workflow');
+  assert.match(edge, /actions\/runs\/" \+ run\.id \+ "\/jobs\?per_page=100/, 'must fetch live job/step detail');
+  assert.match(edge, /stage: currentStep\?\.name/, 'must expose the actual current step name');
+  assert.match(edge, /pull_requests\?\.find\(item => Number\.isInteger\(item\.number\)\)/, 'must use GitHub associated PR metadata when run title has no PR number');
+  assert.match(edge, /pulls\/" \+ prNumber/, 'must resolve the actual target PR branch for workflow_dispatch runs');
+  assert.match(edge, /workflowBranch: run\.head_branch/, 'must keep workflow branch distinct from target PR branch');
+  assert.match(edge, /TMS AI Auto Repair CI · \(\.\+\) · \[0-9a-f\]\{7,40\}/, 'must parse the target PR branch from workflow_run display title');
+  assert.match(edge, /head: "tgtpapp:" \+ branchName/, 'must resolve workflow_run title branch to an open PR');
+  assert.doesNotMatch(edge, /run\.event === "workflow_run" \? run\.head_branch/, 'must never show main as the target PR branch for workflow_run');
+  assert.match(showcase, /nhánh PR/, 'UI must label the target PR branch accurately');
+  const adminGate = edge.indexOf('is_platform_admin?: boolean');
+  const activityEndpoint = edge.indexOf('if (action === "worker_activity")');
+  const runIdValidation = edge.indexOf('if (action !== "stop" && !isUuid(runId))');
+  assert.ok(adminGate >= 0 && adminGate < activityEndpoint, 'worker activity endpoint must be after the authenticated Super Admin gate');
+  assert.ok(activityEndpoint < runIdValidation, 'global activity endpoint must not require a legacy run_id');
+  assert.match(showcase, /Trạng thái AI Worker theo GitHub Actions/, 'activity feed must be visible in the animation screen');
+  assert.match(screen, /15000\)/, 'telemetry polling must be bounded to 15 seconds');
+  assert.match(screen, /void refreshWorkerActivity\(\)\.catch/, 'telemetry must start immediately when the screen opens');
+  const loadStart = screen.indexOf('const load = useCallback');
+  const loadEnd = screen.indexOf('useEffect(()=>{ void load()', loadStart);
+  assert.ok(loadStart >= 0 && loadEnd > loadStart, 'legacy run refresh function must be present');
+  assert.doesNotMatch(screen.slice(loadStart, loadEnd), /refreshWorkerActivity\(\)/, '5-second legacy refresh must not multiply GitHub telemetry polling');
+  assert.match(edge, /slice\(0, 5\)/, 'job and PR detail lookups must be bounded to five active workers');
+  assert.match(showcase, /Bước thực tế:/, 'screen must show the actual job step');
+  assert.match(showcase, /workerSyncError\?<div role="alert"/, 'sync failures must be visibly rendered, not merely passed as an unused prop');
+  assert.match(showcase, /workerFetchedAt \? "Đồng bộ lúc "/, 'last successful telemetry sync time must be visible');
+  assert.match(showcase, /worker\.activityError\?<div/, 'per-worker job detail errors must be visible');
+  assert.match(showcase, /worker\.url\?<a href=\{worker\.url\}/, 'each workflow run must link to its GitHub Actions page');
+
+  assert.match(showcase, /BỎ QUA · KHÔNG CHẠY WORKER/, 'skipped GitHub Actions workflows must not look like completed AI work');
+  assert.match(screen, /action:'worker_activity'/, 'frontend must request live worker activity');
+  assert.match(screen, /workerSyncError/, 'frontend must disclose sync failures');
 });

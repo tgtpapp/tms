@@ -352,6 +352,8 @@
         "web/tests/unit/opencodeTaskPrompts.test.ts",
         "web/src/lib/opencodeModuleTask.ts",
         "web/tests/unit/opencodeModuleTask.test.ts",
+        "web/src/lib/selfHealingScan.ts",
+        "web/tests/unit/selfHealingScan.test.ts",
         "supabase/tests/unit/platform_self_heal_module_task.test.ts",
         "supabase/tests/unit/platform_self_heal_ai_scanner.test.ts"
       ]

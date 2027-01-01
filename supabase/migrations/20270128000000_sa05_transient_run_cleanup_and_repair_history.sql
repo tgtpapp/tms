@@ -101,8 +101,7 @@ begin
     for update skip locked
   loop
     v_items := null;
-    if v_run.status = 'success'
-       and jsonb_typeof(v_run.details -> 'worker_runs') = 'array' then
+    if jsonb_typeof(v_run.details -> 'worker_runs') = 'array' then
       select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
         'worker_id', w.item -> 'id',
         'title', w.item -> 'title',

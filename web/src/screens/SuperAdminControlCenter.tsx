@@ -96,7 +96,12 @@ export function SuperAdminControlCenter() {
 
   const allowedGroups = useMemo(() => NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => item.ownerOnly ? owner : !!item.permission && (permissions.includes(item.permission) || (item.permission.endsWith('.view') && permissions.includes(item.permission.replace('.view', '.manage')))),
+    items: group.items.filter((item) => {
+      if (item.ownerOnly) return owner;
+      if (!item.permission) return false;
+      if (permissions.includes(item.permission)) return true;
+      return item.permission.endsWith('.view') && permissions.includes(item.permission.replace('.view', '.manage'));
+    }),
   })).filter((group) => group.items.length > 0), [owner, permissions]);
   const allowedItems = allowedGroups.flatMap((group) => group.items);
   const active = allowedItems.find((item) => item.key === tab) ?? allowedItems[0] ?? null;

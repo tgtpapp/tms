@@ -226,5 +226,11 @@ set completed_at = now() - interval '2 minutes'
 where status in ('success','failure','cancelled')
   and completed_at is null;
 
+-- Remove legacy audit duplicates created for every manual scan request.
+-- Configuration changes and Emergency Stop audit events are deliberately retained.
+delete from public.audit_logs
+where entity = 'platform_self_heal_run'
+  and action = 'request';
+
 -- Compact already-finished rows on migration so legacy run logs do not keep accumulating.
 select public.platform_self_heal_runs_cleanup_terminal(1000);

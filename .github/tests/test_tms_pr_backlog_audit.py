@@ -43,6 +43,17 @@ class AuditTests(unittest.TestCase):
         self.assertIn('chưa giữ khóa Self-Healing toàn cục', workflow)
         self.assertIn('does not hold the global Self-Healing queue lock', workflow)
 
+    def test_branch_worker_shares_global_lock_and_dispatches_one_at_a_time(self):
+        root = Path(__file__).resolve().parents[2]
+        branch_worker = (root / ".github/workflows/tms-self-heal-worker.yml").read_text()
+        pr_worker = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()
+        dispatcher = (root / "supabase/functions/platform-self-heal/index.ts").read_text()
+        self.assertIn("group: tms-ai-auto-repair-global", branch_worker)
+        self.assertIn("group: tms-ai-auto-repair-global", pr_worker)
+        self.assertNotIn("group: tms-self-heal-${{ inputs.source_branch }}", branch_worker)
+        self.assertIn("if (activeWorkerRuns.length > 0)", dispatcher)
+        self.assertIn(".slice(0, Math.min(1, availableSlots))", dispatcher)
+
     def test_pr_worker_scopes_opencode_token_to_single_step(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()

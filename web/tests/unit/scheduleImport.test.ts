@@ -275,3 +275,39 @@ test('PR748 regression: exact Vexere clipboard layout for 4 routes, 36 trips and
   assert.deepEqual(parsed.routeNames, ['Vũng Tàu - Hố Nai', 'Hố Nai - Vũng Tàu', 'Vũng Tàu - Biên Hòa', 'Biên Hòa - Vũng Tàu']);
   assert.deepEqual(parsed.warn, []);
 });
+
+
+test('PR748 regression: real copied Vexere text layout with concatenated controls and “Đổi giờ06:00” rows', () => {
+  const raw = [
+    'Đặt vé','Vé online','QL XB','QL Bán vé','Báo cáo','Kh.Hàng','Nhân sự','QL Xe','Công nợ',
+    'Cài đặtMới','vexere-campVexere','Camp','Thúc đẩy vé bán','Thúc đẩy vé bán','Hỗ trợ','Góp ý','Giới thiệu Vexere',
+    'Tìm SĐT, mã vé hoặc tên khách','Thịnh Phát Limo','0.00%','2','9','Mới','Trương Văn Hùng','ĐHX','ĐHX MỚI','ĐHX TRUNG CHUYỂN',
+    'Tuyến đường Nhóm tuyến đường','02/01/2027',
+    'Vũng Tàu - Hố Nai','Chọn loại xe','Chọn loại chuyến','Ẩn các chuyến đã hủy','Ẩn các chuyến trước',
+    '4 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)','4 Vé (4 Đ/c, 0 T.toán), 52 Trống',
+    'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú',
+    'Đổi giờ06:00','Chuyến bán véChuyến chở hàng','Vị trí xe','60F-004.58','Ghế ngồi 14 chỗ','Triệu Việt Hải','7% (1 vé: 1 ĐC, 0 T.t, 13 T)','Chưa XB','-',
+    'Hố Nai - Vũng Tàu','Chọn loại xe','Chọn loại chuyến','Ẩn các chuyến đã hủy','Ẩn các chuyến trước',
+    '4 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)','7 Vé (7 Đ/c, 0 T.toán), 49 Trống',
+    'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú',
+    'Đổi giờ06:00','Chuyến bán véChuyến chở hàng','Vị trí xe','60H-126.63','Ghế ngồi 14 chỗ','Phạm Mạnh Hùng','14% (2 vé: 2 ĐC, 0 T.t, 12 T)','Chưa XB','-',
+    'Vũng Tàu - Biên Hòa','Chọn loại xe','Chọn loại chuyến','Ẩn các chuyến đã hủy','Ẩn các chuyến trước',
+    '14 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)','26 Vé (24 Đ/c, 2 T.toán), 226 Trống',
+    'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú',
+    '05:00','Chuyến bán véChuyến chở hàng','Ghế ngồi 14 chỗ','0% (0 vé: 0 ĐC, 0 T.t, 0 T)','Hủy','hung.thinhphatlimo','-',
+    'Đổi giờ06:00','Chuyến bán véChuyến chở hàng','Vị trí xe','60F-008.56','Ghế ngồi 28 chỗ','Khổng Minh Ninh','7% (2 vé: 2 ĐC, 0 T.t, 26 T)','Chưa XB','-',
+    'Biên Hòa - Vũng Tàu','Chọn loại xe','Chọn loại chuyến','Ẩn các chuyến đã hủy','Ẩn các chuyến trước',
+    '14 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)','18 Vé (18 Đ/c, 0 T.toán), 220 Trống',
+    'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú',
+    '05:00','Chuyến bán véChuyến chở hàng','Ghế ngồi 14 chỗ','0% (0 vé: 0 ĐC, 0 T.t, 0 T)','Hủy','hung.thinhphatlimo','-',
+    'Đổi giờ06:00','Chuyến bán véChuyến chở hàng','Vị trí xe','60B-056.83','Ghế ngồi 14 chỗ','NGUYỄN QUANG DUY','21% (3 vé: 3 ĐC, 0 T.t, 11 T)','Chưa XB','-',
+  ].join('\\n');
+  const parsed = parseVexere(raw);
+  assert.equal(parsed.kind, 'vexere');
+  assert.equal(parsed.ngay, '2027-01-02');
+  assert.equal(parsed.routes, 4);
+  assert.equal(parsed.items.length, 4);
+  assert.equal(parsed.nHuy, 2);
+  assert.deepEqual(parsed.routeNames, ['Vũng Tàu - Hố Nai', 'Hố Nai - Vũng Tàu', 'Vũng Tàu - Biên Hòa', 'Biên Hòa - Vũng Tàu']);
+  assert.deepEqual(parsed.warn, []);
+});

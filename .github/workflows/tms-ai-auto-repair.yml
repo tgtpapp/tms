@@ -349,6 +349,10 @@ jobs:
           rm -f "$RUNNER_TEMP/opencode-token" opencode.json
           git diff --check
           git add -u
+          while IFS= read -r -d '' path; do
+            case "$path" in opencode.json|*.log|test-results/*|playwright-report/*|coverage/*|dist/*|dist-admin/*) continue ;; esac
+            git add -- "$path"
+          done < <(git ls-files --others --exclude-standard -z)
           mapfile -t changed < <(git diff --cached --name-only)
           if [[ ${#changed[@]} -eq 0 ]]; then
             echo "has_patch=false" >> "$GITHUB_OUTPUT"

@@ -38,6 +38,14 @@ class AuditTests(unittest.TestCase):
         model_call = workflow.index("opencode_free_model_rotation.py --task-file", opencode)
         self.assertLess(oidc_unset, model_call)
 
+    def test_repair_worker_revalidates_full_pr_diff_and_security_baseline(self):
+        root = Path(__file__).resolve().parents[2]
+        worker = (root / ".github/workflows/tms-ai-auto-repair.yml").read_text()
+        ci = (root / ".github/workflows/ci.yml").read_text()
+        self.assertIn('git merge-base origin/main "$HEAD_SHA"', worker)
+        self.assertIn('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD_BRANCH" -f base_sha="$base_sha"', worker)
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.base_sha", ci)
+
     def test_audit_revalidation_dispatches_ci_on_verified_pr_branch(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()

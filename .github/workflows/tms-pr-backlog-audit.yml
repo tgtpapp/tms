@@ -112,6 +112,45 @@ jobs:
             echo "::notice::Dispatched CI for PR #$pr_number at $expected_sha."
           done < <(jq -c '.[]' "$RUNNER_TEMP/pr-ci-dispatch.json")
 
+      - name: Proactively inspect every eligible open PR, including CI-green and Draft PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : > "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+          echo "## Kết quả rà soát chủ động PR" >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+          cutoff="$(date -u -d '24 hours ago' +'%Y-%m-%dT%H:%M:%SZ')"
+          dispatch_count=0
+          while IFS= read -r pr; do
+            if (( dispatch_count >= 50 )); then
+              echo "- Đã chạm giới hạn 50 lượt; PR còn lại sẽ được rà soát ở lượt audit tiếp theo." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              break
+            fi
+            number="$(jq -r '.number' <<< "$pr")"
+            branch="$(jq -r '.head.ref' <<< "$pr")"
+            sha="$(jq -r '.head.sha' <<< "$pr")"
+            head_repo="$(jq -r '.head.repo.full_name // ""' <<< "$pr")"
+            base="$(jq -r '.base.ref' <<< "$pr")"
+            if [[ "$head_repo" != "$GITHUB_REPOSITORY" || "$base" != "main" || "$branch" == "main" || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "- PR #$number: bỏ qua fork/PR stacked/đầu nhánh không hợp lệ." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              continue
+            fi
+            run_title="TMS Proactive PR Review · PR #$number · $sha"
+            if jq -e --arg title "$run_title" --arg cutoff "$cutoff" 'any(.[]; .display_title == $title and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or (.created_at // "") >= $cutoff))' "$RUNNER_TEMP/all-workflow-runs.json" >/dev/null; then
+              echo "- PR #$number: đã có lượt rà soát cùng SHA trong 24 giờ hoặc đang chạy; không tạo lượt trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              continue
+            fi
+            files="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$number/files?per_page=100" | jq -r '[.[][] | .filename] | .[]')"
+            if grep -qE '^\.github/workflows/' <<< "$files"; then
+              echo "- PR #$number: **MANUAL_REVIEW** — PR thay đổi workflow đặc quyền, không tự dispatch agent." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              continue
+            fi
+            gh workflow run tms-ai-auto-repair.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr_number="$number" -f head_sha="$sha"
+            dispatch_count=$((dispatch_count + 1))
+            echo "- PR #$number: **DISPATCHED** — giao agent đọc diff, review, comments và sửa trên đúng nhánh; SHA `$sha`." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+          done < <(jq -c '.[]' "$RUNNER_TEMP/open-prs.json")
+          echo "Proactive PR review dispatches: $dispatch_count (maximum 50 per audit run)."
+
       - name: Publish audit report
         if: always()
         run: |
@@ -119,6 +158,9 @@ jobs:
             cat "$RUNNER_TEMP/pr-backlog-summary.md" >> "$GITHUB_STEP_SUMMARY"
             if [[ -s "$RUNNER_TEMP/pr-ci-dispatch-results.md" ]]; then
               cat "$RUNNER_TEMP/pr-ci-dispatch-results.md" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            if [[ -s "$RUNNER_TEMP/pr-proactive-dispatch-results.md" ]]; then
+              cat "$RUNNER_TEMP/pr-proactive-dispatch-results.md" >> "$GITHUB_STEP_SUMMARY"
             fi
           else
             echo "PR audit did not produce a report; inspect the failed collection/test step." >> "$GITHUB_STEP_SUMMARY"
@@ -134,5 +176,6 @@ jobs:
             ${{ runner.temp }}/pr-backlog-summary.md
             ${{ runner.temp }}/pr-ci-dispatch.json
             ${{ runner.temp }}/pr-ci-dispatch-results.md
+            ${{ runner.temp }}/pr-proactive-dispatch-results.md
           if-no-files-found: ignore
           retention-days: 30

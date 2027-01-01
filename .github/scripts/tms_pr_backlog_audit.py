@@ -2,7 +2,6 @@
 """Build a bounded, read-only inventory of open TMS PRs and CI revalidation targets."""
 from __future__ import annotations
 import argparse, json
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +37,7 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
         repair_runs = [
             r for r in runs
             if int(r.get("workflow_id") or 0) == AUTO_REPAIR_WORKFLOW_ID
-            and branch in str(r.get("display_title") or r.get("name") or "")
+            and str(r.get("display_title") or r.get("name") or "").endswith(branch)
         ]
         repair_runs.sort(key=lambda r: parse_time(r.get("created_at")), reverse=True)
         repair = repair_runs[0] if repair_runs else None
@@ -98,7 +97,7 @@ def main() -> None:
     for row in result["prs"]:
         ci = row.get("ci_conclusion") or "chưa có"
         lines.append(f"| [#{row['number']}]({row.get('url') or ''}) | {row['status']} | {'Có' if row.get('draft') else 'Không'} | {ci} | {row['detail'].replace('|', '/')} |")
-    lines += ["", "### Quy tắc", "- Chỉ kiểm tra PR cùng repository, target `main`; không sửa PR từ fork.", "- CI lỗi được chuyển cho luồng `TMS AI Auto Repair CI` hiện có; audit không tạo agent sửa lỗi thứ hai.", "- Không tự merge, không deploy Production; CI PASS không tự động đồng nghĩa đủ mọi điều kiện merge."]
+    lines += ["", "### Quy tắc", "- Quét mọi PR đang mở cùng repository; chỉ tự xác thực PR target `main`, PR stacked được báo riêng và PR từ fork không bị sửa.", "- CI lỗi được chuyển cho luồng `TMS AI Auto Repair CI` hiện có; audit không tạo agent sửa lỗi thứ hai.", "- Không tự merge, không deploy Production; CI PASS không tự động đồng nghĩa đủ mọi điều kiện merge."]
     Path(a.summary).write_text("\n".join(lines) + "\n")
     print(json.dumps({"open_pr_count": result["open_pr_count"], "open_main_pr_count": result["open_main_pr_count"], "dispatch_count": len(result["dispatch"]), "counts": result["counts"]}, ensure_ascii=False))
 

@@ -689,3 +689,25 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 6. Quy tắc này không cho phép bỏ qua pháp luật, chính sách an toàn, quyền truy cập, required checks, bảo vệ dữ liệu hoặc xác nhận bắt buộc đối với thao tác rủi ro không thể đảo ngược.
 
 **Mệnh lệnh vận hành:** Làm ngay, làm liên tục đến hết việc, không tự dừng giữa chừng và không giải thích dài dòng; chỉ dừng đúng phần thực sự bị chặn và nói rõ lý do ngắn gọn.
+
+## 25. QUY CHUẨN TẠO AI ICON — PACK 01 LÀM CHUẨN, CẤM TUYỆT ĐỐI ẢNH GHÉP
+
+**Áp dụng bắt buộc cho PR #729, toàn bộ 10 bộ icon và mọi AI/agent/worker tham gia tạo, kiểm tra hoặc tích hợp artwork.**
+
+1. **Pack 01 là chuẩn gốc duy nhất:** `ai-3d-realistic` là bộ chuẩn tham chiếu về ý nghĩa glyph, hình tượng, silhouette, bố cục, tỷ lệ chủ thể, góc nhìn nhận diện và độ hoàn thiện. Khi tạo glyph tương ứng ở pack 02–10, phải dùng đúng **một ảnh icon độc lập cùng glyph của pack 01** làm tham chiếu nếu công cụ hỗ trợ. Không dùng ảnh ghép, sprite sheet, contact sheet hoặc ảnh chứa nhiều biểu tượng làm tham chiếu.
+2. **Giữ nguyên nhận diện, thay đúng phong cách:** glyph cùng loại phải giữ ý nghĩa, silhouette cốt lõi và bố cục nhận diện theo pack 01; chỉ thay ngôn ngữ vật liệu, ánh sáng, bề mặt và cách thể hiện để đúng phong cách riêng của pack đích. Không sao chép nguyên xi chất liệu Modern 3D sang các pack khác.
+3. **Một lần tạo = đúng một icon:** mỗi lần gọi công cụ chỉ được yêu cầu đúng 01 glyph thuộc đúng 01 pack. Không batch, không yêu cầu 5 glyph, không tạo nhiều phương án, không yêu cầu một bộ icon trong cùng lượt.
+4. **Tỷ lệ ảnh ghép cho phép là 0%:** kết quả phải là một ảnh độc lập chỉ chứa đúng một biểu tượng. Bất kỳ kết quả nào chứa từ hai biểu tượng trở lên, ảnh ghép 5 biểu tượng, nhiều ô, sprite sheet, contact sheet hoặc nhiều panel đều FAIL ngay lập tức, không có ngoại lệ.
+5. **Cấm cứu ảnh ghép:** khi phát hiện ảnh ghép hoặc sai glyph, tuyệt đối không crop, tách ô, cắt lấy một phần, tái sử dụng một phần, chỉnh sửa để giả thành ảnh độc lập, đưa vào manifest hoặc commit. Đánh dấu FAIL và báo cáo.
+6. **Cổng QA sau từng lượt:** trước khi tạo glyph kế tiếp phải xác minh: (a) đúng một biểu tượng trên toàn canvas; (b) đúng glyph; (c) không có biểu tượng phụ/bản lặp/ô phụ; (d) file độc lập, không cần crop; (e) PNG 1024×1024, RGBA 8-bit, alpha trong suốt thực; (f) phong cách đúng pack đích và nhận diện/bố cục nhất quán với pack 01. Chỉ khi cả sáu điều kiện PASS mới được chuyển tiếp.
+7. **Thứ tự tạo:** làm từng glyph một; hoàn tất và QA glyph hiện tại rồi mới chuyển glyph tiếp theo. Hoàn tất đủ 5 glyph của pack hiện tại rồi mới chuyển pack kế tiếp. Không tạo theo batch 5.
+8. **Không tự tạo lại:** mỗi kết quả tạo ảnh đều phải ghi vào sổ theo dõi lượt tạo. Nếu FAIL, khóa kết quả và dừng tại glyph đó; không tự regenerate, inpaint, chỉnh sửa AI hoặc thử prompt lần hai. Chỉ được tạo lại khi Chủ đầu tư cho phép riêng, rõ ràng đúng glyph đó.
+9. **Thiếu tham chiếu thì dừng:** nếu không tìm được đúng ảnh độc lập của glyph trong pack 01, không được đoán hoặc dùng ảnh ghép thay thế; báo BLOCKED và chờ bổ sung nguồn tham chiếu.
+10. **Không phát sinh chi phí:** ưu tiên hạn mức miễn phí sẵn có; không mua credit, gọi API, dùng model/dịch vụ trả phí hoặc chuyển dịch vụ ngoài nếu chưa có chấp thuận rõ ràng.
+11. **Không khai báo sai:** không ghi artwork vào manifest hoặc báo đã tích hợp nếu chưa có file độc lập thực tế, metadata/hash trung thực và validator PASS. Validator không được tự vẽ, crop, raster hóa hoặc biến ảnh ghép thành icon độc lập.
+
+**Prompt nền bắt buộc (chỉ thay STYLE và GLYPH, kèm một ảnh tham chiếu độc lập cùng glyph từ pack 01):**
+
+`Create exactly ONE standalone TMS app icon. STYLE=<pack-id>; GLYPH=<glyph>. Use the matching single-glyph Pack 01 icon as the identity, composition and proportion reference; render the target pack's distinct material and visual language. One subject only, centered, instantly recognizable at 20–24px, clean silhouette, genuinely transparent alpha background. No second icon, no extra symbol, no collage, no grid, no sprite sheet, no contact sheet, no multiple panels, no text, no watermark, no frame. Output exactly one independent 1024x1024 RGBA PNG.`
+
+**Mệnh lệnh không được diễn giải giảm nhẹ:** ảnh ghép = 0%; một lượt = một icon; pack 01 = chuẩn gốc; không đạt = FAIL, không crop, không tự tạo lại.

@@ -4,6 +4,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createContext, runInContext } from 'node:vm';
 const { readTab, candidateTabs } = await import(new URL('../reader.js', import.meta.url));
+const { isAllowedAppOrigin } = await import(new URL('../origin.js', import.meta.url));
+
+// 0. Origin policy must accept Production and this Pages project's previews, but reject lookalikes.
+assert.equal(isAllowedAppOrigin('https://thinhphat.pages.dev'), true);
+assert.equal(isAllowedAppOrigin('https://pr-748.thinhphat.pages.dev/path'), true);
+assert.equal(isAllowedAppOrigin('http://thinhphat.pages.dev'), false);
+assert.equal(isAllowedAppOrigin('https://thinhphat.pages.dev.evil.example'), false);
+assert.equal(isAllowedAppOrigin('https://evil-thinhphat.pages.dev'), false);
+assert.equal(isAllowedAppOrigin('https://user:pass@thinhphat.pages.dev'), false);
 
 let reloads = 0;
 let execMode = 'ok';

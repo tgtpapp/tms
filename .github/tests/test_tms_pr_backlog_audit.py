@@ -66,6 +66,10 @@ class AuditTests(unittest.TestCase):
         self.assertIn('SKIPPED_MANUAL_REVIEW', workflow)
         self.assertIn('SKIPPED_STALE_HEAD', workflow)
         self.assertIn('pr-ci-dispatch-results.md', workflow)
+        self.assertIn('actions/workflows/ci.yml/runs', workflow)
+        self.assertIn('actions/workflows/tms-ai-auto-repair.yml/runs', workflow)
+        self.assertIn('sort -u', workflow)
+        self.assertNotIn('actions/runs?per_page=100', workflow)
 
     def test_green_exact_sha_is_not_dispatched(self):
         r=audit.audit([pr()], [ci()], REPO)

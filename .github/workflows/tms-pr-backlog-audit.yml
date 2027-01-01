@@ -135,6 +135,13 @@ jobs:
               branch="$(jq -r '.head.ref' <<< "$active_row")"
               expected_sha="$(jq -r '.head.sha' <<< "$active_row")"
               base="$(jq -r '.base.ref' <<< "$active_row")"
+              # A protected workflow PR keeps its queue turn but is never sent to
+              # a privileged auto-edit worker or branch-dispatched CI.
+              files="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$active_number/files?per_page=100" | jq -r '[.[][] | .filename] | .[]')"
+              if grep -qE '^\.github/workflows/' <<< "$files"; then
+                echo "- PR #$active_number: **MANUAL_REVIEW** — thay đổi workflow đặc quyền; giữ khóa hàng đợi và chờ review thủ công, không dispatch worker/CI." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+                exit 0
+              fi
               case "$active_status" in
                 CI_MISSING|CI_CANCELLED_RETRY|CI_FAILED_RETRY|REPAIR_NEEDS_REVALIDATION)
                   git fetch --no-tags origin "refs/heads/$base:refs/remotes/origin/pr-base" "refs/heads/$branch:refs/remotes/origin/pr-active"
@@ -167,17 +174,19 @@ jobs:
                     fi
                   fi
                   ;;
+                REPAIR_IN_PROGRESS|CI_IN_PROGRESS)
+                  echo "- PR #$active_number: đã có CI/worker đang chạy; giữ khóa và chờ kết quả." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+                  ;;
                 *)
-                  echo "- PR #$active_number: đang chờ điều kiện bên ngoài/duyệt thủ công hoặc xử lý blocker; khóa vẫn được giữ." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+                  echo "- PR #$active_number: chưa đủ bằng chứng để tự sửa; giữ khóa, không chuyển PR khác." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
                   ;;
               esac
               exit 0
             fi
           fi
 
-          # No active PR remains. Select the oldest eligible main-target PR that
-          # is not already merge-ready. Protected workflow PRs and forks remain
-          # visible in the audit report but are not handed to an auto-edit worker.
+          # Select the oldest eligible main-target PR. Workflow-changing PRs
+          # are selected too: they take the queue lock and wait for manual review.
           selected=""
           while IFS= read -r candidate; do
             number="$(jq -r '.number' <<< "$candidate")"
@@ -188,11 +197,6 @@ jobs:
             [[ "$head_repo" == "$GITHUB_REPOSITORY" && "$base" == "main" && "$branch" != "main" && "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
             status="$(jq -r --argjson n "$number" '.prs[] | select(.number == $n) | .status // "UNKNOWN"' "$RUNNER_TEMP/pr-backlog-audit.json")"
             [[ "$status" == "READY_TO_MERGE" ]] && continue
-            files="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$number/files?per_page=100" | jq -r '[.[][] | .filename] | .[]')"
-            if grep -qE '^\.github/workflows/' <<< "$files"; then
-              echo "- PR #$number: **MANUAL_REVIEW** — thay đổi workflow đặc quyền; không tự sửa." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
-              continue
-            fi
             selected="$candidate"
             break
           done < <(jq -c 'sort_by(.created_at, .number)[]' "$RUNNER_TEMP/open-prs.json")
@@ -209,6 +213,15 @@ jobs:
           active_status="$(jq -r --argjson n "$active_number" '.prs[] | select(.number == $n) | .status // "UNKNOWN"' "$RUNNER_TEMP/pr-backlog-audit.json")"
           gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$active_number/labels" -f "labels[]=self-healing-active" >/dev/null
           echo "- PR #$active_number: **ACTIVE** — đã khóa PR duy nhất trong hàng đợi; trạng thái ban đầu: $active_status." | tee -a "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+
+          # Protected workflow PRs must hold the same queue turn as every other
+          # eligible PR. They stop here for manual review instead of being skipped
+          # or dispatched through privileged workflow_dispatch.
+          files="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$active_number/files?per_page=100" | jq -r '[.[][] | .filename] | .[]')"
+          if grep -qE '^\.github/workflows/' <<< "$files"; then
+            echo "- PR #$active_number: **MANUAL_REVIEW** — thay đổi workflow đặc quyền; giữ khóa hàng đợi và chờ review thủ công, không dispatch worker/CI." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+            exit 0
+          fi
 
           case "$active_status" in
             CI_MISSING|CI_CANCELLED_RETRY|CI_FAILED_RETRY|REPAIR_NEEDS_REVALIDATION)

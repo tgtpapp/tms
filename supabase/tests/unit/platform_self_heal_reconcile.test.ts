@@ -11,6 +11,7 @@ import {
 import {
   decideRunReconciliation,
   evaluateCronHealth,
+  evaluateCronHealthRead,
   CRON_STALE_MINUTES,
   PENDING_STALE_MINUTES,
   RUNNING_STALE_MINUTES,
@@ -164,3 +165,17 @@ Deno.test("cron health: stale >15 phút hoặc result error = unhealthy (cron l�
   const never = evaluateCronHealth({ last_tick_at: null, last_result: null, last_error: null }, nowMs);
   assertEquals(never.healthy, false, "chưa từng tick phải báo unhealthy");
 });
+Deno.test("cron health: database read error cannot reuse stale healthy heartbeat", () => {
+  const nowMs = Date.parse("2026-12-27T16:00:00Z");
+  const staleCachedValue = {
+    last_tick_at: new Date(nowMs - 60_000).toISOString(),
+    last_result: "ok",
+    last_error: null,
+  };
+  const result = evaluateCronHealthRead(staleCachedValue, new Error("database unavailable"), nowMs);
+  assertEquals(result.healthy, false, "RPC read error must fail closed even if data is unexpectedly present");
+  assertEquals(result.last_tick_at, null, "unverified heartbeat timestamp must not be surfaced as evidence");
+  const valid = evaluateCronHealthRead(staleCachedValue, null, nowMs);
+  assertEquals(valid.healthy, true, "successful read keeps the actual heartbeat evidence");
+});
+

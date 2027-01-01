@@ -50,8 +50,11 @@ def audit(prs: list[dict[str, Any]], runs: list[dict[str, Any]], repository: str
             and (
                 str(r.get("display_title") or r.get("name") or "").endswith(f"{branch} · {sha}")
                 or (
-                    r.get("status") in {"queued", "in_progress", "waiting", "pending"}
-                    and str(r.get("display_title") or r.get("name") or "").endswith(branch)
+                    str(r.get("display_title") or r.get("name") or "").endswith(branch)
+                    and (
+                        r.get("status") in {"queued", "in_progress", "waiting", "pending"}
+                        or (ci is not None and parse_time(r.get("created_at")) >= parse_time(ci.get("created_at")))
+                    )
                 )
             )
         ]

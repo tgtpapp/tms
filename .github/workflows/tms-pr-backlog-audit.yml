@@ -41,10 +41,10 @@ jobs:
             [[ -n "$branch" ]] || continue
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
               -f branch="$branch" -F per_page=100 --jq '.workflow_runs[]' \
-              >> "$RUNNER_TEMP/workflow-runs.ndjson" || true
+              >> "$RUNNER_TEMP/workflow-runs.ndjson"
             gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tms-ai-auto-repair.yml/runs" \
               -f branch="$branch" -F per_page=100 --jq '.workflow_runs[]' \
-              >> "$RUNNER_TEMP/workflow-runs.ndjson" || true
+              >> "$RUNNER_TEMP/workflow-runs.ndjson"
           done < <(jq -r '.[] | select(.base.ref == "main" and .head.repo.full_name == env.GITHUB_REPOSITORY) | .head.ref' "$RUNNER_TEMP/open-prs.json" | sort -u)
           jq -s '.' "$RUNNER_TEMP/workflow-runs.ndjson" > "$RUNNER_TEMP/workflow-runs.json"
           # Collect GitHub's authoritative review decision and aggregate check state per open PR.

@@ -66,7 +66,12 @@ begin
   end if;
   if not exists (
     select 1 from app.ai_allocatable_models(v_policy.allowed_models) a
-     where a.provider = p_provider and a.capability = p_capability and a.model_id = p_model_id
+     where a.provider = p_provider
+       and a.capability = p_capability
+       and a.model_id = p_model_id
+       and (a.pricing_class = 'free'
+            or (a.pricing_class = 'paid' and v_policy.allow_paid_models)
+            or (a.pricing_class = 'unverified' and v_policy.allow_unverified_models))
   ) then
     raise exception 'model_not_allocated' using errcode = '42501';
   end if;

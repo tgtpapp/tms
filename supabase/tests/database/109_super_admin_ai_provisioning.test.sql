@@ -333,9 +333,9 @@ select ok((select quota_blocked from public.platform_tenant_ai_policy_list()
 -- and finalization/release are idempotent.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
-select lives_ok($ select public.platform_tenant_ai_policy_set(
+select lives_ok($$ select public.platform_tenant_ai_policy_set(
   (select v from t.ids where k = 'A'),
-  array['gemini-3.5-flash-lite', 'gemini-3.8-flash'], false, 3, true, false, 'Kiểm tra reservation nguyên tử') $,
+  array['gemini-3.5-flash-lite', 'gemini-3.8-flash'], false, 3, true, false, 'Kiểm tra reservation nguyên tử') $$,
   'Đặt hạn mức 3 để kiểm tra reservation');
 reset role;
 set local role service_role;
@@ -346,8 +346,8 @@ select 'quota-reservation', reservation_id
 select is((select quota_used from public.svc_tenant_ai_runtime_config(
   (select v from t.ids where k = 'A'), 'text')), 3::bigint,
   'Runtime tính cả reservation đang hoạt động vào hạn mức');
-select throws_ok($ select * from public.svc_tenant_ai_quota_reserve(
-  (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-3.5-flash-lite', 1, 300) $,
+select throws_ok($$ select * from public.svc_tenant_ai_quota_reserve(
+  (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-3.5-flash-lite', 1, 300) $$,
   'P0001', null, 'Reservation thứ hai bị từ chối khi tổng usage + reservation vượt quota');
 select is(public.svc_tenant_ai_quota_finalize(
   (select v from t.ids where k = 'quota-reservation'), true, 'gemini', 'gemini-3.5-flash-lite', 1),
@@ -362,9 +362,9 @@ reset role;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0001","role":"authenticated"}';
-select lives_ok($ select public.platform_tenant_ai_policy_set(
+select lives_ok($$ select public.platform_tenant_ai_policy_set(
   (select v from t.ids where k = 'A'),
-  array['gemini-3.5-flash-lite', 'gemini-3.8-flash'], false, 100, true, false, 'Nâng hạn mức') $,
+  array['gemini-3.5-flash-lite', 'gemini-3.8-flash'], false, 100, true, false, 'Nâng hạn mức') $$,
   'Super Admin nâng hạn mức trở lại');
 reset role;
 set local role service_role;
@@ -381,8 +381,8 @@ reset role;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000e0002","role":"authenticated"}';
-select throws_ok($ select * from public.svc_tenant_ai_quota_reserve(
-  (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-3.5-flash-lite', 1, 300) $,
+select throws_ok($$ select * from public.svc_tenant_ai_quota_reserve(
+  (select v from t.ids where k = 'A'), 'text', 'gemini', 'gemini-3.5-flash-lite', 1, 300) $$,
   '42501', null, 'Tenant không được tự đặt trước hạn mức qua RPC service-only');
 reset role;
 

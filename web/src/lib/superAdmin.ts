@@ -354,6 +354,9 @@ export interface SelfHealRepairHistory {
     workflow_url?: string;
     pull_request_url?: string;
     commit_sha?: string;
+    issue_url?: string;
+    task_id?: string;
+    result_type?: string;
   }>;
 }
 

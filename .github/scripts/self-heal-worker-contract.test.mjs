@@ -180,7 +180,10 @@ test('Super Admin worker activity reads every SA05 workflow and exposes real job
   assert.match(screen, /statusRefreshAt\.current>=30_000/, 'legacy GitHub status refresh must be bounded to 30 seconds');
   assert.match(screen, /\.slice\(0,3\)/, 'each status refresh may query at most three runs');
   assert.match(screen, /statusRefreshCursor\.current/, 'status refresh must rotate fairly across active runs');
-  assert.match(edge, /slice\(0, 5\)/, 'job and PR detail lookups must be bounded to five active workers');
+  assert.match(edge, /Math\.min\(5, activeCandidates\.length\)/, 'job and PR detail lookups must be bounded to five active workers');
+  assert.match(edge, /requestedDetailOffset/, 'active worker detail window must accept a bounded rotation offset');
+  assert.match(edge, /next_detail_offset/, 'backend must return the next fair detail window offset');
+  assert.match(screen, /workerDetailOffset\.current/, 'frontend must carry the detail rotation cursor between polls');
   assert.match(showcase, /Bước thực tế:/, 'screen must show the actual job step');
   assert.match(showcase, /Đang chờ dữ liệu bước chạy/, 'UI fallback must remain status-aware and neutral');
   assert.doesNotMatch(showcase, /Chưa lấy được thông tin bước chạy/, 'UI must not invent a step-fetch failure when stage metadata is absent');

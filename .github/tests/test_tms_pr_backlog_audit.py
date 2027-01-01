@@ -84,6 +84,8 @@ class AuditTests(unittest.TestCase):
         self.assertIn('sort_by(.created_at, .number)[]', workflow)
         self.assertIn('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"', workflow)
         self.assertIn('gh workflow run tms-ai-auto-repair.yml --repo "$GITHUB_REPOSITORY" --ref main', workflow)
+        self.assertIn('worker_state', workflow)
+        self.assertIn('worker đã hoàn tất trên SHA này', workflow)
         self.assertIn('không xử lý PR khác', workflow)
         self.assertNotIn('dispatch_count >= 100', workflow)
         self.assertNotIn('maximum 100 dispatches per audit run', workflow)

@@ -1,27 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { listTenants, type TenantRow } from '../lib/superAdmin';
 import {
-  listAiChecks,
-  listAiProviders,
-  listPlatformAiModels,
-  listTenants,
-  listTenantAiAllocations,
-  removePlatformAiModel,
-  revokeTenantAiAllocation,
-  saveAiProvider,
-  savePlatformAiModel,
-  setAiProviderStatus,
-  setPlatformAiModelEnabled,
-  setTenantAiAllocation,
-  testTenantAiConnection,
-  type AiCapability,
-  type AiCheckRow,
-  type AiCheckStatus,
-  type AiPricingClass,
-  type PlatformAiModel,
-  type PlatformAiProvider,
-  type TenantAiAllocation,
-  type TenantRow,
-} from '../lib/superAdmin';
+  listAiChecks, listAiProviders, listPlatformAiModels, listTenantAiAllocations,
+  removePlatformAiModel, revokeTenantAiAllocation, saveAiProvider, savePlatformAiModel,
+  setAiProviderStatus, setPlatformAiModelEnabled, setTenantAiAllocation, testTenantAiConnection,
+  type AiCapability, type AiCheckRow, type AiCheckStatus, type AiPricingClass,
+  type PlatformAiModel, type PlatformAiProvider, type TenantAiAllocation,
+} from '../lib/superAdminAi';
 import { formatPlatformError, platformCapabilityLabel, platformPlanLabel } from '../lib/platformLocale';
 
 type Tab = 'providers' | 'models' | 'allocation' | 'history';

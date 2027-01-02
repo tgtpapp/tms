@@ -72,6 +72,16 @@ if (missingReferenceTiles.length) {
   process.exit(1);
 }
 
+const pastelShapeBody = iconSource.match(/const PASTEL_MENU_SHAPE[^=]*= \\{([\\s\\S]*?)\\n\\};/)?.[1] ?? '';
+const pastelMenuMap = new Map([...pastelShapeBody.matchAll(/(?:'([^']+)'|([A-Za-z][\\w-]*))\\s*:\\s*'([^']+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
+const pastelArtworkBody = artworkSource.match(/const PASTEL_UPLOADED_ARTWORK[^=]*= \\{([\\s\\S]*?)\\n\\};/)?.[1] ?? '';
+const pastelArtworkKeys = new Set([...pastelArtworkBody.matchAll(/^\\s{2}([A-Za-z][\\w]*)\\s*:/gm)].map((m) => m[1]));
+const missingPastelArtwork = [...pastelMenuMap].filter(([, glyph]) => !pastelArtworkKeys.has(glyph)).map(([name, glyph]) => \`${name} -> \\${glyph}\`);
+if (pastelMenuMap.size !== 17 || new Set(pastelMenuMap.values()).size !== 17 || missingPastelArtwork.length) {
+  console.error('Pastel navigation must map 17 unique menu glyphs to the 17 uploaded artworks:', missingPastelArtwork.join(', '));
+  process.exit(1);
+}
+
 const shapeKeys = new Set([...artworkSource.matchAll(/^\s{2}(?:'([^']+)'|([A-Za-z][\w-]*))\s*:\s*\{/gm)].map((m) => m[1] ?? m[2]));
 const missingAiShapes = [...aiMap].filter(([, glyph]) => !shapeKeys.has(glyph)).map(([name, glyph]) => `${name} -> ${glyph}`);
 const legacyRendered = [];

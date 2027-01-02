@@ -1498,6 +1498,33 @@ async function refreshModuleTaskStatus(
   const issueNumber = typeof details.issue_number === "number" ? details.issue_number : null;
   if (!issueNumber) return json(200, { status: currentStatus, run_id: run.id, found: false });
 
+  // A status refresh can race Emergency Stop. Persist with a compare-and-swap
+  // that excludes terminal failure/cancelled states, then read the winner if CAS loses.
+  const persistModuleTaskStatus = async (nextStatus: string, nextDetails: Record<string, unknown>) => {
+    const { data: updated, error: updateError } = await service.from("platform_self_heal_runs")
+      .update({ status: nextStatus, details: nextDetails }).eq("id", run.id)
+      .in("status", ["queued", "dispatching", "running", "success"])
+      .select("status").maybeSingle();
+    if (updateError) return { updated: false, failed: true, status: run.status, details };
+    if (updated) return { updated: true, failed: false, status: updated.status as string, details: nextDetails };
+    const { data: latest, error: latestError } = await service.from("platform_self_heal_runs")
+      .select("status,details").eq("id", run.id).maybeSingle();
+    if (latestError || !latest) return { updated: false, failed: true, status: run.status, details };
+    return { updated: false, failed: false, status: latest.status as string, details: (latest.details ?? {}) as Record<string, unknown> };
+  };
+  const statusAfterPersist = (persisted: Awaited<ReturnType<typeof persistModuleTaskStatus>>) => {
+    if (persisted.failed) return json(500, { error: "Không ghi/xác minh được trạng thái task OpenCode." });
+    if (!persisted.updated) {
+      return json(200, {
+        status: mapModuleTaskStatus(persisted.status, persisted.details),
+        run_id: run.id,
+        found: true,
+        terminal_state_preserved: true,
+      });
+    }
+    return null;
+  };
+
   // Slot đã claim ở dispatchModuleTask (scope = hash(module+prompt)): giải phóng ở
   // mọi chuyển trạng thái cuối để không giữ chỗ quá hạn mức OpenCode đồng thời.
   const releaseModuleSlot = async (reason: string) => {
@@ -1520,14 +1547,18 @@ async function refreshModuleTaskStatus(
     if (draftPull) {
       await releaseModuleSlot("draft_pr_ready");
       const nextDetails = { ...details, draft_pr_url: draftPull.html_url, module_task_status: "draft_pr_ready", error: null };
-      await service.from("platform_self_heal_runs").update({ status: "success", details: nextDetails }).eq("id", run.id);
+      const persisted = await persistModuleTaskStatus("success", nextDetails);
+      const preserved = statusAfterPersist(persisted);
+      if (preserved) return preserved;
       return json(200, { status: "draft_pr_ready", run_id: run.id, draft_pr_url: draftPull.html_url, found: true });
     }
     if (pulls.some((item) => typeof item.html_url === "string")) {
       await releaseModuleSlot("blocked_not_draft");
       const message = "PR task đã tồn tại nhưng không còn ở trạng thái Open + Draft; cần kiểm tra thủ công trước khi tiếp tục.";
       const nextDetails = { ...details, draft_pr_url: null, module_task_status: "blocked", error: message };
-      await service.from("platform_self_heal_runs").update({ status: "failure", details: nextDetails }).eq("id", run.id);
+      const persisted = await persistModuleTaskStatus("failure", nextDetails);
+      const preserved = statusAfterPersist(persisted);
+      if (preserved) return preserved;
       return json(200, { status: "blocked", run_id: run.id, found: true, error: message });
     }
   }
@@ -1544,19 +1575,25 @@ async function refreshModuleTaskStatus(
     const runStatus = mapOpenCodeRunStatus(latest);
     if (runStatus === "running" || runStatus === "queued") {
       const nextDetails = { ...details, draft_pr_url: null, module_task_status: "running", workflow_run_url: latest.html_url ?? null };
-      await service.from("platform_self_heal_runs").update({ status: "running", details: nextDetails }).eq("id", run.id);
+      const persisted = await persistModuleTaskStatus("running", nextDetails);
+      const preserved = statusAfterPersist(persisted);
+      if (preserved) return preserved;
       return json(200, { status: "running", run_id: run.id, workflow_run_url: latest.html_url ?? null, found: true });
     }
     if (runStatus === "completed") {
       await releaseModuleSlot("blocked_no_draft_pr");
       const message = "Workflow OpenCode đã hoàn tất nhưng chưa tìm thấy Draft PR; task bị chặn vì thiếu bằng chứng kết quả.";
       const nextDetails = { ...details, module_task_status: "blocked", error: message, workflow_run_url: latest.html_url ?? null };
-      await service.from("platform_self_heal_runs").update({ status: "failure", details: nextDetails }).eq("id", run.id);
+      const persisted = await persistModuleTaskStatus("failure", nextDetails);
+      const preserved = statusAfterPersist(persisted);
+      if (preserved) return preserved;
       return json(200, { status: "blocked", run_id: run.id, workflow_run_url: latest.html_url ?? null, found: true });
     }
     await releaseModuleSlot("failed_workflow");
     const nextDetails = { ...details, module_task_status: "failed", workflow_run_url: latest.html_url ?? null };
-    await service.from("platform_self_heal_runs").update({ status: "failure", details: nextDetails }).eq("id", run.id);
+    const persisted = await persistModuleTaskStatus("failure", nextDetails);
+    const preserved = statusAfterPersist(persisted);
+    if (preserved) return preserved;
     return json(200, { status: "failed", run_id: run.id, workflow_run_url: latest.html_url ?? null, found: true });
   }
   if (!sawGitHubEvidence) {

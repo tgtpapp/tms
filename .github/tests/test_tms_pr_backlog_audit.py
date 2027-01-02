@@ -268,5 +268,15 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(r["prs"][0]["status"], "DRAFT_CI_PASS")
         self.assertTrue(r["prs"][0]["draft"])
 
+    def test_queue_label_lookup_fails_closed_and_closed_locked_prs_are_detected(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()
+        self.assertIn("Only create the repository label when GitHub explicitly confirms 404.", workflow)
+        self.assertIn("if grep -qE 'HTTP 404:|HTTP/[0-9.]+ 404'", workflow)
+        self.assertIn("closed-prs.json", workflow)
+        self.assertIn("closed_locked", workflow)
+        self.assertIn("Never release it based on PR/Issue state alone", workflow)
+        self.assertIn("fail-closed, không dispatch", workflow)
+
 if __name__ == "__main__":
     unittest.main()

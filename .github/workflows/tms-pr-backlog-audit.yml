@@ -105,10 +105,30 @@ jobs:
 
           # A repository label is the durable queue lock. The audit workflow itself
           # is also serialized, so only this job may acquire/release the lock.
-          if ! gh api "repos/$GITHUB_REPOSITORY/labels/self-healing-active" >/dev/null 2>&1; then
-            gh api --method POST "repos/$GITHUB_REPOSITORY/labels" \
-              -f name="self-healing-active" -f color="B60205" \
-              -f description="PR đang được Self-Healing xử lý tuần tự" >/dev/null
+          # Only create the repository label when GitHub explicitly confirms 404.
+          # Permission, rate-limit, and server errors must fail closed.
+          label_error="$RUNNER_TEMP/queue-label-error.txt"
+          if ! gh api "repos/$GITHUB_REPOSITORY/labels/self-healing-active" >/dev/null 2>"$label_error"; then
+            if grep -qE 'HTTP 404:|HTTP/[0-9.]+ 404' "$label_error"; then
+              gh api --method POST "repos/$GITHUB_REPOSITORY/labels" \
+                -f name="self-healing-active" -f color="B60205" \
+                -f description="PR đang được Self-Healing xử lý tuần tự" >/dev/null
+            else
+              cat "$label_error" >&2
+              echo "::error::Không xác minh được nhãn khóa; fail-closed, không dispatch."
+              exit 1
+            fi
+          fi
+
+          # Inventory closed PRs too. A closed PR retaining the lock is an
+          # unresolved orphan: stop and require explicit reconciliation. Never
+          # release it based on PR/Issue state alone because worker/slot evidence
+          # is not available in this workflow.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=closed&per_page=100" | jq 'add // []' > "$RUNNER_TEMP/closed-prs.json"
+          closed_locked="$(jq -r '[.[] | select(any(.labels[]?; .name == "self-healing-active")) | .number] | .[]' "$RUNNER_TEMP/closed-prs.json")"
+          if [[ -n "$closed_locked" ]]; then
+            echo "::error::PR đã đóng vẫn giữ self-healing-active: $(tr '\n' ' ' <<< "$closed_locked"). Không tự gỡ khóa khi chưa có bằng chứng worker/slot."
+            exit 1
           fi
 
           active_numbers="$(jq -r '[.[] | select(any(.labels[]?; .name == "self-healing-active")) | .number] | .[]' "$RUNNER_TEMP/open-prs.json")"

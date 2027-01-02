@@ -1078,6 +1078,23 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     }).eq("id", runId).in("status", ["queued", "dispatching"]);
     return json(409, { error: finalStopReason, dispatched });
   }
+  // Nếu mọi candidate đều bị bỏ qua do slot đã được worker khác giữ,
+  // không được ghi run thành running khi thực tế không dispatch worker nào.
+  if (dispatched.length === 0) {
+    const { error: noWorkerWriteError } = await service.from("platform_self_heal_runs").update({
+      status: "skipped",
+      details: {
+        ...((run.details ?? {}) as Record<string, unknown>),
+        branches: [],
+        result: "no_worker_dispatched",
+        dispatch_outcome: "all_candidate_slots_already_claimed",
+        scanned_at: new Date().toISOString(),
+        note: "Không dispatch worker nào; các slot nhánh đều đã được worker khác giữ. Không có worker mới đang chạy.",
+      },
+    }).eq("id", runId).eq("status", "dispatching");
+    if (noWorkerWriteError) return json(500, { error: "Không ghi được trạng thái không có worker được dispatch; cần đối soát run trước khi thử lại.", dispatched: 0 });
+    return json(200, { accepted: false, dispatched: 0, message: "Không dispatch worker mới; các slot nhánh đã được giữ bởi worker khác." });
+  }
   const { error: finalDispatchWriteError } = await service.from("platform_self_heal_runs").update({
     status: "running",
     details: { ...((run.details ?? {}) as Record<string, unknown>), branches: dispatched, dispatched_at: new Date().toISOString(), note: "Worker tạo Draft PR; không tự merge." },

@@ -34,6 +34,28 @@ CONFIG = re.compile(
     re.I,
 )
 APPROVAL = re.compile(r"(approval required|waiting for approval|environment protection)", re.I)
+SCHEMA_DRIFT = re.compile(
+    r"(?:"
+    # PostgreSQL duplicate relation/table errors, optionally schema-qualified/quoted.
+    r"\b(?:relation|table)\s+(?:\"[^\"\n]+\"|'[^'\n]+'|[A-Za-z0-9_.$-]+)"
+    r"(?:\s*\.\s*(?:\"[^\"\n]+\"|'[^'\n]+'|[A-Za-z0-9_.$-]+))?\s+already exists\b|"
+    r"\b(?:ERROR|FATAL|DETAIL)\s*:\s*(?:relation|table)\b[^\n]{0,120}\balready exists\b|"
+    r"\b(?:relation|table)\s+already exists\b|"
+    # PostgreSQL SQLSTATE 42P07 = duplicate_table / explicit duplicate table output.
+    r"\b42P07\b|"
+    r"\bduplicate[ _-]?table\b|"
+    # Supabase CLI / migration ledger history mismatch signatures.
+    r"\bremote migration versions not found in local migrations directory\b|"
+    r"\bfound local migration files to be inserted before the last migration on remote database\b|"
+    r"\bmigration(?:s)?\s+(?:history|metadata|state|ledger)\s+"
+    r"(?:is\s+|has\s+)?(?:mismatch(?:ed)?|diverg(?:ed|ence)|out\s+of\s+sync|"
+    r"not\s+in\s+sync|differ(?:s|ent)?|corrupt(?:ed)?)\b|"
+    r"\bschema_migrations(?:_pkey)?\b[^\n]{0,160}\balready exists\b|"
+    r"\bduplicate key value violates unique constraint\b[^\n]{0,120}"
+    r"(?:[A-Za-z0-9_]+\.)?schema_migrations(?:_pkey)?\b"
+    r")",
+    re.I,
+)
 CODE_FAILURE = re.compile(
     r"(\b(?:unit tests?|integration tests?|smoke tests?|regression tests?|"
     r"e2e|playwright|pytest|vitest|jest|assert(?:ion)?|typecheck|tsc|"
@@ -73,6 +95,12 @@ def classify(conclusion: str, run_attempt: int, jobs: list[dict[str, Any]], log_
             category, action, reason = "approval", "blocked", "Job đang chờ phê duyệt hoặc environment protection."
         elif CONFIG.search(evidence_text):
             category, action, reason = "permissions_or_config", "blocked", "Phát hiện dấu hiệu quyền, xác thực hoặc secret/config; không retry và không gọi agent."
+        elif SCHEMA_DRIFT.search(evidence_text):
+            category, action, reason = (
+                "database_schema_drift",
+                "blocked",
+                "Phát hiện schema drift hoặc lệch lịch sử migration; dừng an toàn, không retry, không chạy migration và không tự giao agent sửa database.",
+            )
         elif not failed and conclusion in {"timed_out", "startup_failure"}:
             category, action, reason = "infrastructure", "retry_failed_jobs", "Workflow timeout/startup failure không có job cụ thể; sẽ bị chặn ở bước kiểm tra job ID."
         elif not failed:

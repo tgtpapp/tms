@@ -64,6 +64,10 @@ test.describe('Giao diện Premium Enterprise', () => {
       shell.className = 'shell';
       shell.innerHTML = '<aside class="sidebar"><nav class="side-nav"><button class="side-link" style="--ic:#22c55e" title="Bán vé"><span class="tms-menu-icon" aria-hidden="true">ticket</span><span>Bán vé</span></button></nav></aside>';
       document.body.append(shell);
+      const bottom = document.createElement('nav');
+      bottom.className = 'mtab-bar';
+      bottom.innerHTML = '<button class="mtab"><span class="tms-menu-icon"><svg width="40" height="40" viewBox="0 0 24 24" aria-hidden="true"></svg></span><span>Vị trí xe</span></button>';
+      document.body.append(bottom);
     });
 
     for (const mode of ['classic', 'premium'] as const) {
@@ -72,6 +76,33 @@ test.describe('Giao diện Premium Enterprise', () => {
         await page.setViewportSize({ width: w, height: h });
         const icon = page.locator('.shell .side-link .tms-menu-icon');
         await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(34, 197, 94)');
+        const iconSizes = await page.evaluate(() => {
+          const side = document.querySelector<HTMLElement>('.shell .side-link .tms-menu-icon')!;
+          const bottom = document.querySelector<HTMLElement>('.mtab .tms-menu-icon')!;
+          const sideStyle = getComputedStyle(side);
+          const bottomStyle = getComputedStyle(bottom);
+          return {
+            sideWidth: Number.parseFloat(sideStyle.width),
+            sideHeight: Number.parseFloat(sideStyle.height),
+            bottomWidth: Number.parseFloat(bottomStyle.width),
+            bottomHeight: Number.parseFloat(bottomStyle.height),
+            bottomArtworkWidth: Number.parseFloat(getComputedStyle(bottom.querySelector('svg')!).width),
+            bottomArtworkHeight: Number.parseFloat(getComputedStyle(bottom.querySelector('svg')!).height),
+            bottomNavDisplay: getComputedStyle(bottom.closest<HTMLElement>('.mtab-bar')!).display,
+          };
+        });
+        const expectedSideSize = w <= 899 ? 32 : 36;
+        expect(iconSizes.sideWidth, `${ten}: sidebar icon width`).toBe(expectedSideSize);
+        expect(iconSizes.sideHeight, `${ten}: sidebar icon height`).toBe(expectedSideSize);
+        if (w < 720) {
+          expect(iconSizes.bottomNavDisplay, `${ten}: bottom navigation must be visible`).not.toBe('none');
+          expect(iconSizes.bottomWidth, `${ten}: bottom-nav icon width`).toBe(40);
+          expect(iconSizes.bottomHeight, `${ten}: bottom-nav icon height`).toBe(40);
+          expect(iconSizes.bottomArtworkWidth, `${ten}: bottom-nav artwork width`).toBe(40);
+          expect(iconSizes.bottomArtworkHeight, `${ten}: bottom-nav artwork height`).toBe(40);
+        } else {
+          expect(iconSizes.bottomNavDisplay, `${ten}: bottom navigation must be hidden`).toBe('none');
+        }
         const minHeight = await page.locator('.shell .side-link').evaluate((el) => getComputedStyle(el).minHeight);
         if (w <= 480) expect(minHeight, ten).toBe('50px');
         else if (w <= 899) expect(minHeight, ten).toBe('62px');

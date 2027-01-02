@@ -2558,10 +2558,10 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
       labelText: label?.textContent ?? '',
     };
   });
-  // Không còn ô vuông nền quanh icon
+  // Khung icon lớn hơn nhưng vẫn giữ nền trong suốt, không tạo ô vuông màu
   expect(side.iconBg, `Icon vẫn có nền: ${side.iconBg}`).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
   expect(side.iconShadow, 'Icon vẫn còn bóng đổ').toBe('none');
-  expect(side.iconW, `Icon phải ~20px, đang ${side.iconW}px`).toBeLessThanOrEqual(22);
+  expect(side.iconW, `Icon sidebar desktop phải 36px, đang ${side.iconW}px`).toBe(36);
   // Màu thanh bên theo Chế độ hiển thị + Mẫu giao diện (không hardcode RGB):
   // Sáng → icon --muted, active tô tint --primary; đối chiếu đúng token/theme đang chạy.
   const sideTokens = await page.evaluate(() => {

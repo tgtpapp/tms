@@ -217,3 +217,40 @@ Sau khi đủ 58 ảnh của Pack 01 và Pack 02:
 Chỉ đánh dấu hoàn thành đợt 1 khi có đủ 58 PNG độc lập thuộc Pack 01 và Pack 02, manifest trung thực, validator PASS, Tenant build PASS, CI PASS và visual QA đủ 58 ảnh. Super Admin chỉ chạy kiểm tra riêng nếu mã nguồn thực sự bị ảnh hưởng; không kéo Super Admin vào chỉ vì tài sản Tenant.
 
 **CHƯA NGHIỆM THU đợt 1 nếu thiếu bất kỳ điều kiện nào ở trên.**
+
+
+---
+
+## 12. CHỈ ĐẠO MỚI NHẤT CỦA CHỦ DỰ ÁN — NHẬN ẢNH ĐÃ TẢI LÊN, PHÂN LOẠI VÀ ĐƯA VÀO 2 BỘ ICON
+
+Mục này **ghi đè các yêu cầu trái ngược ở các mục 5, 5.1A, 5.2, 5.4, 8, 9, 10 và 11** đối với công việc nhập ảnh hiện có trong PR #729.
+
+### Phạm vi thực hiện
+1. Chỉ làm đúng 2 bộ:
+   - `ai-3d-realistic`
+   - `ai-glassy-pastel`
+2. Nguồn ảnh là **các file ảnh gốc mà Chủ dự án tải trực tiếp lên GitHub** trong nhánh PR #729. Không tạo ảnh mới, không yêu cầu ImageGen, không dùng ảnh trong thư viện khác để tự thay thế.
+3. Lấy file ảnh đã tải lên, phân loại theo phong cách nhìn thấy và đưa nguyên file vào thư mục bộ tương ứng:
+   - `web/public/assets/ai-icon-packs/ai-3d-realistic/`
+   - `web/public/assets/ai-icon-packs/ai-glassy-pastel/`
+4. Giữ nguyên ảnh gốc và tên file có thể nhận diện; nếu cần đặt tên theo glyph thì chỉ đổi tên file, không chỉnh sửa nội dung ảnh.
+5. Nếu có ảnh trùng lặp, chỉ giữ một bản và bỏ bản trùng. Không xóa các ảnh khác nhau chỉ vì cùng chủ đề/glyph.
+6. Không crop, không tách ảnh ghép, không vẽ lại, không tạo ảnh thay thế, không nén/chuyển định dạng hoặc chỉnh sửa ảnh.
+7. Không ép số lượng 29 ảnh/bộ trong lúc phân loại. Đưa vào tất cả ảnh gốc phù hợp đang có; thiếu ảnh thì để thiếu và báo đúng số lượng thực tế, không tự bịa hoặc tạo bù.
+8. Nếu không tìm thấy file ảnh người dùng tải lên trong nhánh PR, không được lấy ảnh khác thay thế hoặc nói đã nhập. Báo rõ thư mục/nhánh GitHub hiện chưa có file ảnh để tiếp tục.
+
+### Bỏ các bước kiểm tra kỹ thuật ảnh
+- Không chạy validator ảnh, không kiểm tra kích thước, độ phân giải, RGBA/alpha, CRC, SHA-256, byte size, metadata hoặc provenance để quyết định có nhận ảnh hay không.
+- Không yêu cầu visual QA nhiều kích thước, nền sáng/tối, desktop/tablet/mobile.
+- Không dùng kết quả kiểm tra kỹ thuật làm lý do chặn việc phân loại và đưa ảnh gốc vào hai bộ.
+- Chỉ kiểm tra ở mức thao tác quản lý file: xác định file ảnh, phân loại pack, nhận diện bản trùng rõ ràng và bảo đảm file được đặt trong đúng thư mục.
+- Không cần cập nhật manifest kỹ thuật/hash. Nếu ứng dụng cần danh sách file để hiển thị, chỉ cập nhật danh sách đường dẫn/tên file tối thiểu; không khai báo thông số kỹ thuật chưa được kiểm tra.
+
+### Thứ tự thực hiện
+1. Liệt kê file ảnh người dùng đã tải lên GitHub trong nhánh PR #729.
+2. Bỏ bản trùng rõ ràng.
+3. Phân loại ảnh theo 2 phong cách và đưa nguyên file vào đúng thư mục pack.
+4. Cập nhật phần tham chiếu đường dẫn tối thiểu để app nhận diện hai bộ icon.
+5. Commit lên đúng nhánh PR #729 và gửi đường dẫn GitHub để Chủ dự án xem.
+
+**Ưu tiên:** thực hiện phân loại và nhập ảnh ngay; không biến công việc này thành dự án kiểm định kỹ thuật artwork. Không merge hoặc deploy khi chưa có chỉ đạo riêng.

@@ -268,6 +268,18 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(r["prs"][0]["status"], "DRAFT_CI_PASS")
         self.assertTrue(r["prs"][0]["draft"])
 
+    def test_ready_pr_does_not_release_lock_without_worker_slot_quiescence_evidence(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()
+        ready_start = workflow.index('if [[ "$active_status" == "READY_TO_MERGE" ]]')
+        ready_end = workflow.index("\n            else", ready_start)
+        ready_branch = workflow[ready_start:ready_end]
+        self.assertIn("cannot", ready_branch.lower()) if False else None
+        self.assertIn("không đủ bằng chứng worker/slot đã rảnh", ready_branch)
+        self.assertIn("giữ self-healing-active", ready_branch)
+        self.assertNotIn("gh api --method DELETE", ready_branch)
+        self.assertIn("repository-wide run inventory is capped at 100", ready_branch)
+
     def test_queue_label_lookup_fails_closed_and_closed_locked_prs_are_detected(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()

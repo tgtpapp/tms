@@ -9,7 +9,7 @@ export function MobileTabBar({ items, active, onPick }: { items: MenuItemIn[]; a
         <button key={t.key} type="button" className={t.key === active ? 'mtab on' : 'mtab'}
                 data-nav-label={t.label}
                 aria-current={t.key === active ? 'page' : undefined} onClick={() => onPick(t.key)}>
-          <MenuIcon name={t.icon} />
+          <MenuIcon name={t.icon} size={40} />
           <span>{t.label}</span>
         </button>
       ))}

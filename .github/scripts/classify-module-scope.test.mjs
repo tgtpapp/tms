@@ -80,7 +80,7 @@ const iconCheckerAndSharedCore = classifyPaths([
 ], manifest);
 assert.deepEqual(iconCheckerAndSharedCore.modules, [],
   'icon checker + Shared Core artwork changes must not select business module suites');
-assert.deepEqual(iconCheckerAndSharedCore.apps, ['super-admin', 'shared-ci', 'tms-tenant']);
+assert.deepEqual(iconCheckerAndSharedCore.apps, ['shared-ci', 'super-admin', 'tms-tenant']);
 assert.equal(iconCheckerAndSharedCore.unknown, false);
 has(iconCheckerAndSharedCore, 'shared-ci');
 

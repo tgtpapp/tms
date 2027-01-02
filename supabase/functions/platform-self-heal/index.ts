@@ -13,6 +13,13 @@ import { evaluateCronHealth, type CronHealth } from "./reconcile.ts";
 import { canAdoptCheckpoint, collectIncompleteReasons, decideScanContinuation, finalizeScanOutcome, filterRemainingFiles, hasPermanentCoverageBlocker, mergeCheckpointProgress, shouldPersistProgress, MAX_CONSECUTIVE_SCAN_ERRORS, MAX_SCAN_INVOCATIONS, SCAN_DEADLINE_MS, SCAN_HISTORY_LIMIT, SCAN_LEASE_MS, type ScanCheckpointRow, type ScanCheckpointStatus } from "./scan-checkpoint.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SUPABASE_PROJECT_REF = (() => {
+  try {
+    return new URL(SUPABASE_URL).hostname.split(".")[0] ?? "";
+  } catch {
+    return "";
+  }
+})();
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const GITHUB_TOKEN = Deno.env.get("GITHUB_AGENT_TOKEN") ?? Deno.env.get("GITHUB_TOKEN") ?? "";
@@ -1068,6 +1075,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
         ref: "main",
         inputs: {
           run_id: runId,
+          supabase_project_ref: SUPABASE_PROJECT_REF,
           source_branch: candidate.name,
           source_sha: candidate.sha,
           ci_run_id: candidate.ciRunId,

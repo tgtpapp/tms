@@ -200,7 +200,17 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
           status = 'hoat_dong', capabilities = EXCLUDED.capabilities,
           template_code = EXCLUDED.template_code;
   END;
-  $fixture$;`;
+  $fixture$;
+  select set_config('request.jwt.claim.sub', ${sqlLiteral(bootstrapAdmin)}, true);
+  select set_config('request.jwt.claims',
+    jsonb_build_object('sub', ${sqlLiteral(bootstrapAdmin)}, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select public.platform_tenant_ai_policy_set(
+    (select tenant_id from public.app_users where phone = '0901000001'),
+    array['gemini-3.5-flash-lite'], false, 100, true, false,
+    'Local CI E2E collaboration fixture'
+  );
+  reset role;
   execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', collaborationFixtureSql], { stdio: 'pipe' });
 
   // Super Admin tạo Chủ nhà xe ở trạng thái chờ OTP. E2E này không kiểm thử SMS,

@@ -17,7 +17,7 @@ export function tabExtTooOld(version: string | undefined | null, min = TAB_EXT_M
   return false;
 }
 
-export type TabReadErr = 'no_extension' | 'no_tab' | 'internal_page' | 'no_table' | 'denied' | 'timeout' | 'failed' | 'login' | 'date_failed' | 'route_failed' | 'outdated';
+export type TabReadErr = 'no_extension' | 'no_tab' | 'internal_page' | 'no_table' | 'denied' | 'timeout' | 'failed' | 'login' | 'date_failed' | 'route_failed' | 'outdated' | 'incomplete';
 
 /** Địa chỉ tải bản tiện ích mới nhất (tệp zip đóng gói tự động khi đưa giao diện lên) */
 export const TAB_EXT_DOWNLOAD = '/tms-doc-lich-tab.zip';
@@ -34,6 +34,7 @@ const MSG: Record<TabReadErr, string> = {
   login: 'Phiên đăng nhập Vexere đã hết. Đăng nhập lại Vexere trên máy văn phòng rồi thử lại.',
   date_failed: 'Không đổi được ngày trên Vexere sang hôm nay. Chọn ngày hôm nay trên trang rồi thử lại.',
   route_failed: 'Không đổi được bộ lọc tuyến sang "Tất cả tuyến". Chọn "Tất cả" trên trang Vexere rồi thử lại.',
+  incomplete: 'Lịch Vexere chưa xác minh đủ trang hoặc chưa xác minh đúng ngày/tất cả tuyến; TMS không nhận dữ liệu này.',
 };
 
 export class TabReadError extends Error {
@@ -54,7 +55,7 @@ interface ChromeRuntime {
 const TIMEOUT_MS = 90000;
 
 /** Gửi lệnh đọc tab sang extension. Không gợi ý thì extension tự chọn tab Vexere, hoặc tab dùng gần nhất. */
-export function readOtherTab(hint = '', date?: string): Promise<{ text: string; title: string; url: string }> {
+export function readOtherTab(hint = '', date?: string): Promise<{ text: string; title: string; url: string; pageDate: string | null; complete: boolean; allRoutesVerified: boolean }> {
   const runtime = (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime;
   if (!runtime?.sendMessage) return Promise.reject(new TabReadError('no_extension'));
   return new Promise((resolve, reject) => {
@@ -76,7 +77,7 @@ export function readOtherTab(hint = '', date?: string): Promise<{ text: string; 
           finish(reject, new TabReadError(code));
           return;
         }
-        const res = r as { ok?: boolean; version?: string; error?: string; message?: string; text?: string; title?: string; url?: string } | undefined;
+        const res = r as { ok?: boolean; version?: string; error?: string; message?: string; text?: string; title?: string; url?: string; pageDate?: string | null; complete?: boolean; allRoutesVerified?: boolean } | undefined;
         // Bản cũ (không có số phiên bản hoặc thấp hơn bản tối thiểu): báo cài lại, không tin kết quả của bản cũ
         if (tabExtTooOld(res?.version)) { finish(reject, new TabReadError('outdated')); return; }
         if (!res?.ok || !res.text) {
@@ -84,7 +85,12 @@ export function readOtherTab(hint = '', date?: string): Promise<{ text: string; 
           finish(reject, new TabReadError(code, res?.message || undefined));
           return;
         }
-        finish(resolve, { text: res.text, title: res.title ?? '', url: res.url ?? '' });
+        // Ràng buộc ngày ở cả hai đầu: extension đã kiểm tra DOM, TMS kiểm tra lại trước parser/auto-apply.
+        if (date && (res.pageDate !== date || res.complete !== true || res.allRoutesVerified !== true)) {
+          finish(reject, new TabReadError(res.pageDate !== date ? 'date_failed' : 'incomplete'));
+          return;
+        }
+        finish(resolve, { text: res.text, title: res.title ?? '', url: res.url ?? '', pageDate: res.pageDate ?? null, complete: res.complete === true, allRoutesVerified: res.allRoutesVerified === true });
       });
     } catch {
       finish(reject, new TabReadError('no_extension'));

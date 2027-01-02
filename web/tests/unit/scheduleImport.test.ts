@@ -113,21 +113,22 @@ test('auto-apply requires an explicit Vexere snapshot date matching the TMS day'
   assert.equal(isSafeAutoApplyDate('', '2026-12-27'), false);
 });
 
-test('Vexere auto-apply follows source assignments regardless of TMS trip state', async () => {
+test('Vexere auto-apply only updates a unique, fully mapped, untouched existing trip', async () => {
   const { isSafeAutoApplyRow } = await import('../../src/lib/scheduleImport.ts');
   const safe = { trip: { id: 't1', departed_at: null }, route: { id: 'r1' }, ok: true, same: false, del: false, v: { id: 'v1' }, e: { id: 'e1' } };
   assert.equal(isSafeAutoApplyRow(safe, new Set()), true);
-  assert.equal(isSafeAutoApplyRow({ ...safe, trip: { id: 't1', departed_at: '2026-12-26T01:00:00Z' } }, new Set()), true);
-  assert.equal(isSafeAutoApplyRow(safe, new Set(['t1'])), true, 'vé/hàng không chặn cập nhật lịch nguồn');
+  assert.equal(isSafeAutoApplyRow(safe, new Set(['other-trip'])), true);
+  assert.equal(isSafeAutoApplyRow(safe, new Set(['t1'])), false, 'tickets or shipments must block auto-apply');
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: { id: 't1', departed_at: '2026-12-26T01:00:00Z' } }, new Set()), false, 'departed trips must block auto-apply');
   assert.equal(isSafeAutoApplyRow({ ...safe, route: { id: null } }, new Set()), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, ok: false }, new Set()), false);
   assert.equal(isSafeAutoApplyRow({ ...safe, same: true }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, del: true }, new Set()), true, 'trạng thái hủy từ Vexere vẫn được áp dụng');
-  assert.equal(isSafeAutoApplyRow({ ...safe, v: null }, new Set()), true, 'xe trống trong nguồn phải xóa phân công cũ');
-  assert.equal(isSafeAutoApplyRow({ ...safe, e: null }, new Set()), true, 'lái trống trong nguồn phải xóa phân công cũ');
+  assert.equal(isSafeAutoApplyRow({ ...safe, del: true }, new Set()), false, 'cancellations require manual review');
+  assert.equal(isSafeAutoApplyRow({ ...safe, v: null }, new Set()), false, 'vehicle must be uniquely mapped');
+  assert.equal(isSafeAutoApplyRow({ ...safe, e: null }, new Set()), false, 'driver must be uniquely mapped');
   assert.equal(isSafeAutoApplyRow({ ...safe, trip: null }, new Set()), false);
-  assert.equal(isSafeAutoApplyRow({ ...safe, trip: null, reopen: { id: 'cancelled-trip', departed_at: '2026-12-26T01:00:00Z' } }, new Set()), true, 'chuyến Vexere mở lại được auto-apply dù có lịch sử xuất bến');
-  assert.equal(isSafeAutoApplyRow({ ...safe, trip: null, create: true }, new Set()), true, 'chuyến mới Vexere được auto-create khi đã ánh xạ tuyến');
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: null, reopen: { id: 'cancelled-trip', departed_at: null } }, new Set()), false, 'reopened trips require manual review');
+  assert.equal(isSafeAutoApplyRow({ ...safe, trip: null, create: true }, new Set()), false, 'new trips require manual review');
 });
 
 test('identical Vexere source rows are deduplicated but conflicting assignments stay blocked', () => {
@@ -236,4 +237,78 @@ test('M03 auto-apply refuses invalid dates and never crosses the New Year bounda
   assert.equal(isSafeAutoApplyDate('2026-12-31', '2027-01-01'), false);
   assert.equal(isSafeAutoApplyDate('2027-01-01', '2026-12-31'), false);
   assert.equal(isSafeAutoApplyDate('2027-02-30', '2027-02-30'), false);
+});
+
+
+test('PR748 regression: exact Vexere clipboard layout for 4 routes, 36 trips and 2 cancellations on 02/01/2027', () => {
+  const lines = [
+    'Đặt vé', 'Vé online', 'QL XB', 'QL Bán vé', 'Báo cáo', 'Kh.Hàng', 'Nhân sự', 'QL Xe',
+    'Công nợ', 'Cài đặtMới', 'vexere-campVexere', 'Camp', 'Thúc đẩy vé bán',
+    'Thịnh Phát Limo', 'Trương Văn Hùng', 'ĐHX', 'ĐHX MỚI', 'ĐHX TRUNG CHUYỂN',
+    'Tuyến đường Nhóm tuyến đường', '02/01/2027',
+  ];
+  const addRoute = (name: string, count: number, cancelled: number, start: number, plate: string, driver: string) => {
+    lines.push(name, 'Chọn loại xe', 'Chọn loại chuyến', 'Ẩn các chuyến đã hủy', 'Ẩn các chuyến trước',
+      `${count} Chuyến (0 X.Bến, ${cancelled} Hủy, 0 T.Cường)`,
+      `${count * 2} Vé (4 Đ/c, 0 T.toán), 52 Trống`,
+      'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú');
+    for (let i = 0; i < count; i++) {
+      lines.push(i === 0 && cancelled ? '05:00' : `Đổi giờ${String(start + i).padStart(2, '0')}:00`);
+      if (i === 0 && cancelled) {
+        lines.push('Chuyến bán vé', 'Chuyến chở hàng', 'Ghế ngồi 14 chỗ',
+          '0% (0 vé: 0 ĐC, 0 T.t, 0 T)', 'Hủy', 'hung.thinhphatlimo', '-');
+      } else {
+        lines.push('Chuyến bán vé', 'Chuyến chở hàng', 'Vị trí xe', plate, 'Ghế ngồi 14 chỗ',
+          driver, '7% (1 vé: 1 ĐC, 0 T.t, 13 T)', 'Chưa XB', '-');
+      }
+    }
+  };
+  addRoute('Vũng Tàu - Hố Nai', 4, 0, 6, '60F-004.58', 'Triệu Việt Hải');
+  addRoute('Hố Nai - Vũng Tàu', 4, 0, 6, '60H-126.63', 'Phạm Mạnh Hùng');
+  addRoute('Vũng Tàu - Biên Hòa', 14, 1, 6, '60F-008.56', 'Khổng Minh Ninh');
+  addRoute('Biên Hòa - Vũng Tàu', 14, 1, 6, '60B-056.83', 'NGUYỄN QUANG DUY');
+  const parsed = parseVexere(lines.join('\n'));
+  assert.equal(parsed.kind, 'vexere');
+  assert.equal(parsed.ngay, '2027-01-02');
+  assert.equal(parsed.routes, 4);
+  assert.equal(parsed.items.length, 34);
+  assert.equal(parsed.nHuy, 2);
+  assert.deepEqual(parsed.routeNames, ['Vũng Tàu - Hố Nai', 'Hố Nai - Vũng Tàu', 'Vũng Tàu - Biên Hòa', 'Biên Hòa - Vũng Tàu']);
+  assert.deepEqual(parsed.warn, []);
+});
+
+
+test('PR748 regression: real copied Vexere text layout with concatenated controls and “Đổi giờ06:00” rows', () => {
+  const raw = [
+    'Đặt vé','Vé online','QL XB','QL Bán vé','Báo cáo','Kh.Hàng','Nhân sự','QL Xe','Công nợ',
+    'Cài đặtMới','vexere-campVexere','Camp','Thúc đẩy vé bán','Thúc đẩy vé bán','Hỗ trợ','Góp ý','Giới thiệu Vexere',
+    'Tìm SĐT, mã vé hoặc tên khách','Thịnh Phát Limo','0.00%','2','9','Mới','Trương Văn Hùng','ĐHX','ĐHX MỚI','ĐHX TRUNG CHUYỂN',
+    'Tuyến đường Nhóm tuyến đường','02/01/2027',
+    'Vũng Tàu - Hố Nai','Chọn loại xe','Chọn loại chuyến','Ẩn các chuyến đã hủy','Ẩn các chuyến trước',
+    '4 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)','4 Vé (4 Đ/c, 0 T.toán), 52 Trống',
+    'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú',
+    'Đổi giờ06:00','Chuyến bán véChuyến chở hàng','Vị trí xe','60F-004.58','Ghế ngồi 14 chỗ','Triệu Việt Hải','7% (1 vé: 1 ĐC, 0 T.t, 13 T)','Chưa XB','-',
+    'Hố Nai - Vũng Tàu','Chọn loại xe','Chọn loại chuyến','Ẩn các chuyến đã hủy','Ẩn các chuyến trước',
+    '4 Chuyến (0 X.Bến, 0 Hủy, 0 T.Cường)','7 Vé (7 Đ/c, 0 T.toán), 49 Trống',
+    'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú',
+    'Đổi giờ06:00','Chuyến bán véChuyến chở hàng','Vị trí xe','60H-126.63','Ghế ngồi 14 chỗ','Phạm Mạnh Hùng','14% (2 vé: 2 ĐC, 0 T.t, 12 T)','Chưa XB','-',
+    'Vũng Tàu - Biên Hòa','Chọn loại xe','Chọn loại chuyến','Ẩn các chuyến đã hủy','Ẩn các chuyến trước',
+    '14 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)','26 Vé (24 Đ/c, 2 T.toán), 226 Trống',
+    'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú',
+    '05:00','Chuyến bán véChuyến chở hàng','Ghế ngồi 14 chỗ','0% (0 vé: 0 ĐC, 0 T.t, 0 T)','Hủy','hung.thinhphatlimo','-',
+    'Đổi giờ06:00','Chuyến bán véChuyến chở hàng','Vị trí xe','60F-008.56','Ghế ngồi 28 chỗ','Khổng Minh Ninh','7% (2 vé: 2 ĐC, 0 T.t, 26 T)','Chưa XB','-',
+    'Biên Hòa - Vũng Tàu','Chọn loại xe','Chọn loại chuyến','Ẩn các chuyến đã hủy','Ẩn các chuyến trước',
+    '14 Chuyến (0 X.Bến, 1 Hủy, 0 T.Cường)','18 Vé (18 Đ/c, 0 T.toán), 220 Trống',
+    'Giờ Xe Lái xe Phụ xe Tỉ lệ lấp đầy Tình trạng Ghi chú',
+    '05:00','Chuyến bán véChuyến chở hàng','Ghế ngồi 14 chỗ','0% (0 vé: 0 ĐC, 0 T.t, 0 T)','Hủy','hung.thinhphatlimo','-',
+    'Đổi giờ06:00','Chuyến bán véChuyến chở hàng','Vị trí xe','60B-056.83','Ghế ngồi 14 chỗ','NGUYỄN QUANG DUY','21% (3 vé: 3 ĐC, 0 T.t, 11 T)','Chưa XB','-',
+  ].join('\n');
+  const parsed = parseVexere(raw);
+  assert.equal(parsed.kind, 'vexere');
+  assert.equal(parsed.ngay, '2027-01-02');
+  assert.equal(parsed.routes, 4);
+  assert.equal(parsed.items.length, 4);
+  assert.equal(parsed.nHuy, 2);
+  assert.deepEqual(parsed.routeNames, ['Vũng Tàu - Hố Nai', 'Hố Nai - Vũng Tàu', 'Vũng Tàu - Biên Hòa', 'Biên Hòa - Vũng Tàu']);
+  assert.equal(parsed.warn.length, 4, 'fixture intentionally samples only one active trip per route');
 });

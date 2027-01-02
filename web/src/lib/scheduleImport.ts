@@ -295,19 +295,25 @@ export function templateCsv(rows: string[][]): string {
   const esc = (c: string) => (/[",;\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c);
   return `﻿${[['Ngày', 'Tuyến', 'Giờ', 'Biển số', 'Lái xe'], ...rows].map((r) => r.map(esc).join(',')).join('\n')}`;
 }
-/** Auto-apply requires an explicit source date matching the TMS day. */
+/** Auto-apply Vexere only for a unique, fully mapped, untouched existing trip. */
 export function isSafeAutoApplyDate(sourceDate: string, targetDate: string): boolean {
   return isIsoCalendarDate(sourceDate) && isIsoCalendarDate(targetDate) && sourceDate === targetDate;
 }
 
-/** Auto-apply Vexere only when source row maps to one exact TMS trip/route; TMS trip state is not a blocker. */
+/** Existing trip only: never auto-apply busy, departed, cancelled, reopened, new or incomplete rows. */
 export function isSafeAutoApplyRow(
   row: { trip: { id: string; departed_at: string | null } | null; reopen?: { id: string; departed_at: string | null } | null; create?: boolean;
     route: { id: string | null } | null; ok: boolean; same: boolean; del?: boolean; v: unknown; e: unknown },
-  _busyTripIds: ReadonlySet<string>,
+  busyTripIds: ReadonlySet<string>,
 ): boolean {
-  // Vexere is authoritative even for departed trips and trips with tickets/shipments.
-  // Those records remain untouched; this gate only checks exact identity and source mapping.
-  return !!((row.trip || row.reopen || row.create) && row.route?.id && row.ok && !row.same);
+  const trip = row.trip;
+  return !!(trip
+    && !trip.departed_at
+    && !busyTripIds.has(trip.id)
+    && row.route?.id
+    && row.ok
+    && !row.same
+    && !row.del
+    && row.v
+    && row.e);
 }
-

@@ -2,19 +2,20 @@
 // (2) nghe hàng đợi điều khiển từ xa (extension_commands) và tự thực thi khi đã đăng nhập.
 // Chỉ trang TMS (khai báo trong externally_connectable + kiểm tra sender) mới gửi được lệnh đọc.
 import { pickTab, readTab } from './reader.js';
+import { isAllowedAppOrigin } from './origin.js';
 import { autoSyncFromTab, tick } from './queue.js';
 
-// Tên miền TMS được phép gửi lệnh (phải khớp externally_connectable trong manifest.json)
-const APP_ORIGINS = ['https://thinhphat.pages.dev'];
+// Origin TMS được kiểm tra tập trung và phải khớp externally_connectable trong manifest.json.
 // Máy phát triển: localhost ở mọi cổng. Đã tắt cho bản dùng thật; chỉ bật tạm khi thử nghiệm trên máy phát triển
 const DEV_LOCALHOST = false;
 // Số phiên bản đang chạy: web dùng để báo khi máy còn bản cũ (bản cũ không báo lỗi chi tiết)
 const VERSION = chrome.runtime.getManifest().version;
 
 function fromApp(sender) {
+  const value = sender?.url ?? sender?.origin ?? '';
+  if (isAllowedAppOrigin(value)) return true;
   let x;
-  try { x = new URL(sender?.url ?? sender?.origin ?? ''); } catch { return false; }
-  if (APP_ORIGINS.includes(x.origin)) return true;
+  try { x = new URL(value); } catch { return false; }
   return DEV_LOCALHOST && x.protocol === 'http:' && x.hostname === 'localhost';
 }
 

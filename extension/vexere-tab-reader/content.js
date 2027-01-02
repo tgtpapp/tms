@@ -6,7 +6,7 @@
 // - Bỏ mã rác: script, style, svg, nút bấm, ô nhập; bỏ phần đang ẩn.
 // File này chỉ được bơm khi người dùng nhờ đọc tab (không chạy trên mọi trang).
 (() => {
-  if (window.__tmsTabRead) return;
+  // Re-injection replaces the previous page reader after an extension update.
 
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'IFRAME', 'CANVAS', 'VIDEO', 'AUDIO', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'OPTION']);
   const BLOCK = new Set(['DIV', 'P', 'LI', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER',
@@ -60,7 +60,11 @@
   const TZ = 'Asia/Ho_Chi_Minh';
   const LOGIN_MSG = 'Phiên đăng nhập Vexere đã hết. Đăng nhập lại Vexere trên máy văn phòng rồi thử lại.';
   const ROUTE = /\S\s-\s\S|→/;          // tên tuyến dạng "Biên Hòa - Vũng Tàu"
-  const ALL = /^tat ca( tuyen)?$/;     // "Tất cả" / "Tất cả tuyến" (đã bỏ dấu, chữ thường)
+  const ALL = /^tat ca(?: cac)?(?: tuyen(?: duong)?)?$/; // "Tất cả", "Tất cả tuyến", "Tất cả các tuyến/đường"
+  const isAllLabel = (value) => {
+    const label = norm(value).replace(/\s*[×x]\s*$/, '').replace(/\s*\(\d+\)\s*$/, '').trim();
+    return ALL.test(label);
+  };
   const SETTLE_MAX_MS = 6000;
   // Giới hạn tổng thời gian lật trang; tránh chờ 50 × 12 giây khi Vexere không phản hồi.
   const READ_PAGINATION_BUDGET_MS = 75000;
@@ -424,7 +428,7 @@
 
   // Bộ lọc tuyến: <select> có tên tuyến, hoặc ô tùy chỉnh hiện tên tuyến. Không có thì null (trang không lọc theo tuyến).
   // Trang ver2 hiện mọi tuyến cùng lúc khi ô lọc là "Tất cả tuyến đường" (có thể kèm dấu × của thẻ lọc)
-  const ALL_CHIP = /^tat ca tuyen( duong)?\b/;
+  const ALL_CHIP = /^tat ca(?: cac)?(?: tuyen(?: duong)?)?\b/;
   function allRoutesShown() {
     const bang = queryOneDeep('table');
     const mep = bang ? bang.getBoundingClientRect().top : Infinity;
@@ -432,7 +436,7 @@
       if (!visible(el) || el.closest('table')) continue;
       if (el.getBoundingClientRect().top >= mep) continue;   // chỉ xét bộ lọc phía trên bảng
       const t = norm(el.textContent);
-      if (t.length > 0 && t.length < 40 && ALL_CHIP.test(t)) return true;
+      if (t.length > 0 && t.length < 40 && (ALL_CHIP.test(t) || isAllLabel(t))) return true;
     }
     return false;
   }
@@ -453,13 +457,13 @@
   const routeNow = (ctrl) => (ctrl.el.isConnected ? ctrl : routeControl());
 
   const isAll = (ctrl) => (ctrl.kind === 'select'
-    ? ALL.test(norm(ctrl.el.selectedOptions[0]?.textContent ?? ''))
-    : ALL.test(norm(ctrl.el.textContent)));
+    ? isAllLabel(ctrl.el.selectedOptions[0]?.textContent ?? '')
+    : isAllLabel(ctrl.el.textContent));
 
   // Chọn "Tất cả tuyến". Trả 'khong_co' nếu không có mục đó trong danh sách.
   async function setAllRoutes(ctrl) {
     if (ctrl.kind === 'select') {
-      const opt = [...ctrl.el.options].find((o) => ALL.test(norm(o.textContent)));
+      const opt = [...ctrl.el.options].find((o) => isAllLabel(o.textContent));
       if (!opt) return 'khong_co';
       setNative(ctrl.el, opt.value);
       return 'da_chon';
@@ -467,7 +471,7 @@
     ctrl.el.click();
     await sleep(350);
     const opt = [...document.querySelectorAll('[role="option"], li, div, span, a, button')]
-      .find((el) => visible(el) && el.querySelectorAll('*').length <= 2 && ALL.test(norm(el.textContent)));
+      .find((el) => visible(el) && el.querySelectorAll('*').length <= 2 && isAllLabel(el.textContent));
     if (!opt) {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       return 'khong_co';

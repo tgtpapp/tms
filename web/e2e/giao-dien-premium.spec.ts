@@ -66,7 +66,7 @@ test.describe('Giao diện Premium Enterprise', () => {
       document.body.append(shell);
       const bottom = document.createElement('nav');
       bottom.className = 'mtab-bar';
-      bottom.innerHTML = '<button class="mtab"><span class="tms-menu-icon">location_on</span><span>Vị trí xe</span></button>';
+      bottom.innerHTML = '<button class="mtab"><span class="tms-menu-icon"><svg width="40" height="40" viewBox="0 0 24 24" aria-hidden="true"></svg></span><span>Vị trí xe</span></button>';
       document.body.append(bottom);
     });
 
@@ -86,6 +86,8 @@ test.describe('Giao diện Premium Enterprise', () => {
             sideHeight: Number.parseFloat(sideStyle.height),
             bottomWidth: Number.parseFloat(bottomStyle.width),
             bottomHeight: Number.parseFloat(bottomStyle.height),
+            bottomArtworkWidth: Number.parseFloat(getComputedStyle(bottom.querySelector('svg')!).width),
+            bottomArtworkHeight: Number.parseFloat(getComputedStyle(bottom.querySelector('svg')!).height),
           };
         });
         const expectedSideSize = w <= 899 ? 32 : 36;
@@ -93,6 +95,8 @@ test.describe('Giao diện Premium Enterprise', () => {
         expect(iconSizes.sideHeight, `${ten}: sidebar icon height`).toBe(expectedSideSize);
         expect(iconSizes.bottomWidth, `${ten}: bottom-nav icon width`).toBe(40);
         expect(iconSizes.bottomHeight, `${ten}: bottom-nav icon height`).toBe(40);
+        expect(iconSizes.bottomArtworkWidth, `${ten}: bottom-nav artwork width`).toBe(40);
+        expect(iconSizes.bottomArtworkHeight, `${ten}: bottom-nav artwork height`).toBe(40);
         const minHeight = await page.locator('.shell .side-link').evaluate((el) => getComputedStyle(el).minHeight);
         if (w <= 480) expect(minHeight, ten).toBe('50px');
         else if (w <= 899) expect(minHeight, ten).toBe('62px');

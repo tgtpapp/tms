@@ -44,6 +44,8 @@ test("SA05 status polling is bounded and surfaces upstream GitHub errors", () =>
     "UI phải đọc JSON lỗi Edge thay vì chỉ hiện lỗi SDK chung");
   assert.ok(edgeFunction.includes("rate_limit_remaining"),
     "Edge Function phải trả bằng chứng quota GitHub khi upstream thất bại");
+  assert.ok(edgeFunction.includes("upstream_message="),
+    "Edge Function phải hiển thị message gốc từ GitHub để phân biệt quota với lỗi quyền/API");
 });
 
 test("lỗi status và telemetry được cô lập, không xóa cảnh báo lẫn nhau", () => {

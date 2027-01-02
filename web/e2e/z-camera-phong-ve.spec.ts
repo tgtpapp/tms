@@ -291,4 +291,124 @@ test('Camera phòng vé: chuyển lưới, tab TMS và mở modal lại không k
   await expect(streamUrlInput).toHaveValue('');
   await expect(streamUrlInput).toHaveAttribute('placeholder', /URL hiện có được ẩn/);
   expect(await configPanel.innerText()).not.toContain(streamUrl);
+
+  // Responsive modal Camera: mọi viewport phải nằm gọn trong màn hình, kể cả khi mở QR/DMSS,
+  // tab Cấu hình và ở trạng thái 1 camera -> 4 camera -> 0 camera.
+  const expectModalFitsViewport = async (vpWidth: number): Promise<void> => {
+    await expect.poll(
+      () => page.evaluate(() => document.documentElement.scrollWidth),
+      { timeout: 15_000 },
+    ).toBeLessThanOrEqual(vpWidth + 1);
+    const fits = await page.evaluate(() => {
+      const modal = document.querySelector('.modal.cam-modal')?.getBoundingClientRect();
+      const close = document.querySelector('.modal.cam-modal .modal-x')?.getBoundingClientRect();
+      if (!modal || !close) return false;
+      const vw = window.innerWidth;
+      return modal.left >= 4 && modal.right <= vw - 4
+        && close.left >= 0 && close.right <= vw + 1 && close.top >= 0;
+    });
+    expect(fits, `Modal Camera bị cắt/tràn ngang ở viewport ${vpWidth}px`).toBe(true);
+  };
+  const expectCardsFitModal = async (): Promise<void> => {
+    const fits = await page.evaluate(() => {
+      const modal = document.querySelector('.modal.cam-modal')?.getBoundingClientRect();
+      if (!modal) return false;
+      const cardsOk = [...document.querySelectorAll('.cam-card')].every((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.left >= modal.left - 1 && r.right <= modal.right + 1;
+      });
+      const screensOk = [...document.querySelectorAll('.cam-screen')].every((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width < 2 || Math.abs(r.width / r.height - 16 / 9) < 0.06;
+      });
+      return cardsOk && screensOk;
+    });
+    expect(fits, 'Thẻ camera/màn hình phải nằm trong modal và giữ tỷ lệ 16/9').toBe(true);
+  };
+
+  // Cấp lại office.view (đoạn trên đã thu hồi) để quay về tab Luồng trực tiếp kiểm tra responsive.
+  execFileSync('psql', [testDb!, '-v', 'ON_ERROR_STOP=1', '-c', regrantLiveSql], { stdio: 'pipe' });
+  await page.evaluate(() => window.dispatchEvent(new Event('tms-quyen')));
+  const responsiveLiveTab = page.getByRole('button', { name: /Luồng trực tiếp/ });
+  await expect(responsiveLiveTab).toBeVisible();
+  await responsiveLiveTab.click();
+  await expect(page.getByTestId('cam-grid')).toBeVisible();
+
+  for (const vp of [
+    { width: 320, height: 700 },
+    { width: 360, height: 740 },
+    { width: 390, height: 844 },
+    { width: 430, height: 932 },
+    { width: 768, height: 1024 },
+    { width: 1366, height: 900 },
+  ]) {
+    await page.setViewportSize(vp);
+    await expect(page.getByTestId('cam-modal-root')).toBeVisible();
+    await expectModalFitsViewport(vp.width);
+    await expectCardsFitModal();
+  }
+
+  // Panel QR/DMSS mở được và mã QR không bị cắt ở bề hẹp.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('cam-toggle-dmss').click();
+  const dmssPanel = page.getByTestId('cam-dmss-panel');
+  await expect(dmssPanel).toBeVisible();
+  await expect(dmssPanel.locator('.cam-qr-img')).toBeVisible();
+  const qrFits = await page.evaluate(() => {
+    const modal = document.querySelector('.modal.cam-modal')?.getBoundingClientRect();
+    const img = document.querySelector('[data-testid="cam-dmss-panel"] .cam-qr-img')?.getBoundingClientRect();
+    return !!modal && !!img && img.width > 0 && img.left >= modal.left - 1 && img.right <= modal.right + 1;
+  });
+  expect(qrFits, 'Mã QR trong panel DMSS phải nằm gọn trong modal ở viewport 390px').toBe(true);
+  await expectModalFitsViewport(390);
+
+  // Tab Cấu hình (danh sách + nút thao tác) cũng không tràn ở bề hẹp/lớn.
+  for (const vpWidth of [320, 768]) {
+    await page.setViewportSize({ width: vpWidth, height: 900 });
+    await page.getByTestId('cam-tab-config').click();
+    await expect(page.getByTestId('cam-config-panel')).toBeVisible();
+    await expectModalFitsViewport(vpWidth);
+    const panelFits = await page.evaluate(() => {
+      const modal = document.querySelector('.modal.cam-modal')?.getBoundingClientRect();
+      const panel = document.querySelector('[data-testid="cam-config-panel"]')?.getBoundingClientRect();
+      return !!modal && !!panel && panel.left >= modal.left - 1 && panel.right <= modal.right + 1;
+    });
+    expect(panelFits, `Panel cấu hình phải nằm trong modal ở viewport ${vpWidth}px`).toBe(true);
+    await page.getByRole('button', { name: /Luồng trực tiếp/ }).click();
+    await expect(page.getByTestId('cam-grid')).toBeVisible();
+  }
+
+  // Trạng thái 4 camera: thêm 3 kênh vào cùng phòng vé rồi kiểm tra lại các bề tiêu biểu.
+  const extraCamerasSql = `
+    insert into public.place_cameras (
+      id, tenant_id, branch_id, office_id, name, channel_no, protocol, proxy_mode,
+      stream_url, serial_no, is_active, sort_order
+    ) values
+      (${sqlLiteral(randomUUID())}::uuid, ${sqlLiteral(tenantId)}::uuid, ${sqlLiteral(branchId)}::uuid, ${sqlLiteral(officeId)}::uuid,
+       'Camera cổng E2E 2', 2, 'mjpeg', 'hls', ${sqlLiteral(streamUrl)}, 'E2E-SERIAL-002', true, 2),
+      (${sqlLiteral(randomUUID())}::uuid, ${sqlLiteral(tenantId)}::uuid, ${sqlLiteral(branchId)}::uuid, ${sqlLiteral(officeId)}::uuid,
+       'Camera cổng E2E 3', 3, 'mjpeg', 'hls', ${sqlLiteral(streamUrl)}, 'E2E-SERIAL-003', true, 3),
+      (${sqlLiteral(randomUUID())}::uuid, ${sqlLiteral(tenantId)}::uuid, ${sqlLiteral(branchId)}::uuid, ${sqlLiteral(officeId)}::uuid,
+       'Camera cổng E2E 4', 4, 'mjpeg', 'hls', ${sqlLiteral(streamUrl)}, 'E2E-SERIAL-004', true, 4);
+  `;
+  execFileSync('psql', [testDb!, '-v', 'ON_ERROR_STOP=1', '-c', extraCamerasSql], { stdio: 'pipe' });
+  await page.getByRole('button', { name: /Luồng trực tiếp/ }).click();
+  await expect(page.locator('.cam-card')).toHaveCount(4);
+  for (const vp of [{ width: 320, height: 700 }, { width: 390, height: 844 }, { width: 768, height: 1024 }]) {
+    await page.setViewportSize(vp);
+    await expectModalFitsViewport(vp.width);
+    await expectCardsFitModal();
+  }
+
+  // Trạng thái 0 camera: lưới biến mất, thông báo trống hiển thị và modal vẫn gọn trong màn hình.
+  execFileSync('psql', [testDb!, '-v', 'ON_ERROR_STOP=1', '-c',
+    `delete from public.place_cameras where tenant_id = ${sqlLiteral(tenantId)}::uuid`], { stdio: 'pipe' });
+  await page.getByRole('button', { name: /Luồng trực tiếp/ }).click();
+  await expect(page.getByTestId('cam-empty-list')).toBeVisible();
+  await expect(page.locator('.cam-card')).toHaveCount(0);
+  for (const vpWidth of [320, 768]) {
+    await page.setViewportSize({ width: vpWidth, height: 900 });
+    await expectModalFitsViewport(vpWidth);
+  }
+  await page.setViewportSize({ width: 412, height: 915 });
 });

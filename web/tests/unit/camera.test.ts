@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   DEFAULT_SPLIT, SPLIT_OPTIONS, splitColumns, splitSlotCount, streamKindOf, statusBadgeLabel,
   hasUrlUserinfo, isMixedContentUrl, validateCameraForm, buildCameraPayload, buildGatewayStreamUrl,
@@ -240,6 +241,26 @@ test('Thông báo lỗi luồng nêu đúng nguyên nhân mixed content, mất m
   assert.match(humanStreamError({ kind: 'hls', url: 'https://192.168.1.5/s.m3u8', pageProtocol: 'https:', online: false }), /mất kết nối mạng/);
   assert.match(humanStreamError({ kind: 'webrtc', url: 'https://g.example.com/whep', pageProtocol: 'https:' }), /WebRTC.*NAT/);
   assert.match(humanStreamError({ kind: 'hls', url: 'https://g.example.com/s.m3u8', pageProtocol: 'https:' }), /CORS/);
+});
+
+test('CSS modal Camera mobile: không tràn ngang và màn hình giữ tỷ lệ 16/9 ở bề hẹp', () => {
+  const css = readFileSync('src/styles.css', 'utf8');
+  // Lề 8px hai bên ở <=640px: width 100vw-16 khớp inset Premium (left/right 8px),
+  // không còn 100vw-8 làm mép phải chạm đúng biên viewport.
+  assert.ok(css.includes('width: calc(100vw - 16px); max-width: calc(100vw - 16px); max-height: 95dvh;'),
+    'modal Camera <=640px phải rộng 100vw-16px');
+  assert.equal(/\.modal\.cam-modal[^{]*\{[^}]*calc\(100vw - 8px\)/.test(css), false,
+    'không được quay lại bề rộng 100vw-8px cho modal Camera');
+  // Thân modal tự cắt tràn ngang (nhất quán Classic/Premium); tiêu đề dài không đẩy nút đóng.
+  assert.match(css, /\.modal\.cam-modal > \.modal-body \{[^}]*overflow-x: hidden;/);
+  assert.match(css, /\.modal\.cam-modal > \.modal-head h2 \{[^}]*min-width: 0;/);
+  // Màn hình và ô trống chỉ theo aspect-ratio: min-height cứng phá tỷ lệ ở cột hẹp (320px/4x4).
+  const screenBlock = css.match(/\.cam-screen \{[^}]*\}/)?.[0] ?? '';
+  assert.match(screenBlock, /aspect-ratio: 16 \/ 9;/);
+  assert.doesNotMatch(screenBlock, /min-height: [1-9]/);
+  const emptySlotBlock = css.match(/\.cam-empty-slot \{[^}]*\}/)?.[0] ?? '';
+  assert.match(emptySlotBlock, /aspect-ratio: 16 \/ 9;/);
+  assert.doesNotMatch(emptySlotBlock, /min-height: [1-9]/);
 });
 
 test('Lịch tự kết nối lại giãn dần và không vượt trần 30 giây', async () => {

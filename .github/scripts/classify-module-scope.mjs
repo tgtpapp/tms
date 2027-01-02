@@ -90,8 +90,22 @@ export function classifyPaths(paths, manifest) {
     for (const app of ['tms-tenant', 'super-admin', 'shared-database', 'shared-integration', 'shared-ci', 'unknown']) apps.add(app);
   }
 
+  // Pure stylesheet edits are presentation-only: retain app build ownership,
+  // but do not fan out into business-module unit/E2E matrices.
+  const styleOnly = normalized.length > 0
+    && unmatched.length === 0
+    && normalized.every((file) => /\.(?:css|scss|sass|less)$/i.test(file));
+  if (styleOnly) {
+    for (const scope of [...scopes]) {
+      if (/^(?:M|SA)\d{2}$/.test(scope) || scope === 'app-shell' || scope === 'shared-core') scopes.delete(scope);
+    }
+    modules.clear();
+    scopes.add('style-only');
+  }
+
   return {
     files: normalized,
+    style_only: styleOnly,
     scopes: [...scopes].sort(),
     modules: [...modules].sort(),
     apps: [...apps].sort(),

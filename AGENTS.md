@@ -21,6 +21,14 @@ Before inspecting, planning, editing, testing, reviewing, committing, or deployi
 - Keep changes scoped to the assigned task. Avoid unrelated refactors, duplicate branches, and duplicate pull requests.
 - Do not use Gemini for coding, code editing, PR review, or code verification workflows. This restriction does not apply to Gemini features inside the running TMS application; follow `CLAUDE.md` for runtime AI behavior.
 
+## Git branch and post-merge hotfix rules
+
+- After a branch has been merged into `main` or its target branch, do not reuse that branch by default for follow-up fixes.
+- Default workflow: create a fresh branch from the latest updated `main` (or target branch), then make the narrowly scoped fix and open a new PR when a PR is required. Keep the new PR diff clean and prevent previously merged commits from being carried into it.
+- Reopen or reuse an old branch only when the owner explicitly requests it, the branch still exists, and the previous merge was not a squash merge. After a squash merge, do not reuse the old branch unless its history has been explicitly reconciled/rebased; explain the conflict and history risks before proceeding.
+- Never run `git push --force` or `git reset --hard` on a merged or shared branch without explicit authorization.
+- Before reporting completion, verify `git status` is clean and inspect the full diff against the current target branch. Confirm that the diff contains only the intended changes. If the working environment cannot perform these checks, report that limitation and do not claim they passed.
+
 ## Fast delivery across the entire TMS ecosystem
 
 Áp dụng cho mọi module và mọi loại thay đổi: Super Admin, Điều hành, AI Center, nhân sự, lịch xe, vé, tài chính, tích hợp trình duyệt và các ứng dụng liên quan.

@@ -772,7 +772,7 @@ jobs:
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
       - name: Kiểm thử Deno toàn bộ cho Shared Core / Shared CI
         if: needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true'
-        run: deno test supabase/tests/unit/
+        run: deno test --allow-read=supabase/functions/platform-self-heal/index.ts supabase/tests/unit/
       - name: Cấu hình Supabase riêng cho CI (một nguồn duy nhất)
         if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
         # Thay cho `sed` rải rác trong từng workflow: sinh cấu hình từ cùng một quy tắc

@@ -695,6 +695,7 @@ jobs:
           E2E: ${{ needs.changes.outputs.e2e }}
           BACKEND: ${{ needs.changes.outputs.backend }}
           UNKNOWN: ${{ needs.changes.outputs.unknown }}
+          MODULE_SQL_REQUIRED: ${{ needs.changes.outputs.tenant_modules != '[]' || needs.changes.outputs.admin_modules != '[]' }}
           TENANT: ${{ needs.changes.outputs.tenant }}
           ADMIN: ${{ needs.changes.outputs.admin }}
           VEXERE: ${{ needs.changes.outputs.vexere }}
@@ -732,8 +733,8 @@ jobs:
           [ "$TENANT_GATE_RESULT" = success ] || [ "$TENANT_GATE_RESULT" = skipped ] || fail "Tenant app gate thất bại: $TENANT_GATE_RESULT"
           [ "$ADMIN_GATE_RESULT" = success ] || [ "$ADMIN_GATE_RESULT" = skipped ] || fail "Admin app gate thất bại: $ADMIN_GATE_RESULT"
           [ "$SHARED_GATES_RESULT" = success ] || [ "$SHARED_GATES_RESULT" = skipped ] || fail "Shared gates thất bại: $SHARED_GATES_RESULT"
-          if [ "$SHARED_CORE" = true ] || [ "$SHARED_DATABASE" = true ] || [ "$SHARED_INTEGRATION" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ]; then
-            [ "$TEST_RESULT" = success ] || fail "Full/shared regression không PASS: $TEST_RESULT"
+          if [ "$SHARED_CORE" = true ] || [ "$SHARED_DATABASE" = true ] || [ "$SHARED_INTEGRATION" = true ] || [ "$SHARED_CI" = true ] || [ "$E2E" = true ] || [ "$BACKEND" = true ] || [ "$UNKNOWN" = true ] || [ "$MODULE_SQL_REQUIRED" = true ]; then
+            [ "$TEST_RESULT" = success ] || fail "Shared/module SQL regression không PASS: $TEST_RESULT"
           else
             [ "$TEST_RESULT" = success ] || [ "$TEST_RESULT" = skipped ] || fail "Test gate không hợp lệ: $TEST_RESULT"
           fi

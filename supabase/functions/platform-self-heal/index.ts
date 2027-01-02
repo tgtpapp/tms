@@ -841,10 +841,13 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   }
 
   // Read configurable safety limits and the repair scope chosen by the Super Admin.
-  const { data: cfg } = await service
+  const { data: cfg, error: cfgError } = await service
     .from("platform_self_heal_settings")
     .select("max_repair_rounds,max_run_minutes,max_concurrent_branches,repair_scope")
     .eq("id", true).maybeSingle();
+  // Missing/unreadable configuration must never fall through to the more permissive
+  // source_ci default and dispatch repair workers without an explicit admin setting.
+  if (cfgError || !cfg) return json(503, { error: "Không xác minh được cấu hình tự phục hồi; từ chối dispatch fail-closed." });
   // Ép giới hạn an toàn ở server (UI chỉ kiểm tra sớm): giá trị DB hỏng/lớn bất
   // thường không được nới vòng sửa, thời gian hay số nhánh đồng thời.
   const clampLimit = (value: unknown, fallback: number, min: number, max: number): number => {
@@ -893,6 +896,9 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
         candidates.push({ name: branch.name, sha: branch.commit.sha, ciRunId: String(latest.id) });
         if (candidates.length >= maxConcurrentBranches) break;
       }
+    }
+    if (page === 5 && branches.length === 100 && candidates.length < maxConcurrentBranches) {
+      return json(502, { error: "Danh sách nhánh vượt giới hạn quét an toàn 500 nhánh; từ chối kết luận không có CI lỗi (fail-closed)." });
     }
     if (branches.length < 100) break;
   }

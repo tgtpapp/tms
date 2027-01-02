@@ -79,6 +79,36 @@ html[data-icon-pack='modern'] .side-link .tms-menu-icon {
 }
 @media (prefers-reduced-motion: reduce) { .tms-menu-icon { transition: none; } .side-link:hover .tms-menu-icon { transform: none; } }
 
-/* Center shared SVG artwork in the existing navigation icon tile. */
-.tms-ai-menu-icon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
-.tms-ai-menu-icon > svg { display: block; flex: none; }
+/* Normalize every AI artwork renderer (SVG, uploaded PNG, sprite span) to its icon tile.
+   Keep the source aspect ratio; per-asset transparent padding is handled in the artwork audit,
+   not by object-fit: cover, which would crop approved artwork. */
+.tms-ai-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  overflow: visible;
+}
+.tms-ai-menu-icon > :is(svg, img, span) {
+  display: block;
+  flex: 0 0 100%;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* The four fixed mobile tabs use a larger, consistent visual tile and preserve label space. */
+@media (max-width: 719px) {
+  .mtab-bar > .mtab > .tms-menu-icon {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    font-size: 44px;
+  }
+  .mtab-bar > .mtab > .tms-menu-icon > :is(svg, img, span) {
+    width: 100% !important;
+    height: 100% !important;
+  }
+}

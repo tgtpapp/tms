@@ -86,6 +86,21 @@ jobs:
           done
           jq -s 'add // [] | unique_by(.id)' "$RUNNER_TEMP/active-worker-run-pages.jsonl" \
             > "$RUNNER_TEMP/active-worker-runs.json"
+          # Completed PR-repair runs are also queried from the exact workflow endpoint.
+          # This avoids losing deduplication evidence when unrelated repository runs
+          # push an older completed worker out of the repository-wide newest-100 window.
+          pr_repair_workflow_id="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" \
+            | jq -r '[.[][] | select(.path == ".github/workflows/tms-ai-auto-repair.yml") | .id][0] // empty')"
+          if [[ -z "$pr_repair_workflow_id" ]]; then
+            echo "::error::Không tìm thấy workflow ID của PR repair; không thể xác minh worker đã hoàn tất."
+            exit 1
+          fi
+          gh api --paginate --slurp \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/$pr_repair_workflow_id/runs?per_page=100&status=completed" \
+            | jq -c 'add // []' > "$RUNNER_TEMP/completed-pr-repair-runs.json"
+          jq -s 'add // [] | unique_by(.id)' \
+            "$RUNNER_TEMP/workflow-runs.json" "$RUNNER_TEMP/completed-pr-repair-runs.json" \
+            > "$RUNNER_TEMP/worker-run-evidence.json"
           # Fetch authoritative review/check evidence in one GraphQL request, not one request per PR.
           owner="${GITHUB_REPOSITORY%%/*}"
           repo="${GITHUB_REPOSITORY##*/}"
@@ -205,7 +220,7 @@ jobs:
                     echo "- PR #$active_number: có $branch_worker_count worker nhánh đang chờ/chạy; giữ khóa PR, không dispatch worker PR để tránh thay thế lượt pending." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
                   else
                     worker_title="TMS Proactive PR Review · PR #$active_number · $expected_sha"
-                    worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/workflow-runs.json")"
+                    worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/worker-run-evidence.json")"
                     if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" ]]; then
                       echo "- PR #$active_number: worker đang chạy trên đúng SHA; không dispatch trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
                     elif [[ "$worker_state" == "completed" ]]; then
@@ -288,7 +303,7 @@ jobs:
                 echo "- PR #$active_number: có $branch_worker_count worker nhánh đang chờ/chạy; giữ khóa PR, chưa dispatch worker PR." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
               else
                 worker_title="TMS Proactive PR Review · PR #$active_number · $expected_sha"
-                worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/workflow-runs.json")"
+                worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/worker-run-evidence.json")"
                 if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" ]]; then
                   echo "- PR #$active_number: worker đang chạy trên đúng SHA; không dispatch trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
                 elif [[ "$worker_state" == "completed" ]]; then

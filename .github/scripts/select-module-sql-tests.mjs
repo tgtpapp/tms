@@ -11,7 +11,6 @@ if (!moduleIds.length || moduleIds.some((id) => !/^(M(0[1-9]|10)|SA(0[1-9]|1[01]
 }
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, '.github/module-ownership.json'), 'utf8'));
-const tracked = new Set(fs.readFileSync(path.join(root, '.git/index'), { flag: 'r' }) && []);
 // Use Git's index as the source of tracked paths, including deleted-file detection.
 import { execFileSync } from 'node:child_process';
 const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+ <linearGradient id="map" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b8f4ff"/><stop offset=".48" stop-color="#78d8ff"/><stop offset="1" stop-color="#b99cff"/></linearGradient>
+ <linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffd2e8"/><stop offset=".48" stop-color="#ff75bd"/><stop offset="1" stop-color="#d946ef"/></linearGradient>
+ <linearGradient id="bus" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".58" stop-color="#e6e5ff"/><stop offset="1" stop-color="#b9b5f4"/></linearGradient>
+ <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7df3ff"/><stop offset=".5" stop-color="#2e9cff"/><stop offset="1" stop-color="#6658db"/></linearGradient>
+ <linearGradient id="radar" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7ef3ff"/><stop offset="1" stop-color="#a7a0ff"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="10"/><feOffset dy="12"/><feComponentTransfer><feFuncA type="linear" slope=".22"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<ellipse cx="256" cy="414" rx="205" ry="53" fill="#7cecff" opacity=".3"/>
+<g filter="url(#shadow)">
+ <path d="M83 168 279 83l150 70-10 236-190 65L73 357z" fill="url(#map)" stroke="#fff" stroke-width="13" stroke-linejoin="round"/>
+ <path d="m91 180 90 44 93-99 139 67-9 62-104 40-105 112-101-52z" fill="#72e9b4" opacity=".85"/>
+ <path d="m83 296 104-51 90 30 73 91 80-39" fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+ <path d="m187 224 13 90 75 48 11 87" fill="none" stroke="#dffaff" stroke-width="13" stroke-linecap="round"/>
+ <path d="m281 83 1 94 76 53 61-77" fill="none" stroke="#fff" stroke-width="10" opacity=".85"/>
+</g>
+<g transform="translate(30 160)" filter="url(#shadow)">
+ <ellipse cx="191" cy="245" rx="178" ry="42" fill="none" stroke="url(#radar)" stroke-width="17" opacity=".9"/>
+ <ellipse cx="191" cy="245" rx="140" ry="28" fill="none" stroke="#fff" stroke-width="8" opacity=".8"/>
+ <rect x="58" y="46" width="270" height="190" rx="48" fill="url(#bus)" stroke="#fff" stroke-width="10"/>
+ <path d="M94 82q0-17 18-17h162q18 0 18 18v80H94z" fill="url(#glass)" stroke="#9bdfff" stroke-width="8"/>
+ <path d="M104 89h168" stroke="#fff" stroke-width="7" opacity=".55" stroke-linecap="round"/>
+ <rect x="82" y="173" width="222" height="37" rx="16" fill="#d7d4ff"/>
+ <circle cx="115" cy="191" r="12" fill="#fff4bd" stroke="#ffbd76" stroke-width="5"/>
+ <circle cx="270" cy="191" r="12" fill="#fff4bd" stroke="#ffbd76" stroke-width="5"/>
+ <rect x="158" y="184" width="70" height="12" rx="6" fill="#5264c9"/>
+ <rect x="95" y="225" width="50" height="35" rx="14" fill="#283eaa"/>
+ <rect x="243" y="225" width="50" height="35" rx="14" fill="#283eaa"/>
+ <rect x="45" y="104" width="24" height="52" rx="10" fill="#4f9be8"/>
+ <rect x="317" y="104" width="24" height="52" rx="10" fill="#4f9be8"/>
+</g>
+<g filter="url(#shadow)">
+ <path d="M373 30c-65 0-118 51-118 115 0 82 118 194 118 194s118-112 118-194C491 81 438 30 373 30z" fill="url(#pink)" stroke="#fff" stroke-width="9"/>
+ <circle cx="373" cy="145" r="39" fill="#fff" opacity=".9"/>
+ <path d="M324 87q18-25 43-29" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" opacity=".8"/>
+</g>
+</svg>

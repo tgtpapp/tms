@@ -2192,8 +2192,31 @@ async function handleRequest(req: Request) {
         };
       }),
     };
-    await service.from("platform_self_heal_runs").update({ status: finalStatus, details }).eq("id", runId);
-    return json(200, { status: finalStatus, found: true, worker_runs: details.worker_runs });
+    // Chỉ chốt run còn hoạt động. Emergency Stop/cancel có thể xảy ra sau
+    // lần đọc existing ở đầu action; điều kiện status ngăn status poll ghi đè
+    // trạng thái terminal đã được một luồng khác chốt.
+    const { data: finalized, error: finalizeError } = await service
+      .from("platform_self_heal_runs")
+      .update({ status: finalStatus, details })
+      .eq("id", runId)
+      .in("status", ["queued", "dispatching", "running"])
+      .select("id,status")
+      .maybeSingle();
+    if (finalizeError) {
+      return json(500, { error: "Không ghi được kết quả worker vào hệ thống; hãy tải lại trạng thái." });
+    }
+    if (!finalized) {
+      const { data: latest, error: latestError } = await service
+        .from("platform_self_heal_runs")
+        .select("status")
+        .eq("id", runId)
+        .maybeSingle();
+      if (latestError || !latest) {
+        return json(502, { error: "Không xác minh được trạng thái cuối của yêu cầu bảo trì." });
+      }
+      return json(200, { status: latest.status, found: true, terminal_state_preserved: true, worker_runs: details.worker_runs });
+    }
+    return json(200, { status: finalized.status, found: true, worker_runs: details.worker_runs });
   }
 
   if (action === "scan") {

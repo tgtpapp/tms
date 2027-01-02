@@ -2135,17 +2135,33 @@ async function handleRequest(req: Request) {
         if (hasProgress) {
           const scanError = "Tiến trình quét bị gián đoạn; lượt quét ở trạng thái một phần và có thể tiếp tục từ checkpoint.";
           const details = { ...sourceScanDetails, scan_state: "partial", scan_updated_at: finishedAt, scan_error: scanError };
-          const { error: updateError } = await service.from("platform_self_heal_runs")
-            .update({ details }).eq("id", runId).eq("status", "running");
+          const { data: updated, error: updateError } = await service.from("platform_self_heal_runs")
+            .update({ details }).eq("id", runId).eq("status", "running").select("id,status").maybeSingle();
           if (updateError) return json(500, { error: "Không thể cập nhật trạng thái lượt quét quá hạn." });
-          return json(200, { status: "running", found: true, source_scan: true, scan_state: "partial", error: scanError });
+          if (!updated) {
+            const { data: latest, error: latestError } = await service.from("platform_self_heal_runs")
+              .select("status,details").eq("id", runId).maybeSingle();
+            if (latestError || !latest) return json(502, { error: "Không xác minh được trạng thái cuối của lượt quét." });
+            const latestDetails = (latest.details ?? {}) as Record<string, unknown>;
+            return json(200, { status: latest.status, found: true, source_scan: true,
+              scan_state: String(latestDetails.scan_state ?? latest.status), terminal_state_preserved: true });
+          }
+          return json(200, { status: updated.status, found: true, source_scan: true, scan_state: "partial", error: scanError });
         }
         const scanError = "Quét mã nguồn vượt quá thời hạn xử lý; lượt quét được đánh dấu thất bại để tránh trạng thái running vô thời hạn.";
         const details = { ...sourceScanDetails, scan_state: "failure", scan_finished_at: finishedAt, scan_error: scanError };
-        const { error: updateError } = await service.from("platform_self_heal_runs")
-          .update({ status: "failure", details }).eq("id", runId).eq("status", "running");
+        const { data: updated, error: updateError } = await service.from("platform_self_heal_runs")
+          .update({ status: "failure", details }).eq("id", runId).eq("status", "running").select("id,status").maybeSingle();
         if (updateError) return json(500, { error: "Không thể cập nhật trạng thái lượt quét quá hạn." });
-        return json(200, { status: "failure", found: true, source_scan: true, scan_state: "failure", error: scanError });
+        if (!updated) {
+          const { data: latest, error: latestError } = await service.from("platform_self_heal_runs")
+            .select("status,details").eq("id", runId).maybeSingle();
+          if (latestError || !latest) return json(502, { error: "Không xác minh được trạng thái cuối của lượt quét." });
+          const latestDetails = (latest.details ?? {}) as Record<string, unknown>;
+          return json(200, { status: latest.status, found: true, source_scan: true,
+            scan_state: String(latestDetails.scan_state ?? latest.status), terminal_state_preserved: true });
+        }
+        return json(200, { status: updated.status, found: true, source_scan: true, scan_state: "failure", error: scanError });
       }
       return json(200, { status: existing.status, found: true, source_scan: true, scan_state: scanState });
 

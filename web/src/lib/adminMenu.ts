@@ -44,7 +44,7 @@ export const MENU_ICONS: Record<string, string> = {
   users: 'users',               // Người dùng
   roles: 'shield-check',        // Vai trò
   settings: 'settings',         // Cấu hình
-  'ai-center': 'computer',      // AI Command Center
+  'ai-center': 'sitemap',       // AI Command Center — mạng lưới AI, khác biểu tượng bánh răng Cấu hình
   audit: 'time-past',           // Nhật ký
   account: 'user',              // Tài khoản của tôi
   support: 'headset',           // Báo sự cố

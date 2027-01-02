@@ -21,12 +21,12 @@ for (const moduleId of [...new Set(moduleIds)]) {
   if (!rules.length) throw new Error(`Missing ownership rule for ${moduleId}`);
   const patterns = rules.flatMap((rule) => rule.paths.map(globToRegExp));
   for (const file of files) {
-    if (/^supabase\/tests\/database\/.*\.test\.sql$/.test(file) && patterns.some((pattern) => pattern.test(file))) {
+    if (/^supabase\/tests\/.*\.sql$/.test(file) && patterns.some((pattern) => pattern.test(file))) {
       selected.add(file);
     }
   }
   for (const rule of rules) for (const ownedPath of rule.paths) {
-    if (/^supabase\/tests\/database\/.*\.test\.sql$/.test(ownedPath) && !ownedPath.includes('*') && !trackedFiles.has(ownedPath)) {
+    if (/^supabase\/tests\/.*\.sql$/.test(file) && patterns.some((pattern) => pattern.test(file))) {
       throw new Error(`Manifest SQL contract is missing or untracked: ${moduleId} -> ${ownedPath}`);
     }
   }

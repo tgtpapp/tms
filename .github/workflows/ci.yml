@@ -201,7 +201,12 @@ jobs:
         with:
           node-version: 22
       - name: Xác minh toàn bộ tracked files và ma trận 21 module
-        run: node .github/scripts/classify-module-scope.test.mjs
+        run: |
+          node --check .github/scripts/select-module-sql-tests.mjs
+          node --check .github/scripts/run-module-unit-tests.mjs
+          node .github/scripts/select-module-sql-tests.mjs M01 M02 M03 M04 M05 M06 M07 M08 M09 M10 SA01 SA02 SA03 SA04 SA05 SA06 SA07 SA08 SA09 SA10 SA11 > /tmp/all-module-sql-contracts.txt
+          echo "SQL contracts được manifest sở hữu: $(wc -l < /tmp/all-module-sql-contracts.txt)"
+          node .github/scripts/classify-module-scope.test.mjs
   tenant-module-tests:
     name: Kiểm thử TMS ${{ matrix.module }}
     needs: [changes, scope-validation]

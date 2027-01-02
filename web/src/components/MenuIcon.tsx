@@ -36,6 +36,28 @@ const AI_SHAPE: Record<string, string> = {
   'sign-out-alt': 'logout', download: 'download', search: 'search', clock: 'clock', bell: 'bell', printer: 'printer', pin: 'pin', unlock: 'unlock', 'more-vertical': 'more-vertical', 'more-horizontal': 'more-horizontal', close: 'close', 'new-chat': 'new-chat', 'thumb-up': 'thumb-up', 'thumb-down': 'thumb-down', mic: 'mic', 'arrow-up': 'arrow-up',
 };
 
+// Directly connect the 17 approved Pastel artworks to their matching navigation glyphs.
+// Other packs keep the shared AI_SHAPE mapping unchanged.
+const PASTEL_MENU_SHAPE: Record<string, string> = {
+  'calendar-day': 'calendar',
+  'location-arrow': 'pin',
+  ticket: 'ticket',
+  'file-signature': 'document',
+  'shield-exclamation': 'shieldWarning',
+  'gas-pump': 'fuel',
+  tools: 'tools',
+  'chart-histogram': 'chart',
+  route: 'route',
+  sitemap: 'network',
+  users: 'users',
+  settings: 'settings',
+  camera: 'qr',
+  'id-badge': 'user',
+  exclamation: 'warning',
+  headset: 'headset',
+  bell: 'bell',
+};
+
 const LEGACY_ICON_NAMES: Record<string, string> = {
   'sign-out-alt': 'sign-out-alt', camera: 'camera', eye: 'eye', download: 'download',
   'mobile-notch': 'mobile-notch', computer: 'computer', 'video-camera': 'video-camera',
@@ -56,7 +78,7 @@ export function AppIcon({ name, size = 20, className = '', ariaLabel }: { name: 
   }, []);
   const raw = name.replace(/^fi(?:-rr)?-/, '').replace(/^fi-rr-/, '');
   const semantic = LEGACY_ICON_NAMES[raw] ?? raw;
-  const shape = AI_SHAPE[semantic];
+  const shape = pack === 'ai-glassy-pastel' ? (PASTEL_MENU_SHAPE[semantic] ?? AI_SHAPE[semantic]) : AI_SHAPE[semantic];
   if (pack !== 'material-rounded' && shape) {
     return <span className={['tms-menu-icon tms-ai-menu-icon', className].filter(Boolean).join(' ')} aria-label={ariaLabel} role={ariaLabel ? 'img' : undefined} aria-hidden={ariaLabel ? undefined : true}><PreviewIcon pack={pack} name={shape} size={size} /></span>;
   }

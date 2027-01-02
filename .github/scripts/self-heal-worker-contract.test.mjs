@@ -233,3 +233,13 @@ test('SA05 stores only verified completed repairs and keeps execution logs trans
   assert.match(screen, /fetchSelfHealRepairHistory\(rpc,50,0\)/);
   assert.match(screen, /setRepairHistory\(h \?\? \[\]\)/);
 });
+
+
+test('dashboard retains terminal Self-Healing workers for history and verification counters', () => {
+  const start = screen.indexOf('const workforceWorkers: GoldMinerWorker[]');
+  const end = screen.indexOf(';', start);
+  assert.ok(start >= 0 && end > start, 'workforceWorkers projection missing');
+  const projection = screen.slice(start, end + 1);
+  assert.match(projection, /\[\.\.\.legacyWorkers,\.\.\.workerActivity\]/, 'must retain GitHub worker activity rows');
+  assert.doesNotMatch(projection, /\.filter\(worker=>\['queued','in_progress','running'\]/, 'must not discard completed/failed/cancelled/timed_out workers');
+});

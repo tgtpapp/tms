@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 const root = new URL("../../", import.meta.url).pathname;
 const edgeFunction = readFileSync(`${root}supabase/functions/platform-self-heal/index.ts`, "utf8");
+const issueAgentWorkflow = readFileSync(`${root}.github/workflows/opencode-issue-agent.yml`, "utf8");
 const slotsModule = readFileSync(`${root}supabase/functions/platform-self-heal/slots.ts`, "utf8");
 const dispatchCore = readFileSync(`${root}supabase/functions/platform-self-heal/dispatch-core.ts`, "utf8");
 const scanCheckpoint = readFileSync(`${root}supabase/functions/platform-self-heal/scan-checkpoint.ts`, "utf8");
@@ -201,4 +202,34 @@ test("module task phải lưu Issue identity vào run và slot trước workflow
     "không được dispatch rồi mới phát hiện không lưu được liên kết");
   assert.match(dispatch, /\.in\("status", \["queued", "dispatching", "running"\]\)/,
     "terminal write của module task không được ghi đè Emergency Stop");
+});
+
+
+test("OpenCode issue-agent phải finalize module task bằng OIDC và CAS kể cả khi UI đóng", () => {
+  assert.ok(edgeFunction.includes('if (action === "module_task_finalize")'),
+    "Edge Function phải có action module_task_finalize");
+  assert.ok(edgeFunction.includes("isTrustedOpenCodeIssueAgentRun"),
+    "finalizer phải xác minh OIDC của đúng issue-agent workflow");
+  assert.ok(edgeFunction.includes("!/^\\d+$/.test(workerRunId)"),
+    "finalizer phải chấp nhận run_id số của GitHub Actions");
+  assert.ok(edgeFunction.includes("authorization.match(/^Bearer\\s+(.+)$/i)"),
+    "finalizer phải đọc bearer OIDC token đúng cú pháp");
+  assert.ok(edgeFunction.includes('githubRun.path !== `.github/workflows/${OPENCODE_WORKFLOW_FILE}`'),
+    "finalizer phải xác minh đúng workflow path");
+  assert.ok(edgeFunction.includes('.in("status", ["queued", "dispatching", "running"])'),
+    "finalizer phải CAS và không ghi đè terminal state");
+  assert.ok(edgeFunction.includes("findOpenDraftModuleTaskPullRequest"),
+    "chỉ đánh dấu success khi xác minh được Draft PR mở");
+  assert.ok(edgeFunction.includes("not_module_task: true"),
+    "generic OpenCode tasks không có module task row phải được bỏ qua an toàn");
+  const callback = issueAgentWorkflow.slice(issueAgentWorkflow.indexOf("Report module task terminal status to SA05"));
+  assert.match(callback, /if: always\(\)/, "callback phải chạy kể cả job failure/cancelled");
+  assert.match(callback, /WORKER_RESULT: \$\{\{ job\.status \}\}/,
+    "callback phải gửi kết quả terminal thật của job");
+  assert.match(callback, /module_task_finalize/,
+    "callback phải gọi đúng action module_task_finalize");
+  assert.match(callback, /--retry 3 --retry-all-errors/,
+    "callback phải retry lỗi mạng tạm thời vì action finalize idempotent");
+  assert.match(callback, /not_module_task == true/,
+    "callback phải cho phép generic OpenCode issue-agent task không có module task row");
 });

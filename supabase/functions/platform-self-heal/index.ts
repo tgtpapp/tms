@@ -94,6 +94,24 @@ async function isTrustedCiAutoRepairWorker(token: string): Promise<boolean> {
   }
 }
 
+async function isTrustedOpenCodeIssueAgentRun(token: string, expectedRunId: string): Promise<boolean> {
+  try {
+    const { payload } = await jwtVerify(token, GITHUB_OIDC_JWKS, {
+      issuer: "https://token.actions.githubusercontent.com",
+      audience: "urn:tms:self-heal:worker",
+    });
+    const workflowRef = String(payload.workflow_ref ?? payload.job_workflow_ref ?? "");
+    return payload.repository === REPO
+      && payload.ref === "refs/heads/main"
+      && acceptableSelfHealSubs(payload).includes(String(payload.sub))
+      && payload.event_name === "workflow_dispatch"
+      && String(payload.run_id ?? "") === expectedRunId
+      && workflowRef === "tgtpapp/tms/.github/workflows/opencode-issue-agent.yml@refs/heads/main";
+  } catch {
+    return false;
+  }
+}
+
 const PRODUCTION_ADMIN_ORIGIN = "https://tmsadmin.pages.dev";
 const isAllowedAdminOrigin = (origin: string | null) =>
   origin === PRODUCTION_ADMIN_ORIGIN ||
@@ -1597,8 +1615,8 @@ async function handleRequest(req: Request) {
     return json(503, { error: "Thiếu cấu hình Supabase hoặc GITHUB_AGENT_TOKEN trong Edge Function Secrets." });
   }
 
-  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; force_fresh?: unknown; module?: unknown; prompt?: unknown; issue_number?: unknown; task_id?: unknown; module_code?: unknown; branch_strategy?: unknown } | null;
-  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "stop_status" ? "stop_status" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : body?.action === "module_task_dispatch" ? "module_task_dispatch" : body?.action === "module_task_status" ? "module_task_status" : body?.action === "scan_pause" ? "scan_pause" : body?.action === "scan_resume" ? "scan_resume" : body?.action === "scan_cancel" ? "scan_cancel" : "dispatch";
+  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; force_fresh?: unknown; module?: unknown; prompt?: unknown; issue_number?: unknown; task_id?: unknown; module_code?: unknown; branch_strategy?: unknown; worker_run_id?: unknown; result?: unknown } | null;
+  const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "stop_status" ? "stop_status" : body?.action === "status" ? "status" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : body?.action === "module_task_dispatch" ? "module_task_dispatch" : body?.action === "module_task_status" ? "module_task_status" : body?.action === "module_task_finalize" ? "module_task_finalize" : body?.action === "scan_pause" ? "scan_pause" : body?.action === "scan_resume" ? "scan_resume" : body?.action === "scan_cancel" ? "scan_cancel" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
   if (action === "main_worker_claim" || action === "main_worker_claim_v2") {
@@ -1647,6 +1665,85 @@ async function handleRequest(req: Request) {
     if (claimError) return json(500, { error: "Không xác minh được quyền chạy worker; từ chối fail-closed." });
     if (claimed !== true) return json(409, { error: "Yêu cầu đã dừng hoặc không còn quyền chạy worker." });
     return json(200, { claimed: true, run_id: runId });
+  }
+
+
+  if (action === "module_task_finalize") {
+    const issueNumber = Number(body?.issue_number);
+    const workerRunId = typeof body?.worker_run_id === "string" ? body.worker_run_id : "";
+    const workerResult = body?.result;
+    if (!isValidIssueNumber(issueNumber) || !/^\d+$/.test(workerRunId)
+      || (workerResult !== "success" && workerResult !== "failure" && workerResult !== "cancelled")) {
+      return json(400, { error: "Thông tin kết thúc module task không hợp lệ." });
+    }
+    const authorization = req.headers.get("Authorization") ?? "";
+    const oidcToken = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
+    if (!oidcToken || !await isTrustedOpenCodeIssueAgentRun(oidcToken, workerRunId)) {
+      return json(401, { error: "GitHub OIDC identity/run_id của OpenCode issue-agent không hợp lệ." });
+    }
+    const githubRunResponse = await ghFetch(`https://api.github.com/repos/${REPO}/actions/runs/${workerRunId}`, { headers: ghHeaders });
+    if (!githubRunResponse.ok) return json(502, { error: "Không xác minh được OpenCode issue-agent run trước khi finalize." });
+    const githubRun = await githubRunResponse.json() as {
+      path?: string; event?: string; head_branch?: string; display_title?: string; html_url?: string;
+    };
+    if (githubRun.path !== `.github/workflows/${OPENCODE_WORKFLOW_FILE}`
+      || githubRun.event !== "workflow_dispatch"
+      || githubRun.head_branch !== "main"
+      || !String(githubRun.display_title ?? "").endsWith(` · ${issueNumber}`)) {
+      return json(403, { error: "GitHub run không khớp Issue/workflow được yêu cầu; từ chối finalize." });
+    }
+
+    const { data: taskRows, error: taskReadError } = await service.from("platform_self_heal_runs")
+      .select("id,status,details")
+      .contains("details", { kind: MODULE_TASK_KIND, issue_number: issueNumber })
+      .order("requested_at", { ascending: false }).limit(1);
+    if (taskReadError) return json(502, { error: "Không đọc được module task cần finalize." });
+    const taskRun = (taskRows ?? [])[0] as { id: string; status: string; details?: Record<string, unknown> } | undefined;
+    if (!taskRun) return json(200, { finalized: false, not_module_task: true, issue_number: issueNumber });
+    const details = (taskRun.details ?? {}) as Record<string, unknown>;
+
+    const prResponse = await ghFetch(
+      `https://api.github.com/repos/${REPO}/pulls?state=all&head=${encodeURIComponent(`tgtpapp:opencode/task-${issueNumber}`)}&per_page=5`,
+      { headers: ghHeaders },
+    );
+    if (!prResponse.ok) return json(502, { error: "Không xác minh được Draft PR của module task." });
+    const pulls = await prResponse.json().catch(() => []) as Array<{ html_url?: unknown; state?: unknown; draft?: unknown }>;
+    const draftPull = findOpenDraftModuleTaskPullRequest(pulls, issueNumber);
+    const hasPull = pulls.some(item => typeof item.html_url === "string");
+    const nextStatus = draftPull ? "success" : workerResult === "cancelled" ? "cancelled" : "failure";
+    const nextDetails = {
+      ...details,
+      workflow_run_id: Number(workerRunId),
+      workflow_run_url: githubRun.html_url ?? null,
+      draft_pr_url: draftPull?.html_url ?? null,
+      module_task_status: draftPull ? "draft_pr_ready" : workerResult === "cancelled" ? "blocked" : hasPull ? "blocked" : "failed",
+      error: draftPull ? null : hasPull
+        ? "PR task đã tồn tại nhưng không còn ở trạng thái Open + Draft; cần kiểm tra thủ công."
+        : workerResult === "cancelled" ? "Workflow OpenCode đã bị hủy trước khi xác minh Draft PR."
+        : workerResult === "failure" ? "Workflow OpenCode kết thúc thất bại; không có Draft PR được xác minh."
+        : "Workflow OpenCode báo thành công nhưng không tìm thấy Draft PR Open + Draft.",
+    };
+    const { data: finalized, error: finalizeError } = await service.from("platform_self_heal_runs")
+      .update({ status: nextStatus, details: nextDetails })
+      .eq("id", taskRun.id).in("status", ["queued", "dispatching", "running"])
+      .select("id,status").maybeSingle();
+    if (finalizeError) return json(500, { error: "Không ghi được trạng thái cuối của module task." });
+
+    const moduleCode = typeof details.module_code === "string" ? details.module_code : "";
+    const prompt = typeof details.prompt === "string" ? details.prompt : "";
+    let slotReleasePending = true;
+    if (moduleCode && prompt) {
+      const scope = await normalizeOpenCodeTaskScope(moduleCode, prompt);
+      const { error: releaseError } = await service.rpc("platform_self_heal_slot_release", {
+        p_kind: "opencode", p_scope: scope, p_reason: draftPull ? "draft_pr_ready" : "module_task_terminal",
+      });
+      slotReleasePending = Boolean(releaseError);
+    }
+    if (finalized) return json(200, { finalized: true, status: finalized.status, issue_number: issueNumber, slot_release_pending: slotReleasePending });
+    const { data: latest, error: latestError } = await service.from("platform_self_heal_runs")
+      .select("status").eq("id", taskRun.id).maybeSingle();
+    if (latestError || !latest) return json(502, { error: "Không xác minh được trạng thái cuối của module task." });
+    return json(200, { finalized: false, status: latest.status, issue_number: issueNumber, terminal_state_preserved: true, slot_release_pending: slotReleasePending });
   }
 
   if (action === "cron") {

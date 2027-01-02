@@ -532,7 +532,8 @@
         "AGENTS.md",
         "CLAUDE.md",
         "README.md",
-        "supabase/README.md"
+        "supabase/README.md",
+        "*.png"
       ]
     },
     {

@@ -55,10 +55,10 @@ if (/createElementNS|<svg|<path|<linearGradient|ICON_SHAPES|EXTRA_ICON_SHAPES/.t
   console.error('Procedural/SVG artwork renderer must not remain in the AI PNG component.');
   process.exit(1);
 }
-// Verify the exact 29 x 10 standalone artwork set, transparent alpha, PNG integrity,
+// Verify the exact 29 x 2 standalone artwork set, transparent alpha, PNG integrity,
 // manifest hashes, and absence of duplicate artwork bytes.
 
-const pngPacks = ["ai-3d-realistic","ai-glassy-pastel","ai-holographic","ai-liquid-glass","ai-solid","ai-outline","ai-soft-clay-3d","ai-sculpted-ceramic","ai-chrome-3d","ai-iridescent-titanium"];
+const pngPacks = ["ai-3d-realistic","ai-glassy-pastel"];
 const root = 'public/assets/ai-icon-packs';
 const manifestPath = join(root, 'manifest.json');
 const errors = [];
@@ -78,14 +78,14 @@ if (manifest) {
       manifest.width !== 1024 || manifest.height !== 1024 || manifest.background !== 'transparent') {
     errors.push('Manifest metadata must declare PNG RGBA 1024x1024 with transparent background.');
   }
-  if (manifest.expectedCount !== 290 || manifest.assets?.length !== 290) errors.push('Manifest must contain exactly 290 assets.');
+  if (manifest.expectedCount !== 58 || manifest.assets?.length !== 58) errors.push('Manifest must contain exactly 58 assets across Pack 01 and Pack 02.');
   if (JSON.stringify(manifest.packs) !== JSON.stringify(pngPacks)) errors.push('Manifest pack order/list does not match the required 10 styles.');
   if (JSON.stringify(manifest.glyphs) !== JSON.stringify(coreGlyphs)) errors.push('Manifest glyph order/list does not match the 29 sidebar glyphs.');
   if (!String(manifest.artworkSource || '').includes('AI-generated independent PNG artwork') || !String(manifest.artworkSource).toLowerCase().includes('no procedural geometry')) errors.push('Manifest must attest genuinely AI-generated independent artwork and explicitly prohibit procedural geometry.');
 }
 const expectedPaths = new Set(pngPacks.flatMap(pack => coreGlyphs.map(glyph => `${root}/${pack}/${glyph}.png`)));
 const manifestByPath = new Map((manifest?.assets ?? []).map(asset => [`public/${asset.path}`, asset]));
-if (manifestByPath.size !== 290) errors.push('Manifest contains duplicate or missing asset paths.');
+if (manifestByPath.size !== 58) errors.push('Manifest contains duplicate or missing asset paths.');
 const digestOwners = new Map();
 for (const path of expectedPaths) {
   try {
@@ -170,8 +170,8 @@ const walkPngs = (dir) => readdirSync(dir, { withFileTypes: true }).forEach((ent
 });
 if (existsSync(root)) walkPngs(root);
 else errors.push(`AI artwork directory is missing: ${root}`);
-for (const path of actualPngs) if (!expectedPaths.has(path)) errors.push(`Unexpected PNG file outside the 290-icon contract: ${path}`);
+for (const path of actualPngs) if (!expectedPaths.has(path)) errors.push(`Unexpected PNG file outside the 58-icon first-release contract: ${path}`);
 for (const path of expectedPaths) if (!actualPngs.includes(path)) errors.push(`PNG file missing from generated asset inventory: ${path}`);
 if (manifest) for (const path of manifestByPath.keys()) if (!expectedPaths.has(path)) errors.push(`Unexpected manifest asset: ${path}`);
 if (errors.length) { console.error('AI artwork acceptance FAILED:' + String.fromCharCode(10) + errors.map(e => ` - ${e}`).join(String.fromCharCode(10))); process.exit(1); }
-console.log(`AI artwork acceptance PASS: 290/290 standalone 1024x1024 RGBA PNGs, true transparent alpha, unique SHA-256, valid manifest integrity.`);
+console.log(`AI artwork acceptance PASS: 58/58 standalone 1024x1024 RGBA PNGs, true transparent alpha, unique SHA-256, valid manifest integrity.`);

@@ -1673,8 +1673,8 @@ async function handleRequest(req: Request) {
       .from("platform_self_heal_settings")
       .select("enabled,stop_requested,schedule_mode,start_time,end_time,weekdays,date_from,date_to,selected_dates")
       .eq("id", true).maybeSingle();
-    if (settingsError) throw new Error("Không đọc được lịch bảo trì.");
-    if (!settings?.enabled || settings.stop_requested) return json(200, { skipped: true, reason: "disabled_or_stopped", reconciled: (reconciled ?? []).length });
+    if (settingsError || !settings) throw new Error("Không đọc được cấu hình lịch bảo trì.");
+    if (!settings.enabled || settings.stop_requested) return json(200, { skipped: true, reason: "disabled_or_stopped", reconciled: (reconciled ?? []).length });
 
     // Mode lạ → fail-closed (không rơi vào nhánh date_range vô chủ như logic cũ).
     if (!isScheduleModeKnown(String(settings.schedule_mode))) {

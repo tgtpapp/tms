@@ -72,16 +72,17 @@ const tenantPlaywright = fs.readFileSync(path.resolve(here, '../../web/playwrigh
 assert.ok(tenantPlaywright.includes("testIgnore: ['**/e2e/admin/**', '**/e2e/vexere-*.spec.ts']"), 'tenant Playwright config must exclude Super Admin and standalone Vexere extension specs');
 assert.ok(!tenantSpecs.includes('vexere-date-dom.spec.ts'), 'Vexere extension E2E must not enter the shared tenant runner');
 
-// app-shell expansion must use only the app explicitly owned by app-shell rules;
-// unrelated Shared Core app membership must not expand the other application's modules.
-const mixedTenantShellAndSharedCore = classifyPaths([
+// The icon checker validates static assets; it is a CI tool, not an app entrypoint.
+// It must never expand the tenant app-shell into M01-M10.
+const iconCheckerAndSharedCore = classifyPaths([
   'web/scripts/check-icons.mjs',
   'web/src/components/MenuIcon.tsx'
 ], manifest);
-assert.deepEqual(mixedTenantShellAndSharedCore.modules, expectedModules.filter((scope) => scope.startsWith('M')),
-  'tenant app-shell plus cross-app Shared Core must not select Super Admin modules');
-assert.deepEqual(mixedTenantShellAndSharedCore.apps, ['super-admin', 'tms-tenant']);
-assert.equal(mixedTenantShellAndSharedCore.unknown, false);
+assert.deepEqual(iconCheckerAndSharedCore.modules, [],
+  'icon checker + Shared Core artwork changes must not select business module suites');
+assert.deepEqual(iconCheckerAndSharedCore.apps, ['super-admin', 'shared-ci', 'tms-tenant']);
+assert.equal(iconCheckerAndSharedCore.unknown, false);
+has(iconCheckerAndSharedCore, 'shared-ci');
 
 const sharedAuth = classifyPaths(['web/e2e/dang-nhap-phan-quyen.spec.ts'], manifest);
 assert.deepEqual(sharedAuth.modules, ['M07', 'SA03', 'SA08']);

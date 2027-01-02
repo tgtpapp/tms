@@ -8,7 +8,7 @@
 .material-symbols-rounded { font-size: 24px; }
 .fi { font-size: 1em; vertical-align: middle; }
 .tms-menu-icon { flex: none; width: 22px; height: 22px; font-size: 22px; color: currentColor; vertical-align: middle; transition: transform .16s ease, color .16s ease; }
-.side-link .tms-menu-icon { width: 23px; height: 23px; font-size: 23px; color: var(--nav-icon, currentColor); }
+.side-link .tms-menu-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 36px; width: 36px; height: 36px; font-size: 32px; line-height: 1; color: var(--nav-icon, currentColor); }
 .side-link.on .tms-menu-icon { color: #fff; }
 .side-link:hover .tms-menu-icon { transform: translateY(-1px); }
 .adm-row > .adm-chev { flex: none; width: 16px; height: 16px; font-size: 16px; color: var(--muted); opacity: .65; }
@@ -43,7 +43,7 @@ html[data-mode='dark'] .ip-prev .tms-menu-icon { color: #e2e8f0; }
 .fi-rr-wifi-slash::before { content: 'wifi_off'; }
 .fi-rr-volume-mute::before { content: 'volume_off'; }
 .fi-rr-volume::before { content: 'volume_up'; }
-@media (max-width: 899px) { .side-link .tms-menu-icon { width: 28px; height: 28px; font-size: 28px; } }
+@media (max-width: 899px) { .side-link .tms-menu-icon { flex-basis: 32px; width: 32px; height: 32px; font-size: 32px; } }
 
 /* Mobile bottom navigation: enlarge the actual icon box, not only the SVG artwork. */
 @media (max-width: 719px) {
@@ -57,13 +57,24 @@ html[data-mode='dark'] .ip-prev .tms-menu-icon { color: #e2e8f0; }
     justify-content: center;
     line-height: 1;
   }
-  .mtab > .tms-menu-icon > :is(svg, img, span) {
-    display: block;
-    width: 100% !important;
-    height: 100% !important;
-    max-width: 100%;
-    max-height: 100%;
-    object-fit: contain;
+}
+/* Modern follows the same navigation frame as the AI artwork packs. */
+html[data-icon-pack='modern'] .side-link .tms-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  font-size: 32px;
+  line-height: 1;
+}
+@media (max-width: 899px) {
+  html[data-icon-pack='modern'] .side-link .tms-menu-icon {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+    font-size: 32px;
   }
 }
 @media (prefers-reduced-motion: reduce) { .tms-menu-icon { transition: none; } .side-link:hover .tms-menu-icon { transform: none; } }

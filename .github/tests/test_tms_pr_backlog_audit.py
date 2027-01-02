@@ -274,7 +274,6 @@ class AuditTests(unittest.TestCase):
         ready_start = workflow.index('if [[ "$active_status" == "READY_TO_MERGE" ]]')
         ready_end = workflow.index("\n            else", ready_start)
         ready_branch = workflow[ready_start:ready_end]
-        self.assertIn("cannot", ready_branch.lower()) if False else None
         self.assertIn("không đủ bằng chứng worker/slot đã rảnh", ready_branch)
         self.assertIn("giữ self-healing-active", ready_branch)
         self.assertNotIn("gh api --method DELETE", ready_branch)

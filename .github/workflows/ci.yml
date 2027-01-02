@@ -907,7 +907,7 @@ jobs:
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
       - name: Kiểm thử Deno toàn bộ cho Shared Core / Shared CI
         if: (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true') && steps.shared-core-cache.outputs.cache-hit != 'true'
-        run: deno test supabase/tests/unit/
+        run: deno test --allow-read=supabase/functions/platform-self-heal/index.ts supabase/tests/unit/
       - name: Ghi dấu PASS Shared Core
         if: success() && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true') && steps.shared-core-cache.outputs.cache-hit != 'true'
         run: touch "$RUNNER_TEMP/shared-core.pass"

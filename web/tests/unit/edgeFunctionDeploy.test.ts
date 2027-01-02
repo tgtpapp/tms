@@ -152,7 +152,7 @@ test('CI chỉ deno check Edge Function bị ảnh hưởng và quét toàn bộ
   assert.doesNotMatch(denoSelection, /github\.event_name/,
     'module-only push không được tự mở rộng Deno check sang mọi Edge Function');
   const lines = ci.split('\n');
-  const denoUnitIndex = lines.findIndex((line) => line.includes('run: deno test supabase/tests/unit/'));
+  const denoUnitIndex = lines.findIndex((line) => line.trim().startsWith('run: deno test '));
   const denoUnitCondition = lines[denoUnitIndex - 1] ?? '';
   assert.ok(denoUnitCondition.includes("shared_core == 'true'") &&
     denoUnitCondition.includes("shared_integration == 'true'"),

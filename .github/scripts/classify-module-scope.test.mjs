@@ -28,6 +28,17 @@ const expectedModules = [
   ...Array.from({ length: 11 }, (_, i) => `SA${String(i + 1).padStart(2, '0')}`)
 ];
 
+const allModuleSql = execFileSync(process.execPath, [
+  path.resolve(here, 'select-module-sql-tests.mjs'), ...expectedModules
+], { cwd: path.resolve(here, '../..'), encoding: 'utf8' }).trim().split(String.fromCharCode(10));
+assert.ok(allModuleSql.length > 0, 'module ownership must expose SQL contracts');
+assert.equal(new Set(allModuleSql).size, allModuleSql.length, 'module SQL selector must deduplicate contracts');
+const m01Sql = execFileSync(process.execPath, [
+  path.resolve(here, 'select-module-sql-tests.mjs'), 'M01'
+], { cwd: path.resolve(here, '../..'), encoding: 'utf8' });
+assert.ok(m01Sql.includes('supabase/tests/database/07_nhan_su.test.sql'), 'M01 must select its owned staff SQL contract');
+assert.ok(!m01Sql.includes('supabase/tests/database/05_loai_xe_so_do_ghe.test.sql'), 'M01 must not select M02 SQL contracts');
+
 function has(result, scope) { assert.ok(result.scopes.includes(scope), `expected scope ${scope}, got ${result.scopes}`); }
 function lacks(result, scope) { assert.ok(!result.scopes.includes(scope), `unexpected scope ${scope}, got ${result.scopes}`); }
 

@@ -202,6 +202,8 @@ Validator chỉ kiểm tra tài sản và manifest; không tự vẽ, tạo ho�
 
 ## 10. Kiểm thử, tích hợp và quyền hạn
 
+**Thứ tự ưu tiên theo chỉ đạo mới nhất của Chủ đầu tư:** tập trung hoàn thiện đủ 58 artwork độc lập của Pack 01 và Pack 02 trước. Tạm gác việc lấy/copy các ảnh hiện có để đưa vào giao diện ứng dụng; không coi việc tích hợp một phần ảnh hiện có là hoàn thành bộ icon. Không dùng ảnh thiếu chuẩn để lấp chỗ trống. Chỉ chuyển sang bước tích hợp/hiển thị trong app sau khi cả 58 file đã có thật và vượt qua kiểm định tài sản, manifest và QA trực quan.
+
 Sau khi đủ 58 ảnh của Pack 01 và Pack 02:
 - Chạy icon validator, typecheck, unit tests, Tenant build và Super Admin build.
 - Sửa các lỗi phát hiện được theo nhóm trong một lượt, chạy lại toàn bộ kiểm tra liên quan.

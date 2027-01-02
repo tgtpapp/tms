@@ -150,17 +150,17 @@ test('Super Admin E2E remains a required result in both PR and aggregate CI gate
   const adminGateEnd = ciWorkflow.indexOf('  shared-ci-gate:', adminGateStart);
   assert.ok(adminGateStart >= 0 && adminGateEnd > adminGateStart, 'Super Admin CI gate must exist');
   const adminGate = ciWorkflow.slice(adminGateStart, adminGateEnd);
-  assert.match(adminGate, /E2E_RESULT: \\$\\{\\{ needs\\.admin-e2e\\.result \\}\\}/);
-  assert.match(adminGate, /\\[ "\\$E2E_RESULT" = success \\]/);
-  assert.doesNotMatch(adminGate, /if \\[ "\\$E2E" = true \\]/, 'PR gate must not conditionally ignore Super Admin E2E');
+  assert.ok(adminGate.includes('E2E_RESULT: ${{ needs.admin-e2e.result }}'));
+  assert.ok(adminGate.includes('[ "$E2E_RESULT" = success ]'));
+  assert.doesNotMatch(adminGate, /if \[ "\$E2E" = true \]/, 'PR gate must not conditionally ignore Super Admin E2E');
 
   const aggregateStart = ciWorkflow.indexOf('  ci-gate:');
   const aggregateEnd = ciWorkflow.indexOf('  test:', aggregateStart);
   assert.ok(aggregateStart >= 0 && aggregateEnd > aggregateStart, 'aggregate CI gate must exist');
   const aggregateGate = ciWorkflow.slice(aggregateStart, aggregateEnd);
-  assert.match(aggregateGate, /ADMIN_E2E_RESULT: \\$\\{\\{ needs\\.admin-e2e\\.result \\}\\}/);
-  assert.match(aggregateGate, /\\[ "\\$ADMIN_E2E_RESULT" = success \\]/);
-  assert.doesNotMatch(aggregateGate, /if \\[ "\\$E2E" = true \\]/, 'aggregate gate must not conditionally ignore Super Admin E2E');
+  assert.ok(aggregateGate.includes('ADMIN_E2E_RESULT: ${{ needs.admin-e2e.result }}'));
+  assert.ok(aggregateGate.includes('[ "$ADMIN_E2E_RESULT" = success ]'));
+  assert.doesNotMatch(aggregateGate, /if \[ "\$E2E" = true \]/, 'aggregate gate must not conditionally ignore Super Admin E2E');
 });
 
 test('Super Admin worker activity reads every SA05 workflow and exposes real job steps', () => {

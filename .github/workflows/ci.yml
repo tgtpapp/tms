@@ -559,9 +559,7 @@ jobs:
             [ "$TEST_RESULT" = skipped ] || [ "$TEST_RESULT" = success ] || fail "Super Admin test gate không hợp lệ: $TEST_RESULT"
           fi
           [ "$BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $BUILD_RESULT"
-          if [ "$E2E" = true ]; then
-            [ "$E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $E2E_RESULT"
-          fi
+          [ "$E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $E2E_RESULT"
 
   shared-ci-gate:
     name: Gate Shared CI
@@ -720,9 +718,7 @@ jobs:
           # only for PRs, manual acceptance, main and designated self-healing branches.
           if [ "$ADMIN" = true ] && [ "$BUILD_REQUIRED" = true ]; then
             [ "$ADMIN_BUILD_RESULT" = success ] || fail "Super Admin app build không PASS: $ADMIN_BUILD_RESULT"
-            if [ "$E2E" = true ]; then
-              [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
-            fi
+            [ "$ADMIN_E2E_RESULT" = success ] || fail "Super Admin E2E không PASS: $ADMIN_E2E_RESULT"
           fi
           if [ "$VEXERE" = true ] && [ "$BUILD_REQUIRED" = true ]; then
             [ "$VEXERE_RESULT" = success ] || fail "Vexere extension build/unit/Chromium E2E không PASS: $VEXERE_RESULT"

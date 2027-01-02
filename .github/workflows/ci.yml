@@ -740,9 +740,9 @@ jobs:
           echo "CI GATE PASS — tenant, Super Admin và Shared được nghiệm thu độc lập."
 
   test:
-    name: Shared dependency regression (shared scopes only)
+    name: Shared regression + module SQL contracts
     needs: [changes, scope-validation, tenant-build, admin-build, vexere-extension-build]
-    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-build.result != 'failure' && needs.tenant-build.result != 'cancelled' && needs.admin-build.result != 'failure' && needs.admin-build.result != 'cancelled' && needs.vexere-extension-build.result != 'failure' && needs.vexere-extension-build.result != 'cancelled' && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true')
+    if: always() && needs.changes.result == 'success' && needs.scope-validation.result == 'success' && needs.tenant-build.result != 'failure' && needs.tenant-build.result != 'cancelled' && needs.admin-build.result != 'failure' && needs.admin-build.result != 'cancelled' && needs.vexere-extension-build.result != 'failure' && needs.vexere-extension-build.result != 'cancelled' && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_database == 'true' || needs.changes.outputs.shared_integration == 'true' || needs.changes.outputs.shared_ci == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.unknown == 'true' || needs.changes.outputs.tenant_modules != '[]' || needs.changes.outputs.admin_modules != '[]')
     runs-on: ubuntu-latest
     outputs:
       sb: ${{ steps.chg.outputs.sb }}
@@ -788,6 +788,25 @@ jobs:
           echo "db=$db" >> "$GITHUB_OUTPUT"
           echo "functions=$functions" >> "$GITHUB_OUTPUT"
           echo "So với: ${base:-không có} · backend=$sb · database=$db · edge=$functions"
+      - name: Chọn SQL contract thuộc đúng module thay đổi
+        id: module-sql
+        env:
+          TENANT_MODULES: ${{ needs.changes.outputs.tenant_modules }}
+          ADMIN_MODULES: ${{ needs.changes.outputs.admin_modules }}
+        run: |
+          mapfile -t modules < <(printf '%s\\n%s\\n' "$TENANT_MODULES" "$ADMIN_MODULES" | jq -r '.[]?' | sort -u)
+          if [ "${#modules[@]}" -eq 0 ]; then
+            : > /tmp/module-sql-tests.txt
+          else
+            node .github/scripts/select-module-sql-tests.mjs "${modules[@]}" > /tmp/module-sql-tests.txt
+          fi
+          if [ -s /tmp/module-sql-tests.txt ]; then
+            echo "has_sql=true" >> "$GITHUB_OUTPUT"
+            cat /tmp/module-sql-tests.txt
+          else
+            echo "has_sql=false" >> "$GITHUB_OUTPUT"
+            echo "Không có SQL contract cho module thay đổi."
+          fi
       - name: Không để lộ khóa bí mật
         # Chỉ quét tệp trong kho (git grep), tìm đúng dạng khóa thật:
         # khóa bí mật Supabase, chuỗi kết nối Postgres có mật khẩu, JWT.
@@ -843,7 +862,7 @@ jobs:
         working-directory: web
         run: npm run test:unit
       - uses: supabase/setup-cli@v1
-        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true' || steps.module-sql.outputs.has_sql == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - uses: denoland/setup-deno@v2
@@ -883,12 +902,12 @@ jobs:
           path: ${{ runner.temp }}/shared-core.pass
           key: ci-pass-shared-core-${{ steps.shared-core-fingerprint.outputs.hash }}
       - name: Cấu hình Supabase riêng cho CI (một nguồn duy nhất)
-        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true' || steps.module-sql.outputs.has_sql == 'true'
         # Thay cho `sed` rải rác trong từng workflow: sinh cấu hình từ cùng một quy tắc
         # (giữ nguyên project_id, chỉ đổi cổng database sang 55432 để tránh cổng bị chiếm).
         run: node .github/scripts/test-env/cli.mjs config --env-id ci --db-port 55432 --write supabase/config.toml
       - name: Miền migration không được trùng mốc thời gian
-        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true' || steps.module-sql.outputs.has_sql == 'true'
         run: |
           trung=$(ls supabase/migrations | cut -d_ -f1 | sort | uniq -d)
           if [ -n "$trung" ]; then
@@ -898,10 +917,10 @@ jobs:
             exit 1
           fi
       - name: Khởi động Supabase local (chạy toàn bộ migration từ đầu)
-        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true' || steps.module-sql.outputs.has_sql == 'true'
         run: .github/scripts/supabase-start.sh full 2>&1 | tee /tmp/sb-start.log
       - name: Health check Supabase local (fail-closed, không bỏ qua thành phần bắt buộc)
-        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true' || steps.module-sql.outputs.has_sql == 'true'
         run: |
           node .github/scripts/test-env/cli.mjs health --expect-stack \
             --require supabase-api,supabase-db --api-port 54321 --db-port 55432
@@ -923,7 +942,7 @@ jobs:
             grep -aiE "error|failed|duplicate|violates|does not exist|invalid" /tmp/sb-start.log | tail -n 10 | cut -c1-380 | while IFS= read -r dong; do echo "::error::$dong"; done
           fi
       - name: Cấp bootstrap Super Admin cho fixture đầu tiên trong pgTAP/E2E (chỉ Supabase local CI)
-        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true'
+        if: steps.chg.outputs.db == 'true' || needs.changes.outputs.e2e == 'true' || needs.changes.outputs.auth_e2e == 'true' || steps.module-sql.outputs.has_sql == 'true'
         # Migration bảo mật mới yêu cầu allowlist tường minh. Fixture cũ tạo Auth user đầu tiên
         # rồi bootstrap ngay; trigger chỉ tồn tại trong Supabase local dùng cho CI, không deploy.
         run: |
@@ -931,6 +950,11 @@ jobs:
           # để ci.yml và `cli.mjs reset` không lệch nhau.
           psql postgresql://postgres:postgres@127.0.0.1:55432/postgres -v ON_ERROR_STOP=1 \
             -f .github/scripts/test-env/sql/ci-bootstrap-allowlist.sql
+      - name: Chạy SQL contract riêng của các module thay đổi
+        if: steps.module-sql.outputs.has_sql == 'true'
+        run: |
+          mapfile -t sql_files < /tmp/module-sql-tests.txt
+          supabase test db "${sql_files[@]}"
       - name: Chạy kiểm thử pgTAP (phân quyền, cách ly nhà xe)
         if: steps.chg.outputs.db == 'true' && steps.db-test-cache.outputs.cache-hit != 'true'
         # Lỗi thì đưa đúng các dòng "not ok" ra chú thích của lần chạy (xem nhanh, không phải tải cả log)

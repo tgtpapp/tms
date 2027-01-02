@@ -507,10 +507,20 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
     });
     let released = 0;
     for (const decision of decisions) {
+      const slot = slots.find(item => item.kind === decision.kind && item.scope === decision.scope);
+      if (decision.reason === "no_run_materialized" && slot?.issue_number) {
+        const closeResponse = await ghFetch(`https://api.github.com/repos/${REPO}/issues/${slot.issue_number}`, {
+          method: "PATCH",
+          headers: { ...ghHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({ state: "closed", state_reason: "not_planned" }),
+        });
+        if (!closeResponse.ok) return { released, error: "orphan_issue_close_failed" };
+      }
       const { error: releaseError } = await service.rpc("platform_self_heal_slot_release", {
         p_kind: decision.kind, p_scope: decision.scope, p_reason: decision.reason,
       });
-      if (!releaseError) released++;
+      if (releaseError) return { released, error: "slot_release_failed" };
+      released++;
     }
     const { data: ttlReleased, error: ttlError } = await service.rpc("platform_self_heal_slot_sweep", { p_ttl_minutes: SLOT_TTL_MINUTES });
     if (!ttlError) released += Number(ttlReleased ?? 0);
@@ -1196,9 +1206,11 @@ function openCodeDeps(service: ReturnType<typeof createClient<any>>): OpenCodeDe
       return ["claimed", "duplicate", "at_capacity", "stopped"].includes(outcome) ? outcome : "unavailable";
     },
     async attachSlotDispatchInfo(scope, issueNumber) {
-      await service.from("platform_self_heal_slots")
+      const { data, error } = await service.from("platform_self_heal_slots")
         .update({ issue_number: issueNumber })
-        .eq("kind", "opencode").eq("scope", scope).is("released_at", null);
+        .eq("kind", "opencode").eq("scope", scope).is("released_at", null)
+        .select("id").maybeSingle();
+      if (error || !data) throw new Error("Không lưu được liên kết Issue vào slot OpenCode.");
     },
     async releaseSlot(scope, reason) {
       await service.rpc("platform_self_heal_slot_release", { p_kind: "opencode", p_scope: scope, p_reason: reason });

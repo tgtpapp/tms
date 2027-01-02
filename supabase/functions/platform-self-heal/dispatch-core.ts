@@ -107,6 +107,16 @@ export async function dispatchOpenCodeTaskCore(
     return response(502, { error: "Task Issue không được xác nhận hợp lệ; đã từ chối dispatch." });
   }
 
+  // Persist issue identity before dispatch so cron can close an orphan if the
+  // Edge Function is interrupted between issue creation and GitHub workflow start.
+  try {
+    await deps.attachSlotDispatchInfo(scope, issue.number);
+  } catch {
+    await deps.closeIssue(issue.number, "slot_issue_link_failed");
+    await deps.releaseSlot(scope, "slot_issue_link_failed");
+    return response(502, { error: "Không liên kết được Task Issue với slot; đã từ chối dispatch.", issue_number: issue.number });
+  }
+
   // 6) Re-check Emergency Stop NGAY TRƯỚC dispatch (Stop có thể chen sau khi claim).
   // Fail-closed cả khi không đọc được settings (null): không xác minh được trạng
   // thái dừng thì tuyệt đối không dispatch — trước đây null bị bỏ qua như "không dừng".
@@ -132,8 +142,6 @@ export async function dispatchOpenCodeTaskCore(
       detail: dispatch.detail.slice(0, 500),
     });
   }
-  await deps.attachSlotDispatchInfo(scope, issue.number);
-
   // 7) Stop chen NGAY SAU khi GitHub nhận dispatch: hủy run vừa kích hoạt (best-effort),
   //    đóng Issue, giải phóng slot và báo cáo 409 — không để nhiệm vụ chạy tiếp "lậu".
   const postDispatchSettings = await deps.getSettings();

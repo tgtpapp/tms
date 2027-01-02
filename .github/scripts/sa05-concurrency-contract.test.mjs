@@ -110,6 +110,24 @@ test("OpenCode dispatch: slot claim nguyên tử TRƯỚC khi tạo Issue; chặ
   assert.match(core, /releaseSlot\(scope, "dispatch_failed"\)/);
 });
 
+test("OpenCode task Issue được liên kết với slot trước dispatch và đóng nếu không materialize", () => {
+  const attachAt = dispatchCore.indexOf("await deps.attachSlotDispatchInfo(scope, issue.number)");
+  const dispatchAt = dispatchCore.indexOf("const dispatch = await deps.dispatchWorkflow(issue.number)");
+  assert.ok(attachAt > 0 && attachAt < dispatchAt,
+    "Issue number phải được lưu vào slot trước khi dispatch workflow");
+  assert.match(dispatchCore, /slot_issue_link_failed/,
+    "không lưu được Issue link phải đóng Issue và giải phóng slot");
+  const sweepStart = edgeFunction.indexOf("async function sweepSelfHealSlots(");
+  const sweepEnd = edgeFunction.indexOf("async function stopReason", sweepStart);
+  const sweep = edgeFunction.slice(sweepStart, sweepEnd);
+  assert.match(sweep, /decision\.reason === "no_run_materialized" && slot\?\.issue_number/,
+    "sweep phải nhận diện orphan Issue gắn với slot");
+  assert.match(sweep, /issues\/\$\{slot\.issue_number\}/,
+    "sweep phải đóng orphan Issue trên GitHub trước khi nhả slot");
+  assert.ok(sweep.indexOf("closeResponse.ok") < sweep.indexOf("platform_self_heal_slot_release"),
+    "không nhả slot khi đóng orphan Issue thất bại");
+});
+
 test("Emergency Stop chen giữa chừng trong dispatch OpenCode ở cả 3 điểm kiểm tra", () => {
   const core = dispatchCore;
   assert.match(core, /preDispatchSettings\?\.stop_requested/, "phải re-check stop ngay TRƯỚC dispatch");

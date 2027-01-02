@@ -1,5 +1,5 @@
 // Validate Material Symbols Rounded aliases and navigation mappings.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 const aliasesCss = readFileSync('src/iconPacks.css', 'utf8');
 const available = new Set([...aliasesCss.matchAll(/\.fi-rr-([a-z0-9-]+)::before/g)].map((m) => m[1]));
@@ -30,6 +30,15 @@ const menuSource = readFileSync('src/screens/TenantShell.tsx', 'utf8');
 const menuIcons = new Set([...menuSource.matchAll(/icon:\s*'([^']+)'/g)].map((m) => m[1]));
 const adminMenuSource = readFileSync('src/lib/adminMenu.ts', 'utf8');
 const adminIconBody = adminMenuSource.match(/export const MENU_ICONS[^=]*=\s*\{([\s\S]*?)\n\};/)?.[1] ?? '';
+const adminIconEntries = [...adminIconBody.matchAll(/'([^']+)'\s*:\s*'([^']+)'/g)].map((m) => ({ key: m[1], icon: m[2] }));
+const duplicateAdminIcons = adminIconEntries
+  .filter((entry, index, all) => all.findIndex((candidate) => candidate.icon === entry.icon) !== index)
+  .map((entry) => `${entry.key} -> ${entry.icon}`);
+if (duplicateAdminIcons.length) {
+  console.error('Admin navigation items reuse an icon glyph:', duplicateAdminIcons.join(', '));
+  process.exit(1);
+}
+
 for (const match of adminIconBody.matchAll(/:\s*'([^']+)'/g)) menuIcons.add(match[1]);
 for (const match of adminMenuSource.matchAll(/icon:\s*'([^']+)'/g)) menuIcons.add(match[1]);
 const missingMenu = [...menuIcons].filter((name) => !mapped.has(name));
@@ -91,4 +100,24 @@ if (missingAiKeys.length || missingAiShapes.length || legacyRendered.length || m
   if (legacyRendered.length) console.error('Legacy rendered font icons remain:', legacyRendered.join(', '));
   process.exit(1);
 }
+// Validate the approved PNG manifest against the files actually shipped in public/.
+const manifestPath = 'public/assets/ai-icon-packs/manifest.json';
+if (!existsSync(manifestPath)) {
+  console.error('AI icon-pack manifest is missing.');
+  process.exit(1);
+}
+const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+if (!Array.isArray(manifest.assets) || manifest.assets.length !== manifest.expectedCount) {
+  console.error(`AI icon manifest count mismatch: expected ${manifest.expectedCount}, found ${manifest.assets?.length ?? 0}.`);
+  process.exit(1);
+}
+const manifestPaths = manifest.assets.map((asset) => asset.path);
+const duplicateAssetPaths = manifestPaths.filter((path, index) => manifestPaths.indexOf(path) !== index);
+const missingAssetPaths = manifestPaths.filter((path) => !existsSync(`public/${path.replace(/^assets\//, 'assets/')}`));
+if (duplicateAssetPaths.length || missingAssetPaths.length) {
+  if (duplicateAssetPaths.length) console.error('Duplicate AI icon asset paths:', [...new Set(duplicateAssetPaths)].join(', '));
+  if (missingAssetPaths.length) console.error('Missing AI icon asset files:', missingAssetPaths.join(', '));
+  process.exit(1);
+}
+
 console.log(`Icons OK: ${mapped.size} Material Symbols mappings, ${aiMap.size} AI mappings, ${shapeKeys.size} artwork glyphs, ${menuIcons.size} navigation icons, ${appIconNames.size} app-wide AppIcon usages, ${used.size} legacy aliases.`);

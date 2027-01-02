@@ -70,33 +70,26 @@ const EXTRA_ICON_SHAPES = {
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);
 
 const HOLOGRAPHIC_UPLOADED_ARTWORK: Record<string, string> = {
-  qr: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-01-qr-scanner.png',
-  timesheet: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-02-calendar-timesheet.png',
-  play: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-03-ai-media-studio.png',
-  settings: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-04-fleet-maintenance.png',
-  grid: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-05-operations-dashboard.png',
-  info: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-06-bus-announcement.png',
-  chart: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-08-analytics-insights.png',
+  bus: '/assets/ai-icon-packs/ai-holographic/ai-holographic-bus.png',
+  pin: '/assets/ai-icon-packs/ai-holographic/ai-holographic-bus-location-map.png',
+  grid: '/assets/ai-icon-packs/ai-holographic/ai-holographic-command-center.png',
+  settings: '/assets/ai-icon-packs/ai-holographic/ai-holographic-control-center.png',
+  chart: '/assets/ai-icon-packs/ai-holographic/ai-holographic-finance.png',
+  'new-chat': '/assets/ai-icon-packs/ai-holographic/ai-holographic-finance-operations.png',
+  bell: '/assets/ai-icon-packs/ai-holographic/ai-holographic-notification.png',
+  qr: '/assets/ai-icon-packs/ai-holographic/ai-holographic-qr-scanner.png',
+  clipboard: '/assets/ai-icon-packs/ai-holographic/ai-holographic-shipment.png',
+  users: '/assets/ai-icon-packs/ai-holographic/ai-holographic-staff-roles.png',
+  shieldCheck: '/assets/ai-icon-packs/ai-holographic/ai-holographic-staff-security.png',
+  shieldWarning: '/assets/ai-icon-packs/ai-holographic/ai-holographic-traffic-security.png',
 };
 
 const PASTEL_UPLOADED_ARTWORK: Record<string, string> = {
-  settings: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-advanced-system-settings.png',
-  bell: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-ai-incident-monitor.png',
-  users: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-ai-workforce.png',
-  chart: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-analytics-dashboard.png',
-  pin: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-bus-live-tracking.png',
-  network: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-data-synchronization.png',
-  document: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-document-management.png',
-  warning: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-emergency-alert.png',
-  fuel: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-fuel-station.png',
-  tools: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-maintenance-tools.png',
-  calendar: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-operations-calendar.png',
-  ticket: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-passenger-trip.png',
-  qr: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-qr-bus-ticket.png',
-  route: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-route-navigation.png',
-  shieldWarning: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-security-warning.png',
-  user: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-staff-profile.png',
-  headset: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-tms-support-assistant.png',
+  ticket: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-bus-ticket.png',
+  chart: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-growth-chart.png',
+  location: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-location-pin.png',
+  document: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-reports.png',
+  steering: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-steering-wheel.png',
 };
 
 const CORE_ICON_GLYPHS = ['home','ticket','bus','chart','settings'];

@@ -95,8 +95,11 @@ jobs:
             echo "::error::Không tìm thấy workflow ID của PR repair; không thể xác minh worker đã hoàn tất."
             exit 1
           fi
+          # Worker deduplication is intentionally limited to the same 24-hour window
+          # used by the repository-wide inventory; avoid paginating unbounded history.
+          completed_runs_since="$(date -u -d '24 hours ago' '+%Y-%m-%dT%H:%M:%SZ')"
           gh api --paginate --slurp \
-            "repos/$GITHUB_REPOSITORY/actions/workflows/$pr_repair_workflow_id/runs?per_page=100&status=completed" \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/$pr_repair_workflow_id/runs?per_page=100&status=completed&created=%3E%3D$completed_runs_since" \
             | jq -c 'add // []' > "$RUNNER_TEMP/completed-pr-repair-runs.json"
           jq -s 'add // [] | unique_by(.id)' \
             "$RUNNER_TEMP/workflow-runs.json" "$RUNNER_TEMP/completed-pr-repair-runs.json" \

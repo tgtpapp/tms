@@ -79,6 +79,26 @@ const HOLOGRAPHIC_UPLOADED_ARTWORK: Record<string, string> = {
   chart: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-08-analytics-insights.png',
 };
 
+const PASTEL_UPLOADED_ARTWORK: Record<string, string> = {
+  settings: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-advanced-system-settings.png',
+  bell: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-ai-incident-monitor.png',
+  users: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-ai-workforce.png',
+  chart: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-analytics-dashboard.png',
+  pin: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-bus-live-tracking.png',
+  network: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-data-synchronization.png',
+  document: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-document-management.png',
+  warning: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-emergency-alert.png',
+  fuel: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-fuel-station.png',
+  tools: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-maintenance-tools.png',
+  calendar: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-operations-calendar.png',
+  ticket: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-passenger-trip.png',
+  qr: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-qr-bus-ticket.png',
+  route: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-route-navigation.png',
+  shieldWarning: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-security-warning.png',
+  user: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-staff-profile.png',
+  headset: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-tms-support-assistant.png',
+};
+
 const CORE_ICON_GLYPHS = ['home','ticket','bus','chart','settings'];
 // The investor's uploaded 10-pack board contains the exact 50 approved glyph artworks.
 // Each style card has five large glyph tiles; crop those tiles from the original board
@@ -115,7 +135,9 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
   const instanceId = useId();
   const shape = ICON_SHAPES[name];
   if (!shape) return null;
-  const uploadedArtwork = pack === 'ai-holographic' ? HOLOGRAPHIC_UPLOADED_ARTWORK[name] : undefined;
+  const uploadedArtwork = pack === 'ai-holographic'
+    ? HOLOGRAPHIC_UPLOADED_ARTWORK[name]
+    : pack === 'ai-glassy-pastel' ? PASTEL_UPLOADED_ARTWORK[name] : undefined;
   if (uploadedArtwork) {
     return <img src={uploadedArtwork} alt="" aria-hidden="true" width={size} height={size} style={{ objectFit: 'contain', display: 'block', flex: '0 0 auto' }} />;
   }

@@ -68,6 +68,17 @@ const EXTRA_ICON_SHAPES = {
   headset: { body: 'M4 13V11a8 8 0 0 1 16 0v2', detail: ['M4 12h3v7H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 1-2z','M20 12h-3v7h2a2 2 0 0 0 2-2v-3a2 2 0 0 0-1-2z'] },
 };
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);
+
+const HOLOGRAPHIC_UPLOADED_ARTWORK: Record<string, string> = {
+  qr: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-01-qr-scanner.png',
+  timesheet: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-02-calendar-timesheet.png',
+  play: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-03-ai-media-studio.png',
+  settings: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-04-fleet-maintenance.png',
+  grid: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-05-operations-dashboard.png',
+  info: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-06-bus-announcement.png',
+  chart: '/assets/ai-icon-packs/ai-holographic/ai-holographic-upload-08-analytics-insights.png',
+};
+
 const CORE_ICON_GLYPHS = ['home','ticket','bus','chart','settings'];
 // The investor's uploaded 10-pack board contains the exact 50 approved glyph artworks.
 // Each style card has five large glyph tiles; crop those tiles from the original board
@@ -104,6 +115,10 @@ export function PreviewIcon({ pack, name, size=42 }: { pack: string; name: strin
   const instanceId = useId();
   const shape = ICON_SHAPES[name];
   if (!shape) return null;
+  const uploadedArtwork = pack === 'ai-holographic' ? HOLOGRAPHIC_UPLOADED_ARTWORK[name] : undefined;
+  if (uploadedArtwork) {
+    return <img src={uploadedArtwork} alt="" aria-hidden="true" width={size} height={size} style={{ objectFit: 'contain', display: 'block', flex: '0 0 auto' }} />;
+  }
   // SVG fragment IDs must be unique per rendered instance, not just per pack/glyph.
   const uid = `ip-${pack}-${name}-${instanceId}`.replace(/[^a-z0-9-]/gi,'');
   const coreGlyphIndex = CORE_ICON_GLYPHS.indexOf(name);

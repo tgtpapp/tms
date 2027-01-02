@@ -32,6 +32,23 @@ test("Emergency Stop hủy TẤT CẢ workflow SA05 (kể cả OpenCode) và tr�
   assert.match(stopBlock, /status !== "completed"/, "stop phải đọc lại trạng thái run thực tế sau khi hủy");
 });
 
+test("Emergency Stop không xác nhận dừng chỉ vì GitHub nhận lệnh cancel", () => {
+  const start = edgeFunction.indexOf('if (action === "stop") {');
+  const end = edgeFunction.indexOf('if (action === "stop_status")', start);
+  const block = edgeFunction.slice(start, end);
+  assert.ok(block.includes("stillActive = afterCancel"),
+    "phải dùng danh sách đọc lại sau khi gửi lệnh cancel");
+  assert.ok(block.includes(".map((item) => item.id)"),
+    "mọi run còn active sau lệnh cancel phải vẫn được báo là còn chạy");
+  assert.ok(!block.includes("!cancelledRunIds.includes(id)"),
+    "không được loại run đang active chỉ vì lệnh cancel đã được chấp nhận");
+  assert.match(block, /slotCountsReadable/, "lỗi đọc số slot phải chặn xác nhận dừng");
+  assert.match(block, /branchCount\.data !== null/, "null slot count không được hiểu thành 0");
+  assert.match(block, /opencodeCount\.data !== null/, "null OpenCode slot count không được hiểu thành 0");
+  assert.match(block, /!releaseError/, "lỗi release slot phải chặn xác nhận dừng");
+  assert.match(block, /return json\(verifiedClear \? 200 : 503/);
+});
+
 test("stop_status trả bằng chứng trạng thái worker thực tế cho Super Admin", () => {
   const start = edgeFunction.indexOf('if (action === "stop_status") {');
   assert.ok(start > 0, "phải có action stop_status");

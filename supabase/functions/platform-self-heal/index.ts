@@ -1591,7 +1591,7 @@ async function handleRequest(req: Request) {
     return json(503, { error: "Thiếu cấu hình Supabase hoặc GITHUB_AGENT_TOKEN trong Edge Function Secrets." });
   }
 
-  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; force_fresh?: unknown; module?: unknown; prompt?: unknown; issue_number?: unknown; task_id?: unknown; module_code?: unknown; branch_strategy?: unknown } | null;
+  const body = await req.json().catch(() => null) as { run_id?: unknown; action?: unknown; depth?: unknown; force_fresh?: unknown; module?: unknown; prompt?: unknown; issue_number?: unknown; task_id?: unknown; module_code?: unknown; branch_strategy?: unknown; detail_offset?: unknown } | null;
   const action = body?.action === "cron" ? "cron" : body?.action === "main_worker_claim_v2" ? "main_worker_claim_v2" : body?.action === "main_worker_claim" ? "main_worker_claim" : body?.action === "ci_worker_claim" ? "ci_worker_claim" : body?.action === "worker_claim" ? "worker_claim" : body?.action === "stop" ? "stop" : body?.action === "stop_status" ? "stop_status" : body?.action === "status" ? "status" : body?.action === "worker_activity" ? "worker_activity" : body?.action === "scan" ? "scan" : body?.action === "opencode_dispatch" ? "opencode_dispatch" : body?.action === "opencode_status" ? "opencode_status" : body?.action === "module_task_dispatch" ? "module_task_dispatch" : body?.action === "module_task_status" ? "module_task_status" : body?.action === "scan_pause" ? "scan_pause" : body?.action === "scan_resume" ? "scan_resume" : body?.action === "scan_cancel" ? "scan_cancel" : "dispatch";
   const service = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 

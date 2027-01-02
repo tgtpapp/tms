@@ -2,7 +2,7 @@
 
 ## 1. Mục tiêu bắt buộc
 
-Hoàn thiện đủ **290 icon AI độc lập**, gồm 10 bộ phong cách × 29 biểu tượng sidebar, tích hợp vào PR #729.
+**Đợt triển khai 1: hoàn thiện đúng 58 icon AI độc lập**, gồm Pack 01 `ai-3d-realistic` và Pack 02 `ai-glassy-pastel`, mỗi bộ đủ 29 biểu tượng sidebar. Tám bộ còn lại thuộc giai đoạn sau, không chặn nghiệm thu đợt 1.
 
 Mỗi icon phải là một artwork AI riêng. Không dùng một ảnh tổng hợp rồi cắt thành nhiều file.
 
@@ -41,6 +41,8 @@ Mỗi icon phải là một artwork AI riêng. Không dùng một ảnh tổng h
 Mỗi glyph phải là hình tượng độc lập, không có chữ/tên/nhãn hiển thị trong artwork. Tên glyph chỉ được dùng trong tên file, mã nguồn và manifest.
 
 ## 3. Mười phong cách đã duyệt — đúng thứ tự
+
+**Phạm vi đợt 1 chỉ gồm hai phong cách đầu tiên:** `ai-3d-realistic` và `ai-glassy-pastel`. Các pack 03–10 được giữ trong danh mục định hướng, không thuộc validator hoặc điều kiện nghiệm thu đợt 1.
 
 1. **3D chân thực** — `ai-3d-realistic`
 2. **Kính pastel** — `ai-glassy-pastel`
@@ -153,7 +155,7 @@ Trước khi chấp nhận hoặc chuyển sang glyph tiếp theo, xác minh đ�
 
 Sổ này là nguồn kiểm soát chống tạo trùng. Một glyph đã xuất hiện trong kết quả tạo ảnh thì được xem là **đã tiêu lượt tạo**, kể cả ảnh ghép không đạt chuẩn file độc lập. Không được tạo lại glyph đó, trừ khi người dùng cho phép rõ ràng đúng glyph.
 
-**Tồn kho theo xác nhận của chủ dự án:** Pack 01 = 29 icon độc lập; Pack 02 = 29 icon độc lập. Khóa toàn bộ 58 icon này, không gọi tạo lại. Phần còn thiếu cần tạo là Pack 03–10, đủ 29 glyph cho mỗi pack (232 icon). Sổ lượt tạo dưới đây phải được cập nhật theo từng lần tạo ảnh thực tế; không tự thêm trạng thái PASS khi chưa kiểm tra ảnh đầu ra.
+**Phạm vi đợt 1 theo lệnh mới nhất của chủ dự án:** chỉ Pack 01 và Pack 02, đủ 29 glyph mỗi pack (58 PNG). Không tạo hoặc yêu cầu 232 ảnh thuộc Pack 03–10 trong đợt này.
 
 | Pack | Glyph | Lượt tạo đã dùng | Kết quả đã quan sát | Trạng thái |
 |---|---|---:|---|---|
@@ -167,7 +169,7 @@ Sổ này là nguồn kiểm soát chống tạo trùng. Một glyph đã xuất
 - Ảnh ghép 5 biểu tượng: `/mnt/data/a_clean_graphic_set_on_a_transparent_background_f.png` — 2172×724, RGBA. Đây là một ảnh ghép, không phải 5 PNG độc lập; không được crop để đưa vào manifest.
 - Ảnh Home độc lập: `/mnt/data/a_high_detail_polished_3d_cgi_app_icon_style_illu.png` — 1261×1247, RGBA. Đây là lần tạo Home thứ hai; kích thước không đạt chuẩn 1024×1024.
 
-**Quyết định cập nhật theo xác nhận mới nhất của chủ dự án:** Pack 01 (`ai-3d-realistic`) và Pack 02 (`ai-glassy-pastel`) được chủ dự án xác nhận đã có đủ 29 icon riêng lẻ mỗi bộ (58 icon tổng cộng); hai bộ này được khóa, tuyệt đối không tạo lại hoặc thay thế. Phần cần tạo mới là đúng 8 bộ Pack 03–10 × 29 glyph = **232 PNG**. Tổng mục tiêu là **290 PNG độc lập**. Xác nhận số lượng không thay thế việc kiểm kê file thực tế: trước khi lập manifest phải xác minh từng file, glyph, pack, kích thước, alpha và SHA-256. Không crop ảnh ghép để bù thiếu. Nếu không có ảnh tham chiếu độc lập đúng glyph của Pack 01 thì dừng glyph đó theo Mục 5.1 và báo chủ dự án; không tự suy đoán hoặc tạo lại ảnh tham chiếu.
+**Quyết định phạm vi đợt 1 theo lệnh mới nhất:** chỉ bàn giao Pack 01 (`ai-3d-realistic`) và Pack 02 (`ai-glassy-pastel`), tổng cộng **58 PNG độc lập**. Tám pack còn lại không thuộc đợt này và không được đưa vào manifest hoặc validator đợt 1. Việc chủ dự án xác nhận đã có 58 icon không thay thế kiểm kê file thực tế: trước khi lập manifest phải xác minh từng file, glyph, pack, kích thước, alpha và SHA-256. Không crop ảnh ghép để bù thiếu.
 
 ## 7. Những cách làm bị cấm
 
@@ -181,7 +183,7 @@ Sổ này là nguồn kiểm soát chống tạo trùng. Một glyph đã xuất
 Manifest phải ghi trung thực cho từng ảnh: pack ID, glyph, đường dẫn, kích thước, định dạng, byte size, SHA-256, `generatedByAI: true`, `generatedFromGeometry: false`.
 
 Validator phải kiểm tra:
-- Đủ chính xác 290 đường dẫn, không thiếu/thừa.
+- Đủ chính xác 58 đường dẫn thuộc Pack 01 và Pack 02, không thiếu/thừa.
 - PNG signature và cấu trúc file hợp lệ.
 - 1024×1024, RGBA, alpha thực sự có vùng trong suốt.
 - Không trùng SHA-256.
@@ -192,7 +194,7 @@ Validator chỉ kiểm tra tài sản và manifest; không tự vẽ, tạo ho�
 
 ## 9. Kiểm định trực quan
 
-- Mở và kiểm tra riêng từng ảnh trong đủ 290 ảnh; bảng tổng hợp chỉ dùng để đối chiếu, không thay thế kiểm tra từng file.
+- Mở và kiểm tra riêng từng ảnh trong đủ 58 ảnh; bảng tổng hợp chỉ dùng để đối chiếu, không thay thế kiểm tra từng file.
 - Kiểm tra ở 20–24 px, 42 px, 64 px và 128 px.
 - Kiểm tra trên nền sáng và tối; Desktop, Tablet và Mobile.
 - Xác minh hình tượng: home có mái nhà/cửa; ticket nhận diện rõ vé; bus là xe khách; chart là biểu đồ; settings là bánh răng.
@@ -200,16 +202,16 @@ Validator chỉ kiểm tra tài sản và manifest; không tự vẽ, tạo ho�
 
 ## 10. Kiểm thử, tích hợp và quyền hạn
 
-Sau khi đủ ảnh:
+Sau khi đủ 58 ảnh của Pack 01 và Pack 02:
 - Chạy icon validator, typecheck, unit tests, Tenant build và Super Admin build.
 - Sửa các lỗi phát hiện được theo nhóm trong một lượt, chạy lại toàn bộ kiểm tra liên quan.
 - Commit ảnh, manifest và mã nguồn lên nhánh PR #729.
-- Báo cáo số lượng 290/290, danh sách tài sản, manifest, commit SHA, kết quả CI/test/build và bằng chứng visual QA.
+- Báo cáo số lượng 58/58, danh sách tài sản, manifest, commit SHA, kết quả CI/test/build và bằng chứng visual QA.
 
 **Không merge, không deploy Production.** Chỉ thực hiện trong PR #729. Không tự ý phát sinh chi phí.
 
 ## 11. Trạng thái nghiệm thu
 
-Chỉ đánh dấu hoàn thành khi có đủ 290 PNG AI độc lập, manifest trung thực, validator PASS, Tenant và Super Admin build PASS, CI PASS và visual QA đủ 290 ảnh.
+Chỉ đánh dấu hoàn thành đợt 1 khi có đủ 58 PNG độc lập thuộc Pack 01 và Pack 02, manifest trung thực, validator PASS, Tenant build PASS, CI PASS và visual QA đủ 58 ảnh. Super Admin chỉ chạy kiểm tra riêng nếu mã nguồn thực sự bị ảnh hưởng; không kéo Super Admin vào chỉ vì tài sản Tenant.
 
-**CHƯA NGHIỆM THU nếu thiếu bất kỳ điều kiện nào ở trên.**
+**CHƯA NGHIỆM THU đợt 1 nếu thiếu bất kỳ điều kiện nào ở trên.**

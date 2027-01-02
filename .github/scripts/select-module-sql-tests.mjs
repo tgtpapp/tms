@@ -26,7 +26,7 @@ for (const moduleId of [...new Set(moduleIds)]) {
     }
   }
   for (const rule of rules) for (const ownedPath of rule.paths) {
-    if (/^supabase\/tests\/.*\.sql$/.test(file) && patterns.some((pattern) => pattern.test(file))) {
+    if (/^supabase\/tests\/.*\.sql$/.test(ownedPath) && !ownedPath.includes('*') && !trackedFiles.has(ownedPath)) {
       throw new Error(`Manifest SQL contract is missing or untracked: ${moduleId} -> ${ownedPath}`);
     }
   }

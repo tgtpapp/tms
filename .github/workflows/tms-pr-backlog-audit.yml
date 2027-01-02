@@ -142,9 +142,13 @@ jobs:
           if [[ -n "$active_number" ]]; then
             active_status="$(jq -r --argjson n "$active_number" '.prs[] | select(.number == $n) | .status // "MISSING_FROM_AUDIT"' "$RUNNER_TEMP/pr-backlog-audit.json")"
             if [[ "$active_status" == "READY_TO_MERGE" ]]; then
-              gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$active_number/labels/self-healing-active" >/dev/null
-              echo "- PR #$active_number: **READY_TO_MERGE** — đã đạt CI, review, required checks và mergeability; giải phóng khóa để chuyển sang PR kế tiếp. Không tự merge/deploy." | tee -a "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
-              active_number=""
+              # READY_TO_MERGE proves PR readiness, not worker/slot quiescence.
+              # The repository-wide run inventory is capped at 100 and cannot
+              # prove that no older queued/running worker still owns the slot.
+              # Keep the lock until an operator verifies worker and slot state.
+              echo "::warning::PR #$active_number đạt READY_TO_MERGE nhưng không đủ bằng chứng worker/slot đã rảnh; giữ self-healing-active, không tự giải phóng khóa."
+              echo "- PR #$active_number: **READY_TO_MERGE** — CI/review/checks đã đạt; vẫn giữ khóa vì chưa xác minh worker/slot độc lập. Cần đối soát thủ công trước khi gỡ khóa; không tự merge/deploy." | tee -a "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              exit 0
             else
               echo "- PR #$active_number: **$active_status** — giữ khóa toàn cục; không xử lý PR khác cho đến khi PR này đạt READY_TO_MERGE." | tee -a "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
               active_row="$(jq -c --argjson n "$active_number" '.[] | select(.number == $n)' "$RUNNER_TEMP/open-prs.json")"

@@ -479,7 +479,16 @@ async function sweepSelfHealSlots(service: ReturnType<typeof createClient<any>>)
     for (let page = 1; page <= 3 && opencodeRunsReadable; page++) {
       const pageResponse = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${OPENCODE_WORKFLOW_FILE}/runs?per_page=${OPENCODE_STATUS_PAGE_SIZE}&page=${page}`, { headers: ghHeaders });
       if (!pageResponse.ok) { opencodeRunsReadable = false; opencodeRuns = []; break; }
-      const pageRuns = ((await pageResponse.json()) as { workflow_runs?: WorkflowRunLite[] }).workflow_runs ?? [];
+      const payload = await pageResponse.json() as { total_count?: number; workflow_runs?: WorkflowRunLite[] };
+      const pageRuns = payload.workflow_runs ?? [];
+      // If page 3 is still full, older runs may exist beyond our bounded read.
+      // "not found" is not evidence of "not materialized" in a truncated result.
+      if (page === 3 && pageRuns.length === OPENCODE_STATUS_PAGE_SIZE
+        && typeof payload.total_count === "number" && payload.total_count > opencodeRuns.length + pageRuns.length) {
+        opencodeRunsReadable = false;
+        opencodeRuns = [];
+        break;
+      }
       opencodeRuns.push(...pageRuns);
       if (pageRuns.length < OPENCODE_STATUS_PAGE_SIZE) break;
     }
@@ -1141,12 +1150,15 @@ async function readActiveWorkflowRuns(workflowFile: string): Promise<Array<{ id:
   const runs: Array<{ id: number; status: string; display_title?: string }> = [];
   // "requested"/"waiting" are pre-queue states GitHub reports while a run holds a
   // concurrency slot or awaits approval — counting only queued/in_progress would
-  // under-count active runs and let the cap be exceeded.
+  // under-count active runs and let the cap be exceeded. A full page is ambiguous:
+  // fail closed instead of silently omitting active runs from Stop/capacity evidence.
   for (const status of ["requested", "waiting", "queued", "in_progress"]) {
     const response = await ghFetch(`https://api.github.com/repos/${REPO}/actions/workflows/${workflowFile}/runs?status=${status}&per_page=100`, { headers: ghHeaders });
     if (!response.ok) return null;
-    const payload = await response.json() as { workflow_runs?: Array<{ id: number; status: string; display_title?: string }> };
-    runs.push(...(payload.workflow_runs ?? []));
+    const payload = await response.json() as { total_count?: number; workflow_runs?: Array<{ id: number; status: string; display_title?: string }> };
+    const pageRuns = payload.workflow_runs ?? [];
+    if (typeof payload.total_count !== "number" || payload.total_count > pageRuns.length) return null;
+    runs.push(...pageRuns);
   }
   return runs;
 }

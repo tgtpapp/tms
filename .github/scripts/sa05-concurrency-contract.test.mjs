@@ -20,6 +20,23 @@ const ALL_SA05_WORKFLOWS = [
   "opencode-issue-agent.yml",
 ];
 
+test("GitHub workflow pagination không được tạo bằng chứng thiếu run hoặc slot", () => {
+  const helperStart = edgeFunction.indexOf("async function readActiveWorkflowRuns(");
+  const helperEnd = edgeFunction.indexOf("async function countActiveOpenCodeRuns", helperStart);
+  const helper = edgeFunction.slice(helperStart, helperEnd);
+  assert.match(helper, /total_count\?: number/,
+    "phải đọc total_count của GitHub Actions");
+  assert.match(helper, /payload\.total_count > pageRuns\.length\) return null/,
+    "trang active bị cắt phải fail-closed, không đếm thiếu run");
+  const sweepStart = edgeFunction.indexOf("async function sweepSelfHealSlots(");
+  const sweepEnd = edgeFunction.indexOf("async function stopReason", sweepStart);
+  const sweep = edgeFunction.slice(sweepStart, sweepEnd);
+  assert.match(sweep, /page === 3 && pageRuns\.length === OPENCODE_STATUS_PAGE_SIZE/,
+    "giới hạn 3 trang phải nhận biết kết quả vẫn còn bị cắt");
+  assert.match(sweep, /opencodeRunsReadable = false/,
+    "kết quả phân trang không đầy đủ không được dùng để giải phóng slot do không thấy run");
+});
+
 test("Emergency Stop hủy TẤT CẢ workflow SA05 (kể cả OpenCode) và trả bằng chứng thực trạng thái", () => {
   const stopStart = edgeFunction.indexOf('if (action === "stop") {');
   assert.ok(stopStart > 0, "phải có action stop");

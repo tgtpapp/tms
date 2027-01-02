@@ -24,6 +24,7 @@ const inputs = [
   '.github/module-ownership.json',
   '.github/scripts/classify-module-scope.mjs',
   '.github/scripts/run-module-unit-tests.mjs',
+  '.github/scripts/select-module-sql-tests.mjs',
   '.github/scripts/module-test-fingerprint.mjs',
   '.github/workflows/ci.yml',
   '.github/actions/tms-node-setup/action.yml',

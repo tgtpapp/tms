@@ -14,6 +14,7 @@ const common = [
   'deno.lock',
   '.github/scripts/list-module-e2e.mjs',
   '.github/scripts/run-module-unit-tests.mjs',
+  '.github/scripts/select-module-sql-tests.mjs',
 ];
 const scopes = {
   'tenant-build': ['web/src/', 'web/public/', 'web/.env', 'web/index.html', 'web/vite.config.', 'web/tsconfig', 'web/postcss.config.', 'web/tailwind.config.'],

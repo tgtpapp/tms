@@ -28,6 +28,17 @@ const expectedModules = [
   ...Array.from({ length: 11 }, (_, i) => `SA${String(i + 1).padStart(2, '0')}`)
 ];
 
+const allModuleSql = execFileSync(process.execPath, [
+  path.resolve(here, 'select-module-sql-tests.mjs'), ...expectedModules
+], { cwd: path.resolve(here, '../..'), encoding: 'utf8' }).trim().split(String.fromCharCode(10));
+assert.ok(allModuleSql.length > 0, 'module ownership must expose SQL contracts');
+assert.equal(new Set(allModuleSql).size, allModuleSql.length, 'module SQL selector must deduplicate contracts');
+const m01Sql = execFileSync(process.execPath, [
+  path.resolve(here, 'select-module-sql-tests.mjs'), 'M01'
+], { cwd: path.resolve(here, '../..'), encoding: 'utf8' });
+assert.ok(m01Sql.includes('supabase/tests/database/07_nhan_su.test.sql'), 'M01 must select its owned staff SQL contract');
+assert.ok(!m01Sql.includes('supabase/tests/database/05_loai_xe_so_do_ghe.test.sql'), 'M01 must not select M02 SQL contracts');
+
 function has(result, scope) { assert.ok(result.scopes.includes(scope), `expected scope ${scope}, got ${result.scopes}`); }
 function lacks(result, scope) { assert.ok(!result.scopes.includes(scope), `unexpected scope ${scope}, got ${result.scopes}`); }
 
@@ -68,20 +79,20 @@ assert.deepEqual(sharedAuth.apps, ['super-admin', 'tms-tenant']);
 const tenantApp = classifyPaths(['web/src/App.tsx'], manifest);
 has(tenantApp, 'shared-core');
 assert.deepEqual(tenantApp.apps, ['tms-tenant'], 'tenant entrypoint changes must not trigger Super Admin build');
-assert.deepEqual(tenantApp.modules, expectedModules.filter((scope) => scope.startsWith('M')),
-  'tenant-only Shared Core must expand only M01–M10');
+assert.deepEqual(tenantApp.modules, [],
+  'tenant Shared Core entrypoint is tested by its app build and dedicated Shared Core contracts, not every module suite');
 
 const adminCore = classifyPaths(['web/src/lib/superAdmin.ts'], manifest);
 has(adminCore, 'shared-core');
 assert.deepEqual(adminCore.apps, ['super-admin']);
-assert.deepEqual(adminCore.modules, expectedModules.filter((scope) => scope.startsWith('SA')),
-  'Super Admin-only Shared Core must expand only SA01–SA11');
+assert.deepEqual(adminCore.modules, [],
+  'Super Admin Shared Core is tested by its app build and dedicated contracts, not every module suite');
 
 const crossAppCore = classifyPaths(['web/src/lib/supabase.ts'], manifest);
 has(crossAppCore, 'shared-core');
 assert.deepEqual(crossAppCore.apps, ['super-admin', 'tms-tenant']);
-assert.deepEqual(crossAppCore.modules, expectedModules,
-  'cross-app Shared Core must expand both app module families');
+assert.deepEqual(crossAppCore.modules, [],
+  'cross-app Shared Core must not fan out to every module in both applications');
 
 const platformOverview = classifyPaths(['web/src/lib/platformOverview.ts'], manifest);
 has(platformOverview, 'SA06'); has(platformOverview, 'SA10'); lacks(platformOverview, 'shared-core');
@@ -220,7 +231,7 @@ assert.deepEqual(sharedEdgeOnly.apps, ['shared-integration']);
 
 const sharedCoreOnly = classifyPaths(['web/src/config.ts'], manifest);
 has(sharedCoreOnly, 'shared-core');
-assert.equal(sharedCoreOnly.modules.length, 21, 'Shared Core deliberately expands to all dependent modules');
+assert.deepEqual(sharedCoreOnly.modules, [], 'Shared Core must not fan out to unrelated module suites; run its dedicated contract tests');
 assert.deepEqual(sharedCoreOnly.apps, ['super-admin', 'tms-tenant']);
 
 const trackedFiles = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);

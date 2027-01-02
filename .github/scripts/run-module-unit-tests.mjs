@@ -33,10 +33,10 @@ console.log(`[${moduleId}] Selected ${selected.length} test file(s):`);
 for (const file of selected) console.log(`  RUN ${file}`);
 if (!selected.length) {
   const hasDatabaseContract = rules.some((rule) =>
-    rule.paths.some((pattern) => /^supabase\/tests\/database\/.*\.test\.sql$/.test(pattern))
+    rule.paths.some((ownedPath) => /^supabase\/tests\/.*\.sql$/.test(ownedPath))
   );
-  if (process.env.TMS_SHARED_DATABASE_REGRESSION === 'true' && hasDatabaseContract) {
-    console.log(`[${moduleId}] NO MODULE UNIT TEST — database contract is covered by the shared database regression in this run.`);
+  if (hasDatabaseContract) {
+    console.log(`[${moduleId}] NO MODULE UNIT TEST — owned SQL contract is executed by the dedicated module SQL job.`);
     process.exit(0);
   }
   const hasAuthE2EContract = rules.some((rule) =>

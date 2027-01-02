@@ -224,7 +224,7 @@ jobs:
                   else
                     worker_title="TMS Proactive PR Review · PR #$active_number · $expected_sha"
                     worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/worker-run-evidence.json")"
-                    if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" ]]; then
+                    if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" || "$worker_state" == "requested" ]]; then
                       echo "- PR #$active_number: worker đang chạy trên đúng SHA; không dispatch trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
                     elif [[ "$worker_state" == "completed" ]]; then
                       echo "- PR #$active_number: worker đã hoàn tất trên SHA này; giữ khóa chờ CI/review/mergeability, không lặp lại agent." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
@@ -307,7 +307,7 @@ jobs:
               else
                 worker_title="TMS Proactive PR Review · PR #$active_number · $expected_sha"
                 worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/worker-run-evidence.json")"
-                if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" ]]; then
+                if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" || "$worker_state" == "requested" ]]; then
                   echo "- PR #$active_number: worker đang chạy trên đúng SHA; không dispatch trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
                 elif [[ "$worker_state" == "completed" ]]; then
                   echo "- PR #$active_number: worker đã hoàn tất trên SHA này; giữ khóa chờ CI/review/mergeability, không lặp lại agent." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"

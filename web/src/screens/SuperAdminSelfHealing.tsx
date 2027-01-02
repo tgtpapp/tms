@@ -32,18 +32,33 @@ export function SuperAdminSelfHealing() {
   const [repairHistory,setRepairHistory] = useState<SelfHealRepairHistory[]>([]);
   const [workerActivity,setWorkerActivity] = useState<GoldMinerWorker[]>([]);
   const [workerActivityError,setWorkerActivityError] = useState<string|null>(null);
+  const [workerStatusError,setWorkerStatusError] = useState<string|null>(null);
   const [workerActivityFetchedAt,setWorkerActivityFetchedAt] = useState<string|null>(null);
   const workerRefreshInFlight = useRef(false);
+  const workerDetailOffset = useRef(0);
+  const statusRefreshInFlight = useRef(false);
+  const statusRefreshAt = useRef(0);
+  const statusRefreshCursor = useRef(0);
   const refreshWorkerActivity = useCallback(async () => {
     if(workerRefreshInFlight.current) return;
     workerRefreshInFlight.current = true;
     try {
-      const {data,error} = await supabase.functions.invoke('platform-self-heal',{body:{action:'worker_activity'}});
+      const {data,error} = await supabase.functions.invoke('platform-self-heal',{body:{action:'worker_activity',detail_offset:workerDetailOffset.current}});
       if(error || data?.error) {
-        setWorkerActivityError(String(data?.error ?? error?.message ?? 'Không đọc được trạng thái worker.'));
+        let detail = String(data?.error ?? error?.message ?? 'Không đọc được trạng thái worker.');
+        if(error) {
+          try {
+            const context = (error as {context?:{clone?:()=>Response;json?:()=>Promise<unknown>}}).context;
+            const response = context?.clone?.() ?? context;
+            const payload = await response?.json?.();
+            if(payload && typeof payload==='object' && 'error' in payload && typeof (payload as {error?:unknown}).error==='string') detail = String((payload as {error:string}).error);
+          } catch { /* giữ lỗi SDK nếu không đọc được response JSON */ }
+        }
+        setWorkerActivityError(detail);
         return;
       }
       setWorkerActivity(Array.isArray(data?.workers) ? data.workers as GoldMinerWorker[] : []);
+      if(Number.isInteger(data?.next_detail_offset)) workerDetailOffset.current = Number(data.next_detail_offset);
       setWorkerActivityFetchedAt(typeof data?.fetched_at === 'string' ? data.fetched_at : new Date().toISOString());
       setWorkerActivityError(null);
     } finally {
@@ -71,10 +86,36 @@ export function SuperAdminSelfHealing() {
     setSettings({...DEFAULT,...s});
     setDatesText((s.selected_dates ?? []).join(', '));
     const currentRuns = r ?? [];
-    await Promise.all(currentRuns.filter(x=>['queued','dispatching','running'].includes(x.status)).map(async x=>{
-      await supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:x.id}}).catch(()=>undefined);
-    }));
-    const refreshed = currentRuns.some(x=>['queued','dispatching','running'].includes(x.status)) ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
+    const activeRuns = currentRuns.filter(x=>['queued','dispatching','running'].includes(x.status));
+    // Bound GitHub status checks: at most three runs every 30s, round-robin.
+    let attemptedStatusRefresh = false;
+    if(activeRuns.length && !statusRefreshInFlight.current && Date.now()-statusRefreshAt.current>=30_000) {
+      statusRefreshInFlight.current = true;
+      statusRefreshAt.current = Date.now();
+      const start = statusRefreshCursor.current % activeRuns.length;
+      const statusBatch = [...activeRuns.slice(start),...activeRuns.slice(0,start)].slice(0,3);
+      statusRefreshCursor.current = (start + statusBatch.length) % activeRuns.length;
+      attemptedStatusRefresh = true;
+      try {
+        const results = await Promise.all(statusBatch.map(run=>supabase.functions.invoke('platform-self-heal',{body:{action:'status',run_id:run.id}})));
+        const failed = results.find(result=>result.error || result.data?.error);
+        if(failed) {
+          let detail = String(failed.data?.error ?? failed.error?.message ?? 'Không đồng bộ được trạng thái worker.');
+          if(failed.error) {
+            try {
+              const context = (failed.error as {context?:{clone?:()=>Response;json?:()=>Promise<unknown>}}).context;
+              const response = context?.clone?.() ?? context;
+              const payload = await response?.json?.();
+              if(payload && typeof payload==='object' && 'error' in payload && typeof (payload as {error?:unknown}).error==='string') detail = String((payload as {error:string}).error);
+            } catch { /* giữ lỗi SDK nếu không đọc được response JSON */ }
+          }
+          setWorkerStatusError('Đồng bộ run Self-Healing: '+detail);
+        } else {
+          setWorkerStatusError(null);
+        }
+      } finally { statusRefreshInFlight.current = false; }
+    }
+    const refreshed = attemptedStatusRefresh ? await rpc<Run[]>('platform_self_heal_runs_list') : currentRuns;
     setRuns((refreshed ?? []).filter(x=>['queued','dispatching','running'].includes(x.status)));
     setRepairHistory(h ?? []);
   },[]);
@@ -90,16 +131,16 @@ export function SuperAdminSelfHealing() {
     return ()=>window.clearInterval(timer);
   },[]);
   useEffect(()=>{
-    // Poll worker telemetry independently from the 5-second legacy run refresh.
-    // Start immediately, then every 15s; the in-flight guard prevents overlap.
+    // Poll worker telemetry independently from the bounded legacy status refresh.
+    // Start immediately, then every 30s; the in-flight guard prevents overlap.
     void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e)));
-    const timer = window.setInterval(()=>{ void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e))); },15000);
+    const timer = window.setInterval(()=>{ void refreshWorkerActivity().catch(e=>setWorkerActivityError(String(e))); },30000);
     return ()=>window.clearInterval(timer);
   },[refreshWorkerActivity]);
   useEffect(()=>{
     const active = runs.some(r=>['queued','dispatching','running'].includes(r.status));
     if(!active) return;
-    const timer = window.setInterval(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))); },5000);
+    const timer = window.setInterval(()=>{ void load().catch(e=>setMessage(formatPlatformError(e))); },30000);
     return ()=>window.clearInterval(timer);
   },[runs,load]);
   const legacyWorkers: GoldMinerWorker[] = runs.flatMap(run => {
@@ -107,6 +148,7 @@ export function SuperAdminSelfHealing() {
     return workers.map(worker => ({ ...worker, runId: String(worker.id ?? run.id), branch: worker.branch ?? undefined }));
   });
   const workforceWorkers: GoldMinerWorker[] = [...new Map([...legacyWorkers,...workerActivity].filter(worker=>['queued','in_progress','running'].includes(String(worker.status))).map(worker=>[String(worker.runId??worker.id??worker.title),worker])).values()];
+  const workerSyncError = [workerActivityError,workerStatusError].filter(Boolean).join(' · ') || null;
   const update = (patch:Partial<Settings>) => setSettings(v=>({...v,...patch}));
   async function save() {
     setBusy(true);setMessage('');
@@ -373,7 +415,7 @@ export function SuperAdminSelfHealing() {
   const scopeAllowsSourceScan = settings.repair_scope === 'source_ci' || settings.repair_scope === 'source_only';
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
-    <SelfHealingModeShowcase workers={workforceWorkers} activityLabel={scanActivity ?? selfHealingActivityLabel(runs) ?? (workerActivity.some(w=>w.status==='in_progress')?'AI WORKER ĐANG THỰC THI':undefined)} workerSyncError={workerActivityError} workerFetchedAt={workerActivityFetchedAt} />
+    <SelfHealingModeShowcase workers={workforceWorkers} activityLabel={scanActivity ?? selfHealingActivityLabel(runs) ?? (workerActivity.some(w=>w.status==='in_progress')?'AI WORKER ĐANG THỰC THI':undefined)} workerSyncError={workerSyncError} workerFetchedAt={workerActivityFetchedAt} />
     
     <div style={panel}>
       <div style={{display:'flex',gap:10,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>

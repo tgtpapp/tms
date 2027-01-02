@@ -31,21 +31,21 @@ test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện kh
       changes.push((event as CustomEvent<IconPackChangeDetail>).detail);
     });
 
-    setIconPack('user-a', 'ai-holographic');
-    setIconPack('user-b', 'ai-soft-clay-3d');
-    assert.equal(getIconPack('user-a'), 'ai-holographic');
-    assert.equal(getIconPack('user-b'), 'ai-soft-clay-3d');
-    assert.equal(attributes.get('data-icon-pack'), 'ai-soft-clay-3d');
+    setIconPack('user-a', 'ai-3d-realistic');
+    setIconPack('user-b', 'ai-glassy-pastel');
+    assert.equal(getIconPack('user-a'), 'ai-3d-realistic');
+    assert.equal(getIconPack('user-b'), 'ai-glassy-pastel');
+    assert.equal(attributes.get('data-icon-pack'), 'ai-glassy-pastel');
     assert.deepEqual(changes, [
-      { userId: 'user-a', pack: 'ai-holographic' },
-      { userId: 'user-b', pack: 'ai-soft-clay-3d' },
+      { userId: 'user-a', pack: 'ai-3d-realistic' },
+      { userId: 'user-b', pack: 'ai-glassy-pastel' },
     ]);
 
     resetIconPack('user-a');
     assert.equal(getIconPack('user-a'), 'material-rounded');
-    assert.equal(getIconPack('user-b'), 'ai-soft-clay-3d');
+    assert.equal(getIconPack('user-b'), 'ai-glassy-pastel');
     assert.equal(values.has('tms_icon_pack_user-a'), false);
-    assert.equal(values.get('tms_icon_pack_user-b'), 'ai-soft-clay-3d');
+    assert.equal(values.get('tms_icon_pack_user-b'), 'ai-glassy-pastel');
     assert.equal(attributes.get('data-icon-pack'), 'material-rounded');
     assert.deepEqual(changes[2], { userId: 'user-a', pack: 'material-rounded' });
   } finally {
@@ -58,13 +58,13 @@ test('icon pack: lưu riêng theo user, áp dụng ngay và phát sự kiện kh
 
 
 test('icon pack: giữ Material Symbols làm mặc định và đủ 10 bộ preview theo đúng thứ tự', () => {
-  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ["ai-3d-realistic","ai-glassy-pastel","ai-holographic","ai-liquid-glass","ai-solid","ai-outline","ai-soft-clay-3d","ai-sculpted-ceramic","ai-chrome-3d","ai-iridescent-titanium"]);
-  assert.deepEqual(ICON_PACKS.map((pack) => pack.name), ["Modern 3D","Glassmorphism","Neon Glow","Gradient Color","Minimalist","Outline Style","Soft 3D","Dark Mode","Luxury Gold","Futuristic AI"]);
+  assert.deepEqual(ICON_PACKS.map((pack) => pack.id), ["ai-3d-realistic","ai-glassy-pastel"]);
+  assert.deepEqual(ICON_PACKS.map((pack) => pack.name), ["3D chân thực","Kính pastel"]);
   const artworkSource = readFileSync(new URL('../../src/components/IconPackArtwork.tsx', import.meta.url), 'utf8');
   assert.match(artworkSource, /CORE_ICON_GLYPHS\s*=\s*\['home',\\s*'calendar',\\s*'location'/);
   assert.match(artworkSource.match(/CORE_ICON_GLYPHS[^;]+;/)?.[0] ?? '', /'camera'/);
   assert.equal(ICON_PACK_DEF, 'material-rounded');
-  assert.equal(ICON_PACKS.length, 10);
+  assert.equal(ICON_PACKS.length, 2);
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const legacyPacks = ['outline', 'solid', 'rounded', 'colored', 'ai-neural', 'glassy'];
   const values = new Map<string, string>(legacyPacks.map((pack) => [`tms_icon_pack_${pack}-user`, pack] as const));
@@ -110,14 +110,14 @@ test('icon pack: persist and restore selection through authenticated account met
   auth.updateUser = async ({ data }) => { user.user_metadata = data; return { data: { user }, error: null }; };
   try {
     const { loadIconPackForAccount, saveIconPackForAccount } = await import('../../src/lib/iconPack.ts');
-    await saveIconPackForAccount('account-a', 'ai-chrome-3d');
-    assert.equal(user.user_metadata.tms_icon_pack, 'ai-chrome-3d');
-    assert.equal(getIconPack('account-a'), 'ai-chrome-3d');
+    await saveIconPackForAccount('account-a', 'ai-3d-realistic');
+    assert.equal(user.user_metadata.tms_icon_pack, 'ai-3d-realistic');
+    assert.equal(getIconPack('account-a'), 'ai-3d-realistic');
 
-    user.user_metadata.tms_icon_pack = 'ai-liquid-glass';
+    user.user_metadata.tms_icon_pack = 'ai-glassy-pastel';
     values.clear();
-    assert.equal(await loadIconPackForAccount('account-a'), 'ai-liquid-glass');
-    assert.equal(getIconPack('account-a'), 'ai-liquid-glass');
+    assert.equal(await loadIconPackForAccount('account-a'), 'ai-glassy-pastel');
+    assert.equal(getIconPack('account-a'), 'ai-glassy-pastel');
 
     await saveIconPackForAccount('account-a', ICON_PACK_DEF);
     assert.equal(user.user_metadata.tms_icon_pack, ICON_PACK_DEF);

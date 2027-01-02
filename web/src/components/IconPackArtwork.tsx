@@ -4,8 +4,8 @@ export const CORE_ICON_GLYPHS = ['home', 'calendar', 'location', 'steering', 'ti
 export type SidebarIconGlyph = typeof CORE_ICON_GLYPHS[number];
 export type CoreIconGlyph = SidebarIconGlyph;
 
-// Artwork files retain their uploaded source filenames. Map only confirmed assets;
-// unavailable glyphs remain absent rather than silently falling back to another icon.
+// Artwork files retain their uploaded source filenames. Map only clear glyph matches;
+// unavailable glyphs remain absent rather than silently displaying a different symbol.
 export const ICON_ARTWORK_GALLERY: readonly CoreIconGlyph[] = CORE_ICON_GLYPHS;
 
 export const PACK: Record<string, { bg: string }> = {
@@ -31,15 +31,12 @@ const ARTWORK_FILES: Record<string, Partial<Record<CoreIconGlyph, string>>> = {
     document: 'ai-3d-realistic-document-scanner.png',
     users: 'ai-3d-realistic-driver-staff.png',
     user: 'ai-3d-realistic-driver.png',
-    route: 'ai-3d-realistic-fleet.png',
-    building: 'ai-3d-realistic-staff-management.png',
     home: 'home.png',
   },
   'ai-glassy-pastel': {
     ticket: 'ai-glassy-pastel-bus-ticket.png',
     chart: 'ai-glassy-pastel-growth-chart.png',
     location: 'ai-glassy-pastel-location-pin.png',
-    clipboard: 'ai-glassy-pastel-reports.png',
     steering: 'ai-glassy-pastel-steering-wheel.png',
     home: 'home.png',
   },

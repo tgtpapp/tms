@@ -542,6 +542,7 @@
         ".github/module-ownership.json",
         "web/.env.example",
         "opencode.json",
+        ".opencode/**",
         "deno.json",
         "deno.lock",
         "supabase/functions/_vendor/**"
@@ -1162,6 +1163,7 @@
         ".gitignore",
         "web/.env.example",
         "opencode.json",
+        ".opencode/**",
         "deno.json",
         "deno.lock",
         "supabase/functions/_vendor/**"

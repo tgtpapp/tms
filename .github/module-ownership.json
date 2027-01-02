@@ -545,7 +545,8 @@
         "opencode.json",
         "deno.json",
         "deno.lock",
-        "supabase/functions/_vendor/**"
+        "supabase/functions/_vendor/**",
+        "scripts/import-ai-icon-pack-01.sh"
       ]
     },
     {

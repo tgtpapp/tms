@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 const root = new URL("../../", import.meta.url).pathname;
 const edgeFunction = readFileSync(`${root}supabase/functions/platform-self-heal/index.ts`, "utf8");
+const superAdminUi = readFileSync(`${root}web/src/screens/SuperAdminSelfHealing.tsx`, "utf8");
 const slotsModule = readFileSync(`${root}supabase/functions/platform-self-heal/slots.ts`, "utf8");
 const dispatchCore = readFileSync(`${root}supabase/functions/platform-self-heal/dispatch-core.ts`, "utf8");
 const scanCheckpoint = readFileSync(`${root}supabase/functions/platform-self-heal/scan-checkpoint.ts`, "utf8");
@@ -31,6 +32,50 @@ test("Emergency Stop hủy TẤT CẢ workflow SA05 (kể cả OpenCode) và tr�
   assert.match(stopBlock, /verified_clear/, "stop phải trả bằng chứng verified_clear");
   assert.match(stopBlock, /summarizeStopEvidence/, "stop phải tổng hợp bằng chứng qua bộ chung (remaining_active_runs, cancelled_runs, active_slots)");
   assert.match(stopBlock, /status !== "completed"/, "stop phải đọc lại trạng thái run thực tế sau khi hủy");
+});
+
+test("SA05 status polling is bounded and surfaces upstream GitHub errors", () => {
+  assert.ok(superAdminUi.includes("statusRefreshAt.current>=30_000"),
+    "không poll trạng thái GitHub dày hơn 30 giây");
+  assert.ok(superAdminUi.includes(".slice(0,3)"),
+    "mỗi nhịp chỉ refresh tối đa ba run");
+  assert.ok(superAdminUi.includes("statusRefreshCursor.current"),
+    "phải luân phiên run để không bỏ đói các run sau");
+  assert.ok(superAdminUi.includes("context?.clone?.() ?? context"),
+    "UI phải đọc JSON lỗi Edge thay vì chỉ hiện lỗi SDK chung");
+  assert.ok(edgeFunction.includes("rate_limit_remaining"),
+    "Edge Function phải trả bằng chứng quota GitHub khi upstream thất bại");
+  assert.ok(edgeFunction.includes("upstream_message="),
+    "Edge Function phải hiển thị message gốc từ GitHub để phân biệt quota với lỗi quyền/API");
+});
+
+test("lỗi status và telemetry được cô lập, không xóa cảnh báo lẫn nhau", () => {
+  assert.match(superAdminUi, /workerStatusError/);
+  assert.match(superAdminUi, /setWorkerStatusError\('Đồng bộ run Self-Healing:/);
+  assert.match(superAdminUi, /workerSyncError=\{workerSyncError\}/);
+  const refreshStart = superAdminUi.indexOf("const refreshWorkerActivity = useCallback");
+  const refreshEnd = superAdminUi.indexOf("const [loading,setLoading]", refreshStart);
+  assert.ok(refreshStart >= 0 && refreshEnd > refreshStart, "telemetry refresh block must exist");
+  const refreshBlock = superAdminUi.slice(refreshStart, refreshEnd);
+  assert.match(refreshBlock, /setWorkerActivityError\(null\)/);
+  assert.doesNotMatch(refreshBlock, /setWorkerStatusError\(null\)/,
+    "successful telemetry polling must not erase a separate status API failure");
+});
+
+test("worker_activity hiển thị mọi workflow SA05 thay vì chỉ AI Auto Repair", () => {
+  const start = edgeFunction.indexOf('if (action === "worker_activity")');
+  const end = edgeFunction.indexOf('if (action === "opencode_dispatch")', start);
+  const block = edgeFunction.slice(start, end);
+  assert.ok(start > 0 && end > start, "phải tìm được worker_activity handler");
+  assert.ok(block.includes("SA05_WORKFLOW_FILES.includes"), "telemetry phải lấy danh sách workflow SA05 chuẩn");
+  assert.ok(block.includes('split("@", 1)'), "phải chuẩn hóa path API có hậu tố @ref trước khi đối chiếu workflow");
+  assert.ok(block.includes("workflowFileForRun(run)"), "lọc, nhận diện nhánh và nhãn phải dùng cùng workflow path đã chuẩn hóa");
+  assert.ok(block.includes("tms-self-heal-worker.yml"), "phải bao gồm worker được scheduler dispatch");
+  assert.ok(block.includes("workflow: workflowFileForRun(run)"), "response phải trả tên workflow đã chuẩn hóa");
+  assert.ok(block.includes('workflow: "multiple_sa05_workflows"'), "metadata tổng phải phản ánh nhiều workflow SA05");
+  assert.ok(block.includes("Self-heal "), "phải nhận diện run-name của worker nhánh");
+  assert.ok(!block.includes('if (run.path === ".github/workflows/tms-ai-auto-repair.yml") byId.set'),
+    "không được lọc cứng chỉ AI Auto Repair");
 });
 
 test("stop_status trả bằng chứng trạng thái worker thực tế cho Super Admin", () => {

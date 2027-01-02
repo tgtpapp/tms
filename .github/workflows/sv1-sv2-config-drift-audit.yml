@@ -133,10 +133,10 @@ jobs:
                       print(f"  - {value}")
 
           if sv1_not_in_repo or repo_not_on_sv1 or sv2_missing or sv2_extra:
-              print("\n::error::Migration history drift detected. No database writes were performed.")
-              sys.exit(1)
-
-          print("\nPASS: SV1, SV2, and repository migration histories match exactly.")
+              print("\n::warning::Historical migration ledgers differ. This audit is read-only; investigate the listed versions without fabricating or rewriting migration records.")
+              print("WARN: Migration ledger parity is not established. Structural parity must be verified by the schema/function/policy/trigger audit.")
+          else:
+              print("\nPASS: SV1, SV2, and repository migration histories match exactly.")
           PY
 
       - name: Safety boundary

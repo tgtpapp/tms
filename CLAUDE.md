@@ -696,6 +696,23 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 **Ưu tiên áp dụng:** mục này cụ thể hóa yêu cầu làm việc liên tục và chống sửa lắt nhắt; khi có cách hiểu mâu thuẫn về việc có nên dừng giữa chừng, chia nhỏ thành nhiều lượt hoặc gửi giải thích dài, phải ưu tiên mục 23. Không thay thế các cổng an toàn, required checks, bảo vệ dữ liệu và giới hạn quyền tại mục 0 cùng các quy định phát hành liên quan.
 
 
+## 23.7A. KHÓA DUY NHẤT MỘT PR – CẤM TUYỆT ĐỐI MỞ PR THỨ HAI (CHỈ THỊ MỚI NHẤT CỦA CHỦ ĐẦU TƯ)
+
+**Quy tắc bắt buộc, áp dụng cho mọi công việc sửa lỗi, nâng cấp, refactor, kiểm thử sửa lỗi và mọi AI/agent/worker/bot/workflow trong toàn bộ repository:**
+
+1. Mỗi công việc chỉ được có **một PR duy nhất** làm nơi chứa toàn bộ thay đổi. Khi PR đã được xác định, mọi chỉnh sửa, commit, cập nhật test, sửa CI và bổ sung bằng chứng của chính công việc đó phải thực hiện trên đúng PR/branch hiện tại.
+2. **Cấm mở PR thứ hai dưới mọi hình thức** cho cùng công việc hoặc để né lỗi/giới hạn của PR hiện tại. Bao gồm PR phụ, PR thay thế, PR dự phòng, PR tách phần, stacked PR, PR do bot/Self-Healing/OpenCode/AI khác tạo, và PR được tạo sau khi đóng PR hiện tại nhằm tiếp tục cùng công việc.
+3. Khi phát hiện thêm lỗi thuộc phạm vi, sửa ngay trên PR hiện tại. Khi CI thất bại, conflict, branch lệch main hoặc cần cập nhật, xử lý và push commit mới lên chính branch của PR hiện tại; không tạo branch/PR thay thế.
+4. Không chia một yêu cầu thành nhiều PR để chạy song song hoặc né ownership/checks. Nếu thay đổi có nhiều phần phụ thuộc, gom vào cùng PR và giữ ranh giới module/ứng dụng theo quy định. Nếu có phần thực sự nằm ngoài phạm vi được giao hoặc xung đột quyền sở hữu, dừng phần đó và báo blocker; không tự mở PR khác.
+5. Trước khi bắt đầu, phải tìm PR hiện có gắn với công việc và tái sử dụng đúng PR đó. Nếu đã có PR cho công việc, tuyệt đối không tạo PR mới. Nếu chưa có PR, chỉ được tạo một PR duy nhất khi quy trình yêu cầu PR; sau đó mọi cập nhật phải ở PR đó. Không tạo PR thứ hai kể cả khi PR đầu bị lỗi, bị đóng, bị đánh dấu Draft hoặc không mergeable.
+6. Nếu PR hiện tại bị đóng/không thể tiếp tục, không được tự mở PR mới. Dừng việc thay đổi, giữ nguyên bằng chứng/checkpoint và xin chỉ đạo rõ ràng của Chủ đầu tư trước khi có bất kỳ phương án thay thế nào.
+7. Chỉ được làm việc trên một PR tại một thời điểm trong toàn repository. Không agent nào được đồng thời sửa/push một PR khác; mọi worker phải nhận cùng PR number, branch và head SHA làm mục tiêu. Job kiểm thử độc lập của chính PR đó có thể chạy song song nếu an toàn.
+8. Mọi workflow tự động phải có cơ chế khóa toàn cục để từ chối tạo PR mới khi công việc đang gắn với một PR; Self-Healing chỉ được cập nhật branch/PR hiện tại. Nếu không xác định chắc chắn PR/branch đích hoặc phát hiện PR thứ hai có nguy cơ được tạo, phải fail-closed và dừng trước thao tác ghi.
+9. Quy tắc này **thay thế và có mức ưu tiên cao hơn** mọi nội dung mâu thuẫn tại mục 23.4, 23.8, 23.9 và các workflow/hướng dẫn khác về xử lý nhiều PR, hàng đợi PR, stacked/draft repair PR hoặc tự chuyển sang PR kế tiếp. Không được viện dẫn các mục đó để tạo PR thứ hai.
+10. Báo cáo phải nêu PR duy nhất, branch, head SHA, các thay đổi, test/CI và blocker. Không tuyên bố đã tuân thủ nếu chưa kiểm tra danh sách PR/branch liên quan và xác minh không có PR thứ hai được tạo.
+
+**Nguyên tắc khóa:** Một công việc → một PR → mọi lần sửa tiếp theo ở chính PR đó. Không PR phụ, không PR thay thế, không PR thứ hai.
+
 ## 23.8. ĐIỀU PHỐI PR TUẦN TỰ – HOÀN TẤT PR HIỆN TẠI RỒI MỚI CHUYỂN PR TIẾP THEO
 
 **Chỉ thị của Chủ đầu tư: mọi công việc rà soát/sửa lỗi trên các Pull Request phải chạy theo hàng đợi tuần tự, không xử lý nhiều PR cùng lúc. Mục này ưu tiên hơn mọi câu chữ cho phép làm song song tại mục 23.4 đối với phạm vi PR.**
@@ -726,3 +743,59 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 **Máy trạng thái chuẩn:** `QUEUED → IN_PROGRESS → (sửa/test/CI lặp đến khi đạt) → READY_FOR_MERGE_AND_DEPLOY → chuyển tự động sang PR kế tiếp`; nếu gặp blocker khách quan: `IN_PROGRESS → BLOCKED` và giữ nguyên checkpoint. Không có chuyển trạng thái ngầm hoặc bỏ qua cổng.
 
 **Giới hạn thực thi:** tài liệu này quy định hành vi bắt buộc cho AI/agent/workflow; để chạy tự động ngay cả khi không có phiên ChatGPT đang hoạt động, repository phải có scheduler/worker/automation được triển khai, có quyền GitHub tương ứng và cơ chế checkpoint/lock hàng đợi. Không được tuyên bố có agent chạy nền liên tục nếu hạ tầng đó chưa được cài đặt và xác minh.
+
+## Quy tắc tạo artwork icon AI bộ 01 (BẮT BUỘC)
+
+Áp dụng cho toàn bộ quá trình tạo artwork icon sidebar TMS thuộc bộ 01. Mọi AI/agent/worker phải đọc lại mục này và đối chiếu danh sách artwork đã tạo trước MỖI lần gọi công cụ tạo ảnh.
+
+1. **Mỗi lần tạo đúng một icon:** một lượt gọi tạo ảnh chỉ được tạo một artwork/icon độc lập cho đúng một chức năng sidebar. Tuyệt đối không tạo collage, grid, sprite sheet, contact sheet hoặc nhiều icon trong cùng một ảnh.
+2. **Đúng phong cách đã thống nhất:** icon phải theo phong cách AI 3D cao cấp đã được Chủ đầu tư chốt, đồng bộ về chất liệu, ánh sáng, độ nổi khối, màu sắc và ngôn ngữ tạo hình với bộ icon TMS; đồng thời hình tượng phải thể hiện đúng chức năng sidebar được giao.
+3. **Một icon chỉ được tạo một lần:** không chỉnh sửa, inpaint, regenerate, biến thể, upscale để thay artwork, hoặc gọi tạo lại cùng icon. Nếu ảnh sai, trùng, không đúng chức năng hoặc không đạt tiêu chuẩn, đánh dấu FAIL/NEEDS_REVIEW và giữ nguyên kết quả; không tự tạo lần hai. Chỉ được tạo lại khi Chủ đầu tư có chỉ đạo cho phép rõ ràng đối với đúng icon đó.
+4. **Kiểm tra trùng trước khi tạo:** trước mỗi lượt tạo, đọc lại yêu cầu và tiêu chuẩn hiện hành; kiểm kê/đối chiếu các icon đã tạo, đã chấp nhận và đã thất bại theo glyph/chức năng. Không tạo icon nếu chức năng hoặc hình tượng đã có artwork được chấp nhận; nếu chưa rõ có trùng hay không thì dừng và xác minh, không đoán.
+5. **Không hợp thức hóa ảnh lỗi:** ảnh ghép không được cắt thành icon; không được tính ảnh ghép, ảnh minh họa tham khảo hoặc ảnh chưa đạt tiêu chuẩn là icon hoàn thành. Không tự ý sửa kích thước, xóa nền, thay nền hoặc biến đổi artwork để làm ảnh không đạt trở thành ảnh đạt nếu chưa được Chủ đầu tư cho phép.
+6. **Theo dõi số lượng trung thực:** chỉ tăng số icon hoàn thành khi có một ảnh độc lập, đúng chức năng, không trùng và đạt đầy đủ tiêu chuẩn đã chốt. Ghi rõ trạng thái PASS/FAIL/NEEDS_REVIEW; không lấy số lượt sinh ảnh làm số icon hoàn thành.
+7. **Tiết kiệm lượt tạo:** không tạo ảnh thử, ảnh xem trước, ảnh tổng hợp hoặc ảnh thay thế không được yêu cầu. Mỗi lần tạo phải dùng yêu cầu đã rà soát đầy đủ để tránh lãng phí token và lượt tạo.
+
+
+### Quy tắc bắt buộc với icon có hình người
+
+- Nếu nội dung/chức năng của icon có liên quan đến con người (người dùng, vai trò, tài khoản, nhân sự, lái xe, nhân viên, khách hàng hoặc nhân vật tương tự), nhân vật phải có khuôn mặt hoàn chỉnh và nhìn thấy rõ: mắt, mũi, miệng; có biểu cảm tự nhiên, sống động và phù hợp ngữ cảnh.
+- Không sử dụng đầu người trơn, mặt trắng/ẩn, mặt nạ trống hoặc hình người chỉ có bóng/silhouette thay cho khuôn mặt trong các icon thuộc nhóm này.
+- Có thể thể hiện tóc, mũ, đồng phục và phụ kiện theo đúng chức năng, nhưng không được để mũ/thiết bị che mất các đặc điểm chính của khuôn mặt.
+- Khuôn mặt phải được thể hiện theo phong cách 3D AI công nghệ cao, đồng bộ chất liệu, ánh sáng và bảng màu của Bộ 01; vẫn phải rõ nghĩa khi icon hiển thị ở kích thước nhỏ.
+- Quy tắc này áp dụng ngay từ prompt tạo ảnh và bước kiểm tra nghiệm thu. Artwork không có khuôn mặt đầy đủ không đạt (FAIL), phải tạo lại chỉ khi được Chủ đầu tư cho phép; artwork đã được Chủ đầu tư duyệt phải giữ nguyên, không tự ý chỉnh sửa hoặc thay thế.
+
+### Quy tắc icon tuyến đường và phương tiện
+
+- Icon thuộc nhóm **Tuyến** hoặc **Xe/Phương tiện** phải là hình tượng dùng chung, không chứa tên tuyến, điểm đầu–cuối, mã tuyến, tên nhà xe, tên thương hiệu hoặc chữ nhận diện riêng của bất kỳ đơn vị nào.
+- Lý do: TMS phục vụ nhiều nhà xe, nhiều tuyến và nhiều loại xe; artwork phải trung lập, tái sử dụng được cho mọi đơn vị và dữ liệu tuyến/phương tiện khác nhau.
+- Truyền tải ý nghĩa bằng hình ảnh trực quan (ví dụ: đường/lộ trình/điểm kết nối cho tuyến; hình xe cho phương tiện), không dùng chữ để thay cho hình tượng.
+- Quy tắc này áp dụng khi tạo prompt và nghiệm thu icon Bộ 01. Không tự ý sửa hoặc thay thế artwork đã được Chủ đầu tư duyệt nếu chưa có lệnh.
+
+### Quy tắc thể hiện đúng chức năng và phong cách công nghệ AI
+
+- Mỗi icon phải bám sát và truyền tải chính xác chức năng/nội dung mà tên icon đại diện. Ưu tiên hình tượng cốt lõi, dễ nhận biết ngay; không thêm chi tiết trang trí gây hiểu sai hoặc làm người xem nhầm sang chức năng khác.
+- Trước khi tạo, phải xác định rõ ý nghĩa nghiệp vụ, đối tượng sử dụng và các dấu hiệu hình ảnh đặc trưng của chức năng; đối chiếu với các icon đã duyệt để tránh trùng lặp ý nghĩa hoặc hình tượng.
+- Phong cách bắt buộc là **3D AI công nghệ cao, tiên tiến, hiện đại**, với hình khối có chiều sâu, vật liệu/ánh sáng cao cấp, hiệu ứng công nghệ tinh tế và độ hoàn thiện sắc nét. Ưu tiên ngôn ngữ thiết kế đương đại, không dùng kiểu clip-art, biểu tượng phẳng sơ sài hoặc phong cách lỗi thời.
+- Giữ sự đồng bộ của Bộ 01 về chất liệu, ánh sáng, độ nổi khối và bảng màu xanh neon – vàng kim – tím; chỉ dùng hiệu ứng khi chúng hỗ trợ nhận diện chức năng, không lấn át nội dung chính.
+- Icon phải dễ nhận diện ở kích thước sidebar nhỏ: bố cục gọn, chủ thể chính nổi bật, tương phản đủ, không nhồi quá nhiều chi tiết và không dùng chữ để giải thích thay cho hình ảnh.
+- Quy tắc này là tiêu chí bắt buộc khi viết prompt, kiểm tra artwork và nghiệm thu. Nếu hình không truyền tải đúng chức năng hoặc phong cách chưa đạt chuẩn thì đánh FAIL/NEEDS_REVIEW, không tự tính là hoàn thành. Không tự ý sửa hoặc thay thế artwork đã được Chủ đầu tư duyệt.
+
+## Quy tắc chống trùng lặp tuyệt đối cho toàn bộ 10 bộ icon
+
+- Phạm vi áp dụng: **toàn bộ 10 bộ phong cách icon và mọi icon/chức năng thuộc từng bộ** trong TMS, không chỉ Bộ 01.
+- **Tỷ lệ trùng lặp mục tiêu và tiêu chí nghiệm thu = 0%**: không được có hai icon trùng nhau về chức năng được biểu đạt, ý tưởng/hình tượng chủ đạo, bố cục nhận diện hoặc artwork. Không được đổi màu, đổi hiệu ứng, đổi góc nhìn hay thêm/bớt chi tiết nhỏ để biến một icon trùng thành icon được coi là khác.
+- Mỗi icon phải có định danh chức năng riêng và hình tượng cốt lõi riêng, đồng thời vẫn tuân thủ ngôn ngữ thiết kế của bộ phong cách tương ứng. Cùng một chức năng có thể có cách thể hiện theo phong cách của từng bộ, nhưng không được nhầm lẫn giữa các chức năng khác nhau; không được dùng một artwork để đại diện cho nhiều chức năng khác nhau.
+- Trước khi tạo bất kỳ icon nào, bắt buộc đối chiếu với **toàn bộ danh mục và artwork đã tạo/đã duyệt của cả 10 bộ**, không chỉ bộ hiện tại. Kiểm tra ít nhất: tên/chức năng, ý nghĩa nghiệp vụ, chủ thể chính, hình tượng phụ, bố cục và dấu hiệu nhận diện.
+- Duy trì sổ đăng ký tập trung cho tất cả icon: mã bộ, mã icon, tên chức năng, mô tả hình tượng cốt lõi, trạng thái (PASS/FAIL/NEEDS_REVIEW) và tham chiếu artwork. Không được tạo tiếp nếu chưa kiểm tra được danh mục cần thiết hoặc chưa đủ dữ liệu để kết luận không trùng.
+- Nếu phát hiện một cặp có khả năng trùng hoặc không thể chứng minh tính khác biệt, phải dừng tạo và đánh dấu NEEDS_REVIEW để Chủ đầu tư xem xét; không được tự phỏng đoán hoặc tự duyệt.
+- Chỉ nghiệm thu PASS khi kiểm tra toàn bộ 10 bộ xác nhận không có cặp icon trùng lặp. Nếu có bất kỳ cặp trùng nào, tiêu chí 0% chưa đạt; không được báo hoàn thành.
+- Quy tắc này không cho phép tự ý sửa, xóa, tạo lại hoặc thay thế artwork đã được Chủ đầu tư duyệt. Mọi thay đổi đối với artwork đã duyệt phải có lệnh rõ ràng của Chủ đầu tư.
+
+
+### Quy tắc chỉ định icon khi Chủ đầu tư yêu cầu thay thế
+
+- Khi Chủ đầu tư muốn thay bất kỳ icon nào trong hệ thống 10 bộ icon, phải yêu cầu hoặc căn cứ vào **đúng tên icon trong bộ tương ứng** để xác định đối tượng thay thế.
+- Chỉ được thay đúng icon có tên được Chủ đầu tư chỉ định; tuyệt đối không tự ý thay icon khác, thay hàng loạt hoặc suy rộng phạm vi yêu cầu.
+- Nếu tên icon hoặc bộ icon chưa rõ, có tên trùng/không đủ định danh, phải dừng và hỏi lại để xác nhận trước khi thực hiện.
+- Việc chỉ định tên icon không đồng nghĩa với quyền sửa các icon đã duyệt khác. Mọi thay đổi phải giới hạn đúng icon được gọi tên và tuân thủ các quy tắc nghiệm thu, chống trùng lặp, lưu vết hiện hành.

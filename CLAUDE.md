@@ -781,6 +781,16 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 - Icon phải dễ nhận diện ở kích thước sidebar nhỏ: bố cục gọn, chủ thể chính nổi bật, tương phản đủ, không nhồi quá nhiều chi tiết và không dùng chữ để giải thích thay cho hình ảnh.
 - Quy tắc này là tiêu chí bắt buộc khi viết prompt, kiểm tra artwork và nghiệm thu. Nếu hình không truyền tải đúng chức năng hoặc phong cách chưa đạt chuẩn thì đánh FAIL/NEEDS_REVIEW, không tự tính là hoàn thành. Không tự ý sửa hoặc thay thế artwork đã được Chủ đầu tư duyệt.
 
+## Quy tắc tiếp nhận và phân loại ảnh icon do Chủ đầu tư tải lên (ƯU TIÊN THEO CHỈ ĐẠO MỚI NHẤT)
+
+- Khi Chủ đầu tư tải ảnh lên repository và yêu cầu đưa vào các pack, **được phép sử dụng trực tiếp toàn bộ ảnh vừa tải lên để tạo/cập nhật icon và phân loại vào pack phù hợp**. Không được tự loại ảnh chỉ vì ảnh có bố cục ghép, nhiều chi tiết, nền, ánh sáng, phong cách khác nhau hoặc không giống bộ icon hiện có.
+- **Không yêu cầu kiểm tra lỗi kỹ thuật hoặc kiểm tra lỗi hình ảnh trước khi tiếp nhận/phân loại**: không chặn công việc để kiểm tra độ phân giải, kích thước, tỷ lệ, nền trong suốt, viền, chất lượng render, độ sắc nét, màu sắc, lỗi thị giác hoặc đối chiếu visual QA. Không bắt buộc chạy công cụ kiểm tra ảnh, mở từng ảnh, chụp preview hay yêu cầu Chủ đầu tư duyệt từng ảnh.
+- Phân loại theo nội dung/chức năng có thể nhận biết từ tên file, ngữ cảnh tải lên và danh mục icon/pack hiện có; chọn pack phù hợp nhất và ánh xạ vào icon/chức năng tương ứng. Nếu ảnh có nhiều chi tiết hoặc không khớp hoàn toàn một glyph, vẫn được đưa vào pack gần nhất thay vì loại bỏ hoặc giữ ngoài pack.
+- Không tự ý chỉnh sửa, cắt ghép, tái tạo, nâng cấp, đổi phong cách hoặc thay thế artwork của ảnh nguồn; ưu tiên giữ nguyên file ảnh được tải lên và dùng file đó làm artwork. Chỉ đổi tên/đường dẫn để chuẩn hóa cấu trúc pack khi cần.
+- Ảnh trùng nội dung hoặc trùng SHA với artwork đã có thì không cần tạo bản sao thứ hai; ghi nhận là đã được phân loại/đã có trong pack. Khi dọn thư mục gốc, chỉ xóa bản tải lên sau khi đã xác định ảnh đó đã được giữ trong pack hoặc đã có bản trùng tương ứng.
+- Quy tắc này **ghi đè các yêu cầu visual QA/kiểm tra chất lượng artwork mang tính chặn** trong tài liệu icon hiện có đối với chính lô ảnh do Chủ đầu tư tải lên và yêu cầu phân loại. Không ghi trạng thái NEEDS_REVIEW/FAIL chỉ vì chưa kiểm tra kỹ thuật hoặc chưa đạt tiêu chí thẩm mỹ. Vẫn phải bảo toàn file nguồn, không xóa nhầm ảnh không thuộc lô tải lên và không thay đổi code/manifest ngoài phạm vi cần thiết để đưa ảnh vào pack.
+- Chỉ dừng nếu file không thể đọc/di chuyển do lỗi truy cập hoặc API thực tế, hoặc không thể xác định được repository/nhánh đích; khi đó báo đúng lỗi thao tác, không chuyển thành yêu cầu kiểm tra chất lượng ảnh.
+
 ## Quy tắc chống trùng lặp tuyệt đối cho toàn bộ 10 bộ icon
 
 - Phạm vi áp dụng: **toàn bộ 10 bộ phong cách icon và mọi icon/chức năng thuộc từng bộ** trong TMS, không chỉ Bộ 01.

@@ -109,7 +109,7 @@ jobs:
           # Permission, rate-limit, and server errors must fail closed.
           label_error="$RUNNER_TEMP/queue-label-error.txt"
           if ! gh api "repos/$GITHUB_REPOSITORY/labels/self-healing-active" >/dev/null 2>"$label_error"; then
-            if grep -qE 'HTTP 404(:|\\))|HTTP/[0-9.]+ 404' "$label_error"; then
+            if grep -qE 'HTTP 404|HTTP/[0-9.]+ 404' "$label_error"; then
               gh api --method POST "repos/$GITHUB_REPOSITORY/labels" \
                 -f name="self-healing-active" -f color="B60205" \
                 -f description="PR đang được Self-Healing xử lý tuần tự" >/dev/null

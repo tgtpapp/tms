@@ -182,3 +182,16 @@ Các thay đổi tài liệu sau mốc kiểm tra nêu trên phải được xá
 6. Ghi chú lịch sử: PR #320 từng được đề xuất làm Production deploy guard. Quy định phụ thuộc này đã bị thay thế bởi quy trình trực tiếp trên `main` tại `CLAUDE.md` mục 10; không dùng trạng thái PR #320 để chặn triển khai ứng dụng.
 
 **Nguyên tắc cuối cùng:** Không hy sinh dữ liệu đang nhập hoặc thao tác đang diễn ra để cập nhật nhanh hơn. Khi chưa chắc an toàn, giữ nguyên phiên bản hiện tại.
+
+
+### 4.4. Chỉ đạo trực tiếp của Chủ đầu tư và Self-Healing chạy tiếp ở nền
+
+Khi Chủ đầu tư phát hiện lỗi hoặc yêu cầu cập nhật, hệ thống phải bắt đầu sửa đúng phạm vi ngay; không chờ scan/worker tự động phân tích xong mới hành động. Sau phần sửa ban đầu, chạy các kiểm tra tối thiểu bắt buộc theo rủi ro rồi commit/push main ngay khi các cổng đó cho phép. Không giữ thay đổi lại để chờ Self-Healing hoàn tất các vòng phân tích tiếp theo.
+
+Sau khi push, Self-Healing tiếp tục chạy nền: thu thập log mới, kết quả CI, trace và trạng thái triển khai; phân tích nguyên nhân gốc; tự sửa lỗi còn lại/hồi quy trong đúng module và dependency; chạy lại các kiểm tra bị ảnh hưởng đến khi PASS hoặc xác định blocker. Việc push ban đầu không được coi là CI PASS hay Production đã cập nhật. Hệ thống chỉ báo PASS khi required checks trên đúng commit đã hoàn tất; chỉ báo deploy/Production verified khi workflow và kiểm tra thực tế xác nhận.
+
+Khi đủ điều kiện phát hành, deploy commit đã push và cập nhật client âm thầm theo mục 2–3: không ép reload, không đóng tab, không làm mất bản nháp/giao dịch/tác vụ đang chạy; phiên bản mới tải ở nền và chỉ được nhận theo vòng đời Service Worker an toàn. Nếu worker mới đang chờ tab cũ đóng, không ép kích hoạt giữa phiên.
+
+Chủ đầu tư được thông báo trạng thái tiếp nhận và sửa/push ban đầu, sau đó có thể xem lịch sử phân tích/sửa ngầm gồm module, mã lỗi, nguyên nhân, commit, worker/run, checks, deployment và xác minh. Không ghi bí mật hoặc dữ liệu tenant không cần thiết. Các thay đổi secrets, auth/RLS/quyền, dữ liệu Production, billing, destructive migration và hạ tầng/bảo mật nhạy cảm vẫn tuân thủ cổng phê duyệt chuyên biệt; không tự vượt rào.
+
+**Thứ tự bắt buộc:** Chủ đầu tư phát hiện/yêu cầu → sửa ngay → kiểm tra tối thiểu an toàn → push ngay → Self-Healing tiếp tục phân tích/tự sửa đến PASS → deploy và Silent Update → xác minh Production. Không đảo thành chờ Self-Healing xong mới sửa/push.

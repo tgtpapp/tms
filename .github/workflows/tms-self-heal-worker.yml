@@ -791,38 +791,18 @@ jobs:
           rejected=[key for key,value in checks.items() if not value]
           if rejected: raise SystemExit("CI evidence does not match immutable source: "+", ".join(rejected))
           PY
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/source-ci-jobs.json"
-          if gh run view "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/failed-ci.log" 2> "$RUNNER_TEMP/failed-ci-log-error.txt"; then
-            echo "logs" > "$RUNNER_TEMP/ci-evidence-mode.txt"
-          else
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/source-ci-jobs.json"
+          : > "$RUNNER_TEMP/failed-ci-log-error.txt"
+          if ! gh run view "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/failed-ci.log" 2> "$RUNNER_TEMP/failed-ci-log-error.txt"; then
             echo "::warning::CI log archive unavailable; falling back to immutable failed-job and step metadata."
-            python3 - "$RUNNER_TEMP/source-ci-jobs.json" "$RUNNER_TEMP/failed-ci-log-error.txt" "$RUNNER_TEMP/failed-ci.log" "$CI_RUN_ID" <<'PY'
-          import json,pathlib,sys
-          payload=json.loads(pathlib.Path(sys.argv[1]).read_text())
-          error=pathlib.Path(sys.argv[2]).read_text(errors="replace").strip()
-          target=pathlib.Path(sys.argv[3])
-          run_id=sys.argv[4]
-          jobs=payload.get("jobs") or []
-          failed=[job for job in jobs if job.get("conclusion") in {"failure","timed_out","startup_failure","action_required"}]
-          if not failed:
-              raise SystemExit("CI log archive unavailable and no failed-job metadata exists; cannot safely continue.")
-          lines=[
-            f"CI run: https://github.com/{__import__('os').environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}",
-            "EVIDENCE MODE: JOB METADATA FALLBACK (raw logs unavailable; do not claim full log evidence).",
-            f"Original log retrieval error: {error[:1000]}",
-            "",
-          ]
-          for job in failed:
-              lines += [f"FAILED JOB: {job.get('name')} | conclusion={job.get('conclusion')} | url={job.get('html_url','')}", "FAILED STEPS:"]
-              steps=[step for step in (job.get("steps") or []) if step.get("conclusion") in {"failure","timed_out","action_required"}]
-              if not steps: lines.append("- No failed step details were retained in job metadata.")
-              for step in steps:
-                  lines.append(f"- {step.get('name')} | conclusion={step.get('conclusion')} | number={step.get('number')}")
-              lines.append("")
-          target.write_text("\n".join(lines),encoding="utf-8")
-          pathlib.Path(str(target.parent / "ci-evidence-mode.txt")).write_text("job_metadata_fallback")
-          PY
           fi
+          python3 .github/scripts/ci_failure_evidence.py \
+            --jobs "$RUNNER_TEMP/source-ci-jobs.json" \
+            --log "$RUNNER_TEMP/failed-ci.log" \
+            --log-error "$RUNNER_TEMP/failed-ci-log-error.txt" \
+            --run-id "$CI_RUN_ID" --repository "$GITHUB_REPOSITORY" \
+            --output "$RUNNER_TEMP/failed-ci.log" \
+            --mode-file "$RUNNER_TEMP/ci-evidence-mode.txt"
           python3 - "$RUNNER_TEMP/failed-ci.log" "$RUNNER_TEMP/sanitized-ci.log" <<'PY'
           import pathlib,re,sys
           raw=pathlib.Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace")
@@ -1169,8 +1149,19 @@ jobs:
               exit 1
             fi
             failed_run="$(jq -r '.databaseId' <<< "$run_json")"
-            gh run view "$failed_run" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/failed-ci.log"
-            python3 - "$RUNNER_TEMP/failed-ci.log" "$RUNNER_TEMP/latest-failure.log" <<'PY'
+            gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$failed_run/jobs?per_page=100" > "$RUNNER_TEMP/failed-ci-jobs.json"
+            : > "$RUNNER_TEMP/failed-ci-log-error.txt"
+            if ! gh run view "$failed_run" --repo "$GITHUB_REPOSITORY" --log-failed > "$RUNNER_TEMP/failed-ci.log" 2> "$RUNNER_TEMP/failed-ci-log-error.txt"; then
+              echo "::warning::CI log archive unavailable on repair retry; using failed job/step metadata."
+            fi
+            python3 .github/scripts/ci_failure_evidence.py \
+              --jobs "$RUNNER_TEMP/failed-ci-jobs.json" \
+              --log "$RUNNER_TEMP/failed-ci.log" \
+              --log-error "$RUNNER_TEMP/failed-ci-log-error.txt" \
+              --run-id "$failed_run" --repository "$GITHUB_REPOSITORY" \
+              --output "$RUNNER_TEMP/failed-ci-evidence.log" \
+              --mode-file "$RUNNER_TEMP/failed-ci-evidence-mode.txt"
+            python3 - "$RUNNER_TEMP/failed-ci-evidence.log" "$RUNNER_TEMP/latest-failure.log" <<'PY'
           import pathlib,re,sys
           raw=pathlib.Path(sys.argv[1]).read_text(encoding="utf-8",errors="replace")
           rules=[

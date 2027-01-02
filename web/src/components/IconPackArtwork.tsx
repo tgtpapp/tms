@@ -80,6 +80,7 @@ const HOLOGRAPHIC_UPLOADED_ARTWORK: Record<string, string> = {
 };
 
 const PASTEL_UPLOADED_ARTWORK: Record<string, string> = {
+  home: '/assets/ai-icon-packs/ai-glassy-pastel/home.png',
   settings: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-advanced-system-settings.png',
   bell: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-ai-incident-monitor.png',
   users: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-ai-workforce.png',

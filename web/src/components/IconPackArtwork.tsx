@@ -84,7 +84,7 @@ const PASTEL_UPLOADED_ARTWORK: Record<string, string> = {
   bell: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-ai-incident-monitor.png',
   users: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-ai-workforce.png',
   chart: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-analytics-dashboard.png',
-  pin: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-bus-live-tracking.png',
+  pin: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-bus-live-tracking.svg',
   network: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-data-synchronization.png',
   document: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-document-management.png',
   warning: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-emergency-alert.png',

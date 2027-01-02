@@ -167,7 +167,7 @@ jobs:
           e2e_specs="$(node .github/scripts/list-module-e2e.mjs "$modules")"
           if [ -n "$e2e_specs" ]; then e2e=true; else e2e=false; fi
           auth_e2e=false
-          if [ "$backend" = "true" ] && printf '%s\\n' "$modules" | grep -qE '"SA03"|"SA08"'; then auth_e2e=true; fi
+          if printf '%s\\n' "$modules" | grep -qE '"SA03"|"SA08"'; then auth_e2e=true; fi
           # Giữ nguyên phạm vi theo ownership manifest trên mọi event; main không tự ép chạy cả 21 module.
           echo "backend=$backend" >> "$GITHUB_OUTPUT"
           echo "admin=$admin" >> "$GITHUB_OUTPUT"
@@ -907,7 +907,7 @@ jobs:
         run: cmp supabase/functions/_shared/doc_types.ts web/src/lib/docTypes.ts
       - name: Kiểm thử Deno toàn bộ cho Shared Core / Shared CI
         if: (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true') && steps.shared-core-cache.outputs.cache-hit != 'true'
-        run: deno test supabase/tests/unit/
+        run: deno test --allow-read=supabase/functions/platform-self-heal/index.ts supabase/tests/unit/
       - name: Ghi dấu PASS Shared Core
         if: success() && (needs.changes.outputs.shared_core == 'true' || needs.changes.outputs.shared_integration == 'true') && steps.shared-core-cache.outputs.cache-hit != 'true'
         run: touch "$RUNNER_TEMP/shared-core.pass"

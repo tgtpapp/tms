@@ -3346,7 +3346,7 @@ body.has-ai-fab.has-music-big .adm { padding-bottom: calc(340px + env(safe-area-
     border-radius: 12px; cursor: pointer; min-width: 0; padding: 2px; }
   /* Nhãn dài ("Vị trí xe") thu về một dòng, không đẩy tab rộng ra ngoài màn hình */
   .mtab > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mtab .fi, .mtab svg { font-size: 20px; width: 20px; height: 20px; line-height: 1; }
+  .mtab .fi, .mtab svg { font-size: 40px; width: 40px; height: 40px; line-height: 1; }
   .mtab.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
 
   /* Khung nổi không đè thanh tab */

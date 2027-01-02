@@ -28,6 +28,7 @@ export function classifyPaths(paths, manifest) {
   const scopes = new Set();
   const apps = new Set();
   const modules = new Set();
+  const appShellApps = new Set();
   const unmatched = [];
   const normalized = [...new Set(paths.map((p) => p.replaceAll('\\', '/').replace(/^\.\//, '')))].sort();
 
@@ -45,6 +46,10 @@ export function classifyPaths(paths, manifest) {
       scopes.add(rule.scope);
       if (rule.app) apps.add(rule.app);
       for (const app of rule.apps ?? []) apps.add(app);
+      if (rule.scope === 'app-shell') {
+        if (rule.app) appShellApps.add(rule.app);
+        for (const app of rule.apps ?? []) appShellApps.add(app);
+      }
       if (/^M\d{2}$/.test(rule.scope) || /^SA\d{2}$/.test(rule.scope)) modules.add(rule.scope);
     }
     if (!matched) unmatched.push(file);
@@ -52,13 +57,13 @@ export function classifyPaths(paths, manifest) {
 
   // An application entrypoint change expands only that application's module family.
   if (scopes.has('app-shell')) {
-    if (apps.has('tms-tenant')) {
+    if (appShellApps.has('tms-tenant')) {
       for (let i = 1; i <= 10; i += 1) {
         const m = 'M' + String(i).padStart(2, '0');
         scopes.add(m); modules.add(m);
       }
     }
-    if (apps.has('super-admin')) {
+    if (appShellApps.has('super-admin')) {
       for (let i = 1; i <= 11; i += 1) {
         const sa = 'SA' + String(i).padStart(2, '0');
         scopes.add(sa); modules.add(sa);

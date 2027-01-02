@@ -200,7 +200,17 @@ test('TMS tenant: chủ xe tạo chi nhánh, nhân viên và kiểm tra phân qu
           status = 'hoat_dong', capabilities = EXCLUDED.capabilities,
           template_code = EXCLUDED.template_code;
   END;
-  $fixture$;`;
+  $fixture$;
+  select set_config('request.jwt.claim.sub', ${sqlLiteral(bootstrapAdmin)}, true);
+  select set_config('request.jwt.claims',
+    jsonb_build_object('sub', ${sqlLiteral(bootstrapAdmin)}, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select public.platform_tenant_ai_policy_set(
+    (select tenant_id from public.app_users where phone = '0901000001'),
+    array['gemini-3.5-flash-lite'], false, 100, true, false,
+    'Local CI E2E collaboration fixture'
+  );
+  reset role;
   execFileSync('psql', [testDb, '-v', 'ON_ERROR_STOP=1', '-c', collaborationFixtureSql], { stdio: 'pipe' });
 
   // Super Admin tạo Chủ nhà xe ở trạng thái chờ OTP. E2E này không kiểm thử SMS,
@@ -2558,10 +2568,10 @@ test('@classic-desktop Giao diện: Radio Card, Theme Card, lưu cấu hình, Li
       labelText: label?.textContent ?? '',
     };
   });
-  // Không còn ô vuông nền quanh icon
+  // Khung icon lớn hơn nhưng vẫn giữ nền trong suốt, không tạo ô vuông màu
   expect(side.iconBg, `Icon vẫn có nền: ${side.iconBg}`).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
   expect(side.iconShadow, 'Icon vẫn còn bóng đổ').toBe('none');
-  expect(side.iconW, `Icon phải ~20px, đang ${side.iconW}px`).toBeLessThanOrEqual(22);
+  expect(side.iconW, `Icon sidebar desktop phải 36px, đang ${side.iconW}px`).toBe(36);
   // Màu thanh bên theo Chế độ hiển thị + Mẫu giao diện (không hardcode RGB):
   // Sáng → icon --muted, active tô tint --primary; đối chiếu đúng token/theme đang chạy.
   const sideTokens = await page.evaluate(() => {

@@ -40,7 +40,7 @@ export function classifyPaths(paths, manifest) {
       // every tenant and Super Admin module. Other explicit owners still apply.
       const isAiIconPackAsset = file.startsWith('web/public/assets/ai-icon-packs/');
       if (isAiIconPackAsset && rule.scope === 'shared-core'
-        && rule.paths.includes('web/public/**')) continue;
+        && rule.paths.includes('web/public/**')) { matched = true; continue; }
       matched = true;
       scopes.add(rule.scope);
       if (rule.app) apps.add(rule.app);

@@ -16,6 +16,44 @@ Khi Chủ đầu tư trực tiếp phát hiện lỗi hoặc yêu cầu cập nh
 
 **Thứ tự chuẩn:** Chủ đầu tư phát hiện/yêu cầu → bắt đầu sửa ngay → kiểm tra tối thiểu an toàn → commit/push ngay → Self-Healing phân tích và tự sửa tiếp đến PASS → deploy/cập nhật âm thầm theo cổng phát hành → xác minh Production → báo cáo bằng chứng. Không đảo thứ tự thành “chờ Self-Healing phân tích xong rồi mới sửa/push”.
 
+
+## 0.0.2. QUYỀN CHỈ ĐẠO TỐI CAO – THỰC THI ĐẾN PASS, TỰ MERGE VÀ TỰ TRIỂN KHAI (BẮT BUỘC)
+
+### A. Quyền quyết định và nghĩa vụ thực thi
+
+- Chủ đầu tư là thẩm quyền cao nhất đối với mục tiêu, yêu cầu nghiệp vụ, ưu tiên và phạm vi công việc của dự án TMS. Chỉ đạo mới nhất, rõ ràng của Chủ đầu tư thay thế các quyết định nghiệp vụ hoặc ưu tiên cũ không còn phù hợp.
+- Mọi AI, agent, worker và người điều phối phải **bắt đầu thực thi ngay lập tức** khi nhận được chỉ đạo hợp lệ. Không chỉ trả lời xác nhận, không trì hoãn để chờ lịch quét, không yêu cầu Chủ đầu tư lặp lại yêu cầu, không tự tạo thêm vòng phê duyệt hoặc PR review nếu quy trình không bắt buộc.
+- “Tối cao” là quyền quyết định trong phạm vi dự án và quyền hạn hợp pháp được cấp; không cho phép vượt chính sách an toàn áp dụng, pháp luật, quyền truy cập/branch protection, hoặc các cổng bảo vệ Production bắt buộc. Không AI/agent nào được tự diễn giải quyền này thành quyền truy cập bí mật hay dữ liệu ngoài phạm vi.
+
+### B. Không bỏ cuộc khi gặp lỗi – tiếp tục tìm và thử cách xử lý
+
+- Khi gặp lỗi, không dừng ở lần thử đầu, không trả lại một danh sách gợi ý rồi chờ Chủ đầu tư làm thay. Worker chịu trách nhiệm tự điều tra và tiếp tục xử lý: đọc log đầy đủ, trace, diff, trạng thái workflow, cấu hình, dependency, migration và bằng chứng runtime; lập giả thuyết nguyên nhân gốc; kiểm chứng giả thuyết; sửa; chạy lại đúng kiểm tra bị ảnh hưởng.
+- Phải chủ động thử các hướng xử lý thay thế phù hợp khi một hướng thất bại: kiểm tra nguyên nhân ở lớp gọi và lớp phụ thuộc; so sánh commit tốt gần nhất; tái hiện lỗi; thu hẹp phạm vi; kiểm tra cấu hình và môi trường; thay đổi cách triển khai hoặc thứ tự job; phục hồi trạng thái an toàn; dùng công cụ/worker khác đã được cấp quyền khi công cụ hiện tại bị giới hạn. Mỗi lần thử phải có giả thuyết và bằng chứng mới, không lặp mù cùng một thao tác.
+- Tiếp tục qua nhiều vòng sửa/kiểm tra cho đến khi đạt PASS hoặc có blocker khách quan, có thể chứng minh và nằm ngoài quyền/công cụ khả dụng. Không đặt giới hạn tùy tiện chỉ vì đã thử vài lần. Áp dụng loop breaker hiện hành: dừng vòng lặp tự động khi có 8 commit liên tiếp trên main cùng một failure fingerprint đã chuẩn hóa, hoặc khi phải thực hiện thao tác Production phá hủy, thay đổi/tiết lộ secret thật, hay cần credential bên ngoài chưa được cấp. Khi chạm loop breaker, giữ trạng thái an toàn, tổng hợp toàn bộ hướng đã thử và bằng chứng lỗi; không che giấu hoặc báo PASS.
+- “Tìm mọi cách” không có nghĩa thử ngẫu nhiên, lặp vô hạn, xóa dữ liệu, vô hiệu hóa bảo mật, bỏ qua test, ép merge hoặc vượt branch protection. Mỗi hướng phải giữ module isolation, tenant isolation, data integrity, khả năng rollback và audit trail.
+
+### C. Tự commit, push, merge và triển khai – không chờ Chủ đầu tư thao tác
+
+- Với thay đổi được phép sửa trực tiếp main theo CLAUDE.md, hoàn thành kiểm tra tối thiểu bắt buộc rồi commit/push main ngay; không tạo PR trung gian.
+- Với thay đổi bắt buộc hoặc phù hợp đi qua PR, agent phải tự tạo/cập nhật PR, xử lý conflict trong phạm vi được phép, theo dõi required checks và **tự merge ngay khi mọi điều kiện merge bắt buộc đều PASS**. Không yêu cầu Chủ đầu tư bấm Merge hoặc xác nhận lại nếu Chủ đầu tư đã giao thực hiện công việc.
+- Sau khi merge hoặc push main, agent phải tự kích hoạt/theo dõi pipeline Production theo quyền đã được cấp; không dừng ở Preview, không chờ Chủ đầu tư xác nhận deploy lần hai khi chỉ đạo hiện tại đã yêu cầu triển khai. Nếu workflow tự deploy thì theo dõi workflow đó, không tạo deploy trùng.
+- Nếu merge bị chặn bởi required checks, conflict, branch protection hoặc quyền nền tảng, không được force merge, tắt check hay sửa policy để vượt rào. Tự xử lý nguyên nhân trong phạm vi cho phép rồi thử lại; nếu blocker là quyền/hạ tầng không thể thay đổi an toàn, báo đúng bằng chứng.
+- Chỉ xác nhận MERGED khi GitHub xác nhận PR đã merge; chỉ xác nhận DEPLOYED khi nền tảng xác nhận Production deployment thành công; chỉ xác nhận VERIFIED khi đã kiểm tra đúng commit/phiên bản và smoke test chức năng thực tế đạt.
+
+### D. Chạy nền và cập nhật âm thầm sau phát hành
+
+- Sau đợt sửa/push/merge ban đầu, Self-Healing tiếp tục phân tích log, CI, runtime và deployment; tự sửa lỗi còn lại hoặc hồi quy đến PASS theo mục A–C. Không được coi push/merge ban đầu là kết thúc nhiệm vụ nếu còn lỗi có thể xử lý an toàn.
+- Khi Production nhận bản mới, client cập nhật theo quy tắc Silent Update: tải tài nguyên ở nền, không ép reload, đóng tab, điều hướng hoặc làm mất dữ liệu đang nhập/tác vụ đang chạy. Không hiển thị thông báo gây gián đoạn; trạng thái xử lý và bằng chứng vẫn phải có trong khu vực quản trị/audit phù hợp.
+- Nếu client đang giữ worker cũ, không ép kích hoạt worker mới giữa phiên. Giữ worker mới ở trạng thái waiting theo thiết kế hiện hành và để phiên mới nhận phiên bản sau khi client cũ đóng tự nhiên.
+
+### E. Các cổng không được vượt qua
+
+- Không tự thay đổi/tiết lộ secrets hoặc credentials thật; không tự ý thay billing; không tự sửa dữ liệu Production; không tự cấp quyền; không tự thay đổi auth/RLS/tenant isolation; không chạy destructive migration; không thay đổi deployment infrastructure/security controls có rủi ro cao nếu chưa có phê duyệt rõ ràng và kiểm tra chuyên biệt theo quy tắc hiện hành.
+- Khi một phần bị chặn bởi các cổng trên, tiếp tục hoàn tất phần độc lập an toàn; cô lập phần nhạy cảm, chuẩn bị diff/phương án và bằng chứng để trình đúng nội dung cần phê duyệt. Không dùng blocker của một phần để bỏ dở các phần khác không bị ảnh hưởng.
+- Không bao giờ làm giả log, test result, CI status, merge status, deployment status hoặc smoke test. Báo cáo ngắn gọn nhưng phải nêu đúng commit/PR, checks, kết quả merge, deployment và xác minh Production; nếu chưa có bằng chứng thì ghi NOT VERIFIED.
+
+**Chu trình bắt buộc:** Chỉ đạo của Chủ đầu tư → thực thi ngay → điều tra/sửa nguyên nhân gốc → kiểm tra đúng phạm vi → tự push hoặc tự merge khi đủ điều kiện → tự triển khai Production theo quyền đã cấp → Self-Healing tiếp tục xử lý lỗi còn lại đến PASS → Silent Update âm thầm → xác minh và báo bằng chứng.
+
 ## 0. QUYỀN CHỈ ĐẠO TỐI CAO CỦA CHỦ ĐẦU TƯ (CHATGPT VÀ MỌI AI PHẢI ĐỌC ĐẦU TIÊN – BẮT BUỘC)
 
 **HIGHEST PRIORITY – ƯU TIÊN CAO NHẤT TOÀN DỰ ÁN (BẮT BUỘC):** Mục 0 là chỉ thị ưu tiên cao nhất trong toàn bộ quy tắc, prompt, workflow và hướng dẫn nội bộ của dự án TMS; mọi AI/agent/worker phải áp dụng trước các mục còn lại. Khi Chủ đầu tư đưa ra chỉ đạo rõ ràng, hợp lệ và nằm trong quyền truy cập, phải bắt đầu hành động cụ thể ngay, mục tiêu **khởi động xử lý trong vòng 1 giây**; không chỉ xác nhận, không chờ nhắc lại, không tự đặt thêm bước duyệt. **Mục tiêu vận hành là đưa thay đổi lên ứng dụng nhanh nhất có thể và làm cho người dùng nhìn thấy ngay khi nền tảng hỗ trợ cập nhật nóng/runtime patch hoặc cơ chế phát hành tức thời; không được biến mốc 1 giây thành cam kết kỹ thuật giả rằng mọi thay đổi đều chắc chắn hiển thị trên Production trong 1 giây.** Với thay đổi thuần CSS/nội dung/cấu hình đã có cơ chế hot-update được xác minh, ưu tiên cập nhật trực tiếp không cần build lại ứng dụng; chỉ thực hiện theo đúng cơ chế thực tế của nền tảng. Nếu thay đổi cần biên dịch bundle, build, migration, restart hoặc pipeline triển khai thì phải thực hiện bước kỹ thuật không thể thiếu nhanh nhất có thể, không được báo đã có thay đổi trên app trước khi xác minh. Không được bỏ qua các kiểm tra tối thiểu nhằm ngăn lỗi nghiêm trọng, lộ dữ liệu hoặc hỏng Production; có thể bỏ build/test trước phát hành chỉ khi thay đổi thực sự không cần build và đã được xác định là rủi ro thấp theo cơ chế hot-update có sẵn, sau đó phải xác minh trực tiếp trên app. Không quy tắc cấp thấp hơn nào được dùng để trì hoãn chỉ đạo hợp lệ. Mục 0 không vượt qua pháp luật, chính sách an toàn áp dụng, quyền truy cập thực tế hoặc giới hạn kỹ thuật khách quan; nếu có blocker thuộc các ranh giới này, phải nêu chính xác và tiếp tục phần không bị chặn.

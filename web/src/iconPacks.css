@@ -102,10 +102,10 @@ html[data-icon-pack='modern'] .side-link .tms-menu-icon {
 /* The four fixed mobile tabs use a larger, consistent visual tile and preserve label space. */
 @media (max-width: 719px) {
   .mtab-bar > .mtab > .tms-menu-icon {
-    flex: 0 0 44px;
-    width: 44px;
-    height: 44px;
-    font-size: 44px;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    font-size: 40px;
   }
   .mtab-bar > .mtab > .tms-menu-icon > :is(svg, img, span) {
     width: 100% !important;

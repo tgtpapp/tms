@@ -42,7 +42,7 @@ Mỗi glyph phải là hình tượng độc lập, không có chữ/tên/nhãn 
 
 ## 3. Mười phong cách đã duyệt — đúng thứ tự
 
-**Phạm vi đợt 1 chỉ gồm hai phong cách đầu tiên:** `ai-3d-realistic` và `ai-glassy-pastel`. Các pack 03–10 được giữ trong danh mục định hướng, không thuộc validator hoặc điều kiện nghiệm thu đợt 1.
+**Phạm vi bổ sung theo lệnh chủ dự án ngày 02/01/2027:** gồm ba phong cách đầu tiên: `ai-3d-realistic`, `ai-glassy-pastel` và `ai-holographic` (Neon phát sáng). Các pack 04–10 vẫn thuộc giai đoạn sau.
 
 1. **3D chân thực** — `ai-3d-realistic`
 2. **Kính pastel** — `ai-glassy-pastel`
@@ -155,7 +155,7 @@ Trước khi chấp nhận hoặc chuyển sang glyph tiếp theo, xác minh đ�
 
 Sổ này là nguồn kiểm soát chống tạo trùng. Một glyph đã xuất hiện trong kết quả tạo ảnh thì được xem là **đã tiêu lượt tạo**, kể cả ảnh ghép không đạt chuẩn file độc lập. Không được tạo lại glyph đó, trừ khi người dùng cho phép rõ ràng đúng glyph.
 
-**Phạm vi đợt 1 theo lệnh mới nhất của chủ dự án:** chỉ Pack 01 và Pack 02, đủ 29 glyph mỗi pack (58 PNG). Không tạo hoặc yêu cầu 232 ảnh thuộc Pack 03–10 trong đợt này.
+**Phạm vi hiện tại theo lệnh bổ sung ngày 02/01/2027:** Pack 01, Pack 02 và Pack 03 (`ai-holographic`). Pack 03 dùng 12 ảnh PNG gốc đã có trên `main`; không tạo ảnh mới hoặc tự bù glyph còn thiếu. Pack 01–02 giữ nguyên hiện trạng. Các pack 04–10 chưa thuộc phạm vi.
 
 | Pack | Glyph | Lượt tạo đã dùng | Kết quả đã quan sát | Trạng thái |
 |---|---|---:|---|---|

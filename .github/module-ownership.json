@@ -3,13 +3,6 @@
   "description": "Explicit ownership map for selective CI. Unmatched paths must never be skipped; they set unknown=true.",
   "rules": [
     {
-      "scope": "app-shell",
-      "app": "tms-tenant",
-      "paths": [
-        "web/scripts/check-icons.mjs"
-      ]
-    },
-    {
       "scope": "M01",
       "app": "tms-tenant",
       "paths": [
@@ -521,7 +514,8 @@
         "web/package-lock.json",
         "web/tsconfig.json",
         "web/playwright.config.ts",
-        ".github/actions/**"
+        ".github/actions/**",
+        "web/scripts/check-icons.mjs"
       ]
     },
     {

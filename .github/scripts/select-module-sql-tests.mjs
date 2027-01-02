@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { globToRegExp } from './classify-module-scope.mjs';
 
 const moduleIds = process.argv.slice(2);
@@ -11,8 +12,7 @@ if (!moduleIds.length || moduleIds.some((id) => !/^(M(0[1-9]|10)|SA(0[1-9]|1[01]
 }
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, '.github/module-ownership.json'), 'utf8'));
-// Use Git's index as the source of tracked paths, including deleted-file detection.
-import { execFileSync } from 'node:child_process';
+// Resolve ownership only against files tracked by Git.
 const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 const trackedFiles = new Set(files);
 const selected = new Set();

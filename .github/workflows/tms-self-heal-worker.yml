@@ -47,7 +47,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: tms-self-heal-${{ inputs.source_branch }}
+  # Repository-wide lock shared with tms-ai-auto-repair.yml; group names are repo-scoped.
+  group: tms-ai-auto-repair-global
   cancel-in-progress: false
 
 jobs:

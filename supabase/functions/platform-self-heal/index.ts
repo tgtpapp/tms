@@ -926,17 +926,40 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
   // - branches already owned by an active worker are skipped so a double dispatch does
   //   not queue duplicate repair workers (and duplicate Draft PRs) for the same branch;
   // - fail closed when worker state cannot be read.
-  const activeWorkerRuns = await readActiveWorkflowRuns(WORKFLOW);
-  if (activeWorkerRuns === null) {
+  const [activeWorkerRuns, activePrRepairRuns, activePrQueueLocks] = await Promise.all([
+    readActiveWorkflowRuns(WORKFLOW),
+    readActiveWorkflowRuns("tms-ai-auto-repair.yml"),
+    readActivePrQueueLocks(),
+  ]);
+  if (activeWorkerRuns === null || activePrRepairRuns === null || activePrQueueLocks === null) {
     await service.from("platform_self_heal_runs").update({
       status: "failure",
-      details: { ...((run.details ?? {}) as Record<string, unknown>), error: "Không đọc được trạng thái worker tự sửa; từ chối dispatch (fail-closed)." },
+      details: { ...((run.details ?? {}) as Record<string, unknown>), error: "Không đọc được trạng thái đầy đủ của worker nhánh/PR; từ chối dispatch (fail-closed)." },
     }).eq("id", runId).eq("status", "dispatching");
-    return json(502, { error: "Không đọc được trạng thái worker tự sửa; từ chối dispatch (fail-closed)." });
+    return json(502, { error: "Không đọc được trạng thái đầy đủ của worker nhánh/PR; từ chối dispatch (fail-closed)." });
   }
   const activeBranches = new Set(activeWorkerRuns
     .map(workerRun => /^Self-heal (.+) · \d+$/.exec(workerRun.display_title ?? "")?.[1])
     .filter((branch): branch is string => Boolean(branch)));
+  // Strict PR sequencing: do not start another branch worker while any branch
+  // worker is queued/running. The workflow also shares the global Actions
+  // concurrency group with tms-ai-auto-repair.yml.
+  if (activeWorkerRuns.length > 0 || activePrRepairRuns.length > 0 || activePrQueueLocks.length > 0) {
+    const { error: activeWorkerWriteError } = await service.from("platform_self_heal_runs").update({
+      status: "skipped",
+      details: {
+        ...((run.details ?? {}) as Record<string, unknown>),
+        result: "global_repair_worker_already_active",
+        active_branch_workers: activeWorkerRuns.length,
+        active_pr_repair_workers: activePrRepairRuns.length,
+        active_pr_queue_locks: activePrQueueLocks,
+        max_concurrent_branches: maxConcurrentBranches,
+        note: "Đã có worker nhánh/PR hoặc PR đang giữ khóa chờ CI, review, mergeability; không dispatch worker khác.",
+      },
+    }).eq("id", runId).eq("status", "dispatching");
+    if (activeWorkerWriteError) return json(500, { error: "Không ghi được trạng thái lượt bảo trì vào DB; hãy thử lại." });
+    return json(200, { accepted: true, dispatched: 0, message: "Đã có worker Self-Healing khác đang hoạt động; giữ tuần tự." });
+  }
   const availableSlots = Math.max(0, maxConcurrentBranches - activeWorkerRuns.length);
   if (availableSlots === 0) {
     const { error: capWriteError } = await service.from("platform_self_heal_runs").update({
@@ -952,7 +975,7 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     if (capWriteError) return json(500, { error: "Không ghi được trạng thái lượt bảo trì vào DB; hãy thử lại." });
     return json(200, { accepted: true, dispatched: 0, message: `Đã đạt giới hạn ${maxConcurrentBranches} nhánh sửa đồng thời (${activeWorkerRuns.length} worker đang chạy).` });
   }
-  const candidatesToDispatch = candidates.filter(candidate => !activeBranches.has(candidate.name)).slice(0, availableSlots);
+  const candidatesToDispatch = candidates.filter(candidate => !activeBranches.has(candidate.name)).slice(0, Math.min(1, availableSlots));
   if (!candidatesToDispatch.length) {
     const { error: alreadyRepairedWriteError } = await service.from("platform_self_heal_runs").update({
       status: "success",
@@ -1076,6 +1099,24 @@ async function scanAndDispatch(service: ReturnType<typeof createClient<any>>, ru
     }).eq("id", runId).in("status", ["queued", "dispatching"]);
     return json(409, { error: finalStopReason, dispatched });
   }
+  // A duplicate slot claim can skip every candidate after the run has entered
+  // dispatching. Never mark such a run "running": no worker was accepted by GitHub.
+  if (dispatched.length === 0) {
+    const { error: noWorkerWriteError } = await service.from("platform_self_heal_runs").update({
+      status: "skipped",
+      details: {
+        ...((run.details ?? {}) as Record<string, unknown>),
+        branches: [],
+        result: "no_worker_dispatched",
+        dispatch_outcome: "all_candidate_slots_already_claimed",
+        scanned_at: new Date().toISOString(),
+        note: "Không dispatch worker nào; các slot nhánh đều đã được worker khác giữ. Không có worker mới đang chạy.",
+      },
+    }).eq("id", runId).eq("status", "dispatching");
+    if (noWorkerWriteError) return json(500, { error: "Không ghi được trạng thái không có worker được dispatch; cần đối soát run trước khi thử lại.", dispatched: 0 });
+    return json(200, { accepted: false, dispatched: 0, message: "Không dispatch worker mới; các slot nhánh đã được giữ bởi worker khác." });
+  }
+
   const { error: finalDispatchWriteError } = await service.from("platform_self_heal_runs").update({
     status: "running",
     details: { ...((run.details ?? {}) as Record<string, unknown>), branches: dispatched, dispatched_at: new Date().toISOString(), note: "Worker tạo Draft PR; không tự merge." },
@@ -1100,6 +1141,21 @@ async function readActiveWorkflowRuns(workflowFile: string): Promise<Array<{ id:
     runs.push(...(payload.workflow_runs ?? []));
   }
   return runs;
+}
+
+// The PR queue lock outlives its worker run: it remains held through CI,
+// review and mergeability. Branch dispatch must honor the durable PR label,
+// not merely the transient Actions run state.
+async function readActivePrQueueLocks(): Promise<number[] | null> {
+  const response = await ghFetch(
+    `https://api.github.com/repos/${REPO}/issues?state=open&labels=self-healing-active&per_page=100`,
+    { headers: ghHeaders },
+  );
+  if (!response.ok) return null;
+  const payload = await response.json() as Array<{ number: number; pull_request?: unknown }>;
+  return payload
+    .filter((item) => Boolean(item.pull_request) && Number.isInteger(item.number))
+    .map((item) => item.number);
 }
 
 async function countActiveOpenCodeRuns(): Promise<number | null> {

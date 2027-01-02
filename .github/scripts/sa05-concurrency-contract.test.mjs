@@ -11,6 +11,7 @@ const slotsModule = readFileSync(`${root}supabase/functions/platform-self-heal/s
 const dispatchCore = readFileSync(`${root}supabase/functions/platform-self-heal/dispatch-core.ts`, "utf8");
 const scanCheckpoint = readFileSync(`${root}supabase/functions/platform-self-heal/scan-checkpoint.ts`, "utf8");
 const migration = readFileSync(`${root}supabase/migrations/20270115000000_sa05_slot_reservations_and_scan_checkpoints.sql`, "utf8");
+const skippedRunMigration = readFileSync(`${root}supabase/migrations/20270128020000_sa05_skipped_run_status.sql`, "utf8");
 
 const ALL_SA05_WORKFLOWS = [
   "tms-self-heal-worker.yml",
@@ -127,6 +128,24 @@ test("dispatch worker nhánh: slot claim nguyên tử TRƯỚC GitHub dispatch; 
   assert.match(edgeFunction, /releaseBranchSlot\(candidate\.name, `dispatch_http_\$\{response\.status\}`\)/, "dispatch lỗi phải nhả slot nhánh");
   assert.match(edgeFunction, /abortClaimedBranches\("dispatch_failed_rollback"\)/, "các slot đã claim phải được rollback");
   assert.match(edgeFunction, /p_kind: "branch", p_scope: candidate\.name/, "slot branch phải khóa theo đúng tên nhánh");
+});
+
+test("branch dispatch không được ghi running khi mọi slot candidate đều duplicate", () => {
+  const start = edgeFunction.indexOf("for (const candidate of candidatesToDispatch)");
+  const noWorkerGuard = edgeFunction.indexOf('result: "no_worker_dispatched"', start);
+  const finalRunningWrite = edgeFunction.indexOf('status: "running"', noWorkerGuard);
+  assert.ok(start > 0 && noWorkerGuard > start, "phải có guard sau vòng dispatch");
+  assert.ok(finalRunningWrite > noWorkerGuard, "guard phải chạy trước lần ghi running cuối");
+  const guard = edgeFunction.slice(start, finalRunningWrite);
+  assert.match(guard, /if \(dispatched\.length === 0\)/, "không có worker được nhận thì phải kết thúc riêng");
+  assert.match(guard, /status: "skipped"/, "lượt không dispatch worker phải là skipped, không giả success");
+  const activeGuardStart = edgeFunction.indexOf('result: "global_repair_worker_already_active"');
+  const activeGuardEnd = edgeFunction.indexOf('return json(200', activeGuardStart);
+  assert.match(edgeFunction.slice(activeGuardStart - 500, activeGuardEnd), /status: "skipped"/, "tick bị khóa bởi worker khác phải được đánh dấu skipped");
+  assert.match(skippedRunMigration, /'skipped'/, "DB status constraint và terminal cleanup phải hỗ trợ skipped");
+  assert.ok(skippedRunMigration.includes("where r.status in ('success','failure','cancelled','skipped')"), "cleanup phải thu hồi run skipped");
+  assert.match(guard, /all_candidate_slots_already_claimed/, "phải lưu nguyên nhân duplicate slot");
+  assert.doesNotMatch(guard, /status: "running"/, "không được ghi running trong nhánh zero-dispatch");
 });
 
 test("migration: unique partial index chặn trùng slot; claim khóa cùng hàng settings với stop", () => {

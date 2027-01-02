@@ -134,7 +134,7 @@ Deno.test("reconcile: running mất tim đập → failure; running còn tươi 
 
 Deno.test("reconcile: trạng thái đã chốt không bao giờ bị sửa (bảo toàn lịch sử)", () => {
   const nowMs = Date.parse("2026-12-27T16:00:00Z");
-  for (const status of ["success", "failure", "cancelled"]) {
+  for (const status of ["success", "failure", "cancelled", "skipped"]) {
     assertEquals(
       decideRunReconciliation({ status, requested_at: "2026-12-01T00:00:00Z" }, nowMs),
       null,
@@ -163,4 +163,18 @@ Deno.test("cron health: stale >15 phút hoặc result error = unhealthy (cron l�
   assertEquals(errored.healthy, false, "tick lỗi phải báo unhealthy");
   const never = evaluateCronHealth({ last_tick_at: null, last_result: null, last_error: null }, nowMs);
   assertEquals(never.healthy, false, "chưa từng tick phải báo unhealthy");
+});
+
+
+Deno.test("dispatch: không có worker nào được nhận thì không được để run ở trạng thái running", () => {
+  const source = Deno.readTextFileSync("supabase/functions/platform-self-heal/index.ts");
+  const guardAt = source.indexOf('result: "no_worker_dispatched"');
+  const finalWriteAt = source.indexOf("finalDispatchWriteError", guardAt);
+  assert(guardAt > 0, "phải có nhánh kết thúc riêng cho zero-dispatch");
+  assert(finalWriteAt > guardAt, "zero-dispatch guard phải đứng trước lần ghi trạng thái cuối");
+  const guard = source.slice(source.lastIndexOf("if (dispatched.length === 0)", guardAt), finalWriteAt);
+  assert(guard.includes('status: "skipped"'), "lượt không dispatch worker phải kết thúc bằng skipped, không giả success");
+  assert(guard.includes('dispatch_outcome: "all_candidate_slots_already_claimed"'), "phải ghi nguyên nhân duplicate slot");
+  assert(guard.includes('.eq("status", "dispatching")'), "chỉ chốt nếu run vẫn ở dispatching, tránh ghi đè trạng thái mới");
+  assert(!guard.includes('status: "running"'), "nhánh zero-dispatch tuyệt đối không được ghi running");
 });

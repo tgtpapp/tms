@@ -224,6 +224,26 @@ test("stop_status phải trả cron_health (bằng chứng cron chạy/chết)",
   assert.match(block, /cron_health/, "response phải có cron_health");
 });
 
+test("scan Pause/Resume/Cancel dùng trạng thái active làm CAS, không sửa run terminal", () => {
+  const pauseStart = edgeFunction.indexOf('if (action === "scan_pause") {');
+  const resumeStart = edgeFunction.indexOf('if (action === "scan_resume") {', pauseStart);
+  const cancelStart = edgeFunction.indexOf('if (action === "scan_cancel") {', resumeStart);
+  const afterCancel = edgeFunction.indexOf('const { data: run, error: runError }', cancelStart);
+  const pause = edgeFunction.slice(pauseStart, resumeStart);
+  const resume = edgeFunction.slice(resumeStart, cancelStart);
+  const cancel = edgeFunction.slice(cancelStart, afterCancel);
+  for (const [name, block] of [["Pause", pause], ["Resume", resume], ["Cancel", cancel]]) {
+    assert.match(block, /\.in\("status", \["queued", "dispatching", "running"\]\)/,
+      name + " phải CAS trên trạng thái còn hoạt động");
+    assert.match(block, /\.select\("id,status"\)\.maybeSingle\(\)/,
+      name + " phải xác nhận DB thực sự cập nhật hàng");
+  }
+  assert.match(cancel, /terminal status|đã kết thúc trước khi yêu cầu hủy/i,
+    "Cancel không được ghi đè success/failure đã chốt");
+  assert.ok(cancel.indexOf("if (!cancelled)") < cancel.indexOf("persistCancelledCheckpoint"),
+    "checkpoint chỉ được đánh dấu cancelled sau khi Cancel thắng CAS");
+});
+
 test("Deep Scan tự tiếp tục: lease chống quét trùng, vòng lặp resumable, cron resume, Pause/Resume/Cancel/Rescan thật", () => {
   const selfHealing = readFileSync(`${root}web/src/screens/SuperAdminSelfHealing.tsx`, "utf8");
   const resumeMigration = readFileSync(`${root}supabase/migrations/20270118000000_sa05_scan_checkpoint_resume_failed.sql`, "utf8");

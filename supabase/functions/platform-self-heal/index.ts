@@ -2241,16 +2241,16 @@ async function handleRequest(req: Request) {
       return json(409, { error: "Lượt quét đã kết thúc; không thể tạm dừng." });
     }
     const pauseDetails = ((runRow.details ?? {}) as Record<string, unknown>);
-    const { error: pauseWriteError } = await service.from("platform_self_heal_runs").update({
+    const { data: paused, error: pauseWriteError } = await service.from("platform_self_heal_runs").update({
       details: {
         ...pauseDetails, scan_paused: true,
         ...(typeof pauseDetails.scan_depth === "string" ? { scan_state: "paused" } : {}),
         scan_updated_at: new Date().toISOString(),
       },
-    }).eq("id", runId);
-    // Không xác nhận đã tạm dừng khi chưa ghi được (xác nhận giả với admin, §33).
+    }).eq("id", runId).in("status", ["queued", "dispatching", "running"]).select("id,status").maybeSingle();
     if (pauseWriteError) return json(500, { error: "Không ghi được trạng thái tạm dừng; hãy thử lại." });
-    return json(200, { status: runRow.status, scan_state: "paused", scan_paused: true, run_id: runId });
+    if (!paused) return json(409, { error: "Lượt quét đã kết thúc hoặc thay đổi trạng thái; không thể tạm dừng." });
+    return json(200, { status: paused.status, scan_state: "paused", scan_paused: true, run_id: runId });
   }
 
   if (action === "scan_resume") {
@@ -2261,15 +2261,16 @@ async function handleRequest(req: Request) {
       return json(409, { error: "Lượt quét đã kết thúc; không có gì để tiếp tục. Hãy dùng Rescan." });
     }
     const resumeDetails = ((runRow.details ?? {}) as Record<string, unknown>);
-    const { error: resumeWriteError } = await service.from("platform_self_heal_runs").update({
+    const { data: resumed, error: resumeWriteError } = await service.from("platform_self_heal_runs").update({
       details: {
         ...resumeDetails, scan_paused: false,
         ...(resumeDetails.scan_state === "paused" ? { scan_state: "partial" } : {}),
         scan_updated_at: new Date().toISOString(),
       },
-    }).eq("id", runId);
+    }).eq("id", runId).in("status", ["queued", "dispatching", "running"]).select("id,status").maybeSingle();
     if (resumeWriteError) return json(500, { error: "Không ghi được trạng thái tiếp tục quét; hãy thử lại." });
-    return json(200, { status: runRow.status, scan_state: "partial", scan_paused: false, run_id: runId });
+    if (!resumed) return json(409, { error: "Lượt quét đã kết thúc hoặc thay đổi trạng thái; không thể tiếp tục." });
+    return json(200, { status: resumed.status, scan_state: "partial", scan_paused: false, run_id: runId });
   }
 
   if (action === "scan_cancel") {
@@ -2284,8 +2285,7 @@ async function handleRequest(req: Request) {
     const cancelDepth: ScanDepth = cancelDetails.scan_depth === "deep" ? "deep" : "quick";
     const storedScan = (cancelDetails.scan ?? cancelDetails.scan_progress) as { commit_sha?: unknown } | undefined;
     const cancelCommitSha = typeof storedScan?.commit_sha === "string" ? storedScan.commit_sha : "";
-    await persistCancelledCheckpoint(service, runId, cancelCommitSha, cancelDepth);
-    const { error: cancelWriteError } = await service.from("platform_self_heal_runs").update({
+    const { data: cancelled, error: cancelWriteError } = await service.from("platform_self_heal_runs").update({
       status: "cancelled",
       details: {
         ...cancelDetails,
@@ -2294,9 +2294,19 @@ async function handleRequest(req: Request) {
         scan_updated_at: new Date().toISOString(), scan_finished_at: new Date().toISOString(),
         cancel_reason: "scan_cancel", cancel_message: "Lượt quét đã bị hủy bởi Super Admin.",
       },
-    }).eq("id", runId);
+    }).eq("id", runId).in("status", ["queued", "dispatching", "running"]).select("id,status").maybeSingle();
     if (cancelWriteError) return json(500, { error: "Không ghi được trạng thái hủy lượt quét; hãy thử lại." });
-    return json(200, { status: "cancelled", scan_state: "cancelled", run_id: runId });
+    if (!cancelled) {
+      const { data: latest, error: latestError } = await service.from("platform_self_heal_runs")
+        .select("status").eq("id", runId).maybeSingle();
+      if (latestError || !latest) return json(502, { error: "Không xác minh được trạng thái cuối của lượt quét." });
+      if (latest.status === "cancelled") return json(200, { status: "cancelled", scan_state: "cancelled", run_id: runId });
+      return json(409, { error: "Lượt quét đã kết thúc trước khi yêu cầu hủy được ghi nhận.", status: latest.status });
+    }
+    // Chỉ ghi checkpoint cancelled sau khi CAS đã chốt run sang cancelled;
+    // nếu không, race với success có thể làm sai lịch sử checkpoint.
+    await persistCancelledCheckpoint(service, runId, cancelCommitSha, cancelDepth);
+    return json(200, { status: cancelled.status, scan_state: "cancelled", run_id: runId });
   }
 
   const { data: run, error: runError } = await service

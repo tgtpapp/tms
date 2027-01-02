@@ -268,6 +268,16 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(r["prs"][0]["status"], "DRAFT_CI_PASS")
         self.assertTrue(r["prs"][0]["draft"])
 
+    def test_worker_quiescence_inventory_is_workflow_scoped_and_paginated(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()
+        self.assertIn('actions/workflows/$workflow_id/runs?per_page=100&status=$run_status', workflow)
+        self.assertIn('"$RUNNER_TEMP/active-worker-runs.json"', workflow)
+        self.assertIn('for run_status in queued in_progress waiting pending requested', workflow)
+        self.assertIn('.github/workflows/tms-self-heal-worker.yml', workflow)
+        self.assertIn('.github/workflows/tms-ai-auto-repair.yml', workflow)
+        self.assertIn('workflow ID', workflow)
+
     def test_ready_pr_does_not_release_lock_without_worker_slot_quiescence_evidence(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()

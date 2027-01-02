@@ -280,6 +280,7 @@ class AuditTests(unittest.TestCase):
         self.assertIn('unique_by(.id)', workflow)
         self.assertEqual(workflow.count('sort_by(.created_at) | last | .status // "none"\' "$RUNNER_TEMP/worker-run-evidence.json")'), 2)
         self.assertIn('for run_status in queued in_progress waiting pending requested', workflow)
+        self.assertEqual(workflow.count('"$worker_state" == "requested"'), 2)
         self.assertIn('.github/workflows/tms-self-heal-worker.yml', workflow)
         self.assertIn('.github/workflows/tms-ai-auto-repair.yml', workflow)
         self.assertIn('workflow ID', workflow)

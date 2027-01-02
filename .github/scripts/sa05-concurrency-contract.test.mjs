@@ -46,6 +46,19 @@ test("SA05 status polling is bounded and surfaces upstream GitHub errors", () =>
     "Edge Function phải trả bằng chứng quota GitHub khi upstream thất bại");
 });
 
+test("lỗi status và telemetry được cô lập, không xóa cảnh báo lẫn nhau", () => {
+  assert.match(superAdminUi, /workerStatusError/);
+  assert.match(superAdminUi, /setWorkerStatusError\('Đồng bộ run Self-Healing:/);
+  assert.match(superAdminUi, /workerSyncError=\{workerSyncError\}/);
+  const refreshStart = superAdminUi.indexOf("const refreshWorkerActivity = useCallback");
+  const refreshEnd = superAdminUi.indexOf("const [loading,setLoading]", refreshStart);
+  assert.ok(refreshStart >= 0 && refreshEnd > refreshStart, "telemetry refresh block must exist");
+  const refreshBlock = superAdminUi.slice(refreshStart, refreshEnd);
+  assert.match(refreshBlock, /setWorkerActivityError\(null\)/);
+  assert.doesNotMatch(refreshBlock, /setWorkerStatusError\(null\)/,
+    "successful telemetry polling must not erase a separate status API failure");
+});
+
 test("worker_activity hiển thị mọi workflow SA05 thay vì chỉ AI Auto Repair", () => {
   const start = edgeFunction.indexOf('if (action === "worker_activity")');
   const end = edgeFunction.indexOf('if (action === "opencode_dispatch")', start);

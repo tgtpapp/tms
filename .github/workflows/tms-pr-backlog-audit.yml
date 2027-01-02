@@ -66,6 +66,26 @@ jobs:
             --jq '.workflow_runs // []' > "$RUNNER_TEMP/all-workflow-runs.json"
           jq '[.[] | select(.path == ".github/workflows/ci.yml" or .path == ".github/workflows/tms-ai-auto-repair.yml")]' \
             "$RUNNER_TEMP/all-workflow-runs.json" > "$RUNNER_TEMP/workflow-runs.json"
+          # The repository-wide run list is capped at 100 and cannot prove worker quiescence.
+          # Query each privileged worker workflow directly, paginating every active status.
+          : > "$RUNNER_TEMP/active-worker-run-pages.jsonl"
+          for workflow_path in \
+            ".github/workflows/tms-self-heal-worker.yml" \
+            ".github/workflows/tms-ai-auto-repair.yml"; do
+            workflow_id="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" \
+              | jq -r --arg path "$workflow_path" '[.[][] | select(.path == $path) | .id][0] // empty')"
+            if [[ -z "$workflow_id" ]]; then
+              echo "::error::Không tìm thấy workflow ID cho $workflow_path; không thể chứng minh worker đã dừng."
+              exit 1
+            fi
+            for run_status in queued in_progress waiting pending requested; do
+              gh api --paginate --slurp \
+                "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow_id/runs?per_page=100&status=$run_status" \
+                | jq -c 'add // []' >> "$RUNNER_TEMP/active-worker-run-pages.jsonl"
+            done
+          done
+          jq -s 'add // [] | unique_by(.id)' "$RUNNER_TEMP/active-worker-run-pages.jsonl" \
+            > "$RUNNER_TEMP/active-worker-runs.json"
           # Fetch authoritative review/check evidence in one GraphQL request, not one request per PR.
           owner="${GITHUB_REPOSITORY%%/*}"
           repo="${GITHUB_REPOSITORY##*/}"

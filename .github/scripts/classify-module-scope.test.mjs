@@ -15,6 +15,13 @@ function workflowCondition(job) {
 }
 const adminBuildCondition = workflowCondition('admin-build');
 const adminE2eCondition = workflowCondition('admin-e2e');
+const ciWorkflow = workflowLines.join('\n');
+assert.ok(ciWorkflow.includes('github.event.pull_request.head.sha'),
+  'PR scope must use the actual head SHA, not the synthetic merge commit');
+assert.ok(ciWorkflow.includes('git merge-base "$base" "$diff_head"'),
+  'PR scope must start at the merge-base with the target branch');
+assert.ok(ciWorkflow.includes('git diff --name-only "$diff_base" "$diff_head"'),
+  'PR scope must classify only the merge-base-to-head diff');
 for (const [name, condition] of [['admin-build', adminBuildCondition], ['admin-e2e', adminE2eCondition]]) {
   assert.ok(condition.includes("needs.changes.outputs.admin == 'true'"), `${name} must run whenever Super Admin is in the affected app scope`);
   assert.ok(!condition.includes("needs.changes.outputs.e2e != 'true'"), `${name} must not be skipped when tenant/shared E2E also runs`);

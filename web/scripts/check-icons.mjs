@@ -72,11 +72,15 @@ if (missingReferenceTiles.length) {
   process.exit(1);
 }
 
-const pastelShapeBody = iconSource.match(/const PASTEL_MENU_SHAPE[^=]*= \\{([\\s\\S]*?)\\n\\};/)?.[1] ?? '';
-const pastelMenuMap = new Map([...pastelShapeBody.matchAll(/(?:'([^']+)'|([A-Za-z][\\w-]*))\\s*:\\s*'([^']+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
-const pastelArtworkBody = artworkSource.match(/const PASTEL_UPLOADED_ARTWORK[^=]*= \\{([\\s\\S]*?)\\n\\};/)?.[1] ?? '';
-const pastelArtworkKeys = new Set([...pastelArtworkBody.matchAll(/^\\s{2}([A-Za-z][\\w]*)\\s*:/gm)].map((m) => m[1]));
-const missingPastelArtwork = [...pastelMenuMap].filter(([, glyph]) => !pastelArtworkKeys.has(glyph)).map(([name, glyph]) => \`${name} -> \\${glyph}\`);
+const pastelShapeBody = iconSource.split('const PASTEL_MENU_SHAPE: Record<string, string> = {')[1]?.split('\n};')[0] ?? '';
+const pastelMenuEntries = pastelShapeBody.split('\n').map((line) => line.trim()).filter((line) => line.includes(':')).map((line) => {
+  const [rawKey, rawGlyph] = line.replace(/,$/, '').split(':');
+  return [rawKey.trim().replace(/^'|'$/g, ''), rawGlyph.trim().replace(/^'|'$/g, '')];
+});
+const pastelMenuMap = new Map(pastelMenuEntries);
+const pastelArtworkBody = artworkSource.split('const PASTEL_UPLOADED_ARTWORK: Record<string, string> = {')[1]?.split('\n};')[0] ?? '';
+const pastelArtworkKeys = new Set(pastelArtworkBody.split('\n').map((line) => line.trim().split(':')[0].replace(/,$/, '')).filter(Boolean));
+const missingPastelArtwork = [...pastelMenuMap].filter(([, glyph]) => !pastelArtworkKeys.has(glyph)).map(([name, glyph]) => String(name) + ' -> ' + String(glyph));
 if (pastelMenuMap.size !== 17 || new Set(pastelMenuMap.values()).size !== 17 || missingPastelArtwork.length) {
   console.error('Pastel navigation must map 17 unique menu glyphs to the 17 uploaded artworks:', missingPastelArtwork.join(', '));
   process.exit(1);

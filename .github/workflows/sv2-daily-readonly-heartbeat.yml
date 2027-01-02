@@ -1,0 +1,47 @@
+name: SV2 Daily Read-only Heartbeat
+
+on:
+  schedule:
+    # 09:00 Vietnam time (UTC+7), once per day.
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sv2-daily-readonly-heartbeat
+  cancel-in-progress: false
+
+jobs:
+  heartbeat:
+    name: Read-only PostgreSQL activity check (SV2 only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require SV2-only connection secret
+        env:
+          SV2_DATABASE_URL: ${{ secrets.SV2_DATABASE_URL }}
+        shell: bash
+        run: |
+          if [[ -z "$SV2_DATABASE_URL" ]]; then
+            echo "::error::Missing repository secret SV2_DATABASE_URL. Add the SV2 PostgreSQL connection string; do not use SV1 credentials."
+            exit 1
+          fi
+      - name: Run a harmless read-only query on SV2
+        env:
+          SV2_DATABASE_URL: ${{ secrets.SV2_DATABASE_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v psql >/dev/null || {
+            echo "::error::PostgreSQL client (psql) is unavailable on this runner."
+            exit 1
+          }
+          # SELECT only: no writes, no schema changes, no tenant/business data access.
+          psql "$SV2_DATABASE_URL" \
+            --no-psqlrc \
+            --set=ON_ERROR_STOP=1 \
+            --tuples-only \
+            --no-align \
+            --command="SELECT 'SV2_HEARTBEAT_OK', current_database(), now() AT TIME ZONE 'UTC';"

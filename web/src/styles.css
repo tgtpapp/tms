@@ -668,7 +668,8 @@ button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
   .shell.unpinned .sidebar:has(.nb-pop) { overflow: visible; }
   /* Rail thu gọn = chỉ icon, ẩn nhãn/tên/chân trang LUÔN (không phụ thuộc mở bảng thông báo —
      bảng tràn ra ngoài chứ không kéo theo nhãn). Icon căn giữa thanh, không dính mép. */
-  .shell.unpinned .sidebar .side-link span,
+  /* MenuIcon cũng là span.tms-menu-icon: chỉ ẩn nhãn chữ, tuyệt đối giữ biểu tượng khi thu gọn. */
+  .shell.unpinned .sidebar .side-link > span:not(.tms-menu-icon),
   .shell.unpinned .sidebar .side-group-title,
   .shell.unpinned .sidebar .side-brand-info,
   .shell.unpinned .sidebar .side-foot { display: none; }

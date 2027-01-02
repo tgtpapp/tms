@@ -8,6 +8,10 @@ on:
         description: "ID yêu cầu bảo trì trong Super Admin"
         required: true
         type: string
+      supabase_project_ref:
+        description: "Supabase project ref đã tạo lượt bảo trì"
+        required: true
+        type: string
       source_branch:
         description: "Nhánh nguồn đã được bộ điều phối xác minh"
         required: true
@@ -51,6 +55,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && inputs.source_branch != 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      SUPABASE_PROJECT_REF: ${{ inputs.supabase_project_ref }}
     steps:
       - name: Verify emergency stop before worker activity
         env:
@@ -58,13 +64,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$SUPABASE_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]] || { echo "Invalid Supabase project ref" >&2; exit 1; }
           : "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:?Missing GitHub token}"
           : "${ACTIONS_ID_TOKEN_REQUEST_URL:?Missing GitHub OIDC request URL}"
           oidc="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
             --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
           response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
-            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -X POST "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/platform-self-heal" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $oidc" \
             --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
@@ -90,7 +97,7 @@ jobs:
             --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
           response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
-            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -X POST "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/platform-self-heal" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $oidc" \
             --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
@@ -862,7 +869,7 @@ jobs:
             --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
           response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
-            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -X POST "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/platform-self-heal" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $oidc" \
             --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
@@ -1054,7 +1061,7 @@ jobs:
             --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
           response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
-            -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+            -X POST "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/platform-self-heal" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $oidc" \
             --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"
@@ -1263,7 +1270,7 @@ jobs:
               --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=urn%3Atms%3Aself-heal%3Aworker" | jq -er '.value')"
             response="$(curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
-              -X POST "https://vnqkmaauqygnckgtshus.supabase.co/functions/v1/platform-self-heal" \
+              -X POST "https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/platform-self-heal" \
               -H "Content-Type: application/json" \
               -H "Authorization: Bearer $oidc" \
               --data "$(jq -nc --arg run_id "$RUN_ID" '{action:"worker_claim",run_id:$run_id}')")"

@@ -795,7 +795,7 @@ jobs:
           TENANT_MODULES: ${{ needs.changes.outputs.tenant_modules }}
           ADMIN_MODULES: ${{ needs.changes.outputs.admin_modules }}
         run: |
-          mapfile -t modules < <(printf '%s\\n%s\\n' "$TENANT_MODULES" "$ADMIN_MODULES" | jq -r '.[]?' | sort -u)
+          mapfile -t modules < <(printf '%s\n%s\n' "$TENANT_MODULES" "$ADMIN_MODULES" | jq -r '.[]?' | sort -u)
           if [ "${#modules[@]}" -eq 0 ]; then
             : > /tmp/module-sql-tests.txt
           else

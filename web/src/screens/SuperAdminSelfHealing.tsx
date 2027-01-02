@@ -32,6 +32,7 @@ export function SuperAdminSelfHealing() {
   const [repairHistory,setRepairHistory] = useState<SelfHealRepairHistory[]>([]);
   const [workerActivity,setWorkerActivity] = useState<GoldMinerWorker[]>([]);
   const [workerActivityError,setWorkerActivityError] = useState<string|null>(null);
+  const [workerStatusError,setWorkerStatusError] = useState<string|null>(null);
   const [workerActivityFetchedAt,setWorkerActivityFetchedAt] = useState<string|null>(null);
   const workerRefreshInFlight = useRef(false);
   const workerDetailOffset = useRef(0);
@@ -108,7 +109,9 @@ export function SuperAdminSelfHealing() {
               if(payload && typeof payload==='object' && 'error' in payload && typeof (payload as {error?:unknown}).error==='string') detail = String((payload as {error:string}).error);
             } catch { /* giữ lỗi SDK nếu không đọc được response JSON */ }
           }
-          setWorkerActivityError('Đồng bộ run Self-Healing: '+detail);
+          setWorkerStatusError('Đồng bộ run Self-Healing: '+detail);
+        } else {
+          setWorkerStatusError(null);
         }
       } finally { statusRefreshInFlight.current = false; }
     }
@@ -145,6 +148,7 @@ export function SuperAdminSelfHealing() {
     return workers.map(worker => ({ ...worker, runId: String(worker.id ?? run.id), branch: worker.branch ?? undefined }));
   });
   const workforceWorkers: GoldMinerWorker[] = [...new Map([...legacyWorkers,...workerActivity].filter(worker=>['queued','in_progress','running'].includes(String(worker.status))).map(worker=>[String(worker.runId??worker.id??worker.title),worker])).values()];
+  const workerSyncError = [workerActivityError,workerStatusError].filter(Boolean).join(' · ') || null;
   const update = (patch:Partial<Settings>) => setSettings(v=>({...v,...patch}));
   async function save() {
     setBusy(true);setMessage('');
@@ -411,7 +415,7 @@ export function SuperAdminSelfHealing() {
   const scopeAllowsSourceScan = settings.repair_scope === 'source_ci' || settings.repair_scope === 'source_only';
   if(loading) return <section><h2>Tự phát hiện và khắc phục lỗi bằng AI – Bảo trì thông minh</h2><p>Đang tải cấu hình…</p></section>;
   return <section>
-    <SelfHealingModeShowcase workers={workforceWorkers} activityLabel={scanActivity ?? selfHealingActivityLabel(runs) ?? (workerActivity.some(w=>w.status==='in_progress')?'AI WORKER ĐANG THỰC THI':undefined)} workerSyncError={workerActivityError} workerFetchedAt={workerActivityFetchedAt} />
+    <SelfHealingModeShowcase workers={workforceWorkers} activityLabel={scanActivity ?? selfHealingActivityLabel(runs) ?? (workerActivity.some(w=>w.status==='in_progress')?'AI WORKER ĐANG THỰC THI':undefined)} workerSyncError={workerSyncError} workerFetchedAt={workerActivityFetchedAt} />
     
     <div style={panel}>
       <div style={{display:'flex',gap:10,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>

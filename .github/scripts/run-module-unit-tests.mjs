@@ -33,7 +33,7 @@ console.log(`[${moduleId}] Selected ${selected.length} test file(s):`);
 for (const file of selected) console.log(`  RUN ${file}`);
 if (!selected.length) {
   const hasDatabaseContract = rules.some((rule) =>
-    rule.paths.some((ownedPath) => /^supabase\/tests\/database\/.*\.test\.sql$/.test(ownedPath))
+    rule.paths.some((ownedPath) => /^supabase\/tests\/.*\.sql$/.test(ownedPath))
   );
   if (hasDatabaseContract) {
     console.log(`[${moduleId}] NO MODULE UNIT TEST — owned SQL contract is executed by the dedicated module SQL job.`);

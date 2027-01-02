@@ -40,6 +40,20 @@ const ARTWORK_FILES: Record<string, Partial<Record<CoreIconGlyph, string>>> = {
     steering: 'ai-glassy-pastel-steering-wheel.png',
     home: 'home.png',
   },
+  'ai-holographic': {
+    bus: 'ai-holographic-bus.png',
+    location: 'ai-holographic-bus-location-map.png',
+    home: 'ai-holographic-command-center.png',
+    settings: 'ai-holographic-control-center.png',
+    chart: 'ai-holographic-finance.png',
+    clipboard: 'ai-holographic-finance-operations.png',
+    shieldWarning: 'ai-holographic-notification.png',
+    qr: 'ai-holographic-qr-scanner.png',
+    ticket: 'ai-holographic-shipment.png',
+    users: 'ai-holographic-staff-roles.png',
+    shieldCheck: 'ai-holographic-staff-security.png',
+    road: 'ai-holographic-traffic-security.png',
+  },
 };
 
 export function PreviewIcon({ pack, name, size = 42 }: { pack: string; name: string; size?: number }) {

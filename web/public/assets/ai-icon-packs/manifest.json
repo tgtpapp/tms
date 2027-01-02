@@ -5,10 +5,11 @@
   "width": 1024,
   "height": 1024,
   "background": "transparent",
-  "expectedCount": 17,
+  "expectedCount": 29,
   "packs": [
     "ai-3d-realistic",
-    "ai-glassy-pastel"
+    "ai-glassy-pastel",
+    "ai-holographic"
   ],
   "glyphs": [
     "home",
@@ -151,6 +152,66 @@
       "pack": "ai-glassy-pastel",
       "glyph": "steering-wheel",
       "path": "assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-steering-wheel.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "bus-location-map",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-bus-location-map.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "bus",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-bus.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "command-center",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-command-center.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "control-center",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-control-center.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "finance-operations",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-finance-operations.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "finance",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-finance.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "notification",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-notification.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "qr-scanner",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-qr-scanner.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "shipment",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-shipment.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "staff-roles",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-staff-roles.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "staff-security",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-staff-security.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "traffic-security",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-traffic-security.png"
     }
   ]
 }

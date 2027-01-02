@@ -62,11 +62,11 @@ export function IconPackSettings({ userId }: { userId: string | null }) {
   };
   return <section className="card form ip-wrap">
     <header className="ip-heading">
-      <div className="ip-heading-row"><h2>2 bộ icon AI – đợt 1</h2><button type="button" className="btn small" onClick={() => void reset()} disabled={saving}>Khôi phục bộ đang dùng</button></div>
-      <p className="muted small">Bản xem trước 29 artwork PNG độc lập trong từng phong cách. Chọn thẻ muốn dùng rồi xác nhận để áp dụng đồng bộ cho toàn bộ 29 glyph sidebar.</p>
+      <div className="ip-heading-row"><h2>3 bộ icon AI – đợt 1</h2><button type="button" className="btn small" onClick={() => void reset()} disabled={saving}>Khôi phục bộ đang dùng</button></div>
+      <p className="muted small">Bản xem trước các artwork PNG đã có trong từng phong cách. Chọn thẻ muốn dùng rồi xác nhận để áp dụng đồng bộ cho sidebar.</p>
       <p className="small"><b>Đang áp dụng:</b> {ICON_PACKS.find((p) => p.id === current)?.name ?? 'Material Symbols Rounded'}</p>
     </header>
-    <div className="ip-grid" role="group" aria-label="2 bộ icon AI – đợt 1">
+    <div className="ip-grid" role="group" aria-label="3 bộ icon AI – đợt 1">
       {ICON_PACKS.map((p) => <button type="button" key={p.id} className="ip-card" data-ip-prev={p.id} aria-pressed={selected === p.id} onClick={() => setSelected(p.id)} style={{ appearance:'none', WebkitAppearance:'none', display:'flex', flexDirection:'column', alignItems:'stretch', background:PACK[p.id].bg, color:'#101b49', borderRadius:22, padding:14, border:selected === p.id ? '3px solid #2563eb' : '1px solid #ffffff', boxShadow:selected === p.id ? '0 0 0 3px #2563eb30, 0 5px 16px #344a8730' : '0 5px 16px #344a8730', minWidth:0, width:'100%', textAlign:'inherit', cursor:'pointer', font:'inherit' }}>
         <div className="ip-card-title" style={{ textAlign:'center', marginBottom:12 }}><b>{selected === p.id ? '✓ ĐANG CHỌN · ' : ''}{p.name}</b><small style={{display:'block',marginTop:4}}>{p.desc}</small></div>
         <div style={{ background:PACK[p.id].bg==='#061d55'||PACK[p.id].bg==='#241b65'||PACK[p.id].bg==='#080f1c'?'#07163d':'#ffffffa8', borderRadius:16, padding:'14px 9px', boxShadow:'inset 0 1px 8px #64748b30' }}>

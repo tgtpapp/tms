@@ -3,6 +3,7 @@ import { supabase } from './supabase.ts';
 export const ICON_PACKS = [
   { id: 'ai-3d-realistic', name: '3D chân thực', desc: 'Khối nổi ba chiều, chiều sâu và ánh sáng vật liệu.' },
   { id: 'ai-glassy-pastel', name: 'Kính pastel', desc: 'Lớp kính trong mờ, sắc pastel dịu và phản chiếu mềm.' },
+  { id: 'ai-holographic', name: 'Neon phát sáng', desc: 'Ánh neon rực rỡ, hiệu ứng holographic và chiều sâu tương lai.' },
 ] as const;
 export type IconPackId = typeof ICON_PACKS[number]['id'] | 'material-rounded';
 export const ICON_PACK_CHANGED_EVENT = 'tms-icon-pack-changed';

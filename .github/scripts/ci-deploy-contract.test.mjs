@@ -33,12 +33,12 @@ test("a skipped Shared regression is accepted only when the aggregate gate valid
   const gate = jobBlock("ci-gate", "test");
   assert.match(gate, /TEST_RESULT.*success.*skipped/s);
   assert.match(gate, /FULL\/shared regression không PASS|Full\/shared regression không PASS/);
-  const sharedRequired = ({ core, database, integration, sharedCi, e2e, backend, unknown }) =>
-    [core, database, integration, sharedCi, e2e, backend, unknown].some(Boolean);
+  const sharedRequired = ({ core, database, integration, sharedCi, e2e, backend, unknown, moduleSql }) =>
+    [core, database, integration, sharedCi, e2e, backend, unknown, moduleSql].some(Boolean);
   const gateAccepts = (result, scope) =>
     sharedRequired(scope) ? result === "success" : result === "success" || result === "skipped";
-  assert.equal(gateAccepts("skipped", { core:false, database:false, integration:false, sharedCi:false, e2e:false, backend:false, unknown:false }), true);
-  assert.equal(gateAccepts("skipped", { core:true, database:false, integration:false, sharedCi:false, e2e:false, backend:false, unknown:false }), false);
+  assert.equal(gateAccepts("skipped", { core:false, database:false, integration:false, sharedCi:false, e2e:false, backend:false, unknown:false, moduleSql:false }), true);
+  assert.equal(gateAccepts("skipped", { core:true, database:false, integration:false, sharedCi:false, e2e:false, backend:false, unknown:false, moduleSql:false }), false);
   assert.equal(gateAccepts("failure", { core:false, database:false, integration:false, sharedCi:false, e2e:false, backend:false, unknown:false }), false);
 });
 

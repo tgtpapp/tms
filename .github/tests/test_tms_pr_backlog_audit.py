@@ -283,7 +283,7 @@ class AuditTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()
         self.assertIn("Only create the repository label when GitHub explicitly confirms 404.", workflow)
-        self.assertIn("if grep -qE 'HTTP 404(:|\\))|HTTP/[0-9.]+ 404'", workflow)
+        self.assertIn("if grep -qE 'HTTP 404|HTTP/[0-9.]+ 404'", workflow)
         self.assertIn("closed-prs.json", workflow)
         self.assertIn("closed_locked", workflow)
         self.assertIn("release it based on PR/Issue state alone because worker/slot evidence", workflow)

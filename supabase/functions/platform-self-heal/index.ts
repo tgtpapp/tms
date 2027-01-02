@@ -1679,8 +1679,10 @@ async function handleRequest(req: Request) {
     // Tự tiếp tục lượt quét dở khi trình duyệt đã đóng: mỗi tick đúng MỘT bước của MỘT
     // run chưa tạm dừng/hủy — gồm cả run còn kẹt ở "running" do tiến trình bị gateway kill
     // giữa bước (lease đã hết hạn). Tiếp tục bị chặn bởi lease + giới hạn số lượt.
-    const { data: partialRuns } = await service.from("platform_self_heal_runs")
-      .select("id,details").eq("status", "running").in("details->>scan_state", ["partial", "running"]).limit(5);
+    const { data: partialRuns, error: partialRunsError } = await service.from("platform_self_heal_runs")
+      .select("id,details").eq("status", "running").in("details->>scan_state", ["partial", "running"])
+      .neq("details->>scan_paused", "true").order("requested_at", { ascending: true }).limit(5);
+    if (partialRunsError) throw new Error("Không đọc được danh sách lượt quét cần tự tiếp tục.");
     const resumableRun = (partialRuns ?? []).find((row) => {
       const rowDetails = ((row.details ?? {}) as Record<string, unknown>);
       if (rowDetails.scan_paused === true) return false;

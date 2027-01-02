@@ -182,3 +182,16 @@ test("Deep Scan tự tiếp tục: lease chống quét trùng, vòng lặp resum
   assert.match(selfHealing, /action:'scan_cancel'/, "UI phải gọi được Cancel thật");
   assert.match(selfHealing, /force_fresh:opts\?\.forceFresh===true/, "Rescan phải ép quét tươi không adopt checkpoint cũ");
 });
+
+
+test("cron phải fail-closed khi không đọc được danh sách scan cần resume", () => {
+  const start = edgeFunction.indexOf('if (action === "cron") {');
+  const end = edgeFunction.indexOf('const auth = req.headers.get("Authorization")', start);
+  const cron = edgeFunction.slice(start, end);
+  assert.match(cron, /partialRunsError/,
+    "lỗi truy vấn scan resumable phải được kiểm tra");
+  assert.match(cron, /if \(partialRunsError\) throw new Error/,
+    "cron không được tiếp tục tạo scan mới khi không đọc được scan cũ");
+  assert.ok(cron.includes('.neq("details->>scan_paused", "true")'),
+    "scan đã Pause không được chiếm 5 vị trí khiến scan khác bị đói");
+});

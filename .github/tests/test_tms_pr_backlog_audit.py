@@ -268,5 +268,43 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(r["prs"][0]["status"], "DRAFT_CI_PASS")
         self.assertTrue(r["prs"][0]["draft"])
 
+    def test_worker_quiescence_inventory_is_workflow_scoped_and_paginated(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()
+        self.assertIn('actions/workflows/$workflow_id/runs?per_page=100&status=$run_status', workflow)
+        self.assertIn('"$RUNNER_TEMP/active-worker-runs.json"', workflow)
+        self.assertIn('"$RUNNER_TEMP/worker-run-evidence.json")', workflow)
+        self.assertIn('status=completed&created=%3E%3D$completed_runs_since', workflow)
+        self.assertIn("date -u -d '24 hours ago'", workflow)
+        self.assertIn('completed-pr-repair-runs.json', workflow)
+        self.assertIn('unique_by(.id)', workflow)
+        self.assertEqual(workflow.count('sort_by(.created_at) | last | .status // "none"\' "$RUNNER_TEMP/worker-run-evidence.json")'), 2)
+        self.assertIn('for run_status in queued in_progress waiting pending requested', workflow)
+        self.assertEqual(workflow.count('"$worker_state" == "requested"'), 2)
+        self.assertIn('.github/workflows/tms-self-heal-worker.yml', workflow)
+        self.assertIn('.github/workflows/tms-ai-auto-repair.yml', workflow)
+        self.assertIn('workflow ID', workflow)
+
+    def test_ready_pr_does_not_release_lock_without_worker_slot_quiescence_evidence(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()
+        ready_start = workflow.index('if [[ "$active_status" == "READY_TO_MERGE" ]]')
+        ready_end = workflow.index("\n            else", ready_start)
+        ready_branch = workflow[ready_start:ready_end]
+        self.assertIn("không đủ bằng chứng worker/slot đã rảnh", ready_branch)
+        self.assertIn("giữ self-healing-active", ready_branch)
+        self.assertNotIn("gh api --method DELETE", ready_branch)
+        self.assertIn("repository-wide run inventory is capped at 100", ready_branch)
+
+    def test_queue_label_lookup_fails_closed_and_closed_locked_prs_are_detected(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()
+        self.assertIn("Only create the repository label when GitHub explicitly confirms 404.", workflow)
+        self.assertIn("if grep -qE 'HTTP 404|HTTP/[0-9.]+ 404'", workflow)
+        self.assertIn("closed-prs.json", workflow)
+        self.assertIn("closed_locked", workflow)
+        self.assertIn("release it based on PR/Issue state alone because worker/slot evidence", workflow)
+        self.assertIn("fail-closed, không dispatch", workflow)
+
 if __name__ == "__main__":
     unittest.main()

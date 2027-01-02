@@ -66,6 +66,44 @@ jobs:
             --jq '.workflow_runs // []' > "$RUNNER_TEMP/all-workflow-runs.json"
           jq '[.[] | select(.path == ".github/workflows/ci.yml" or .path == ".github/workflows/tms-ai-auto-repair.yml")]' \
             "$RUNNER_TEMP/all-workflow-runs.json" > "$RUNNER_TEMP/workflow-runs.json"
+          # The repository-wide run list is capped at 100 and cannot prove worker quiescence.
+          # Query each privileged worker workflow directly, paginating every active status.
+          : > "$RUNNER_TEMP/active-worker-run-pages.jsonl"
+          for workflow_path in \
+            ".github/workflows/tms-self-heal-worker.yml" \
+            ".github/workflows/tms-ai-auto-repair.yml"; do
+            workflow_id="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" \
+              | jq -r --arg path "$workflow_path" '[.[][] | select(.path == $path) | .id][0] // empty')"
+            if [[ -z "$workflow_id" ]]; then
+              echo "::error::Không tìm thấy workflow ID cho $workflow_path; không thể chứng minh worker đã dừng."
+              exit 1
+            fi
+            for run_status in queued in_progress waiting pending requested; do
+              gh api --paginate --slurp \
+                "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow_id/runs?per_page=100&status=$run_status" \
+                | jq -c 'add // []' >> "$RUNNER_TEMP/active-worker-run-pages.jsonl"
+            done
+          done
+          jq -s 'add // [] | unique_by(.id)' "$RUNNER_TEMP/active-worker-run-pages.jsonl" \
+            > "$RUNNER_TEMP/active-worker-runs.json"
+          # Completed PR-repair runs are also queried from the exact workflow endpoint.
+          # This avoids losing deduplication evidence when unrelated repository runs
+          # push an older completed worker out of the repository-wide newest-100 window.
+          pr_repair_workflow_id="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" \
+            | jq -r '[.[][] | select(.path == ".github/workflows/tms-ai-auto-repair.yml") | .id][0] // empty')"
+          if [[ -z "$pr_repair_workflow_id" ]]; then
+            echo "::error::Không tìm thấy workflow ID của PR repair; không thể xác minh worker đã hoàn tất."
+            exit 1
+          fi
+          # Worker deduplication is intentionally limited to the same 24-hour window
+          # used by the repository-wide inventory; avoid paginating unbounded history.
+          completed_runs_since="$(date -u -d '24 hours ago' '+%Y-%m-%dT%H:%M:%SZ')"
+          gh api --paginate --slurp \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/$pr_repair_workflow_id/runs?per_page=100&status=completed&created=%3E%3D$completed_runs_since" \
+            | jq -c 'add // []' > "$RUNNER_TEMP/completed-pr-repair-runs.json"
+          jq -s 'add // [] | unique_by(.id)' \
+            "$RUNNER_TEMP/workflow-runs.json" "$RUNNER_TEMP/completed-pr-repair-runs.json" \
+            > "$RUNNER_TEMP/worker-run-evidence.json"
           # Fetch authoritative review/check evidence in one GraphQL request, not one request per PR.
           owner="${GITHUB_REPOSITORY%%/*}"
           repo="${GITHUB_REPOSITORY##*/}"
@@ -105,10 +143,30 @@ jobs:
 
           # A repository label is the durable queue lock. The audit workflow itself
           # is also serialized, so only this job may acquire/release the lock.
-          if ! gh api "repos/$GITHUB_REPOSITORY/labels/self-healing-active" >/dev/null 2>&1; then
-            gh api --method POST "repos/$GITHUB_REPOSITORY/labels" \
-              -f name="self-healing-active" -f color="B60205" \
-              -f description="PR đang được Self-Healing xử lý tuần tự" >/dev/null
+          # Only create the repository label when GitHub explicitly confirms 404.
+          # Permission, rate-limit, and server errors must fail closed.
+          label_error="$RUNNER_TEMP/queue-label-error.txt"
+          if ! gh api "repos/$GITHUB_REPOSITORY/labels/self-healing-active" >/dev/null 2>"$label_error"; then
+            if grep -qE 'HTTP 404|HTTP/[0-9.]+ 404' "$label_error"; then
+              gh api --method POST "repos/$GITHUB_REPOSITORY/labels" \
+                -f name="self-healing-active" -f color="B60205" \
+                -f description="PR đang được Self-Healing xử lý tuần tự" >/dev/null
+            else
+              cat "$label_error" >&2
+              echo "::error::Không xác minh được nhãn khóa; fail-closed, không dispatch."
+              exit 1
+            fi
+          fi
+
+          # Inventory closed PRs too. A closed PR retaining the lock is an
+          # unresolved orphan: stop and require explicit reconciliation. Never
+          # release it based on PR/Issue state alone because worker/slot evidence
+          # is not available in this workflow.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=closed&per_page=100" | jq 'add // []' > "$RUNNER_TEMP/closed-prs.json"
+          closed_locked="$(jq -r '[.[] | select(any(.labels[]?; .name == "self-healing-active")) | .number] | .[]' "$RUNNER_TEMP/closed-prs.json")"
+          if [[ -n "$closed_locked" ]]; then
+            echo "::error::PR đã đóng vẫn giữ self-healing-active: $(tr '\n' ' ' <<< "$closed_locked"). Không tự gỡ khóa khi chưa có bằng chứng worker/slot."
+            exit 1
           fi
 
           active_numbers="$(jq -r '[.[] | select(any(.labels[]?; .name == "self-healing-active")) | .number] | .[]' "$RUNNER_TEMP/open-prs.json")"
@@ -122,9 +180,13 @@ jobs:
           if [[ -n "$active_number" ]]; then
             active_status="$(jq -r --argjson n "$active_number" '.prs[] | select(.number == $n) | .status // "MISSING_FROM_AUDIT"' "$RUNNER_TEMP/pr-backlog-audit.json")"
             if [[ "$active_status" == "READY_TO_MERGE" ]]; then
-              gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$active_number/labels/self-healing-active" >/dev/null
-              echo "- PR #$active_number: **READY_TO_MERGE** — đã đạt CI, review, required checks và mergeability; giải phóng khóa để chuyển sang PR kế tiếp. Không tự merge/deploy." | tee -a "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
-              active_number=""
+              # READY_TO_MERGE proves PR readiness, not worker/slot quiescence.
+              # The repository-wide run inventory is capped at 100 and cannot
+              # prove that no older queued/running worker still owns the slot.
+              # Keep the lock until an operator verifies worker and slot state.
+              echo "::warning::PR #$active_number đạt READY_TO_MERGE nhưng không đủ bằng chứng worker/slot đã rảnh; giữ self-healing-active, không tự giải phóng khóa."
+              echo "- PR #$active_number: **READY_TO_MERGE** — CI/review/checks đã đạt; vẫn giữ khóa vì chưa xác minh worker/slot độc lập. Cần đối soát thủ công trước khi gỡ khóa; không tự merge/deploy." | tee -a "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
+              exit 0
             else
               echo "- PR #$active_number: **$active_status** — giữ khóa toàn cục; không xử lý PR khác cho đến khi PR này đạt READY_TO_MERGE." | tee -a "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
               active_row="$(jq -c --argjson n "$active_number" '.[] | select(.number == $n)' "$RUNNER_TEMP/open-prs.json")"
@@ -156,13 +218,13 @@ jobs:
                   echo "- PR #$active_number: đã dispatch CI cho đúng SHA $expected_sha." >> "$RUNNER_TEMP/pr-ci-dispatch-results.md"
                   ;;
                 CI_PASS_MERGEABILITY_PENDING|DRAFT_CI_PASS|BLOCKED_REVIEW_REQUIRED|BLOCKED_REVIEW_CHANGES_REQUESTED)
-                  branch_worker_count="$(jq -r '[.[] | select(.path == ".github/workflows/tms-self-heal-worker.yml" and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))] | length' "$RUNNER_TEMP/all-workflow-runs.json")"
+                  branch_worker_count="$(jq -r '[.[] | select(.path == ".github/workflows/tms-self-heal-worker.yml" and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))] | length' "$RUNNER_TEMP/active-worker-runs.json")"
                   if (( branch_worker_count > 0 )); then
                     echo "- PR #$active_number: có $branch_worker_count worker nhánh đang chờ/chạy; giữ khóa PR, không dispatch worker PR để tránh thay thế lượt pending." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
                   else
                     worker_title="TMS Proactive PR Review · PR #$active_number · $expected_sha"
-                    worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/all-workflow-runs.json")"
-                    if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" ]]; then
+                    worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/worker-run-evidence.json")"
+                    if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" || "$worker_state" == "requested" ]]; then
                       echo "- PR #$active_number: worker đang chạy trên đúng SHA; không dispatch trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
                     elif [[ "$worker_state" == "completed" ]]; then
                       echo "- PR #$active_number: worker đã hoàn tất trên SHA này; giữ khóa chờ CI/review/mergeability, không lặp lại agent." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
@@ -239,13 +301,13 @@ jobs:
             CI_PASS_MERGEABILITY_PENDING|DRAFT_CI_PASS|BLOCKED_REVIEW_REQUIRED|BLOCKED_REVIEW_CHANGES_REQUESTED)
               # Do not let a PR worker replace a branch worker already waiting in
               # the shared GitHub concurrency group.
-              branch_worker_count="$(jq -r '[.[] | select(.path == ".github/workflows/tms-self-heal-worker.yml" and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))] | length' "$RUNNER_TEMP/all-workflow-runs.json")"
+              branch_worker_count="$(jq -r '[.[] | select(.path == ".github/workflows/tms-self-heal-worker.yml" and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))] | length' "$RUNNER_TEMP/active-worker-runs.json")"
               if (( branch_worker_count > 0 )); then
                 echo "- PR #$active_number: có $branch_worker_count worker nhánh đang chờ/chạy; giữ khóa PR, chưa dispatch worker PR." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
               else
                 worker_title="TMS Proactive PR Review · PR #$active_number · $expected_sha"
-                worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/all-workflow-runs.json")"
-                if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" ]]; then
+                worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/worker-run-evidence.json")"
+                if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" || "$worker_state" == "requested" ]]; then
                   echo "- PR #$active_number: worker đang chạy trên đúng SHA; không dispatch trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
                 elif [[ "$worker_state" == "completed" ]]; then
                   echo "- PR #$active_number: worker đã hoàn tất trên SHA này; giữ khóa chờ CI/review/mergeability, không lặp lại agent." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"

@@ -88,15 +88,21 @@ test.describe('Giao diện Premium Enterprise', () => {
             bottomHeight: Number.parseFloat(bottomStyle.height),
             bottomArtworkWidth: Number.parseFloat(getComputedStyle(bottom.querySelector('svg')!).width),
             bottomArtworkHeight: Number.parseFloat(getComputedStyle(bottom.querySelector('svg')!).height),
+            bottomNavDisplay: getComputedStyle(bottom.closest<HTMLElement>('.mtab-bar')!).display,
           };
         });
         const expectedSideSize = w <= 899 ? 32 : 36;
         expect(iconSizes.sideWidth, `${ten}: sidebar icon width`).toBe(expectedSideSize);
         expect(iconSizes.sideHeight, `${ten}: sidebar icon height`).toBe(expectedSideSize);
-        expect(iconSizes.bottomWidth, `${ten}: bottom-nav icon width`).toBe(40);
-        expect(iconSizes.bottomHeight, `${ten}: bottom-nav icon height`).toBe(40);
-        expect(iconSizes.bottomArtworkWidth, `${ten}: bottom-nav artwork width`).toBe(40);
-        expect(iconSizes.bottomArtworkHeight, `${ten}: bottom-nav artwork height`).toBe(40);
+        if (w < 720) {
+          expect(iconSizes.bottomNavDisplay, `${ten}: bottom navigation must be visible`).not.toBe('none');
+          expect(iconSizes.bottomWidth, `${ten}: bottom-nav icon width`).toBe(40);
+          expect(iconSizes.bottomHeight, `${ten}: bottom-nav icon height`).toBe(40);
+          expect(iconSizes.bottomArtworkWidth, `${ten}: bottom-nav artwork width`).toBe(40);
+          expect(iconSizes.bottomArtworkHeight, `${ten}: bottom-nav artwork height`).toBe(40);
+        } else {
+          expect(iconSizes.bottomNavDisplay, `${ten}: bottom navigation must be hidden`).toBe('none');
+        }
         const minHeight = await page.locator('.shell .side-link').evaluate((el) => getComputedStyle(el).minHeight);
         if (w <= 480) expect(minHeight, ten).toBe('50px');
         else if (w <= 899) expect(minHeight, ten).toBe('62px');

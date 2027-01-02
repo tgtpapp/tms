@@ -273,6 +273,8 @@ class AuditTests(unittest.TestCase):
         workflow = (root / ".github/workflows/tms-pr-backlog-audit.yml").read_text()
         self.assertIn('actions/workflows/$workflow_id/runs?per_page=100&status=$run_status', workflow)
         self.assertIn('"$RUNNER_TEMP/active-worker-runs.json"', workflow)
+        self.assertIn('"$RUNNER_TEMP/workflow-runs.json")', workflow)
+        self.assertEqual(workflow.count('sort_by(.created_at) | last | .status // "none"\' "$RUNNER_TEMP/workflow-runs.json")'), 2)
         self.assertIn('for run_status in queued in_progress waiting pending requested', workflow)
         self.assertIn('.github/workflows/tms-self-heal-worker.yml', workflow)
         self.assertIn('.github/workflows/tms-ai-auto-repair.yml', workflow)

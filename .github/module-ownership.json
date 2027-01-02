@@ -1546,6 +1546,16 @@
         ".github/scripts/m03-freeze-guard.mjs",
         ".github/workflows/m03-freeze-guard.yml"
       ]
+    },
+    {
+      "scope": "icon-system",
+      "apps": [
+        "tms-tenant",
+        "super-admin"
+      ],
+      "paths": [
+        "web/src/components/IconPackArtwork.tsx"
+      ]
     }
   ]
 }

@@ -275,7 +275,7 @@ class AuditTests(unittest.TestCase):
         self.assertIn("if grep -qE 'HTTP 404:|HTTP/[0-9.]+ 404'", workflow)
         self.assertIn("closed-prs.json", workflow)
         self.assertIn("closed_locked", workflow)
-        self.assertIn("Never release it based on PR/Issue state alone", workflow)
+        self.assertIn("release it based on PR/Issue state alone because worker/slot evidence", workflow)
         self.assertIn("fail-closed, không dispatch", workflow)
 
 if __name__ == "__main__":

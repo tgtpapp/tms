@@ -205,7 +205,7 @@ jobs:
                     echo "- PR #$active_number: có $branch_worker_count worker nhánh đang chờ/chạy; giữ khóa PR, không dispatch worker PR để tránh thay thế lượt pending." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
                   else
                     worker_title="TMS Proactive PR Review · PR #$active_number · $expected_sha"
-                    worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/active-worker-runs.json")"
+                    worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/workflow-runs.json")"
                     if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" ]]; then
                       echo "- PR #$active_number: worker đang chạy trên đúng SHA; không dispatch trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
                     elif [[ "$worker_state" == "completed" ]]; then
@@ -288,7 +288,7 @@ jobs:
                 echo "- PR #$active_number: có $branch_worker_count worker nhánh đang chờ/chạy; giữ khóa PR, chưa dispatch worker PR." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
               else
                 worker_title="TMS Proactive PR Review · PR #$active_number · $expected_sha"
-                worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/active-worker-runs.json")"
+                worker_state="$(jq -r --arg title "$worker_title" '[.[] | select(.path == ".github/workflows/tms-ai-auto-repair.yml" and (.display_title == $title or .name == $title))] | sort_by(.created_at) | last | .status // "none"' "$RUNNER_TEMP/workflow-runs.json")"
                 if [[ "$worker_state" == "queued" || "$worker_state" == "in_progress" || "$worker_state" == "waiting" || "$worker_state" == "pending" ]]; then
                   echo "- PR #$active_number: worker đang chạy trên đúng SHA; không dispatch trùng." >> "$RUNNER_TEMP/pr-proactive-dispatch-results.md"
                 elif [[ "$worker_state" == "completed" ]]; then

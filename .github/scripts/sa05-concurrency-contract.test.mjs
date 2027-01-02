@@ -136,6 +136,7 @@ test("cron tick phải ghi heartbeat + chạy reconcile stale runs ở mọi tic
   assert.match(block, /if \(reconcileError\)/, "lỗi RPC reconcile phải làm tick thất bại, không được báo xanh giả");
   assert.match(block, /heartbeatStartError/, "lỗi ghi heartbeat mở đầu phải được báo ra");
   assert.match(block, /if \(partialRunsError\)/, "lỗi đọc scan resumable phải làm tick thất bại thay vì âm thầm bỏ qua");
+  assert.match(block, /if \(settingsError \|\| !settings\)/, "thiếu hàng cấu hình maintenance phải báo lỗi, không được giả định là disabled và báo cron xanh");
   assert.match(block, /slotSweep\.error/, "lỗi dọn slot phải làm tick thất bại thay vì báo thành công");
   assert.match(edgeFunction, /if \(releaseError\) return \{ released, error: "slot_release_failed" \}/, "lỗi nhả slot phải được truyền lên cron");
   assert.match(edgeFunction, /if \(ttlError\) return \{ released, error: "slot_ttl_sweep_failed" \}/, "lỗi TTL sweep phải được truyền lên cron");

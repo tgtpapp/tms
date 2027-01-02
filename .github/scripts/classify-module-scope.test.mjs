@@ -124,7 +124,7 @@ const adminShell = classifyPaths(['web/admin.html'], manifest);
 assert.deepEqual(adminShell.modules, expectedModules.filter((scope) => scope.startsWith('SA')));
 assert.equal(adminShell.apps.includes('tms-tenant'), false);
 
-const iconSystem = classifyPaths(['web/src/components/IconPackArtwork.tsx']);
+const iconSystem = classifyPaths(['web/src/components/IconPackArtwork.tsx'], manifest);
 has(iconSystem, 'icon-system');
 lacks(iconSystem, 'shared-core');
 assert.deepEqual(iconSystem.modules, [], 'icon-system changes must not trigger unrelated module suites');

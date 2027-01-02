@@ -16,6 +16,7 @@ const showcase = fs.readFileSync(path.join(root, 'web/src/screens/SelfHealingMod
 const screen = fs.readFileSync(path.join(root, 'web/src/screens/SuperAdminSelfHealing.tsx'), 'utf8');
 const historyHelper = fs.readFileSync(path.join(root, 'web/src/lib/selfHealRepairHistory.ts'), 'utf8');
 const retentionMigration = fs.readFileSync(path.join(root, 'supabase/migrations/20270128010000_sa05_transient_run_cleanup_and_repair_history.sql'), 'utf8');
+const ciWorkflow = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
 
 function stepBlock(stepName) {
   const marker = `- name: ${stepName}`;
@@ -143,6 +144,24 @@ test("CI auto-repair OIDC accepts proactive workflow_dispatch only from its exac
   assert.match(block, /tgtpapp\/tms\/\.github\/workflows\/tms-ai-auto-repair\.yml@refs\/heads\/main/);
 });
 
+
+test('Super Admin E2E remains a required result in both PR and aggregate CI gates', () => {
+  const adminGateStart = ciWorkflow.indexOf('  admin-ci-gate:');
+  const adminGateEnd = ciWorkflow.indexOf('  shared-ci-gate:', adminGateStart);
+  assert.ok(adminGateStart >= 0 && adminGateEnd > adminGateStart, 'Super Admin CI gate must exist');
+  const adminGate = ciWorkflow.slice(adminGateStart, adminGateEnd);
+  assert.match(adminGate, /E2E_RESULT: \\$\\{\\{ needs\\.admin-e2e\\.result \\}\\}/);
+  assert.match(adminGate, /\\[ "\\$E2E_RESULT" = success \\]/);
+  assert.doesNotMatch(adminGate, /if \\[ "\\$E2E" = true \\]/, 'PR gate must not conditionally ignore Super Admin E2E');
+
+  const aggregateStart = ciWorkflow.indexOf('  ci-gate:');
+  const aggregateEnd = ciWorkflow.indexOf('  test:', aggregateStart);
+  assert.ok(aggregateStart >= 0 && aggregateEnd > aggregateStart, 'aggregate CI gate must exist');
+  const aggregateGate = ciWorkflow.slice(aggregateStart, aggregateEnd);
+  assert.match(aggregateGate, /ADMIN_E2E_RESULT: \\$\\{\\{ needs\\.admin-e2e\\.result \\}\\}/);
+  assert.match(aggregateGate, /\\[ "\\$ADMIN_E2E_RESULT" = success \\]/);
+  assert.doesNotMatch(aggregateGate, /if \\[ "\\$E2E" = true \\]/, 'aggregate gate must not conditionally ignore Super Admin E2E');
+});
 
 test('Super Admin worker activity reads every SA05 workflow and exposes real job steps', () => {
   assert.match(edge, /body\?\.action === "worker_activity"/, 'worker_activity action must be explicitly routed');

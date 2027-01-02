@@ -545,7 +545,8 @@
         "opencode.json",
         "deno.json",
         "deno.lock",
-        "supabase/functions/_vendor/**"
+        "supabase/functions/_vendor/**",
+        "scripts/import-ai-icon-pack-01.sh"
       ]
     },
     {
@@ -560,7 +561,6 @@
         "web/src/components/DeleteButton.tsx",
         "web/src/components/InstallApp.tsx",
         "web/src/components/MenuIcon.tsx",
-        "web/src/components/IconPackArtwork.tsx",
         "web/src/components/MiniCal.tsx",
         "web/src/components/MobileTabBar.tsx",
         "web/src/components/MonthPicker.tsx",
@@ -1544,6 +1544,16 @@
         ".github/CODEOWNERS",
         ".github/scripts/m03-freeze-guard.mjs",
         ".github/workflows/m03-freeze-guard.yml"
+      ]
+    },
+    {
+      "scope": "icon-system",
+      "apps": [
+        "tms-tenant",
+        "super-admin"
+      ],
+      "paths": [
+        "web/src/components/IconPackArtwork.tsx"
       ]
     }
   ]

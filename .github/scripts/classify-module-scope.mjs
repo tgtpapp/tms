@@ -35,6 +35,12 @@ export function classifyPaths(paths, manifest) {
     let matched = false;
     for (const rule of manifest.rules) {
       if (!rule.paths.some((pattern) => globToRegExp(pattern).test(file))) continue;
+      // AI icon-pack assets are data files, not shared runtime code. The broad
+      // web/public/** Shared Core ownership must not fan icon-only PRs out to
+      // every tenant and Super Admin module. Other explicit owners still apply.
+      const isAiIconPackAsset = file.startsWith('web/public/assets/ai-icon-packs/');
+      if (isAiIconPackAsset && rule.scope === 'shared-core'
+        && rule.paths.includes('web/public/**')) { matched = true; continue; }
       matched = true;
       scopes.add(rule.scope);
       if (rule.app) apps.add(rule.app);

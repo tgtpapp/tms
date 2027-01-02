@@ -67,6 +67,7 @@ jobs:
       - name: Chặn nhanh secret trong phần code vừa thêm
         env:
           TMS_SECURITY_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.event_name == 'workflow_dispatch' && inputs.base_sha) || github.event.before }}
+          TMS_SECURITY_HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           BASE="$TMS_SECURITY_BASE_SHA"
@@ -135,7 +136,12 @@ jobs:
           fi
           echo "base_sha=$base" >> "$GITHUB_OUTPUT"
           printf '%s' "$base" > "$RUNNER_TEMP/ci-base-sha.txt"
-          git diff --name-only "$base" HEAD > /tmp/changed-files.txt
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            diff_head="${{ github.event.pull_request.head.sha }}"
+          else
+            diff_head="HEAD"
+          fi
+          git diff --name-only "$base...$diff_head" > /tmp/changed-files.txt
           classification="$(node .github/scripts/classify-module-scope.mjs < /tmp/changed-files.txt)"
           printf '%s\n' "$classification" > /tmp/module-scope.json
           unknown="$(jq -r '.unknown' /tmp/module-scope.json)"

@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 1,
+  "format": "PNG",
+  "colorType": "RGBA",
+  "width": 1024,
+  "height": 1024,
+  "background": "transparent",
+  "expectedCount": 29,
+  "packs": [
+    "ai-3d-realistic",
+    "ai-glassy-pastel",
+    "ai-holographic"
+  ],
+  "glyphs": [
+    "home",
+    "calendar",
+    "location",
+    "steering",
+    "ticket",
+    "signature",
+    "shieldWarning",
+    "fuel",
+    "road",
+    "tools",
+    "chart",
+    "bus",
+    "route",
+    "badge",
+    "clipboard",
+    "timesheet",
+    "network",
+    "building",
+    "document",
+    "folder",
+    "camera",
+    "users",
+    "shieldCheck",
+    "settings",
+    "history",
+    "user",
+    "headset",
+    "play",
+    "qr"
+  ],
+  "artworkSource": "Original uploaded PNG artwork placed into the two approved pack folders. Existing source filenames are preserved. Entries without verified image metadata intentionally omit technical claims.",
+  "assets": [
+    {
+      "pack": "ai-3d-realistic",
+      "glyph": "home",
+      "path": "assets/ai-icon-packs/ai-3d-realistic/home.png",
+      "width": 1024,
+      "height": 1024,
+      "format": "PNG",
+      "colorType": "RGBA",
+      "alphaChannel": true,
+      "bytes": 318995,
+      "sha256": "6bc1b7402218ec12964a83d24aaa431faf9cc43b8c96075b106b63de24f4b044",
+      "generatedByAI": true,
+      "generatedFromGeometry": false,
+      "sourceFile": "a_detailed_high_gloss_3d_neon_style_icon_on_a_tra.png",
+      "sourceConversationTurn": 291,
+      "recoveryFile": "home-pack01-optimized.png"
+    },
+    {
+      "pack": "ai-glassy-pastel",
+      "glyph": "home",
+      "path": "assets/ai-icon-packs/ai-glassy-pastel/home.png",
+      "width": 1024,
+      "height": 1024,
+      "format": "PNG",
+      "colorType": "RGBA",
+      "alphaChannel": true,
+      "bytes": 296156,
+      "sha256": "20e0b1300f5e7eb36ce90a915c02d62b5444fbf28061a7d40393eba44c296ca8",
+      "generatedByAI": true,
+      "generatedFromGeometry": false,
+      "sourceFile": "a_clean_high_resolution_standalone_icon_style_re.png",
+      "sourceConversationTurn": 291,
+      "recoveryFile": "home-pack02-optimized.png"
+    },
+    {
+      "pack": "ai-3d-realistic",
+      "glyph": "admin-shield",
+      "path": "assets/ai-icon-packs/ai-3d-realistic/ai-3d-realistic-admin-shield.png"
+    },
+    {
+      "pack": "ai-3d-realistic",
+      "glyph": "ai-checklist",
+      "path": "assets/ai-icon-packs/ai-3d-realistic/ai-3d-realistic-ai-checklist.png"
+    },
+    {
+      "pack": "ai-3d-realistic",
+      "glyph": "bus-announcement",
+      "path": "assets/ai-icon-packs/ai-3d-realistic/ai-3d-realistic-bus-announcement.png"
+    },
+    {
+      "pack": "ai-3d-realistic",
+      "glyph": "calendar-check",
+      "path": "assets/ai-icon-packs/ai-3d-realistic/ai-3d-realistic-calendar-check.png"
+    },
+    {
+      "pack": "ai-3d-realistic",
+      "glyph": "calendar-clock",
+      "path": "assets/ai-icon-packs/ai-3d-realistic/ai-3d-realistic-calendar-clock.png"
+    },
+    {
+      "pack": "ai-3d-realistic",
+      "glyph": "document-scanner",
+      "path": "assets/ai-icon-packs/ai-3d-realistic/ai-3d-realistic-document-scanner.png"
+    },
+    {
+      "pack": "ai-3d-realistic",
+      "glyph": "driver-staff",
+      "path": "assets/ai-icon-packs/ai-3d-realistic/ai-3d-realistic-driver-staff.png"
+    },
+    {
+      "pack": "ai-3d-realistic",
+      "glyph": "driver",
+      "path": "assets/ai-icon-packs/ai-3d-realistic/ai-3d-realistic-driver.png"
+    },
+    {
+      "pack": "ai-3d-realistic",
+      "glyph": "fleet",
+      "path": "assets/ai-icon-packs/ai-3d-realistic/ai-3d-realistic-fleet.png"
+    },
+    {
+      "pack": "ai-3d-realistic",
+      "glyph": "staff-management",
+      "path": "assets/ai-icon-packs/ai-3d-realistic/ai-3d-realistic-staff-management.png"
+    },
+    {
+      "pack": "ai-glassy-pastel",
+      "glyph": "bus-ticket",
+      "path": "assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-bus-ticket.png"
+    },
+    {
+      "pack": "ai-glassy-pastel",
+      "glyph": "growth-chart",
+      "path": "assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-growth-chart.png"
+    },
+    {
+      "pack": "ai-glassy-pastel",
+      "glyph": "location-pin",
+      "path": "assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-location-pin.png"
+    },
+    {
+      "pack": "ai-glassy-pastel",
+      "glyph": "reports",
+      "path": "assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-reports.png"
+    },
+    {
+      "pack": "ai-glassy-pastel",
+      "glyph": "steering-wheel",
+      "path": "assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-steering-wheel.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "bus-location-map",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-bus-location-map.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "bus",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-bus.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "command-center",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-command-center.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "control-center",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-control-center.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "finance-operations",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-finance-operations.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "finance",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-finance.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "notification",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-notification.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "qr-scanner",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-qr-scanner.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "shipment",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-shipment.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "staff-roles",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-staff-roles.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "staff-security",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-staff-security.png"
+    },
+    {
+      "pack": "ai-holographic",
+      "glyph": "traffic-security",
+      "path": "assets/ai-icon-packs/ai-holographic/ai-holographic-traffic-security.png"
+    }
+  ]
+}

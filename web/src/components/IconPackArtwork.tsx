@@ -70,7 +70,6 @@ const EXTRA_ICON_SHAPES = {
 Object.assign(ICON_SHAPES, EXTRA_ICON_SHAPES);
 
 const HOLOGRAPHIC_UPLOADED_ARTWORK: Record<string, string> = {
-  home: '/assets/ai-icon-packs/ai-holographic/home.png',
   bus: '/assets/ai-icon-packs/ai-holographic/ai-holographic-bus.png',
   pin: '/assets/ai-icon-packs/ai-holographic/ai-holographic-bus-location-map.png',
   grid: '/assets/ai-icon-packs/ai-holographic/ai-holographic-command-center.png',
@@ -86,7 +85,6 @@ const HOLOGRAPHIC_UPLOADED_ARTWORK: Record<string, string> = {
 };
 
 const PASTEL_UPLOADED_ARTWORK: Record<string, string> = {
-  home: '/assets/ai-icon-packs/ai-glassy-pastel/home.png',
   ticket: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-bus-ticket.png',
   chart: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-growth-chart.png',
   location: '/assets/ai-icon-packs/ai-glassy-pastel/ai-glassy-pastel-location-pin.png',

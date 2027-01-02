@@ -7,6 +7,7 @@
 import { execFileSync } from "node:child_process";
 
 const base = process.env.TMS_SECURITY_BASE_SHA;
+const head = process.env.TMS_SECURITY_HEAD_SHA || "HEAD";
 if (!base || !/^[0-9a-f]{40}$/i.test(base)) {
   console.error("::error::Security gate: thiếu BASE_SHA hợp lệ; từ chối kiểm tra không có baseline.");
   process.exit(2);
@@ -14,7 +15,7 @@ if (!base || !/^[0-9a-f]{40}$/i.test(base)) {
 
 let diff;
 try {
-  diff = execFileSync("git", ["diff", "--no-ext-diff", "--unified=0", base, "HEAD", "--"], {
+  diff = execFileSync("git", ["diff", "--no-ext-diff", "--unified=0", base + "..." + head, "--"], {
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,
   });

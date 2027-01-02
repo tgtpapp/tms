@@ -1750,14 +1750,32 @@ async function handleRequest(req: Request) {
     type ActionRun = { id: number; name?: string; display_title?: string; path?: string; event?: string; status?: string; conclusion?: string | null; head_branch?: string; head_sha?: string; html_url?: string; created_at?: string; updated_at?: string; run_number?: number; pull_requests?: Array<{ number?: number; head?: { ref?: string } }> };
     type ActionStep = { name?: string; status?: string; conclusion?: string | null; started_at?: string; completed_at?: string };
     type ActionJob = { name?: string; status?: string; conclusion?: string | null; steps?: ActionStep[] };
+    const describeGitHubError = async (response: Response) => {
+      let upstreamMessage = "unavailable";
+      try {
+        const payload = await response.clone().json() as { message?: unknown };
+        if (typeof payload.message === "string") upstreamMessage = payload.message.slice(0, 160);
+      } catch { /* HTTP status and rate-limit headers remain available when body is not JSON */ }
+      return {
+        status: response.status,
+        message: upstreamMessage,
+        rateLimitRemaining: response.headers.get("x-ratelimit-remaining") ?? "unknown",
+        rateLimitReset: response.headers.get("x-ratelimit-reset") ?? "unknown",
+        retryAfter: response.headers.get("retry-after") ?? "none",
+      };
+    };
     const listRuns = async (query: string) => {
       const response = await ghFetch("https://api.github.com/repos/" + REPO + "/actions/runs?" + query, { headers: ghHeaders });
-      if (!response.ok) throw new Error(
-        "GitHub Actions runs API HTTP " + response.status
-        + "; rate_limit_remaining=" + (response.headers.get("x-ratelimit-remaining") ?? "unknown")
-        + "; rate_limit_reset=" + (response.headers.get("x-ratelimit-reset") ?? "unknown")
-        + "; retry_after=" + (response.headers.get("retry-after") ?? "none")
-      );
+      if (!response.ok) {
+        const upstream = await describeGitHubError(response);
+        throw new Error(
+          "GitHub Actions runs API HTTP " + upstream.status
+          + "; upstream_message=" + upstream.message
+          + "; rate_limit_remaining=" + upstream.rateLimitRemaining
+          + "; rate_limit_reset=" + upstream.rateLimitReset
+          + "; retry_after=" + upstream.retryAfter
+        );
+      }
       const payload = await response.json() as { workflow_runs?: ActionRun[] };
       return payload.workflow_runs ?? [];
     };
@@ -1796,7 +1814,14 @@ async function handleRequest(req: Request) {
         try {
           const response = await ghFetch("https://api.github.com/repos/" + REPO + "/actions/runs/" + run.id + "/jobs?per_page=100", { headers: ghHeaders });
           if (!response.ok) {
-            jobsByRun.set(run.id, { jobs: [], error: "Không đọc được job (HTTP " + response.status + ")" });
+            const upstream = await describeGitHubError(response);
+            jobsByRun.set(run.id, {
+              jobs: [],
+              error: "Không đọc được job từ GitHub (HTTP " + upstream.status
+                + "; upstream_message=" + upstream.message
+                + "; rate_limit_remaining=" + upstream.rateLimitRemaining
+                + "; retry_after=" + upstream.retryAfter + ")",
+            });
             return;
           }
           const payload = await response.json() as { jobs?: ActionJob[] };

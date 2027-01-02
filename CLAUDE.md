@@ -696,6 +696,23 @@ Mục này thay thế mọi quy định cũ trái ngược trong các mục 7, 1
 **Ưu tiên áp dụng:** mục này cụ thể hóa yêu cầu làm việc liên tục và chống sửa lắt nhắt; khi có cách hiểu mâu thuẫn về việc có nên dừng giữa chừng, chia nhỏ thành nhiều lượt hoặc gửi giải thích dài, phải ưu tiên mục 23. Không thay thế các cổng an toàn, required checks, bảo vệ dữ liệu và giới hạn quyền tại mục 0 cùng các quy định phát hành liên quan.
 
 
+## 23.7A. KHÓA DUY NHẤT MỘT PR – CẤM TUYỆT ĐỐI MỞ PR THỨ HAI (CHỈ THỊ MỚI NHẤT CỦA CHỦ ĐẦU TƯ)
+
+**Quy tắc bắt buộc, áp dụng cho mọi công việc sửa lỗi, nâng cấp, refactor, kiểm thử sửa lỗi và mọi AI/agent/worker/bot/workflow trong toàn bộ repository:**
+
+1. Mỗi công việc chỉ được có **một PR duy nhất** làm nơi chứa toàn bộ thay đổi. Khi PR đã được xác định, mọi chỉnh sửa, commit, cập nhật test, sửa CI và bổ sung bằng chứng của chính công việc đó phải thực hiện trên đúng PR/branch hiện tại.
+2. **Cấm mở PR thứ hai dưới mọi hình thức** cho cùng công việc hoặc để né lỗi/giới hạn của PR hiện tại. Bao gồm PR phụ, PR thay thế, PR dự phòng, PR tách phần, stacked PR, PR do bot/Self-Healing/OpenCode/AI khác tạo, và PR được tạo sau khi đóng PR hiện tại nhằm tiếp tục cùng công việc.
+3. Khi phát hiện thêm lỗi thuộc phạm vi, sửa ngay trên PR hiện tại. Khi CI thất bại, conflict, branch lệch main hoặc cần cập nhật, xử lý và push commit mới lên chính branch của PR hiện tại; không tạo branch/PR thay thế.
+4. Không chia một yêu cầu thành nhiều PR để chạy song song hoặc né ownership/checks. Nếu thay đổi có nhiều phần phụ thuộc, gom vào cùng PR và giữ ranh giới module/ứng dụng theo quy định. Nếu có phần thực sự nằm ngoài phạm vi được giao hoặc xung đột quyền sở hữu, dừng phần đó và báo blocker; không tự mở PR khác.
+5. Trước khi bắt đầu, phải tìm PR hiện có gắn với công việc và tái sử dụng đúng PR đó. Nếu đã có PR cho công việc, tuyệt đối không tạo PR mới. Nếu chưa có PR, chỉ được tạo một PR duy nhất khi quy trình yêu cầu PR; sau đó mọi cập nhật phải ở PR đó. Không tạo PR thứ hai kể cả khi PR đầu bị lỗi, bị đóng, bị đánh dấu Draft hoặc không mergeable.
+6. Nếu PR hiện tại bị đóng/không thể tiếp tục, không được tự mở PR mới. Dừng việc thay đổi, giữ nguyên bằng chứng/checkpoint và xin chỉ đạo rõ ràng của Chủ đầu tư trước khi có bất kỳ phương án thay thế nào.
+7. Chỉ được làm việc trên một PR tại một thời điểm trong toàn repository. Không agent nào được đồng thời sửa/push một PR khác; mọi worker phải nhận cùng PR number, branch và head SHA làm mục tiêu. Job kiểm thử độc lập của chính PR đó có thể chạy song song nếu an toàn.
+8. Mọi workflow tự động phải có cơ chế khóa toàn cục để từ chối tạo PR mới khi công việc đang gắn với một PR; Self-Healing chỉ được cập nhật branch/PR hiện tại. Nếu không xác định chắc chắn PR/branch đích hoặc phát hiện PR thứ hai có nguy cơ được tạo, phải fail-closed và dừng trước thao tác ghi.
+9. Quy tắc này **thay thế và có mức ưu tiên cao hơn** mọi nội dung mâu thuẫn tại mục 23.4, 23.8, 23.9 và các workflow/hướng dẫn khác về xử lý nhiều PR, hàng đợi PR, stacked/draft repair PR hoặc tự chuyển sang PR kế tiếp. Không được viện dẫn các mục đó để tạo PR thứ hai.
+10. Báo cáo phải nêu PR duy nhất, branch, head SHA, các thay đổi, test/CI và blocker. Không tuyên bố đã tuân thủ nếu chưa kiểm tra danh sách PR/branch liên quan và xác minh không có PR thứ hai được tạo.
+
+**Nguyên tắc khóa:** Một công việc → một PR → mọi lần sửa tiếp theo ở chính PR đó. Không PR phụ, không PR thay thế, không PR thứ hai.
+
 ## 23.8. ĐIỀU PHỐI PR TUẦN TỰ – HOÀN TẤT PR HIỆN TẠI RỒI MỚI CHUYỂN PR TIẾP THEO
 
 **Chỉ thị của Chủ đầu tư: mọi công việc rà soát/sửa lỗi trên các Pull Request phải chạy theo hàng đợi tuần tự, không xử lý nhiều PR cùng lúc. Mục này ưu tiên hơn mọi câu chữ cho phép làm song song tại mục 23.4 đối với phạm vi PR.**
